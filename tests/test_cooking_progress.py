@@ -467,7 +467,9 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
                                                 food("crop.2", "Leek", "Lauch", vegetables)],
                   "/forage": [food("forage.9", "Egg", "Ei", ("Egg", "Ei"))],
                   "/critter": [{"id": "critter.1", "name": named("Pond Carp", "Teichkarpfen"),
-                                "creatureClass": named("Freshwater Fish", "Süßwasserfisch")}]}
+                                "creatureClass": named("Freshwater Fish", "Süßwasserfisch"),
+                                "extra": [{"label": named("Habitat", "Lebensraum"),
+                                           "value": named("Sample Pond", "Beispielteich")}]}]}
 
         async def public(path, **params):
             if path in tables:
@@ -490,6 +492,7 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
             in_words = await ask("something with eggs and tomatoes")
             in_german = await ask("etwas mit beidem", ["Ei", "Tomate"], "deu")
             with_fish = await ask("a fish dish", ["tomato", "fish"])
+            fish_group = await ask("etwas mit Fisch", ["Fisch"], "deu")
             no_dish = await ask("all of it", ["egg", "fish"])
             unknown = await ask("sparkly", ["moon dust", "egg"])
             alone = await ask("egg")
@@ -500,6 +503,8 @@ class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(in_words["matches"][0]["takes_named_ingredients"])
         self.assertEqual(titles(in_german), ["Goldreis"])
         self.assertEqual(in_german["by_ingredients"]["dishes"][0]["ingredients"], "Ei + Gemüse + Reis (Stellar)")
+        self.assertEqual(set(titles(fish_group)), {"Roter Eintopf", "Gemüseschale"})
+        self.assertEqual(fish_group["by_ingredients"]["where_to_get_ingredients"]["Fisch"][0]["name"], "Teichkarpfen")
         self.assertEqual(in_german["by_ingredients"]["dishes"][0]["cooked_in"], "Ofen")
         # The dish that names the tomato comes before the one that takes any vegetable.
         self.assertEqual(titles(with_fish), ["Red Stew", "Veggie Bowl"])

@@ -121,6 +121,10 @@ public enum OutfitGuide {
         let name, english: String
         let pieces: [Piece]
         var slots: Set<String> { Set(pieces.map(\.slot)) }
+        var openSlots: [String] {
+            let required = slots.contains("one-piece") ? ["footwear"] : OutfitGuide.core
+            return required.filter { !slots.contains($0) }
+        }
         var conflicts: Bool {
             slots.count != pieces.count || (slots.contains("one-piece") && !slots.isDisjoint(with: ["top", "bottoms"]))
         }
@@ -155,15 +159,18 @@ public enum OutfitGuide {
         let look: Look
         let currency: String?
         let budget: Int?
+        let suggestion: Bool
         var totals: [String: Decimal] = [:]
         var unpriced: [String] = []
         var cost: Decimal { totals.values.reduce(0, +) }
-        var fits: Bool { budget.map { unpriced.isEmpty && cost <= Decimal($0) } ?? true }
+        var partial: Bool { suggestion && (!look.openSlots.isEmpty || !unpriced.isEmpty) }
+        var fits: Bool { budget.map { !partial && unpriced.isEmpty && cost <= Decimal($0) } ?? true }
 
-        init(_ look: Look, currency: String?, budget: Int?) {
+        init(_ look: Look, currency: String?, budget: Int?, suggestion: Bool = false) {
             self.look = look
             self.currency = currency
             self.budget = budget
+            self.suggestion = suggestion
             for piece in look.pieces where !piece.owned {
                 if let offer = piece.price(currency) {
                     totals[offer.displayCurrency, default: 0] += Decimal(offer.price.amount)
@@ -193,11 +200,10 @@ public enum OutfitGuide {
             }
             let missing = look.pieces.filter { !$0.owned }.map(\.name)
             lines.append("Missing · " + (missing.isEmpty ? "none" : missing.joined(separator: ", ")))
-            for unit in totals.keys.sorted() { lines.append("Standing total · \(totals[unit, default: 0]) \(unit)") }
+            if !look.openSlots.isEmpty { lines.append("Open slots · " + look.openSlots.joined(separator: ", ")) }
+            let priceLabel = partial ? "Listed pieces subtotal" : "Standing total"
+            for unit in totals.keys.sorted() { lines.append("\(priceLabel) · \(totals[unit, default: 0]) \(unit)") }
             if !unpriced.isEmpty { lines.append("Unpriced for this check · " + unpriced.joined(separator: ", ")) }
-            let required = look.slots.contains("one-piece") ? ["footwear"] : OutfitGuide.core
-            let open = required.filter { !look.slots.contains($0) }
-            if !open.isEmpty { lines.append("Open slots · " + open.joined(separator: ", ")) }
             if let budget {
                 let left = Decimal(budget) - cost
                 let unit = totals.keys.first ?? currency ?? ""
@@ -235,10 +241,11 @@ public enum OutfitGuide {
         if winter { slots.append("headwear") }
         slots.removeAll { slot in anchors.contains { $0.slot == slot } }
         var options: [String: [(piece: Piece, cost: Int?)]] = [:]
+        let fillCore = winter || budget != nil || !anchors.isEmpty || items.contains { $0.score > 0 || $0.owned }
         for piece in items where slots.contains(piece.slot) {
             let cost = piece.owned ? 0 : piece.price(currency)?.price.amount
             if let budget, (cost == nil || (cost ?? 0) > budget) { continue }
-            if piece.score > 0 || piece.owned || (budget != nil && anchors.isEmpty && !winter) {
+            if piece.score > 0 || piece.owned || (fillCore && core.contains(piece.slot) && piece.score == 0) {
                 options[piece.slot, default: []].append((piece, cost))
             }
         }
@@ -283,11 +290,14 @@ public enum OutfitGuide {
                     || (budget != nil && words.isEmpty) else { continue }
             ranked.append((look, matched, average, look.pieces.filter(\.owned).count))
         }
-        ranked.sort { ($0.matched, $0.average, $0.owned) > ($1.matched, $1.average, $1.owned) }
+        ranked.sort {
+            if $0.look.openSlots.isEmpty != $1.look.openSlots.isEmpty { return $0.look.openSlots.isEmpty }
+            return ($0.matched, $0.average, $0.owned) > ($1.matched, $1.average, $1.owned)
+        }
         var results: [Quote] = []
         var outside: Quote?
         for entry in ranked {
-            let quote = Quote(entry.look, currency: currency, budget: budget)
+            let quote = Quote(entry.look, currency: currency, budget: budget, suggestion: true)
             if quote.fits {
                 results.append(quote)
                 if results.count == 2 { break }
@@ -373,7 +383,7 @@ public enum OutfitGuide {
             for pick in picks { lines += pick.lines }
             let mixed = mix(items, anchors: custom.pieces, winter: requested.contains("winter"), budget: budget, currency: currency)
             if mixed.pieces.count > anchors.count {
-                lines += Quote(mixed, currency: currency, budget: budget).lines
+                lines += Quote(mixed, currency: currency, budget: budget, suggestion: true).lines
             } else if picks.isEmpty {
                 lines.append("Try a style, color, material, a starting piece or another budget.")
             }

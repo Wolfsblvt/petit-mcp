@@ -2468,7 +2468,7 @@ def application(settings: CommunitySettings, keys=None):
                                     meal_effect: Name | None = None, best_paid_first: bool = False) -> dict[str, Any]:
         """Find dishes missing from this planet's journal. Optionally filter by dish_type, such as dessert, soup or drink,
         by category, such as Simple or Signature,
-        by an ingredient's in-game name or ID, or by a meal effect name such as Power Spread or Spreading Joy.
+        by food group (fish, seafood, grains, vegetables, fruit, mushroom), exact ingredient name or ID, or meal effect.
         An unrecorded dish may already be known in game. A gift effect is separate from the Neighbor's reaction.
         Set best_paid_first to put the dearest listed dishes first. Check ingredient labels against plan_recipe before assuming a grade fits. Without chef_level, each dish is
         compared with the Chef Level saved in this planet's latest cooking report; chef_level_evidence names that report."""
@@ -2510,7 +2510,7 @@ def application(settings: CommunitySettings, keys=None):
         Omit uid and server to use the player's only saved planet. Report the dates of the stacks used and flag recounts, unchecked alternatives, grades and unlocks.
         Set learned_only for recipes with learned book marks or current legacy discovery evidence.
         Set dish_type for a dessert or anything sweet, a drink, soup, stew, main, grilled, fried or stir-fried dish. Optionally
-        filter by category or an ingredient by in-game name or ID. For a buff, such as before fishing or farming, set meal_effect
+        filter by category, food group such as fish, or an exact ingredient name or ID. For a buff, such as before fishing or farming, set meal_effect
         to its name or to what the player wants to do. Follow next_offset with the same filters.
         Set best_paid_first for "What is the most valuable dish I can cook?" or "Sell it raw or cook it first?":
         Use cooking_sale for the estimated successful dish and difference from selling the same ingredients raw. The listed range is catalogue context before proficiency. Keep unknown prices and bonus ranges visible.

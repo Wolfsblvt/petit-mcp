@@ -315,7 +315,7 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
                        for tier, (start, bonus) in enumerate([(0, 0), (10, 10), (50, 15), (100, 20)], 1)]
         answers = {"/datasets/cooking": {"sections": [{"id": "dishes", "rows": rows},
                                                       {"id": "proficiency", "rows": proficiency}]},
-                   "/recipe": table, "/crop": [berry],
+                   "/recipe": table, "/crop": [berry], "/forage": [], "/critter": [],
                    "/search-index": index, "/entities": [berry]}
 
         def recipe(slug, crafts, language, *, dish_only, listed=None):
@@ -350,6 +350,43 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
         # The dearest dish needs a truffle nobody counted, so it waits behind the ones this bag can make.
         self.assertEqual([dish["name"] for dish in first["dishes"]], ["stew", "tea"])
         self.assertEqual((unknown["status"], unknown["candidates"]), ("choose_ingredient", []))
+
+    async def test_localized_food_group_keeps_dishes_and_gathering_leads_with_no_bag(self):
+        trout = {"id": "critter.1", "name": {"eng": "Sample Trout", "deu": "Beispielforelle"},
+                 "creatureClass": {"eng": "Freshwater Fish"},
+                 "extra": [{"label": {"eng": "Habitat", "deu": "Lebensraum"},
+                            "value": {"eng": "Sample River", "deu": "Beispielfluss"}}]}
+        dishes = [
+            {"id": "recipe.1", "slug": "trout-soup", "name": {"eng": "Trout Soup", "deu": "Forellensuppe"},
+             "extra": [{"label": {"eng": "Ingredients"},
+                        "value": {"eng": "Fish (Rare)", "deu": "Fisch (Selten)"}}]},
+            {"id": "recipe.2", "slug": "oat-soup", "name": {"eng": "Oat Soup", "deu": "Hafersuppe"},
+             "extra": [{"label": {"eng": "Ingredients"}, "value": {"eng": "Grains", "deu": "Getreide"}}]},
+        ]
+        tables = {"/search-index": [], "/crop": [], "/forage": [], "/critter": [trout], "/recipe": dishes,
+                  "/datasets/cooking": {"sections": [{"id": "dishes", "rows": [
+                      {"chef": 2, "dish": [{"ref": row["id"], "name": row["name"]}]} for row in dishes]}]},
+                  "/entities": dishes}
+
+        def fetch(path, **params):
+            self.assertNotIn("Fisch", repr(params))
+            self.assertNotIn("42", repr(params))
+            return {"status": "ok", "source": "fixture", "data": tables[path]}
+
+        slot = {"label": "Fisch", "quantity": 1, "grade": "rare", "alternatives": [{"id": trout["id"]}]}
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch.object(catalogue, "fetch", side_effect=fetch), \
+                patch.object(recipes, "plan", return_value={"status": "ok", "recipe_id": "recipe.1", "requirements": [slot]}):
+            args = {"uid": "42", "server": "sample", "ingredient_id": "Fisch", "language": "deu"}
+            _, bag = await server.mcp.call_tool("find_dishes_from_my_bag", args)
+            _, discovery = await server.mcp.call_tool("plan_dish_discoveries", args)
+        for answer in (bag, discovery):
+            self.assertEqual([dish["name"] for dish in answer["dishes"]], ["Forellensuppe"])
+            self.assertEqual(answer["menu"]["ingredient_id"], "Fisch")
+            self.assertEqual(answer["ingredient"]["examples"][0]["where_to_get"],
+                             [{"label": "Lebensraum", "detail": "Beispielfluss"}])
+        self.assertEqual(bag["dishes"][0]["check_grades_for"], [{"ingredient": "Fisch", "grade": "rare"}])
+        self.assertNotEqual(bag["dishes"][0]["stock_status"], "covered_by_recorded_counts")
 
     async def test_pantry_without_counted_stock_can_answer_locally(self):
         with patch("petit_mcp.catalogue.fetch") as lookup:

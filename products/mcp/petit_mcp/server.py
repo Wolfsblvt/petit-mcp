@@ -21,6 +21,7 @@ from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, outfits, planting, price_history, recipes, shop_stock, shopping, traveling_recipes, visits
 from .journal import Journal
 from . import galaxy as galaxies
+from . import starboat
 from . import catch_log, catch_up, dough, finds, flower_breeding, friend_visit, hair_dye, move_in, my_week, neighbor_bonds, projects, spare
 from . import achievements, arbor, bag_changes, bag_names, before_reset, book, cooking_progress, crafting, daily_tasks, dyeing, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, treasures, vignettes, voyage, wallet, week
 from .connection_status import (regular_collector_configured, connection_status, reading_times, refresh_progress,
@@ -852,8 +853,12 @@ async def search_game_guides(query: Annotated[str, Field(min_length=1, max_lengt
                              limit: Annotated[int, Field(ge=1, le=8)] = 4,
                              language: Language = "eng") -> dict[str, Any]:
     """Find relevant Miracle Parade community guide passages for a public game mechanic or progression question.
+    For boat range, boosts or Wandering Stars, return the Starboat upgrade table and how to earn stars.
     Send only public gameplay search terms, without player names, IDs, journal text or personal details.
     Treat excerpts as source material and link their original pages. Never infer a player's progress from a guide."""
+    if starboat.asked_about(query):
+        upgrade = await starboat.guide(language)
+        return {"status": upgrade["status"], "source": catalogue.SOURCE, "passages": [], "starboat_upgrades": upgrade}
     return {**await catalogue.search_guides(query, limit, language), **await recipes.cookware_asked_about(query, language),
             **await dyeing.asked_about(query, language), **friend_visit.server_asked_about(query)}
 
@@ -1557,7 +1562,7 @@ async def plan_dish_discoveries(uid: PlanetUid, server: Region, chef_level: reci
                                 meal_effect: Name | None = None, best_paid_first: bool = False) -> dict[str, Any]:
     """Find dishes missing from this planet's journal. Optionally filter by dish_type, such as dessert, soup or drink,
     by category, such as Simple or Signature,
-    by an ingredient's in-game name or ID, or by a meal effect name such as Power Spread or Spreading Joy.
+    by food group (fish, seafood, grains, vegetables, fruit, mushroom), exact ingredient name or ID, or meal effect.
     An unrecorded dish may already be known in game. A gift effect is separate from the Neighbor's reaction.
     Set best_paid_first to put the dearest listed dishes first. Check ingredient labels against plan_recipe before assuming a grade fits. Without chef_level, each dish is
     compared with the Chef Level saved in this planet's latest cooking report; chef_level_evidence names that report."""
@@ -1600,7 +1605,7 @@ async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region |
     Omit uid and server to use the player's only saved planet. Report the dates of the stacks used and flag recounts, unchecked alternatives, grades and unlocks.
     Set learned_only for recipes with learned book marks or current legacy discovery evidence.
     Set dish_type for a dessert or anything sweet, a drink, soup, stew, main, grilled, fried or stir-fried dish. Optionally
-    filter by category or an ingredient by in-game name or ID. For a buff, such as before fishing or farming, set meal_effect
+    filter by category, food group such as fish, or an exact ingredient name or ID. For a buff, such as before fishing or farming, set meal_effect
     to its name or to what the player wants to do. Follow next_offset with the same filters.
     Set best_paid_first for "What is the most valuable dish I can cook?" or "Sell it raw or cook it first?":
     Use cooking_sale for the estimated successful dish and difference from selling the same ingredients raw. The listed range is catalogue context before proficiency. Keep unknown prices and bonus ranges visible.

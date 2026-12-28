@@ -65,7 +65,7 @@ enum PantryLookup {
     }
 
     static let discover = Tool(name: "plan_dish_discoveries", title: "Which new dish should I try?",
-        description: "Suggest dishes without bag counts. Filter by dish_type (Dessert, Drink, Soup…) or an ingredient name with language, or set best_paid_first to see higher listed prices first. Optionally filter by an activity or effect name in meal_effect. Rank wanted dishes within confirmed conditions and leave out discoveries from this planet’s Dishes notes. Eight per page. Use a returned slug with lookup_cooking_recipe.",
+        description: "Suggest dishes without bag counts. Filter by dish_type (Dessert, Drink, Soup…), a food group such as fish, or a specific ingredient name with language. Set best_paid_first to see higher listed prices first. Filter by an activity or effect with meal_effect. Leave out discoveries from this planet’s Dishes notes. Eight per page. Use a returned slug with lookup_cooking_recipe.",
         inputSchema: ["type": "object", "additionalProperties": false,
                       "properties": ["chef_level": ["type": "integer", "minimum": 1],
                                      "language": CatalogueLanguage.schema, "ingredient": ingredientSchema, "dish_type": typeSchema,
@@ -98,7 +98,7 @@ enum PantryLookup {
         else {
             let given = filters.removeValue(forKey: "browse") ?? .bool(false)
             guard case .bool(let requested) = given else { throw MCPError.invalidParams("Use true or false for browse.") }
-            browsing = .bool(requested || said != nil || paid || type != nil || filters["meal_effect"] != nil)
+            browsing = .bool(requested || said != nil || paid || type != nil || filters["meal_effect"] != nil || filters["ingredient"] != nil)
         }
         guard case .bool(let browse) = browsing,
               filters.keys.allSatisfy({ ["chef_level", "cookware", "ingredient", "meal_effect", "offset"].contains($0) }),
@@ -129,21 +129,26 @@ enum PantryLookup {
             mealEffect = name.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         var ingredient: CookingIngredient?
+        var group: (ids: Set<String>, notes: [String])?
         if let value = arguments["ingredient"] {
             guard case .string(let query) = value, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                throw MCPError.invalidParams("Give an ingredient name or a crop, forage or critter ID.")
+                throw MCPError.invalidParams("Give a food group, an ingredient name or a crop, forage or critter ID.")
             }
-            let options: [CookingIngredient]
-            if sample && discoveries { options = CookingIngredient.sample }
-            else { options = try await guide.menuIngredients(language: language) }
-            guard let match = CookingIngredient.resolve(query, among: options) else {
-                let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-                let exact = options.filter { $0.matchesName(term) }
-                let candidates = (exact.isEmpty ? options.filter { $0.name.localizedCaseInsensitiveContains(term) } : exact).prefix(8)
-                guard !candidates.isEmpty else { return "No exact ingredient match. Try its in-game name or catalogue ID." }
-                return "Which ingredient did you mean? " + candidates.map { "\($0.name) [\($0.id)]" }.joined(separator: ", ")
+            if !sample && query.range(of: #"^(crop|forage|critter)\.[0-9]+$"#, options: .regularExpression) == nil {
+                group = try? await guide.ingredientGroup(query, language: language)
+                try Task.checkCancellation()
             }
-            ingredient = match
+            if group == nil {
+                let options = sample && discoveries ? CookingIngredient.sample : try await guide.menuIngredients(language: language)
+                guard let match = CookingIngredient.resolve(query, among: options) else {
+                    let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let exact = options.filter { $0.matchesName(term) }
+                    let candidates = (exact.isEmpty ? options.filter { $0.name.localizedCaseInsensitiveContains(term) } : exact).prefix(8)
+                    guard !candidates.isEmpty else { return "No exact ingredient or food group match." }
+                    return "Which ingredient did you mean? " + candidates.map { "\($0.name) [\($0.id)]" }.joined(separator: ", ")
+                }
+                ingredient = match
+            }
         }
         let now = Date.now
         var saidCounts: SaidCounts?
@@ -163,11 +168,12 @@ enum PantryLookup {
             else { table = try await guide.dishGuide(language: language) }
             if let choices = table.effectChoices(for: mealEffect) { return choices }
             let ideas = table.ideas(in: plan, chefLevel: level, cookware: station, ingredient: ingredient,
-                                    mealEffect: mealEffect, dishType: type, bestPaidFirst: paid, at: now)
+                                    mealEffect: mealEffect, dishType: type, bestPaidFirst: paid, at: now, groupRecipes: group?.ids)
             let page = ideas.dropFirst(offset).prefix(8)
             let source = sample ? "Sample menu" : "Miracle Parade"
             var lines = ["\(source) · \(ideas.count) dish ideas across all pages.",
                          "Matched to dated recipe-book observations and legacy Dishes notes. Unrecorded dishes may already be known. Check conditions and stock in game."]
+            if let group { lines += group.notes }
             if let evidence { lines.append(evidence.line) }
             if let warning = plan.recipeTimeWarning(at: now) { lines.append(warning) }
             if page.isEmpty { lines.append("No dish ideas on this page.") }
@@ -197,13 +203,14 @@ enum PantryLookup {
         if browse {
             menu = try await guide.menu(chefLevel: level, cookware: station, offset: offset, ingredient: ingredient,
                                         mealEffect: mealEffect, dishType: type, bestPaidFirst: paid,
-                                        plan: plan, learnedOnly: learnedOnly, language: language)
+                                        plan: plan, learnedOnly: learnedOnly, language: language, groupRecipes: group?.ids)
         }
         else { menu = .saved(in: plan) }
         if let choices = menu.effectChoices { return choices }
         var lines = [browse ? "Miracle Parade · \(menu.total) possible dishes across all pages."
                             : "Offline · \(menu.total) saved cooking goals, including completed ones."]
         lines.append("Compare these alternatives separately. Confirm your unlocks, Chef Level and cookware in game. Missing conditions are unconfirmed.")
+        if let group { lines += group.notes }
         if paid {
             lines.append("Short ingredient lists guide paging. Card estimates use the allocated stacks at normal prices and assume a successful cook. Check grades and today’s price.")
         }

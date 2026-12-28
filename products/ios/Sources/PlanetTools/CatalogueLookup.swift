@@ -57,7 +57,7 @@ enum CatalogueLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let guides = Tool(name: "search_game_guides", title: "Find a gameplay guide",
-        description: "Find Miracle Parade guides for Bond, progression, events or general Dough tips. For what sells best now use plan_earn_dough. Ask guide questions in English with plain game words. Only those words go to the catalogue. Summarize and link the original pages.",
+        description: "Find Miracle Parade guides for Bond, progression, events or Dough tips. For boat range, boosts or Wandering Stars, use the Starboat upgrade facts from the same tool. General guide search uses plain English game words. Summarize and link the original pages.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["query"],
                       "properties": ["query": ["type": "string", "minLength": 1, "maxLength": 200],
                                      "limit": ["type": "integer", "minimum": 1, "maximum": 8]]],
@@ -386,6 +386,9 @@ enum CatalogueLookup {
               (1...200).contains(query.trimmingCharacters(in: .whitespacesAndNewlines).count),
               case .int(let limit) = arguments["limit"] ?? .int(4), (1...8).contains(limit) else {
             throw MCPError.invalidParams("Enter a public gameplay question of up to 200 characters and an optional result limit from 1 to 8.")
+        }
+        if let upgrade = try await VoyageGuide.upgradeReport(query, reader: reader, language: GameLanguage.selected.rawValue) {
+            return upgrade
         }
         var clues = try await applianceMemo(query, language: GameLanguage.selected.rawValue, reader: reader).map { [$0] } ?? []
         if let server = ServerQuestion.answer(query) { clues.append(server) }

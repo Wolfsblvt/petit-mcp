@@ -11,7 +11,7 @@
         <summary>Dish filters</summary>
         <form id="menu-form">
           <fieldset id="counts" class="goal-choice">
-            <label for="ingredient">Ingredient name or ID</label>
+            <label for="ingredient">Food group, ingredient name or ID</label>
             <input id="ingredient" maxlength="300" placeholder="Any ingredient">
             <label>Chef Level <input id="chef" type="number" inputmode="numeric" min="1" step="1" placeholder="Any"></label>
             <label for="cookware">Cookware</label>
@@ -51,6 +51,7 @@
       </details>
       <div id="cooking"></div>
       <p id="menu-status" role="status"></p>
+      <div id="ingredient-sources" class="source" hidden></div>
       <div id="dishes" class="dish-list"></div>
       <fieldset id="pages" class="options goal-choice">
         <button type="button" id="previous">Previous dishes</button>
@@ -78,6 +79,19 @@
           byId("menu-status").textContent = "Couldn’t confirm this menu. Your previous results are still here.";
           return;
         }
+        if (data.status === "choose_ingredient") {
+          const candidates = (data.candidates ?? []).filter(item => isFoodID(item.id));
+          byId("menu-status").textContent = candidates.length ? "Choose an ingredient."
+            : "No matching food group or item. Try another name or an ID.";
+          const choices = candidates.map(item => {
+            const choice = element("button", item.name + " · " + item.id);
+            choice.type = "button";
+            choice.onclick = () => changeMenu(role, {...menu, ingredient_id: item.id}, cooking);
+            return choice;
+          });
+          byId("ingredients").replaceChildren(...choices);
+          return;
+        }
         render({structuredContent: data}, cooking);
         byId("menu-title").focus();
       });
@@ -101,24 +115,8 @@
       const effect = byId("meal-effect").value.trim();
       if (effect) filters.meal_effect = effect;
       else delete filters.meal_effect;
-      const apply = id => changeMenu(role, {...filters, ingredient_id: id}, cooking);
-      if (query && query === originalIngredient) return apply(menu.ingredient_id);
-      const food = /^(?:crop|forage|critter)\.[0-9]{1,24}$/;
-      if (!query || food.test(query)) return apply(query || null);
-      byId("menu-status").textContent = "Looking up the ingredient…";
-      callCardTool("match_catalogue_names", {language: menu.language, names: [query]}, data => {
-        const match = data?.matched?.[query];
-        if (food.test(match?.id)) return apply(match.id);
-        const candidates = (data?.unresolved?.find(item => item.name === query)?.candidates ?? []).filter(item => food.test(item.id));
-        byId("menu-status").textContent = candidates.length ? "Choose an ingredient."
-          : data?.status === "ok" ? "No exact match. Try another name or an ID." : "Couldn’t check ingredients. Try again.";
-        for (const item of candidates) {
-          const choice = element("button", item.name + " · " + item.id);
-          choice.type = "button";
-          choice.onclick = () => apply(item.id);
-          options.append(choice);
-        }
-      });
+      const ingredientID = query && query === originalIngredient ? menu.ingredient_id : query || null;
+      changeMenu(role, {...filters, ingredient_id: ingredientID}, cooking);
     }
 
     function offerSavedGoals(cooking) {
@@ -348,6 +346,10 @@
       byId("menu-status").textContent = dishes.length
         ? range + " of " + data.matching_or_unconfirmed
         : data.action || (data.status === "ok" ? "No dishes on this page. Try different filters." : "Menu unavailable. Try again later.");
+      const sources = byId("ingredient-sources");
+      sources.replaceChildren(...(data.ingredient?.examples ?? []).map(item =>
+        element("p", [item.name, ...item.where_to_get.map(fact => [fact.label, fact.detail].filter(Boolean).join(" · "))].join(" · "))));
+      sources.hidden = !sources.childElementCount;
       const rows = byId("dishes");
       rows.replaceChildren();
       appendDishes(rows, dishes, role, menu, editable, cooking);
@@ -356,6 +358,6 @@
       byId("next").hidden = data.next_offset == null;
       byId("previous").onclick = () => changeMenu(role, {...menu, offset: Math.max(0, menu.offset - menu.limit)}, cooking);
       byId("next").onclick = () => changeMenu(role, {...menu, offset: data.next_offset}, cooking);
-      byId("coverage").textContent = [data.coverage, data.recipe_coverage].filter(Boolean).join(" ");
+      byId("coverage").textContent = [data.coverage, data.ingredient?.coverage, data.recipe_coverage].filter(Boolean).join(" ");
     }
     </script>

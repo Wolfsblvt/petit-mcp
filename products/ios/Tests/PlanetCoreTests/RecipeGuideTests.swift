@@ -45,7 +45,7 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
             """
             status = 200
         } else if url.path == "/v1/crop", fields == ["langs": "eng"] {
-            body = #"[{"id":"crop.001","name":{"eng":"Pear"},"countsAs":[{"name":{"eng":"Fruit"}}]}]"#
+            body = #"[{"id":"crop.001","name":{"eng":"Pear"},"countsAs":[{"name":{"eng":"Fruit"}}],"extra":[{"label":{"eng":"Grows on"},"value":{"eng":"Sample Pear Tree"}}]}]"#
             status = 200
         } else if url.path == "/v1/critter", fields == ["langs": "eng"] {
             body = #"[{"id":"critter.1","name":{"eng":"Silver Trout"},"creatureClass":{"eng":"Freshwater Fish"},"cooksInto":[{"id":"recipe.1"}]}]"#
@@ -84,6 +84,9 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
             status = 200
         } else if url.path == "/v1/retrieve", fields == ["langs": "eng", "lang": "eng", "q": "bond", "limit": "4"] {
             body = ##"{"chunks":[{"title":"Sample Bond guide","path":"/guides/sample-bond","text":"Complete the sample Memo."},{"title":"Sample Bond levels","path":"/guides/sample-bond#levels","text":"Each level lists its Memo."},{"title":"Elsewhere","path":"//example.test/page","text":"Not a guide page."}]}"##
+            status = 200
+        } else if url.path == "/v1/datasets/upgrades", fields.count == 1 && fields["langs"] != nil {
+            body = #"{"sections":[{"id":"starboat","rows":[{"step":1,"upgrade":{"eng":"Sample Battery Pack"},"result":{"eng":"4 cells"},"cost":[{"qty":3,"name":{"eng":"Wandering Star"}}]}]}]}"#
             status = 200
         } else if url.path == "/v1/datasets/calendar", fields == ["langs": "eng"] {
             body = #"{"seasons":[{"start":"2026-12-01T06:00:00","end":"2027-01-01T05:59:59","season":"winter"}],"market":[{"start":"2026-12-08T06:00:00","end":"2026-12-15T05:59:59","groups":[{"crops":[{"eng":"Wheat"}]}]},{"start":"2026-12-15T06:00:00","end":"2026-12-22T05:59:59","groups":[{"crops":[{"eng":"Rice"}]}]}]}"#
@@ -528,6 +531,9 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(first.contains("slug: fruit-tart"), first)
         XCTAssertTrue(first.contains("Take pears"), first)
         XCTAssertTrue(first.contains("filter unconfirmed"), first)
+        let fruit = try await tools.perform("plan_dish_discoveries", argumentsJSON: #"{"ingredient":"fruit"}"#)
+        XCTAssertTrue(fruit.contains("Fruit Tart") && fruit.contains("Sample Pear Tree"), fruit)
+        XCTAssertFalse(fruit.contains("Orchard Soup"), fruit)
         let unchanged = try await journal.read(scope)
         XCTAssertEqual(plan, unchanged)
         let found = try await journal.recordCollection("Fruit Tart", category: .dishes, state: .discovered,
@@ -541,6 +547,17 @@ final class RecipeGuideTests: XCTestCase {
         let later = try await tools.perform("plan_dish_discoveries", argumentsJSON:
             #"{"chef_level":1,"cookware":"Oven","offset":1}"#)
         XCTAssertTrue(later.contains("No dish ideas on this page."), later)
+        await session.close()
+    }
+
+    func testBoatGuideReadsTheFixedUpgradeTable() async throws {
+        let session = try await LocalPlanetSession.openGuides(gradeReader: guide().reader)
+        let tools = try await session.catalogue()
+        let answer = try await tools.perform("search_game_guides", argumentsJSON:
+            #"{"query":"How do I get the boat to go further from my island, Sample Harbor?"}"#)
+        XCTAssertTrue(answer.contains("4 cells · 3 × Wandering Star"), answer)
+        XCTAssertTrue(answer.contains("En Root Signs"), answer)
+        XCTAssertTrue(answer.contains("https://miracleparade.com/data/upgrades"), answer)
         await session.close()
     }
 
@@ -736,8 +753,8 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(fish.contains("Silver Trout · Cooking link"), fish)
         let ambiguous = try await tools.perform("plan_dish_discoveries", argumentsJSON: #"{"ingredient":"Fig"}"#)
         XCTAssertTrue(ambiguous.contains("forage.80") && ambiguous.contains("forage.81"), ambiguous)
-        let offline = try? await tools.perform("find_dishes_from_my_bag", argumentsJSON: #"{"ingredient":"Berry"}"#)
-        XCTAssertNil(offline)
+        let named = try await tools.perform("find_dishes_from_my_bag", argumentsJSON: #"{"ingredient":"Berry"}"#)
+        XCTAssertTrue(named.contains("Berry · Listed ingredient option"), named)
         let after = try await book.read(scope)
         XCTAssertEqual(after, plan)
         await session.close()

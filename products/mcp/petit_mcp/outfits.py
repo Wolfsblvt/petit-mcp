@@ -176,7 +176,7 @@ def _have(piece: Piece, wardrobe: dict) -> bool:
 
 
 def _quote(look: list[Piece], wardrobe: dict, budget: Budget | None, currency: str | None,
-           fits: dict, *, name: str | None = None) -> dict:
+           fits: dict, *, name: str | None = None, suggestion: bool = False) -> dict:
     """Show every missing piece, even when its price or the player's ownership is unknown."""
     pieces, missing, unpriced = [], [], []
     totals = Counter()
@@ -198,19 +198,21 @@ def _quote(look: list[Piece], wardrobe: dict, budget: Budget | None, currency: s
             else:
                 unpriced.append(piece.name)
         pieces.append(row)
-    result = {"pieces": pieces, "missing": missing, "missing_shop_totals": dict(totals), "unpriced": unpriced}
-    slots = {p.slot for p in look}
-    needed = ("footwear",) if "one-piece" in slots else CORE
-    if missing_slots := [slot for slot in needed if slot not in slots]:
+    missing_slots = _open_slots(look)
+    partial = suggestion and bool(missing_slots or unpriced)
+    price_field = "listed_piece_subtotals" if partial else "missing_shop_totals"
+    result = {"pieces": pieces, "missing": missing, price_field: dict(totals), "unpriced": unpriced}
+    if missing_slots:
         result["open_slots"] = missing_slots
     if name:
         result["published_set"] = name
     if budget:
         cost = sum(totals.values())
-        result["within_budget"] = not unpriced and cost <= budget.amount
+        if not partial or cost > budget.amount:
+            result["within_budget"] = not unpriced and cost <= budget.amount
         if cost > budget.amount:
             result["at_least_short"] = cost - budget.amount
-        elif not unpriced:
+        elif not unpriced and not partial:
             result["remaining"] = budget.amount - cost
     return result
 
@@ -233,7 +235,7 @@ def _mix(items: dict[str, Piece], anchors: list[Piece], wardrobe: dict, budget: 
         if budget and (cost is None or cost > budget.amount):
             continue
         score = fits[piece.id][0]
-        if score > 0 or have or (budget and not anchors and not winter):
+        if score > 0 or have or (piece.slot in CORE and score == 0):
             options[piece.slot].append((piece, cost, score))
     chosen = list(anchors)
 
@@ -272,13 +274,13 @@ def _set_choices(sets: dict, anchors: list[Piece], words: set[str], fits: dict,
             matched = {word for p in look for word in p.styles + p.colors + p.materials if word in words}
             if not matched and not anchors and not ("winter" in words and score > 1) and not (budget and not words):
                 continue
-            rank = (len(matched), score, sum(_have(p, wardrobe) for p in look))
+            rank = (not _open_slots(look), len(matched), score, sum(_have(p, wardrobe) for p in look))
             ranked.append((rank, name, look))
     ranked.sort(key=lambda row: row[0], reverse=True)
     suggested, outside = [], []
     for _, name, look in ranked:
-        quote = _quote(look, wardrobe, budget, currency, fits, name=name)
-        if quote.get("within_budget") is False:
+        quote = _quote(look, wardrobe, budget, currency, fits, name=name, suggestion=True)
+        if budget and quote.get("within_budget") is not True:
             if quote["unpriced"] and not anchors:
                 continue
             if not outside:
@@ -291,6 +293,12 @@ def _set_choices(sets: dict, anchors: list[Piece], words: set[str], fits: dict,
 def _conflict(look: list[Piece]) -> bool:
     slots = [p.slot for p in look]
     return len(slots) != len(set(slots)) or ("one-piece" in slots and ("bottoms" in slots or "top" in slots))
+
+
+def _open_slots(look: list[Piece]) -> list[str]:
+    slots = {p.slot for p in look}
+    needed = ("footwear",) if "one-piece" in slots else CORE
+    return [slot for slot in needed if slot not in slots]
 
 
 async def plan(*, feel: str | None = None, styles: list[str] | None = None, colors: list[str] | None = None,
@@ -394,10 +402,10 @@ async def plan(*, feel: str | None = None, styles: list[str] | None = None, colo
         result["set_to_check"] = outside[0]
     mix = _mix(items, anchors, wardrobe, budget, currency, fits, "winter" in words)
     if len(mix) > len(anchors):
-        result["mix"] = _quote(mix, wardrobe, budget, currency, fits)
+        result["mix"] = _quote(mix, wardrobe, budget, currency, fits, suggestion=True)
         for row in result["mix"]["pieces"]:
             if "suggested_because" not in row:
-                row["suggested_because"] = ["Already in your wardrobe" if row["have"] else "Fits the remaining budget"]
+                row["suggested_because"] = ["Already in your wardrobe" if row["have"] else "Fills a needed slot"]
     if not suggested and "mix" not in result:
         result["status"] = "no_match"
         result["action"] = "Try another style or color, a different budget, or name pieces you already have."

@@ -4352,16 +4352,24 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await deliver(id=request_id, result={"structuredContent": ideas})
                     await frame.get_by_text("Dish filters", exact=True).click()
                     await frame.get_by_label("Dish tier", exact=True).select_option("Signature")
-                    await frame.get_by_label("Ingredient name or ID").fill("Pear")
+                    ingredient_field = "Food group, ingredient name or ID"
+                    await frame.get_by_label(ingredient_field).fill("Fruit")
                     await frame.get_by_label("Chef Level", exact=True).fill("2")
                     await frame.get_by_label("Cookware", exact=True).fill("Oven")
                     await frame.get_by_role("button", name="Apply filters").click()
-                    request_id, args = await dish_request(2, "match_catalogue_names")
-                    assert args == {"language": "eng", "names": ["Pear"]}
+                    request_id, args = await dish_request(2, "plan_dish_discoveries")
+                    assert args["ingredient_id"] == "Fruit"
+                    await deliver(id=request_id, result={"structuredContent": {**ideas,
+                        "menu": {**menu, "ingredient_id": "Fruit", "chef_level": 2, "cookware": "Oven", "category": "Signature"},
+                        "ingredient": {"group": "Fruit", "examples": [{"name": "Pear", "where_to_get": [
+                            {"label": "Grows on", "detail": "Sample Pear Tree"}]}]}}})
+                    await frame.get_by_text("Pear · Grows on · Sample Pear Tree", exact=True).wait_for()
+                    await frame.get_by_text("Dish filters", exact=True).click()
+                    await frame.get_by_label(ingredient_field).fill("Pear")
+                    await frame.get_by_role("button", name="Apply filters").click()
                     pear = {"id": "forage.7", "name": "Pear"}
-                    await deliver(id=request_id, result={"structuredContent": {"status": "ok", "matched": {"Pear": pear}}})
                     request_id, args = await dish_request(3, "plan_dish_discoveries")
-                    assert args["ingredient_id"] == pear["id"] and args["chef_level"] == 2 and args["cookware"] == "Oven"
+                    assert args["ingredient_id"] == "Pear" and args["chef_level"] == 2 and args["cookware"] == "Oven"
                     assert args["category"] == "Signature"
                     filtered = {**menu, "ingredient_id": pear["id"], "chef_level": 2, "cookware": "Oven",
                                 "category": "Signature"}

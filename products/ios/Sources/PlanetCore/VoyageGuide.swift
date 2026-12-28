@@ -1,6 +1,56 @@
 import Foundation
 
 extension VoyageGuide {
+    /// Find a public Starboat upgrade answer without forwarding the player's wording.
+    public static func upgradeReport(_ query: String, reader: CatalogueReader, language: String) async throws -> String? {
+        let text = query.lowercased()
+        let words = text.split { !$0.isLetter }.map(String.init)
+        let phrase = " " + words.joined(separator: " ") + " "
+        let parts = ["battery pack", "akkupaket", "lumia booster", "lumia triebwerk", "propulseur lumia", "lumiapropulsor",
+                     "nitro lúmia", "propulsore lumia", "wandering star", "wandering stars", "wandernder stern",
+                     "wandernde sterne", "estrella viajera"]
+        let boats = ["starboat", "star boat", "sternenboot", "barca estelar", "barco estelar", "vaisseau stellaire",
+                     "bateau stellaire", "barca stellare", "звёздная лодка", "звездная лодка", "yıldız teknesi", "thuyền sao"]
+        let general = Set(["boat", "boot", "barco", "barca", "bateau", "navire", "nave", "лодка", "tekne", "thuyền"])
+        let upgrades = Set(["upgrade", "upgrades", "further", "farther", "range", "boost", "boosts", "booster", "battery",
+                            "verbessern", "reichweite", "weiter", "aufrüsten", "améliorer", "portée", "loin",
+                            "mejorar", "alcance", "lejos", "melhorar", "longe", "migliorare", "lontano",
+                            "улучшить", "дальность", "yükseltme", "menzil", "nâng", "xa"])
+        let named = boats.contains { phrase.contains(" " + $0 + " ") }
+        let unsegmented = ["เรือแห่งดวงดาว", "スターボート", "별하늘 조각배", "星空小舟", "旅行漂流星", "ルミアブースター"]
+        guard parts.contains(where: { phrase.contains(" " + $0 + " ") }) || unsegmented.contains(where: { text.contains($0) })
+                || (named && boats.contains(words.joined(separator: " ")))
+                || ((named || !general.isDisjoint(with: words)) && !upgrades.isDisjoint(with: words)) else { return nil }
+        let table = "https://miracleparade.com/data/upgrades"
+        let stars = "https://miracleparade.com/guides/islet-health-and-puzzles"
+        let earning = "Earn Wandering Stars by listening to Traveler’s Audio Logs at En Root Signs on Starsea Islets and solving their puzzles.\n" + stars
+        let data: CatalogueValue
+        do {
+            data = try await reader.read(CatalogueValue.self, path: "datasets/upgrades", route: "upgrades",
+                                         params: [], language: language, publicGuide: true)
+        } catch {
+            try Task.checkCancellation()
+            return "The Starboat upgrade table is unavailable.\n" + table + "\n\n" + earning
+        }
+        let rows = data["sections"]?.array?.first(where: { $0["id"]?.string == "starboat" })?["rows"]?.array ?? []
+        let steps = rows.compactMap { row -> (Int, String)? in
+            guard case .integer(let step)? = row["step"],
+                  let upgrade = row["upgrade"]?.localized(language), let result = row["result"]?.localized(language),
+                  let cost = row["cost"]?.array, !cost.isEmpty else { return nil }
+            let prices = cost.compactMap { item -> String? in
+                guard case .integer(let qty)? = item["qty"], qty > 0,
+                      let name = item["name"]?.localized(language) else { return nil }
+                return "\(qty) × \(name)"
+            }
+            guard prices.count == cost.count else { return nil }
+            return (step, "\(step). \(upgrade) · \(result) · " + prices.joined(separator: " + "))
+        }.sorted { $0.0 < $1.0 }
+        var lines = ["Starboat upgrades · Miracle Parade", table] + steps.map { $0.1 }
+        if steps.isEmpty || steps.count != rows.count { lines.append("Some upgrade steps could not be read. Check the source table.") }
+        lines += ["Check your current step in game. The table gives cells and charges and leaves their effects in play unspecified.", earning]
+        return lines.joined(separator: "\n")
+    }
+
     /// A choice keeps the chart verdict, the player's reasons and the packing advice together.
     public struct Choice: Sendable {
         public let destination: Destination
