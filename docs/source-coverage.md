@@ -223,7 +223,7 @@ The December 20 [Miracle Parade gift guide](https://miracleparade.com/guides/nei
 
 ## Make room in your bag
 
-Ask “My bag is full. What can I let go of?” or “How do I get more room?” The second lists what each larger house adds to Storage. Both MCP servers use `review_bag_space` with your only known planet or the one you choose. You can also say what you counted in chat. Those counts replace matching saved counts for this answer alone.
+Ask “My bag is full. What can I let go of?” or “How do I get more room?” The second lists what each larger house adds to Storage. “What’s the most valuable thing I have?” ranks the counted stacks by their normal price. Only creatures have a published rarity, so other items are never called rare. Both MCP servers use `review_bag_space` with your only known planet or the one you choose. You can also say what you counted in chat. Those counts replace matching saved counts for this answer alone.
 
 The review sets aside the listed needs of open goals and one batch of each learned recipe. A batch already planned counts once. It shows the date, reasons and spare quantity for each recorded stack. A later gift or a future count calls for a check. A recipe summary can suggest ingredients even when exact quantities are unavailable. Check the actual card, grades and unlocks before cooking.
 

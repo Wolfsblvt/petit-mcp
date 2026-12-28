@@ -2999,7 +2999,8 @@ def application(settings: CommunitySettings, keys=None):
             return ask
         return treasures.answer(planet, await treasure_journals(player, planet), await journal.list(player),
                                 await creature_notes(player, planet),
-                                await journal.roster(player, planet.uid, planet.server) if planet else {})
+                                await journal.roster(player, planet.uid, planet.server) if planet else {},
+                                await journal.ingredient_counts(player, planet.uid, planet.server) if planet else [])
 
     @app.tool(title=friend_visit.TITLE, description=friend_visit.DESCRIPTION, annotations=READ_SOURCE)
     async def plan_friend_visit(part: friend_visit.Part = "hosting", language: Language = "eng",

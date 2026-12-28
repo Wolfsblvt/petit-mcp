@@ -2016,7 +2016,8 @@ def find_what_is_special(planet: PlanetRole | None = None) -> dict[str, Any]:
     if ask:
         return ask
     return treasures.answer(planet, _treasure_journals(book, planet), book.list_goals(), _creature_notes(book, planet),
-                            _planning_roster(book, planet.uid, planet.server) if planet else {})
+                            _planning_roster(book, planet.uid, planet.server) if planet else {},
+                            book.ingredient_counts(planet.uid, planet.server) if planet else [])
 
 
 @mcp.tool(title=friend_visit.TITLE, description=friend_visit.DESCRIPTION, annotations=READ_SOURCE)
