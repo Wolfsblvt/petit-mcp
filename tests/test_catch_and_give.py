@@ -52,6 +52,8 @@ NEIGHBOR_TABLE = [
      "dislikedGifts": [], "likedTags": {"value": None}, "dislikedTags": {"value": None}},
     {"id": "neighbor.5", "slug": "elm", "kind": "neighbor", "name": {"eng": "Elm"}, "lovedGifts": [], "likedGifts": [],
      "dislikedGifts": [], "likedTags": {"value": ["color:blue"]}, "dislikedTags": {"value": None}},
+    {"id": "neighbor.6", "slug": "fern", "kind": "neighbor", "role": "npc", "name": {"eng": "Fern the shopkeeper"},
+     "lovedGifts": [], "likedGifts": [], "dislikedGifts": [], "likedTags": {"value": None}, "dislikedTags": {"value": None}},
 ]
 BERRY = {"id": "crop.10", "slug": "sample-berry", "kind": "crop", "name": {"eng": "Sample Berry", "deu": "Probebeere"},
          "countsAs": [{"key": "berry", "name": {"eng": "Berry"}}, {"key": "red-fruit", "name": {"eng": "Red Fruit"}},
@@ -219,6 +221,8 @@ class WhoWouldLikeThis(FixtureJournal):
         self.assertEqual((lines["Cove"]["reaction"], lines["Cove"]["why"]), ("disliked", [{"basis": "listed_disliked"}]))
         self.assertEqual(answer["no_listed_reaction"], ["Elm"])
         self.assertEqual(answer["no_preferences_published"], ["Dawn"])
+        self.assertNotIn("Fern the shopkeeper", str(answer))
+        self.assertIn("Give planet", answer["next"])
         self.assertNotIn("on_your_planet", answer)
         self.assertEqual({tag["tag"] for tag in answer["item"]["traits"]}, {"color:red", "plant:berry", "plant:red-fruit", "plant:fruit"})
 

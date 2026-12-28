@@ -262,7 +262,9 @@ async def who_likes(text: str, language: str, roster: dict | None = None, gifted
         if mine is not None:
             local.append(line)
         elif verdict["reaction"] == "unknown":
-            (unmatched_prefs if line["preferences_published"] else no_prefs).append(line["name"])
+            # Shopkeepers and other staff have no gift preferences. Naming them here reads as if they might take one.
+            if line["preferences_published"] or entry.get("role") != "npc":
+                (unmatched_prefs if line["preferences_published"] else no_prefs).append(line["name"])
         else:
             known.append(line)
     local.sort(key=_order)
@@ -271,6 +273,8 @@ async def who_likes(text: str, language: str, roster: dict | None = None, gifted
               "neighbors": known,
               "no_listed_reaction": sorted(n for n in unmatched_prefs if n),
               "no_preferences_published": sorted(n for n in no_prefs if n)}
+    if roster is None and not practice:
+        result["next"] = "Give planet, when one is known, to put its Neighbors first with their Favor and today's reported gifts."
     if roster is not None:
         result["on_your_planet"] = local
         result["roster"] = {"status": roster.get("status"), "observed_at": roster.get("observed_at"),
