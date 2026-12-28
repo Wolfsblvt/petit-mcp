@@ -88,6 +88,14 @@ On 28 December 2026 the Petit Planet Lead asked that a postcard carry no hidden 
 
 Both servers choose a book's pages and check its size from the stored picture sizes, then read only the chosen originals. Each player also has their own share of the waiting space, and a full shelf asks the newcomer to wait rather than discarding another player's file.
 
+### Speak the player's language, starting with German
+
+On 28 December 2026 Wolf chose German as the app's second language because he can judge it himself, and asked for clean support for several languages so the large ones can follow. The app, its extensions and the shared Swift code therefore carry a table per language, and an offline check reports texts without a translation. The app's language and the game's language are separate choices, because a player may play in English and read German.
+
+What a player reads and what a tool returns are two wordings of one result. Tool replies, saved data and exports keep their stable English, so assistants, card files and earlier journals continue to work. Translating those replies afterwards was the alternative. It would have needed a model or a sentence parser, and either could change a number or a caveat. The cost is that each planner words its result once for tools and once for the player. A change to the journal runs once and is worded from what it saved.
+
+[Localizing Dear Little Planet](ios-localization.md) explains how to add a language.
+
 ### Give Planet Journal a face
 
 The first sunrise over an open journal caught the mood, but Wolf wanted a cuter connection to the planet. He chose Sprout with the wider orbit. The ring makes the smiling sunrise read as a little planet even at Home Screen size. The [drawing](../brand/bundle/planet-journal/assets/icon-application/universal.svg) is original to the companion and uses no game artwork.
