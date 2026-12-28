@@ -2924,7 +2924,7 @@ final class JournalNavigationTests: XCTestCase {
         words.tap()
         let memory = "The lanterns lit up the path at dusk."
         words.typeText(memory)
-        let privacy = app.switches["Just for me"].firstMatch
+        let privacy = app.switches["Just for you"].firstMatch
         for _ in 0..<4 where !privacy.isHittable { app.swipeUp() }
         XCTAssertTrue(privacy.isHittable, app.debugDescription)
         privacy.tap()

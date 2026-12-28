@@ -492,7 +492,7 @@ struct DatedPages: View {
             }
             Text(page.date.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
             if let place = page.place { Text(place).foregroundStyle(.secondary) }
-            if !page.allowsRecall { Text("Just for me").font(.footnote) }
+            if !page.allowsRecall { Text("Just for you").font(.footnote) }
         }
     }
 
@@ -718,7 +718,7 @@ private struct PictureTextSearch: View {
                             .frame(maxHeight: 180)
                         Text(hit.page.date.formatted()).font(.caption)
                         if !hit.page.title.isEmpty { Text(hit.page.title) }
-                        if !hit.page.allowsRecall { Text("Just for me").font(.caption) }
+                        if !hit.page.allowsRecall { Text("Just for you").font(.caption) }
                     }
                 }
                 .accessibilityIdentifier("journal-picture-match")
@@ -775,7 +775,7 @@ private struct PictureGallery: View {
                         }
                         Text(page.date.formatted(date: .abbreviated, time: .omitted)).font(.caption)
                         if let place = page.place { Text(place).font(.caption) }
-                        if !page.allowsRecall { Text("Just for me").font(.caption.weight(.semibold)) }
+                        if !page.allowsRecall { Text("Just for you").font(.caption.weight(.semibold)) }
                         Button("Open page") { editing = page }
                             .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
                             .accessibilityLabel("Open page \(page.title) from \(page.date.formatted())")
@@ -994,7 +994,7 @@ private struct IdeaPageLabel: View {
             Text(page.title.isEmpty ? "Untitled idea" : page.title).font(.headline)
             if let label = page.ideaLabel { Text(label).font(.subheadline) }
             if let place = page.place { Text(place).font(.footnote) }
-            if !page.allowsRecall { Text("Just for me").font(.footnote) }
+            if !page.allowsRecall { Text("Just for you").font(.footnote) }
         }
         .accessibilityElement(children: .combine)
     }
@@ -1043,7 +1043,7 @@ private struct PageContent: View {
                 if voice != .agent { Text(correction) }
                 else { Text("Open the page to read the correction.") }
             }
-            if !page.allowsRecall { Text("Just for me").font(.footnote.bold()) }
+            if !page.allowsRecall { Text("Just for you").font(.footnote.bold()) }
         }
         .padding(.vertical, 6)
         .textSelection(.enabled)
@@ -1552,7 +1552,7 @@ struct JournalKeepsakeView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(heading(page)).font(.headline)
                     Text((page.happenedAt == nil ? "Saved " : "") + page.date.formatted(date: .abbreviated, time: .omitted)
-                         + (page.allowsRecall ? "" : " · Just for me"))
+                         + (page.allowsRecall ? "" : " · Just for you"))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -2117,8 +2117,7 @@ struct WriteMemoryPage: View {
                              : "The journal keeps its own copy of each selected picture on this device.")
                     }
                     Section {
-                        Toggle(goalMoment != nil || checkpoint?.draftGoalID != nil ? "Just for me" : "Just for you",
-                               isOn: $privatePage)
+                        Toggle("Just for you", isOn: $privatePage)
                     } footer: { Text("Private pages stay in your book and are excluded from future assistant searches.") }
                     if let problem { Text(problem) }
                     if draftFailure {
@@ -3614,7 +3613,7 @@ private struct PictureReunion: View {
                 Text(correction)
             }
         }
-        if !item.allowsRecall { Text("Just for me").font(.caption) }
+        if !item.allowsRecall { Text("Just for you").font(.caption) }
     }
 
     #if canImport(FoundationModels) && compiler(>=6.4)

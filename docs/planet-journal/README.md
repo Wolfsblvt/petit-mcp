@@ -389,7 +389,7 @@ These actions are in the iOS source preview. Open **Dear Planet** in Shortcuts, 
 
 Questions use what this device already has. Visit the creature and Neighbor guides and save a Starmigo display when you want to have readings to hand. Catch answers use the phone’s hour and the saved catalogue. Gift answers use saved bag counts and any roster in the selected plan. Check current conditions, gifts and prices in game before acting.
 
-For catches or visits, leave **Planet** empty when you have one saved planet. Use **Personal** for the device plan, or give the saved planet name. If two names match, use the full label shown in the app, including **Files** or **Planet Card**. Notes go to your personal journal unless you choose a planet. They start as **Just for me**. Finishing a goal searches saved plans when **Planet** is empty and needs a unique title match. To undo, open the goal, turn off **Completed**, and save.
+For catches or visits, leave **Planet** empty when you have one saved planet. Use **Personal** for the device plan, or give the saved planet name. If two names match, use the full label shown in the app, including **Files** or **Planet Card**. Notes go to your personal journal unless you choose a planet. They start as **Just for you**. Finishing a goal searches saved plans when **Planet** is empty and needs a unique title match. To undo, open the goal, turn off **Completed**, and save.
 
 The phone running the action has to be unlocked. Siri phrasing, lock-screen behavior and the button under the answer still need a device check.
 
@@ -407,7 +407,7 @@ In development builds with **A step of your own** in Today, tap **Add your own**
 
 Finish the first goal directly from its recommendation. With a time budget, the button shows how much time will remain after subtracting that goal’s estimate. Adjust **Minutes for this visit** if it took longer or less time. Your usual budget stays the same. **Undo finish** reopens the most recent goal and restores the previous visit time unless you’ve changed it. You can also reopen completed goals from the play plan.
 
-After you finish a saved goal, tap **Keep this moment** to write a page, add pictures, or both. The page goes in the same journal as the goal. Turn on **Just for me** to keep it out of Sprout’s recall. Find it again under **Story so far** on the goal or follow **Play goals for this page** from the journal. You can also carry on playing. The offer itself creates no draft, and reopening the goal keeps any page you saved.
+After you finish a saved goal, tap **Keep this moment** to write a page, add pictures, or both. The page goes in the same journal as the goal. Turn on **Just for you** to keep it out of Sprout’s recall. Find it again under **Story so far** on the goal or follow **Play goals for this page** from the journal. You can also carry on playing. The offer itself creates no draft, and reopening the goal keeps any page you saved.
 
 In chat, tell Sprout “I finished the lantern path. Put it in my journal.” Sprout can mark the matching goal finished and save a page with it. When only part of the request succeeds, Sprout reports what was saved.
 
