@@ -215,10 +215,16 @@
 
     function giftHint(stop, showTiming = true) {
       const gift = giftAdvice(stop, showTiming);
+      const reading = stop.reported_bond;
+      const days = reading?.bond_age_days;
+      const age = days === 0 ? "less than a day old" : Number.isInteger(days)
+        ? days + (days === 1 ? " day old" : " days old") : "observation time unknown";
+      const evidence = Number.isInteger(reading?.bond_level) ? `Bond ${reading.bond_level} · ${age}.`
+        : reading?.bond_source || "";
       const bond = stop.next_bond;
-      if (bond?.status !== "listed" || !bond.requirements?.length) return gift;
-      const memo = `Next listed Bond Memo at level ${bond.target_bond_level} · ${bond.requirements.join(" / ")}. Check the current Memo in game.`;
-      return [gift, memo].filter(Boolean).join(" ");
+      const memo = bond?.status === "listed" && bond.requirements?.length
+        ? `Next listed Bond Memo at level ${bond.target_bond_level} · ${bond.requirements.join(" / ")}. Check the current Memo in game.` : "";
+      return [gift, evidence, memo].filter(Boolean).join(" ");
     }
 
     function giftAdvice(stop, showTiming) {

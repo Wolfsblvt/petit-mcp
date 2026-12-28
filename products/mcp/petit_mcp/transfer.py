@@ -28,11 +28,13 @@ from .recipes import CraftingList
 from .visits import DayGift, Visit
 
 MARKETS = ("shop", "crop_list", "seed_list")
-PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 33))
+PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 34))
 READING_FORMATS = ("petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4")
 
 
 def neighbor_report_format(reports: list[dict]) -> str:
+    if any(row["report"]["type"] == "bond" for row in reports):
+        return "petit-player-v33"
     return "petit-player-v26" if any(row["report"]["type"] == "snowfall" for row in reports) else "petit-player-v25"
 
 
@@ -40,6 +42,8 @@ def portable_neighbor_reports(backup: dict) -> list[neighbor_reports.Entry]:
     entries = TypeAdapter(list[neighbor_reports.Entry]).validate_python(backup["neighbor_reports"])
     if backup["format"] == "petit-player-v25" and any(entry.report.type == "snowfall" for entry in entries):
         raise ValueError("Snowfall reports require a version 26 player backup.")
+    if backup["format"] != "petit-player-v33" and any(entry.report.type == "bond" for entry in entries):
+        raise ValueError("Bond reports require a version 33 player backup.")
     return entries
 
 
@@ -48,8 +52,11 @@ def neighbor_report_packet(reports: list[dict]) -> dict:
     empty = ("goals", "observations", "crop_watches", "ingredient_counts", "collection_entries", "home_price_history",
              "home_stock_history", "neighbor_visits", "journal_pages", "saved_task_boards", "recipe_book_entries",
              "museum_donations", "journal_taken_back", "cooking_reports", "neighbor_gift_days")
-    return {"format": neighbor_report_format(reports), "exported_at": now(), "markets": {}, "play_preferences": {},
-            **{name: [] for name in empty}, "neighbor_reports": reports}
+    packet = {"format": neighbor_report_format(reports), "exported_at": now(), "markets": {}, "play_preferences": {},
+              **{name: [] for name in empty}, "neighbor_reports": reports}
+    if packet["format"] == "petit-player-v33":
+        packet.update(crop_field_reports=[], told_planets=[], omnidex_counts=[])
+    return packet
 
 
 def crop_field_packet(reports: list[dict]) -> dict:
@@ -188,6 +195,9 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
         if omnidex_counts:
             backup.update(format="petit-player-v32", journal_taken_back=taken_back, cooking_reports=cooking_reports,
                           neighbor_gift_days=gift_days, neighbor_reports=interactions, crop_field_reports=crop_fields,
+                          told_planets=told_planets, omnidex_counts=omnidex_counts)
+        if neighbor_report_format(interactions) == "petit-player-v33":
+            backup.update(format="petit-player-v33", crop_field_reports=crop_fields,
                           told_planets=told_planets, omnidex_counts=omnidex_counts)
     else:
         if history and history != [price_history.reading(markets.get("shop"))]:

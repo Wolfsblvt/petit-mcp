@@ -3,6 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import AsyncMock, call, patch
+from uuid import uuid4
 
 from petit_mcp import bag_names, before_reset, neighbors, recipes, server
 from petit_mcp.journal import Journal
@@ -765,7 +766,7 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(opened["suggestions"][0]["favor_level"], 1)
             self.assertNotIn("pending_roster_at", opened)
 
-    async def test_packed_play_plan_keeps_the_next_bond_memo_from_the_roster(self):
+    async def test_packed_play_plan_uses_saved_bond_for_the_next_memo(self):
         role = {"uid": "42", "server": "test"}
         observed_at = "2026-03-01T10:00:00Z"
         resident = {"kind": "neighbor", "id": "neighbor.1", "slug": "fixture",
@@ -783,7 +784,15 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
                 patch("petit_mcp.catalogue.fetch", side_effect=public_data), \
                 patch.object(server, "get_market_observation", return_value={"status": "no_observation"}):
             server.journal().remember({"role": role, "observed_at": observed_at, "source": "fixture",
-                "facts": {"neighbors": {"entries": [{"name": "Fixture Neighbor", "favor_level": 2}]}}})
+                "facts": {"neighbors": {"entries": [{"name": "Fixture Neighbor", "favor_level": 7}]}}})
+            _, favor_only = await server.mcp.call_tool("plan_neighbor_gift_round", {
+                **role, "gifted_since": observed_at, "candidates": ["Fixture Neighbor"],
+            })
+            self.assertNotIn("next_bond", favor_only["suggestions"][0])
+            await server.mcp.call_tool("record_neighbor_report", {**role, "report_id": str(uuid4()), "report": {
+                "type": "bond", "neighbor": "Fixture Neighbor", "bond_level": 2,
+                "source": "player_report", "observed_at": observed_at,
+            }})
             _, play = await server.mcp.call_tool("what_should_i_do_next", {
                 **role, "gifted_since": observed_at, "pack_round_gifts": True,
             })
@@ -794,7 +803,8 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
         stop, = route["gift_stops"]
         self.assertIn("next_bond", stop)
         self.assertEqual(route["role"], role)
-        self.assertEqual(stop["favor_level"], 2)
+        self.assertEqual(stop["favor_level"], 7)
+        self.assertEqual(stop["reported_bond"]["bond_level"], 2)
         self.assertEqual(stop["next_bond"]["requirements"], ["The Orchard Bell"])
         self.assertEqual(stop["next_bond"]["target_bond_level"], 3)
         self.assertEqual(stop["next_bond"], standalone["suggestions"][0]["next_bond"])
@@ -1051,8 +1061,7 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             fetch.reset_mock()
             server.record_bag_counts(**role, counts={"crop.1": 1, "crop.2": 1})
             result = await server.what_should_i_do_next(**choices)
-            self.assertEqual(fetch.await_args_list, [call("/neighbor", langs="eng"),
-                                                    call("/datasets/bond-levels", langs="eng")])
+            self.assertEqual(fetch.await_args_list, [call("/neighbor", langs="eng")])
             route, bag = result["neighbor_round"], result["recorded_harvest"]
             self.assertEqual(route["remaining"], ["Vale", "Brook"])
             self.assertEqual([s["gift"]["id"] for s in route["gift_stops"]], ["crop.2", "crop.1"])

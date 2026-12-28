@@ -114,7 +114,7 @@ instructions = (
     "For gifts the player reports having given, use record_neighbor_visit with the actual planet, Neighbor and gift. "
     "If they give only a day such as yesterday, resolve the local date and time zone and use gifted_on with time_zone. "
     "Clarify an unknown date, time zone or planet. Record only gifts the player says they gave. Use list_neighbor_visits to recall prior reports. "
-    "Recall confirmed requests with list_neighbor_reports and record only the player's confirmed game observations with record_neighbor_report. Public Memo clues cannot establish current progress. "
+    "Recall with list_neighbor_reports. Use record_neighbor_report when asked to remember confirmed observations, including type=bond for a Neighbor's dated Bond level. "
     "List Snowfall reports with report_type=snowfall. Use planet and saved_report_id with plan_snowfall_keepsake or plan_snowfall_invitation to reuse one exact observation. "
     "Use gifted_since for an explicit gift round start. Lead with the round's roster_action, missing or older stock, and refresh_warnings before recommending gifts. "
     "Flag future_counts on the plan or stock_comparison before suggesting what to pack, cook or sell. Ask the player to check those observation times. "
@@ -1072,7 +1072,7 @@ async def find_item_uses(item_id: ItemId, language: Language = "eng", relation: 
 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None, language: Language = "eng",
-                              bond_level: Annotated[int, Field(ge=0, strict=True)] | None = None) -> dict[str, Any]:
+                              bond_level: ItemCount | None = None, planet: PlanetRole | None = None) -> dict[str, Any]:
     """What gift does this Neighbor like? Look one up by the name the player uses, including shopkeepers and other planet staff: who they are,
     birthday, encounter, voyage skills, secret recipe, BFF outfit, listed gifts and category preferences when available.
     pastimes answers what they do all day and at which hours, for a player who can't find them.
@@ -1080,12 +1080,24 @@ async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None,
     Explicit public candidate IDs are looked up at Miracle Parade for item traits, including color, material or dish type.
     Report catalogue_category_matches as catalogue category clues and category_hint_matches as dated guide clues. Preserve likes and avoids together. An unlisted reaction remains unknown. If the catalogue is
     unavailable, use any returned dated hints as general guidance. To check the saved bag, use plan_neighbor_gift_from_journal.
-    Pass bond_level only from the player or their screenshot to look up the published requirement for the next level."""
+    Uses the selected planet's saved Bond. Pass bond_level for a current player report for this answer only."""
+    book = journal()
+    role, choice = week.resolve_planet(planet, [] if planet else book.planning_roles())
+    if choice and bond_level is None:
+        return choice
+    saved = neighbor_reports.bond_reports(book.list_neighbor_reports(**role.model_dump())) if role else []
+    return await _neighbor_visit(slug, candidates, language, bond_level, saved)
+
+
+async def _neighbor_visit(slug, candidates, language, bond_level, saved=()) -> dict:
     plan = await neighbors.visit(slug, language, candidates)
+    bond = neighbors.visit_bond(slug, plan.get("neighbor"), saved, bond_level)
+    if bond.get("bond_source"):
+        plan["reported_bond"] = bond
     if plan["status"] == "ok" and not sample_active.get() and (neighbor_id := plan["neighbor"].get("id")):
         plan["pastimes"] = await neighbors.pastimes(neighbor_id, language)
-        if bond_level is not None:
-            plan["next_bond"] = await reference_tables.next_bond_requirement(neighbor_id, bond_level, language)
+        if bond["bond_level"] is not None:
+            plan["next_bond"] = await reference_tables.next_bond_requirement(neighbor_id, bond["bond_level"], language)
     return plan
 
 
@@ -1114,7 +1126,7 @@ async def show_neighbor_gift_comparison(slug: str, candidates: list[ItemId] | No
     the comparison does not read or change the player's bag or record a visit. Keep the chat acknowledgement brief.
     If the player supplied their Bond level, include it to show the next listed requirement on the card.
     For a follow-up that changes the candidate list, keep the same Neighbor and reported Bond level unless corrected."""
-    return await plan_neighbor_visit(slug, candidates, language, bond_level)
+    return await _neighbor_visit(slug, candidates, language, bond_level)
 
 
 @mcp.tool(title="Whose friendship should I raise first?", description=neighbor_bonds.DESCRIPTION, annotations=READ_SOURCE)
@@ -1146,7 +1158,8 @@ async def plan_neighbor_invitation(planet: PlanetRole | None = None, galaxy: mov
         return {"warning": move_in.WARNING, **ask}
     roster = _planning_roster(book, **planet.model_dump()) if planet else {}
     home = _home(book, planet, galaxy)
-    result = await move_in.plan(roster, language, home.name, favorite, perk, progress)
+    saved = neighbor_reports.bond_reports(book.list_neighbor_reports(**planet.model_dump())) if planet else []
+    result = await move_in.plan(roster, language, home.name, favorite, perk, progress, saved=saved)
     return {**result, "galaxy_basis": home.note()}
 
 
@@ -1202,21 +1215,22 @@ def forget_neighbor_visit(uid: PlanetUid, server: Region, name: Name, visited_at
 @mcp.tool(annotations=READ_LOCAL)
 def list_neighbor_reports(uid: PlanetUid, server: Region, report_type: neighbor_reports.ReportKind | None = None,
                           report_id: UUID | None = None, name: Name | None = None) -> dict:
-    """Read confirmed Neighbor chats, requests and Snowfall progress on this planet. Read a report by ID before correcting it."""
+    """Read confirmed Neighbor chats, requests, Bond levels and Snowfall progress. Read by ID before correcting."""
     return {"reports": neighbor_reports.choose(journal().list_neighbor_reports(uid, server), report_type, report_id, name)}
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
 def record_neighbor_report(uid: PlanetUid, server: Region, report_id: UUID, report: neighbor_reports.Report,
                            replacing: neighbor_reports.Report | None = None) -> dict:
-    """On request save a confirmed chat, request or Snowfall report as seen in game. Reuse the ID for retries.
-    A correction needs the exact previous report as replacing. Keep the actual time or its known precision and source."""
+    """Remember a confirmed chat, request, Bond level or Snowfall report when asked. For any Neighbor use type=bond,
+    neighbor, bond_level, source and observed_at (with offset). Never save Card favor as Bond. Give newer readings
+    new IDs. Reuse the ID for retries. To correct a reading pass its exact previous report as replacing."""
     return journal().record_neighbor_report(neighbor_reports.Entry(uid=uid, server=server, report_id=report_id, report=report), replacing)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
 def forget_neighbor_report(uid: PlanetUid, server: Region, report_id: UUID, report_type: neighbor_reports.ReportKind) -> dict:
-    """Forget the exact chat or request report on the chosen planet when asked."""
+    """Forget the exact Neighbor report, including type=bond, on the chosen planet when asked."""
     return journal().forget_neighbor_report(uid, server, report_type, str(report_id))
 
 
@@ -1245,7 +1259,9 @@ def plan_neighbor_round(uid: PlanetUid, server: Region, candidates: visits.Candi
                         keep_order=keep_order, lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gifts)
     if later := book.later_gifts(uid, server, now):
         route["future_gifts"] = later
-    route["reported_open_requests"] = neighbor_reports.open_requests(book.list_neighbor_reports(uid, server))
+    rows = book.list_neighbor_reports(uid, server)
+    route["reported_open_requests"] = neighbor_reports.open_requests(rows)
+    neighbors.include_visit_bonds(route["suggestions"], neighbor_reports.bond_reports(rows))
     return {**route, **_card_warnings(roster)}
 
 
@@ -1278,7 +1294,8 @@ async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: v
     itinerary.update(_card_warnings(roster))
     if later := book.later_gifts(uid, server, now):
         itinerary["future_gifts"] = later
-    itinerary["reported_open_requests"] = neighbor_reports.open_requests(book.list_neighbor_reports(uid, server))
+    rows = book.list_neighbor_reports(uid, server)
+    itinerary["reported_open_requests"] = neighbor_reports.open_requests(rows)
     records, future_counts = bag_counts_at(book.ingredient_counts(uid, server), datetime.now(UTC))
     if future_counts:
         itinerary["future_counts"] = future_counts
@@ -1292,7 +1309,7 @@ async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: v
         itinerary.update(await gift_finder.bag_ideas(records, language, budget["reserved_counts"]))
     return await neighbors.pack_round(itinerary, records, language, times,
                                       history=book.latest_neighbor_gifts(uid, server, at=now), reserves=budget["reserved_counts"],
-                                      states=book.recipe_planning_evidence(uid, server),
+                                      states=book.recipe_planning_evidence(uid, server), bonds=neighbor_reports.bond_reports(rows),
                                       cookware=cooking_progress.report_view(book.cooking_reports(uid, server), None)["cookware"])
 
 
@@ -1354,7 +1371,8 @@ async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: 
     if budget.get("competing_goal_plan", {}).get("status", "ok") != "ok":
         return {**budget, "status": "goal_requirements_unavailable", "role": {"uid": uid, "server": server}}
     result = await neighbors.gift_from_records(slug, language, records, gift_times,
-                                               history=book.latest_neighbor_gifts(uid, server, at=datetime.now(UTC)), reserves=reserves)
+                                               history=book.latest_neighbor_gifts(uid, server, at=datetime.now(UTC)), reserves=reserves,
+                                               bonds=neighbor_reports.bond_reports(book.list_neighbor_reports(uid, server)))
     result["role"] = {"uid": uid, "server": server}
     if result["status"] == "ok":
         role, states = result["role"], book.recipe_planning_evidence(uid, server)
@@ -2950,7 +2968,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
         lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gift_reports,
         history=book.latest_neighbor_gifts(**roles[0], at=datetime.now(UTC)) if len(roles) == 1 and pack_round_gifts else None,
         recipe_states=book.recipe_planning_evidence(**roles[0]) if len(roles) == 1 and pack_round_gifts else None,
-        cookware=cooking_progress.report_view(cooking_reports, None)["cookware"])
+        cookware=cooking_progress.report_view(cooking_reports, None)["cookware"],
+        bonds=neighbor_reports.bond_reports(book.list_neighbor_reports(**roles[0])) if len(roles) == 1 and has_round else [])
     if birthday_plan is not None and future_counts:
         birthday_plan["future_counts"] = future_counts
     if neighbor_round is not None:

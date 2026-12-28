@@ -2829,9 +2829,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["stock_status"], "needs_bag_counts")
         self.assertEqual(result["refresh_warnings"]["planet_card"]["status"], "sign_in_required")
         aster = result["suggestions"][0]
-        self.assertEqual(aster["next_bond"]["requirements"], ["Aster’s first Memo"])
-        self.assertEqual(aster["next_bond"]["target_bond_level"], 3)
-        self.assertIn("Confirm current Bond", aster["next_bond"]["source_level"])
+        self.assertNotIn("next_bond", aster)
         self.assertNotIn("next_bond", result["suggestions"][1])
         self.assertEqual(len(limited["suggestions"]), 2)
         self.assertEqual(limited["eligible_count"], len(names) - 1)

@@ -58,7 +58,7 @@ from .server import (CALENDAR_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, GIFT
                      match_catalogue_names, narrow_creature_sighting, make_traveling_invitation, make_traveling_recipe,
                      open_traveling_invitation, pass_traveling_recipe,
                      compare_crops_to_plant, compare_recipe_book, get_chef_level_requirements, plan_crop_care, plan_furniture, plan_memo,
-                     plan_neighbor_visit,
+                     _neighbor_visit,
                      plan_recipe, search_catalogue, search_game_guides,
                      search_daily_tasks, show_game_calendar, show_neighbor_gift_comparison)
 
@@ -1887,7 +1887,7 @@ def application(settings: CommunitySettings, keys=None):
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=True,
             allowed_hosts=[public.netloc, "127.0.0.1:*", "localhost:*"], allowed_origins=[f"https://{public.netloc}"]))
 
-    for tool in (search_catalogue, match_catalogue_names, get_catalogue_entry, find_item_uses, plan_furniture, plan_recipe, plan_neighbor_visit,
+    for tool in (search_catalogue, match_catalogue_names, get_catalogue_entry, find_item_uses, plan_furniture, plan_recipe,
                  compare_crops_to_plant, compare_recipe_book, get_chef_level_requirements, plan_crop_care, plan_memo,
                  search_daily_tasks,
                  search_game_guides, get_game_calendar,
@@ -1901,6 +1901,18 @@ def application(settings: CommunitySettings, keys=None):
                  meta={"ui": {"resourceUri": CALENDAR_VIEW}})
     app.add_tool(get_launch_reward_rules, title="Find the in-game launch rewards", annotations=READ_LOCAL)
     app.add_tool(get_neighbor_wardrobe_guide, title="Clothing gifts, outfit suggestions and dyeing", annotations=READ_LOCAL)
+
+    @app.tool(annotations=READ_SOURCE)
+    async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None, language: Language = "eng",
+                                  bond_level: ItemCount | None = None, planet: PlanetRole | None = None) -> dict:
+        """Find a Neighbor's gifts, pastimes and next Bond requirement. Uses saved Bond on the selected planet.
+        Pass candidate item IDs to compare gifts or bond_level for a current player report for this answer only."""
+        player = player_subject()
+        role, choice = week.resolve_planet(planet, [] if planet else await journal.planning_roles(player))
+        if choice and bond_level is None:
+            return choice
+        rows = await journal.list_neighbor_reports(player, **role.model_dump()) if role else []
+        return await _neighbor_visit(slug, candidates, language, bond_level, neighbor_reports.bond_reports(rows))
 
     @app.tool(annotations=READ_SOURCE, description=voyage.DESCRIPTION)
     async def plan_starsea_voyage(report: voyage.Report | None = None, planet: PlanetRole | None = None,
@@ -2103,7 +2115,8 @@ def application(settings: CommunitySettings, keys=None):
             "The player chooses each label. Ask which market belongs to a planet if you need that relationship.\n\n"
             "Use list_shared_neighbor_rosters and plan_neighbor_round to plan from names on a separately shared Planet Card. "
             "Use plan_neighbor_chats with the player's game reset, and list_neighbor_reports for confirmed request or conversation history. "
-            "Use record_neighbor_report on request with the observed game status, source and known time. "
+            "Use record_neighbor_report on request with the observed game facts, source and time. Use type=bond "
+            "to remember a Neighbor’s Bond level. Card favor is separate. "
             "Use plan_neighbor_gift_round to pack gifts for that itinerary from the planet's recorded bag. "
             "Use get_neighbor_wardrobe_guide to explain clothing gifts, outfit suggestions and dyeing rules with dated sources. For hair colors use plan_hair_dye. "
             "For birthdays, use plan_resident_birthdays with the date shown in game. "
@@ -2179,14 +2192,16 @@ def application(settings: CommunitySettings, keys=None):
     @app.tool(annotations=READ_LOCAL)
     async def list_neighbor_reports(uid: PlanetUid, server: Region, report_type: neighbor_reports.ReportKind | None = None,
                                     report_id: UUID | None = None, name: Name | None = None) -> dict:
-        """Read confirmed chats, requests and Snowfall progress for one planet. Read a report by ID before correcting it."""
+        """Read confirmed chats, requests, Bond levels and Snowfall progress. Read by ID before correcting."""
         rows = await journal.list_neighbor_reports(player_subject(), uid, server)
         return {"reports": neighbor_reports.choose(rows, report_type, report_id, name)}
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def record_neighbor_report(uid: PlanetUid, server: Region, report_id: UUID, report: neighbor_reports.Report,
                                      replacing: neighbor_reports.Report | None = None) -> dict:
-        """On request save a confirmed chat, request or Snowfall report. Use the same ID for retry and the exact previous report for correction."""
+        """Remember a confirmed chat, request, Bond level or Snowfall report when asked. For any Neighbor use type=bond,
+        neighbor, bond_level, source and observed_at (with offset). Never save Card favor as Bond. Give newer readings
+        new IDs. Reuse the ID for retries. To correct a reading pass its exact previous report as replacing."""
         player = player_subject(write=True)
         entry = neighbor_reports.Entry(uid=uid, server=server, report_id=report_id, report=report)
         result, = await journal.record_neighbor_reports(player, [entry], replacing)
@@ -2199,7 +2214,7 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_LOCAL)
     async def export_neighbor_reports(uid: PlanetUid, server: Region) -> dict:
-        """Return this planet's chat, request and Snowfall evidence as a portable player backup for private use."""
+        """Return this planet's chat, request, Bond and Snowfall evidence as a portable player backup for private use."""
         return transfer.neighbor_report_packet(await journal.list_neighbor_reports(player_subject(), uid, server))
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
@@ -2238,7 +2253,9 @@ def application(settings: CommunitySettings, keys=None):
                             keep_order=keep_order, lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gifts)
         if later := await journal.later_gifts(player, uid, server, now):
             route["future_gifts"] = later
-        route["reported_open_requests"] = neighbor_reports.open_requests(await journal.list_neighbor_reports(player, uid, server))
+        rows = await journal.list_neighbor_reports(player, uid, server)
+        route["reported_open_requests"] = neighbor_reports.open_requests(rows)
+        neighbors.include_visit_bonds(route["suggestions"], neighbor_reports.bond_reports(rows))
         return route
 
     @app.tool(annotations=READ_SOURCE)
@@ -2268,7 +2285,8 @@ def application(settings: CommunitySettings, keys=None):
         itinerary.update(roster_refresh_warnings(await journal.latest_card(player, uid, server), roster))
         if later := await journal.later_gifts(player, uid, server, now):
             itinerary["future_gifts"] = later
-        itinerary["reported_open_requests"] = neighbor_reports.open_requests(await journal.list_neighbor_reports(player, uid, server))
+        rows = await journal.list_neighbor_reports(player, uid, server)
+        itinerary["reported_open_requests"] = neighbor_reports.open_requests(rows)
         records, future_counts = bag_counts_at(await journal.ingredient_counts(player, uid, server), datetime.now(UTC))
         if future_counts:
             itinerary["future_counts"] = future_counts
@@ -2284,6 +2302,7 @@ def application(settings: CommunitySettings, keys=None):
                                           history=await journal.latest_neighbor_gifts(player, uid, server, at=now),
                                           reserves=budget["reserved_counts"],
                                           states=await journal.recipe_planning_evidence(player, uid, server),
+                                          bonds=neighbor_reports.bond_reports(rows),
                                           cookware=cooking_progress.report_view(
                                               await journal.cooking_reports(player, uid, server), None)["cookware"])
 
@@ -3002,7 +3021,8 @@ def application(settings: CommunitySettings, keys=None):
         if budget.get("competing_goal_plan", {}).get("status", "ok") != "ok":
             return {**budget, "status": "goal_requirements_unavailable", "role": role}
         result = await neighbors.gift_from_records(slug, language, records, reports,
-                                                   history=await journal.latest_neighbor_gifts(player, uid, server, at=datetime.now(UTC)), reserves=reserves)
+                                                   history=await journal.latest_neighbor_gifts(player, uid, server, at=datetime.now(UTC)), reserves=reserves,
+                                                   bonds=neighbor_reports.bond_reports(await journal.list_neighbor_reports(player, uid, server)))
         if result["status"] == "ok":
             states = await journal.recipe_planning_evidence(player, uid, server)
             cookware = cooking_progress.report_view(await journal.cooking_reports(player, uid, server), None)["cookware"]
@@ -3302,7 +3322,9 @@ def application(settings: CommunitySettings, keys=None):
                 return {"warning": move_in.WARNING, **ask}
         roster = await journal.roster(player, **planet.model_dump()) if planet else {}
         home = await journal.home(player, planet, galaxy)
-        result = await move_in.plan(roster, language, home.name, favorite, perk, progress)
+        rows = await journal.list_neighbor_reports(player, **planet.model_dump()) if planet else []
+        result = await move_in.plan(roster, language, home.name, favorite, perk, progress,
+                                    saved=neighbor_reports.bond_reports(rows))
         return {**result, "galaxy_basis": home.note()}
 
     @app.tool(annotations=READ_LOCAL)
@@ -3948,6 +3970,7 @@ def application(settings: CommunitySettings, keys=None):
             gift_times = await journal.gift_reports(player, roles[0]["uid"], roles[0]["server"])
         roster, latest, gift_reports, gift_history, recipe_states = {}, [], None, None, None
         cooking_reports = []
+        bonds = []
         if len(roles) == 1:
             role = roles[0]
             roster = await journal.roster(player, role["uid"], role["server"])
@@ -3960,10 +3983,12 @@ def application(settings: CommunitySettings, keys=None):
             if pack_round_gifts:
                 recipe_states = await journal.recipe_planning_evidence(player, role["uid"], role["server"])
                 cooking_reports = await journal.cooking_reports(player, role["uid"], role["server"])
+            if has_round:
+                bonds = neighbor_reports.bond_reports(await journal.list_neighbor_reports(player, role["uid"], role["server"]))
         birthday_plan, neighbor_round, visit_moves = await neighbors.session_visits(
             roles, birthdays_on, language, visits_since, records, roster, latest, gift_times, pack_round=pack_round_gifts,
             lowest_favor_first=lowest_favor_first, gifted_since=gifted_since, gift_reports=gift_reports,
-            history=gift_history, recipe_states=recipe_states,
+            history=gift_history, recipe_states=recipe_states, bonds=bonds,
             cookware=cooking_progress.report_view(cooking_reports, None)["cookware"])
         if birthday_plan is not None and future_counts:
             birthday_plan["future_counts"] = future_counts

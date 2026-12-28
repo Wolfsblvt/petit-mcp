@@ -76,6 +76,7 @@ enum NeighborLookup {
             ["also likes: ", "also dislikes: "].contains { fact.lowercased().hasPrefix($0) }
         }
         var lines = [visit.neighbor.title(in: GameLanguage.selected.rawValue) + " · " + (visit.source?.absoluteString ?? "Sample planet")]
+        if let bond = playerPlan.bondReading(for: visit.neighbor.bondNames) { lines.append(bond.report) }
         if let nameNote { lines.append(nameNote) }
         if !reserves.isEmpty {
             lines.append("Held outside this visit: " + reserves.sorted { $0.key < $1.key }
@@ -297,14 +298,14 @@ enum NeighborLookup {
     }
 
     static let tool = Tool(name: "lookup_neighbor_gifts", title: "What should I bring a Neighbor?",
-        description: "Search Miracle Parade by Neighbor name. Use a returned slug for birthday, listed gifts and what they do all day. For specific gifts the player asks about, supply public candidate IDs to look up their catalogue traits, including color, material and dish type. Use the traits with dated community category hints, while keeping unlisted reactions unknown. The explicit IDs are sent to Miracle Parade; do not send the player's saved bag. If the catalogue is unavailable, an exact covered name can still return dated community category hints.",
+        description: "Search Miracle Parade by Neighbor name. Use a returned slug for birthday, listed gifts, pastimes and the selected planet’s saved Bond reading. For specific gifts the player asks about, supply public candidate IDs to look up their catalogue traits, including color, material and dish type. Use the traits with dated community category hints, while keeping unlisted reactions unknown. The explicit IDs are sent to Miracle Parade; do not send the player's saved bag. If the catalogue is unavailable, an exact covered name can still return dated community category hints.",
         inputSchema: ["type": "object", "additionalProperties": false,
                       "oneOf": [["required": ["query"]], ["required": ["slug"]]],
                       "properties": ["query": ["type": "string", "minLength": 1], "slug": ["type": "string", "minLength": 1],
                                      "candidate_ids": ["type": "array", "items": ["type": "string", "minLength": 1]]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func run(_ arguments: [String: Value], guide: NeighborGuide) async throws -> String {
+    static func run(_ arguments: [String: Value], guide: NeighborGuide, plan: PlayGoals? = nil) async throws -> String {
         let isQuery = arguments["query"] != nil
         let allowed: Set<String> = isQuery ? ["query"] : ["slug", "candidate_ids"]
         guard Set(arguments.keys).isSubset(of: allowed),
@@ -321,7 +322,10 @@ enum NeighborLookup {
         do {
             if isQuery {
                 let matches = try await guide.search(name, language: GameLanguage.selected.rawValue)
-                if matches.isEmpty { return "Miracle Parade returned no Neighbors with that name." }
+                if matches.isEmpty {
+                    return ["Miracle Parade returned no Neighbors with that name.", plan?.bondReading(for: [name])?.report]
+                        .compactMap { $0 }.joined(separator: "\n")
+                }
                 return matches.map { "\($0.title(in: GameLanguage.selected.rawValue)) (slug: \($0.slug))" }.joined(separator: "\n")
             }
             let language = GameLanguage.selected.rawValue
@@ -332,10 +336,14 @@ enum NeighborLookup {
                 try Task.checkCancellation()
                 day = "What they do all day: couldn’t read the guide."
             }
-            return visit.report + "\n" + day
+            let bond = plan?.bondReading(for: visit.neighbor.bondNames.union([name]))
+            return [visit.report, bond?.report, day].compactMap { $0 }.joined(separator: "\n")
         } catch {
-            guard !Task.isCancelled, let hints = NeighborGuide.giftHints(for: name) else { throw error }
-            return "Couldn’t read this Neighbor from Miracle Parade. Only the bundled gift clues are available.\n" + hints.report
+            guard !Task.isCancelled else { throw error }
+            let hints = NeighborGuide.giftHints(for: name)?.report
+            let bond = plan?.bondReading(for: [name])?.report
+            guard hints != nil || bond != nil else { throw error }
+            return ["Couldn’t read this Neighbor from Miracle Parade.", bond, hints].compactMap { $0 }.joined(separator: "\n")
         }
     }
 }
