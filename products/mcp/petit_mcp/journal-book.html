@@ -47,6 +47,10 @@
 
     function render(result) {
       const made = result?.structuredContent;
+      if (made?.status === "needs_volumes") {
+        status("This book can be made in volumes. Ask your assistant to make the volume you’d like first.");
+        return;
+      }
       // The file's handle travels in _meta, for this card alone. The assistant never receives it.
       const bookId = result?._meta?.book_id;
       if (result?.isError || made?.status !== "made" || typeof bookId !== "string"
@@ -75,7 +79,9 @@
       }
       byId("book-private").hidden = !book;
       byId("book-offline").textContent = book
-        ? "The file opens offline in any browser and prints from there. Its pictures are your originals, which can carry where and when they were taken. Make a postcard to share a picture without that. Your saved journal is unchanged."
+        ? "The file opens offline in any browser and prints from there. " + (made.picture_mode === "print_copies"
+          ? made.picture_note + (made.pictures_unavailable ? " Pictures that couldn’t be copied are marked in the book." : "")
+          : "Its pictures are your originals, which can carry where and when they were taken. Make a postcard to share a picture without that. Your saved journal is unchanged.")
         : made.picture_count === 0
         ? "Send the file to a friend. It opens in any browser without the app and carries no journal details."
         : "Send the file to a friend. It opens in any browser without the app. Its pictures are new copies without where and when they were taken, and it carries no journal details.";

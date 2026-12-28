@@ -9,6 +9,7 @@ from io import BytesIO, StringIO
 import json
 import os
 from pathlib import Path
+from random import Random
 import re
 from tempfile import TemporaryDirectory
 import threading
@@ -18,6 +19,7 @@ import unittest
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
+from anyio import CancelScope
 from cryptography.hazmat.primitives.asymmetric import rsa
 import httpx
 import jwt
@@ -50,6 +52,19 @@ class Tags(HTMLParser):
 def handle(result) -> tuple[dict, str]:
     """What a made file's tool answer tells the assistant, and the handle only the card receives."""
     return result.structuredContent, result.meta["book_id"]
+
+
+def private_book(*args, **kwargs):
+    return asyncio.run(server.make_journal_book(*args, **kwargs))
+
+
+def detailed_photo() -> bytes:
+    """A small, colorful PNG with a synthetic capture note and a much smaller JPEG copy."""
+    data = BytesIO()
+    metadata = PngInfo()
+    metadata.add_text("capture-place", "Private fixture")
+    Image.frombytes("RGB", (64, 64), Random(42).randbytes(64 * 64 * 3)).save(data, "PNG", pnginfo=metadata)
+    return data.getvalue()
 
 
 def parsed(html: str) -> Tags:
@@ -229,28 +244,61 @@ class BookRendering(unittest.TestCase):
             self.assertEqual({row["entry_id"]: row["image_size"] for row in rows if row["image_size"]},
                              {ids["bench"]: len(base64.b64decode(PNG)), ids["late"]: len(base64.b64decode(GREEN_PNG))})
             heavy = [{**row, "image_size": 30 * 1024 * 1024 if row["image_size"] else 0} for row in rows]
-            with self.assertRaises(book.BookProblem):
-                book.select_book(heavy, "all")
+            selection = book.select_book(heavy, "all")
+            self.assertEqual(book.BookDraft(selection, "Autumn", "all", "", "", "").picture_mode(), "copies")
             # Only the chosen pages' pictures are loaded: the one in the span, not the one outside it.
             with patch.object(pages, "book_pictures", wraps=pages.book_pictures) as loaded, \
                     patch.dict(os.environ, {"PETIT_STATE_DIR": state}):
-                server.make_journal_book("Autumn", planet=ROLE, since=datetime(2026, 9, 1, tzinfo=UTC),
-                                         before=datetime(2026, 12, 1, tzinfo=UTC))
+                private_book("Autumn", planet=ROLE, since=datetime(2026, 9, 1, tzinfo=UTC),
+                             before=datetime(2026, 12, 1, tzinfo=UTC))
             self.assertEqual(loaded.call_args.args[2], [ids["bench"]])
 
-    def test_a_book_too_large_for_one_file_is_refused_before_reading_pictures(self):
-        filler = b"\x00" * (22 * 1024 * 1024)
-        giant = base64.b64encode(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + filler + b"IEND\xaeB\x60\x82").decode()
+    def test_a_large_book_uses_print_copies_and_marks_a_bad_picture(self):
         with TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state}):
             journal = Journal(Path(state) / "companion.sqlite3")
-            for day in (1, 2):
-                pages.save(journal, None, uuid4(), f"Large {day}", "", "", datetime(2026, 9, day, tzinfo=UTC), giant)
-            with patch.object(pages, "book_pictures", side_effect=AssertionError("a picture was read")), \
-                    self.assertRaises(book.BookProblem) as refused:
-                server.make_journal_book("Too much")
-            self.assertIn("Choose fewer pages", str(refused.exception))
-            one = server.make_journal_book("One", pages_in_order=[row["entry_id"] for row in pages.book_rows(journal, None)][:1])
-            self.assertEqual(one.structuredContent["page_count"], 1)
+            photo = detailed_photo()
+            corrupt = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + b"\x00" * 100 + b"IEND\xaeB\x60\x82"
+            for day, (image, recall) in enumerate(((photo, True), (corrupt, True), (photo, False)), 1):
+                pages.save(journal, None, uuid4(), f"Picture {day}", "A memory", "",
+                           datetime(2026, 9, day, tzinfo=UTC), base64.b64encode(image).decode(), recall=recall)
+            original, original_id = handle(private_book("Autumn"))
+            self.assertEqual(original["picture_mode"], "originals")
+            self.assertIn(base64.b64encode(photo).decode(), server.books.file("local", original_id)["text"])
+            with patch.object(book, "MAX_BOOK_BYTES", 16 * 1024), \
+                    patch.object(pages, "book_pictures", side_effect=AssertionError("bulk originals were read")):
+                made, book_id = handle(private_book("Autumn"))
+            self.assertEqual((made["page_count"], made["picture_count"], made["pictures_unavailable"]), (2, 1, 1))
+            self.assertEqual(made["picture_mode"], "print_copies")
+            self.assertIn(book.BOOK_COPIES_NOTE, made["handover"])
+            html = server.books.file("local", book_id)["text"]
+            self.assertIn(book.BOOK_COPIES_NOTE, html)
+            self.assertIn(book.PICTURE_UNAVAILABLE, html)
+            self.assertNotIn("Picture 3", html)
+            [encoded] = re.findall(r'data:image/jpeg;base64,([^"]+)', html)
+            with Image.open(BytesIO(base64.b64decode(encoded))) as picture:
+                self.assertEqual(picture.size, (64, 64))
+                self.assertNotIn("capture-place", picture.info)
+
+    def test_each_suggested_volume_can_be_made_without_changing_the_selection(self):
+        with TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state}):
+            journal = Journal(Path(state) / "companion.sqlite3")
+            # Cover overlapping calendar dates and an explicit order, where guessing a date range would repeat pages.
+            entries = [uuid4() for _ in range(3)]
+            for number, entry in enumerate(entries):
+                pages.save(journal, None, entry, f"Memory {number}", "é" * 2000, "",
+                           datetime(2026, 9, 1, 12, number, tzinfo=UTC), None)
+            with patch.object(book, "MAX_BOOK_BYTES", 12 * 1024):
+                plan = private_book("Full year", pages_in_order=entries[::-1]).structuredContent
+                self.assertEqual(plan["status"], "needs_volumes")
+                all_pages = []
+                for volume in plan["volumes"]:
+                    self.assertEqual(volume["dates"], "1 September 2026")
+                    picked = volume["pages_in_order"]
+                    made, _ = handle(private_book("Full year", pages_in_order=list(map(UUID, picked))))
+                    self.assertEqual(made["page_count"], volume["page_count"])
+                    self.assertLessEqual(made["bytes"], book.MAX_BOOK_BYTES)
+                    all_pages.extend(page["entry_id"] for page in made["pages"])
+                self.assertEqual(all_pages, list(map(str, entries[::-1])))
 
     def test_a_waiting_file_belongs_to_its_owner_and_a_link_opens_once(self):
         shelf = book.Shelf()
@@ -417,6 +465,40 @@ class MakingBound(unittest.IsolatedAsyncioTestCase):
                 raise RuntimeError("one file failed")
         await asyncio.wait_for(make(), 1)
 
+    async def test_cancelled_turn_holds_its_slot_until_the_running_thread_stops(self):
+        making = book.Making()
+        started = asyncio.Event()
+        release = threading.Event()
+        loop = asyncio.get_running_loop()
+        next_turn = asyncio.Event()
+        scope = CancelScope()
+
+        def decoding():
+            loop.call_soon_threadsafe(started.set)
+            release.wait(5)
+
+        async def make():
+            with scope:
+                async with making.turn():
+                    await making.run(decoding)
+
+        async def wait_for_turn():
+            async with making.turn():
+                next_turn.set()
+
+        task = asyncio.create_task(make())
+        await asyncio.wait_for(started.wait(), 1)
+        scope.cancel()
+        waiting = asyncio.create_task(wait_for_turn())
+        try:
+            await asyncio.sleep(0)
+            self.assertFalse(next_turn.is_set())
+        finally:
+            release.set()
+        await task
+        self.assertTrue(scope.cancelled_caught)
+        await asyncio.wait_for(waiting, 1)
+
 
 class PrivateServerBook(unittest.IsolatedAsyncioTestCase):
     async def test_book_reaches_the_admitted_player_through_card_or_access_protected_link(self):
@@ -500,7 +582,7 @@ class PrivateServerBook(unittest.IsolatedAsyncioTestCase):
             saved = pages.save(journal, ROLE, uuid4(), "Fresh", "Just saved.", "", datetime(2026, 9, 20, tzinfo=UTC), None)
 
             def waiting(*page_ids):
-                return handle(server.make_journal_book("Autumn", planet=ROLE, pages_in_order=list(page_ids)))[1]
+                return handle(private_book("Autumn", planet=ROLE, pages_in_order=list(page_ids)))[1]
 
             def collectable(book_id):
                 try:
@@ -527,7 +609,7 @@ class PrivateServerBook(unittest.IsolatedAsyncioTestCase):
         with TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state}), \
                 patch.object(server, "book_folder", Path(state) / "books"):
             _, ids = journal_with_pages(Path(state))
-            made = server.make_journal_book("Winter", planet=ROLE, pages_in_order=[ids["late"]]).structuredContent
+            made = private_book("Winter", planet=ROLE, pages_in_order=[ids["late"]]).structuredContent
             saved = Path(made["saved_to"])
             self.assertEqual(saved.parent, Path(state) / "books")
             self.assertTrue(saved.name.startswith("Winter "))
@@ -540,7 +622,7 @@ class PrivateServerBook(unittest.IsolatedAsyncioTestCase):
             journal, ids = journal_with_pages(Path(state))
             saved_at = datetime.fromisoformat(next(
                 row["recorded_at"] for row in pages.book_rows(journal, ROLE) if row["entry_id"] == ids["bench"]))
-            real = book.render
+            real = book.make_book
 
             def withdrawing(*args, **kwargs):
                 receipt = server.keep_journal_page_private(ids["bench"], saved_at, "single_player_journal", ROLE)
@@ -548,12 +630,12 @@ class PrivateServerBook(unittest.IsolatedAsyncioTestCase):
                 return real(*args, **kwargs)
 
             waiting = len(server.books.books)
-            with patch.object(book, "render", withdrawing), self.assertRaises(book.BookProblem) as refused:
-                server.make_journal_book("Autumn", planet=ROLE, pages_in_order=[ids["bench"], ids["late"]])
+            with patch.object(book, "make_book", withdrawing), self.assertRaises(book.BookProblem) as refused:
+                private_book("Autumn", planet=ROLE, pages_in_order=[ids["bench"], ids["late"]])
             self.assertEqual(refused.exception.args[0], book.CHANGED)
             self.assertEqual(len(server.books.books), waiting)
             # Asking again, now without the page that was taken back, works.
-            again = server.make_journal_book("Autumn", planet=ROLE, pages_in_order=[ids["late"]])
+            again = private_book("Autumn", planet=ROLE, pages_in_order=[ids["late"]])
             self.assertEqual(again.structuredContent["page_count"], 1)
 
 
@@ -590,8 +672,9 @@ class HostedBook(unittest.IsolatedAsyncioTestCase):
                 response.raise_for_status()
                 return response.json()["result"]
 
+            photo = base64.b64encode(detailed_photo()).decode()
             bench = (await call(alice, "remember_journal_page", {"entry_id": str(uuid4()), "planet": planet,
-                "title": "First sunset", "player_text": "I moved the bench.", "image_base64": PNG,
+                "title": "First sunset", "player_text": "I moved the bench.", "image_base64": photo,
                 "happened_at": "2026-09-03T19:30:00+02:00"}))["structuredContent"]
             hidden = (await call(alice, "remember_journal_page", {"entry_id": str(uuid4()), "planet": planet,
                 "title": "Hidden hollow", "player_text": "A private landmark."}))["structuredContent"]
@@ -623,6 +706,14 @@ class HostedBook(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await client.head(path)).status_code, 200)
             self.assertEqual((await client.get(path)).text, mine["text"])
             self.assertEqual((await client.get(path)).status_code, 404)
+
+            with patch.object(book, "MAX_BOOK_BYTES", 16 * 1024):
+                compact = await call(alice, "make_journal_book", {"title": "Alice's autumn", "planet": planet})
+            self.assertFalse(compact["isError"], compact)
+            self.assertEqual(compact["structuredContent"]["picture_mode"], "print_copies")
+            copied = await call(alice, "get_journal_book_file", {"book_id": compact["_meta"]["book_id"]})
+            self.assertIn(book.BOOK_COPIES_NOTE, copied["structuredContent"]["text"])
+            self.assertNotIn("Hidden hollow", copied["structuredContent"]["text"])
 
             async def waiting(player, entry):
                 made = await call(player, "make_journal_book", {"title": "Mine", "planet": planet,
@@ -679,15 +770,16 @@ class HostedBook(unittest.IsolatedAsyncioTestCase):
 
             # A page taken back while a file is being made keeps that file from being shelved.
             held = (await call(alice, "remember_journal_page", {"entry_id": str(uuid4()), "planet": planet,
-                "title": "Pond", "player_text": "Frogs."}))["structuredContent"]
+                "title": "Pond", "player_text": "Frogs.", "image_base64": photo}))["structuredContent"]
 
             def withdrawing(*args, **kwargs):
                 asyncio.run_coroutine_threadsafe(call(alice, "forget_journal_page", {
                     "entry_id": held["entry_id"], "planet": planet}), loop).result(10)
-                return real(*args, **kwargs)
+                return copy(*args, **kwargs)
 
             loop = asyncio.get_running_loop()
-            with patch.object(book, "make_book", withdrawing):
+            copy = book.prepared_copy
+            with patch.object(book, "MAX_BOOK_BYTES", 16 * 1024), patch.object(book, "prepared_copy", withdrawing):
                 refused = await call(alice, "make_journal_book", {"title": "Pond", "planet": planet,
                                                                   "pages_in_order": [held["entry_id"]]})
             self.assertTrue(refused["isError"])

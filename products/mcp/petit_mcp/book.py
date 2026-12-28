@@ -20,11 +20,12 @@ import secrets
 import threading
 import time
 import unicodedata
-from typing import Annotated, Iterable, Literal
+from typing import Annotated, Callable, Iterable, Literal
 from urllib.parse import quote
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from anyio import CancelScope
 from mcp.types import CallToolResult, TextContent
 from PIL import Image, ImageCms, ImageOps, UnidentifiedImageError
 from pydantic import Field
@@ -35,12 +36,13 @@ Words = Annotated[str, Field(max_length=4000)]
 Caption = Annotated[str, Field(max_length=600)]
 AssistantName = Annotated[str, Field(max_length=40)]
 TimeZone = Annotated[str, Field(max_length=64, description="IANA time zone for printed dates, such as Europe/Berlin")]
-MAX_BOOK_PAGES = 200
+MAX_BOOK_PAGES = 400
 MAX_BOOK_BYTES = 40 * 1024 * 1024
+BOOK_COPY_BYTES = 72 * 1024
+DOCUMENT_END = "</body></html>\n"
 POSTCARD_PIXELS = 1200
 POSTCARD_QUALITY = 88
-# A decoded picture is three bytes a pixel, and decoding one near this limit measured about half a gigabyte at its peak.
-# That is only safe because files are made one at a time on the shared host: see Making.
+# Decoding a picture near this limit can take hundreds of megabytes. Keep that work inside Making.
 MAX_POSTCARD_SOURCE_PIXELS = 64_000_000
 MAKING_AT_ONCE = 1
 # A page taken back is remembered this long, so a file that was being made at that moment is not kept.
@@ -50,6 +52,10 @@ CHANGED = "A page changed while the file was being made. Nothing was made. Ask a
 MIME_TYPE = "text/html"
 CONTENT_SECURITY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'"
 PRIVATE_NOTE = "Pages you keep just for yourself never go into a book an assistant makes."
+BOOK_COPIES_NOTE = ("This book holds print copies without the photos’ original capture details. "
+                    "The originals are still in your journal.")
+BOOK_ORIGINALS_NOTE = "The book keeps your originals, which can carry where and when they were taken."
+PICTURE_UNAVAILABLE = "A print copy couldn’t be made for this picture. Check the original in your journal."
 LEFT_OUT_NOTE = ("Pages kept just for you are never included or described. Pages you left out, or that have nothing "
                  "in the chosen voices, are listed by ID only so you can put them back.")
 
@@ -107,8 +113,6 @@ def choose(rows: Iterable[dict], voice: Voice, *, since: datetime | None = None,
     chosen = [page for page in chosen if page["entry_id"] not in left]
     if not chosen:
         raise BookProblem("No pages fit this book. Try a wider span, another voice or the planet the pages were kept under.")
-    if len(chosen) > MAX_BOOK_PAGES:
-        raise BookProblem(f"A book holds at most {MAX_BOOK_PAGES} pages. Choose a shorter span or leave some out.")
     return chosen, skipped
 
 
@@ -138,11 +142,9 @@ def smallest_book(pages: list[dict]) -> int:
 def select_book(rows: Iterable[dict], voice: Voice, *, since: datetime | None = None, before: datetime | None = None,
                 order: list[UUID] | None = None, leave_out: list[UUID] | None = None,
                 time_zone_name: str | None = None) -> Selection:
-    """Choose the pages and refuse a book that cannot fit before any picture is read."""
+    """Choose the pages before any picture is read."""
     zone = time_zone(time_zone_name)
     chosen, skipped = choose(rows, voice, since=since, before=before, order=order, leave_out=leave_out)
-    if smallest_book(chosen) > MAX_BOOK_BYTES:
-        raise BookProblem(TOO_LARGE)
     return Selection(chosen, skipped, zone)
 
 
@@ -261,9 +263,8 @@ def text(value: str) -> str:
     return escape(value, quote=True)
 
 
-def original(page: dict, originals: dict[str, bytes]) -> bytes:
+def original(page: dict, data: bytes | None) -> bytes:
     """The saved original for a page, checked against the digest it was saved with."""
-    data = originals.get(page["entry_id"].lower())
     if data is None:
         raise BookProblem(CHANGED)
     if sha256(data).hexdigest() != page["image_sha256"]:
@@ -275,7 +276,7 @@ def picture_tag(mime: str, data: bytes, alt: str) -> str:
     return f'<img alt="{text(alt)}" src="data:{mime};base64,{base64.b64encode(data).decode("ascii")}">'
 
 
-def prepared_copy(data: bytes) -> bytes:
+def prepared_copy(data: bytes, *, byte_budget: int | None = None) -> bytes:
     """A new upright JPEG made from the pixels alone, at the phone's postcard size.
 
     Nothing else from the original is copied, so the place and time a photo was taken cannot travel with it.
@@ -287,8 +288,9 @@ def prepared_copy(data: bytes) -> bytes:
                 raise BookProblem("A picture is too large to put on a postcard. Choose a smaller one. Nothing was made.")
             source.draft("RGB", (POSTCARD_PIXELS, POSTCARD_PIXELS))
             profile = source.info.get("icc_profile")
-            picture = ImageOps.exif_transpose(source)
-        picture.thumbnail((POSTCARD_PIXELS, POSTCARD_PIXELS))
+            ImageOps.exif_transpose(source, in_place=True)
+            source.thumbnail((POSTCARD_PIXELS, POSTCARD_PIXELS))
+            picture = source.copy()
         if picture.mode in ("RGBA", "LA", "PA", "P"):
             flat = Image.new("RGBA", picture.size, "white")
             picture = Image.alpha_composite(flat, picture.convert("RGBA")).convert("RGB")
@@ -300,13 +302,25 @@ def prepared_copy(data: bytes) -> bytes:
                                                     ImageCms.createProfile("sRGB"), outputMode="RGB")
             except ImageCms.PyCMSError:
                 pass
-        out = BytesIO()
         # Pillow writes a JPEG's comment back out of info, so the copy would carry the original's note along.
         picture.info.clear()
-        picture.save(out, "JPEG", quality=POSTCARD_QUALITY)
-        return out.getvalue()
+        if byte_budget is None:
+            return jpeg(picture, POSTCARD_QUALITY)
+        # Try full resolution first. Exceptionally dense pictures trade some size for a clean print copy.
+        for pixels, quality in ((1200, 82), (1200, 68), (1000, 68), (850, 65), (700, 55), (600, 35), (450, 30)):
+            picture.thumbnail((pixels, pixels))
+            encoded = jpeg(picture, quality)
+            if len(encoded) <= byte_budget:
+                return encoded
+        raise BookProblem("A picture could not fit in the book as a print copy.")
     except (UnidentifiedImageError, OSError, ValueError, SyntaxError, Image.DecompressionBombError):
         raise BookProblem("A picture could not be prepared for a postcard. Nothing was made.") from None
+
+
+def jpeg(picture: Image.Image, quality: int) -> bytes:
+    out = BytesIO()
+    picture.save(out, "JPEG", quality=quality)
+    return out.getvalue()
 
 
 def voice_block(label: str, words: str, kind: str = "") -> str:
@@ -316,70 +330,89 @@ def voice_block(label: str, words: str, kind: str = "") -> str:
             f'<p class="words">{text(words.strip())}</p></section>')
 
 
-def document(title: str, style: str, body: str, *, lang: str = "en") -> str:
+def document_start(title: str, style: str, lang: str = "en") -> str:
     return (f'<!doctype html>\n<html lang="{lang}"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1">'
             f'<meta http-equiv="Content-Security-Policy" content="{CONTENT_SECURITY}">'
             '<meta name="referrer" content="no-referrer">'
-            f"<title>{text(title)}</title><style>{style}</style></head><body>{body}</body></html>\n")
+            f"<title>{text(title)}</title><style>{style}</style></head><body>")
 
 
-def render(title: str, pages: list[dict], voice: Voice, *, opening_words: str = "", assistant_words: str = "",
-           assistant_name: str = "", made_at: datetime | None = None, private_included: bool = False,
-           zone: ZoneInfo | None = None, pictures: dict[str, bytes] | None = None) -> str:
+def document(title: str, style: str, body: str, *, lang: str = "en") -> str:
+    return document_start(title, style, lang) + body + DOCUMENT_END
+
+
+def book_html(title: str, pages: list[dict], voice: Voice, *, opening_words: str = "", assistant_words: str = "",
+              assistant_name: str = "", made_at: datetime | None = None, private_included: bool = False,
+              zone: ZoneInfo | None = None, pictures: dict[str, bytes] | None = None,
+              picture_figure: Callable[[dict, str], str] | None = None, print_copies: bool = False) -> Iterable[str]:
     """Lay out the cover, contents, pages and colophon. The player's words lead; an assistant's are marked."""
-    made_at = (made_at or datetime.now(UTC)).astimezone(zone) if zone else (made_at or datetime.now(UTC))
+    made_at = made_at or datetime.now(UTC)
+    if zone:
+        made_at = made_at.astimezone(zone)
     helper = assistant_name.strip() or "Assistant"
-    parts = ['<main><header class="cover"><div class="planet" aria-hidden="true"></div>',
-             f"<h1>{text(title.strip())}</h1>",
-             f'<p class="dates">{text(span(pages, zone))}</p>']
+    yield document_start(title.strip(), STYLE)
+    yield '<main><header class="cover"><div class="planet" aria-hidden="true"></div>'
+    yield f"<h1>{text(title.strip())}</h1>"
+    yield f'<p class="dates">{text(span(pages, zone))}</p>'
     if opening_words.strip():
-        parts.append(f'<p class="opening">{text(opening_words.strip())}</p>')
+        yield f'<p class="opening">{text(opening_words.strip())}</p>'
     if assistant_words.strip():
-        parts.append(f'<div class="from-assistant">{voice_block(helper + " · written for this book", assistant_words, "assistant")}</div>')
-    parts.append("</header>")
+        yield f'<div class="from-assistant">{voice_block(helper + " · written for this book", assistant_words, "assistant")}</div>'
+    yield "</header>"
     if len(pages) > 3:
-        parts.append('<nav class="contents" aria-label="Contents"><h2>Contents</h2><ol>')
+        yield '<nav class="contents" aria-label="Contents"><h2>Contents</h2><ol>'
         for number, page in enumerate(pages, 1):
             label = page["title"].strip() or page.get("place") or "A page"
-            parts.append(f'<li><a href="#page-{number}">{text(label)}</a>'
-                         f'<time datetime="{text(moment(page).isoformat())}">{text(long_date(moment(page, zone)))}</time></li>')
-        parts.append("</ol></nav>")
+            yield (f'<li><a href="#page-{number}">{text(label)}</a>'
+                   f'<time datetime="{text(moment(page).isoformat())}">{text(long_date(moment(page, zone)))}</time></li>')
+        yield "</ol></nav>"
     for number, page in enumerate(pages, 1):
         when = moment(page, zone)
         saved_only = "" if page["happened_at"] else "Saved "
-        parts.append(f'<article id="page-{number}"><header>'
-                     f'<p class="when"><time datetime="{text(when.isoformat())}">{saved_only}{text(long_date(when))}</time></p>')
+        yield (f'<article id="page-{number}"><header>'
+               f'<p class="when"><time datetime="{text(when.isoformat())}">{saved_only}{text(long_date(when))}</time></p>')
         if page.get("place"):
-            parts.append(f'<p class="place">{text(page["place"])}</p>')
+            yield f'<p class="place">{text(page["place"])}</p>'
         if page["title"].strip():
-            parts.append(f"<h2>{text(page['title'].strip())}</h2>")
+            yield f"<h2>{text(page['title'].strip())}</h2>"
         if not page["recall"]:
-            parts.append('<span class="just-for-me">Just for me</span>')
-        parts.append("</header>")
+            yield '<span class="just-for-me">Just for me</span>'
+        yield "</header>"
         if page.get("image_size"):
             alt = "Picture from " + (page["title"].strip() or long_date(when))
-            mime = {"png": "image/png", "jpeg": "image/jpeg"}[page["image_format"]]
-            parts.append(f"<figure>{picture_tag(mime, original(page, pictures or {}), alt)}</figure>")
+            if picture_figure is None:
+                mime = {"png": "image/png", "jpeg": "image/jpeg"}[page["image_format"]]
+                data = original(page, (pictures or {}).get(page["entry_id"].lower()))
+                yield f"<figure>{picture_tag(mime, data, alt)}</figure>"
+            else:
+                yield picture_figure(page, alt)
         if voice != "agent":
-            parts.append(voice_block("Me", page["player_text"]))
+            yield voice_block("Me", page["player_text"])
         if voice != "player":
             # A page's note may come from an earlier assistant, so it never borrows this book's assistant name.
-            parts.append(voice_block("Assistant’s note", page["agent_note"], "assistant"))
+            yield voice_block("Assistant’s note", page["agent_note"], "assistant")
         if voice != "agent" and page.get("correction"):
-            parts.append(voice_block("My correction", page["correction"], "correction"))
-        parts.append("</article>")
+            yield voice_block("My correction", page["correction"], "correction")
+        yield "</article>"
     voices = {"all": "your words and the assistant’s notes", "player": "your own words",
               "agent": "the assistant’s notes"}[voice]
-    parts.append('<footer class="colophon">'
-                 f"<p>{len(pages)} {'page' if len(pages) == 1 else 'pages'} from your Dear Little Planet journal, "
-                 f"with {voices}. Made {text(long_date(made_at))}.</p>"
-                 "<p>Words marked as an assistant’s were written by an assistant. Everything else is yours.</p>")
+    yield ('<footer class="colophon">'
+           f"<p>{len(pages)} {'page' if len(pages) == 1 else 'pages'} from your Dear Little Planet journal, "
+           f"with {voices}. Made {text(long_date(made_at))}.</p>"
+           "<p>Words marked as an assistant’s were written by an assistant. Everything else is yours.</p>")
     if not private_included:
-        parts.append(f"<p>{text(PRIVATE_NOTE)}</p>")
-    parts.append("<p>This file opens offline in any browser and prints from there. It needs no app, account or service.</p>"
-                 "</footer></main>")
-    return document(title.strip(), STYLE, "".join(parts))
+        yield f"<p>{text(PRIVATE_NOTE)}</p>"
+    if print_copies:
+        yield f"<p>{text(BOOK_COPIES_NOTE)}</p>"
+    yield ("<p>This file opens offline in any browser and prints from there. It needs no app, account or service.</p>"
+           "</footer></main>")
+    yield DOCUMENT_END
+
+
+def render(title: str, pages: list[dict], voice: Voice, **options) -> str:
+    """Render a book as text for local use."""
+    return "".join(book_html(title, pages, voice, **options))
 
 
 def postcard(copies: list[bytes], caption: str, reply_caption: str = "") -> str:
@@ -402,10 +435,10 @@ def postcard(copies: list[bytes], caption: str, reply_caption: str = "") -> str:
     return document(message.splitlines()[0][:80], POSTCARD_STYLE + LITTLE_PLANET, body)
 
 
-def summary(kind: str, title: str, html: str, pages: list[dict], skipped: list[str], voice: Voice | None,
+def summary(kind: str, title: str, html: str | bytes, pages: list[dict], skipped: list[str], voice: Voice | None,
             zone: ZoneInfo | None = None) -> dict:
     """What the assistant needs to describe the file. The file itself travels separately."""
-    data = html.encode("utf-8")
+    data = html.encode("utf-8") if isinstance(html, str) else html
     if len(data) > MAX_BOOK_BYTES:
         raise BookProblem(TOO_LARGE)
     result = {"status": "made", "kind": kind, "title": title, "file_name": file_name(title), "mime_type": MIME_TYPE,
@@ -421,16 +454,120 @@ def summary(kind: str, title: str, html: str, pages: list[dict], skipped: list[s
     return result
 
 
+def copy_figure(data: bytes | None, alt: str) -> str:
+    if data is None:
+        return f"<figure><figcaption>{PICTURE_UNAVAILABLE}</figcaption></figure>"
+    return f'<figure>{picture_tag("image/jpeg", data, alt)}</figure>'
+
+
+class BookDraft:
+    """Budget one file before reading originals, then retain only the copies that fit."""
+
+    def __init__(self, selection: Selection, title: str, voice: Voice, opening_words: str,
+                 assistant_words: str, assistant_name: str):
+        self.selection, self.title, self.voice = selection, title, voice
+        self.render_options = dict(opening_words=opening_words, assistant_words=assistant_words, assistant_name=assistant_name,
+                          made_at=datetime.now(UTC))
+        self.copies: dict[str, bytes] = {}
+        self.copy_bytes_left = 0
+
+    def layout_size(self, pages: list[dict], *, print_copies: bool = False) -> int:
+        """Count the real UTF-8 markup with empty image payloads."""
+        def empty_picture(page, alt):
+            mime = "image/png" if not print_copies and page["image_format"] == "png" else "image/jpeg"
+            return f"<figure>{picture_tag(mime, b'', alt)}</figure>"
+
+        parts = book_html(self.title, pages, self.voice, zone=self.selection.zone, picture_figure=empty_picture,
+                          print_copies=print_copies, **self.render_options)
+        return sum(len(part.encode("utf-8")) for part in parts)
+
+    def picture_mode(self) -> Literal["originals", "copies", "volumes"]:
+        pages = self.selection.pages
+        if len(pages) > MAX_BOOK_PAGES:
+            return "volumes"
+        original_bytes = sum(base64_size(page["image_size"]) for page in pages if page.get("image_size"))
+        if self.layout_size(pages) + original_bytes <= MAX_BOOK_BYTES:
+            return "originals"
+        self.copy_bytes_left = MAX_BOOK_BYTES - self.layout_size(pages, print_copies=True)
+        return "copies" if self.copy_bytes_left >= 0 else "volumes"
+
+    def add_copy(self, page: dict, data: bytes | None) -> bool:
+        """Prepare one original. Missing records still signal withdrawal or change."""
+        entry = page["entry_id"].lower()
+        if data is None:
+            raise BookProblem(CHANGED)
+        try:
+            copied = prepared_copy(original(page, data), byte_budget=BOOK_COPY_BYTES)
+        except BookProblem:
+            # Charge the whole fallback figure so it fits even with a very short image label.
+            self.copy_bytes_left -= len(copy_figure(None, "").encode("utf-8"))
+        else:
+            self.copy_bytes_left -= base64_size(len(copied))
+            if self.copy_bytes_left >= 0:
+                self.copies[entry] = copied
+        return self.copy_bytes_left >= 0
+
+    def volumes(self, shelf: "Shelf", owner, since: float) -> CallToolResult:
+        """Give exact selections, including when dates overlap or the player specified an order."""
+        def fit(pages: list[dict]) -> Iterable[list[dict]]:
+            pictures = sum(bool(page.get("image_size")) for page in pages)
+            limit = self.layout_size(pages, print_copies=True) + pictures * base64_size(BOOK_COPY_BYTES)
+            if limit <= MAX_BOOK_BYTES:
+                yield pages
+            elif len(pages) == 1:
+                raise BookProblem(TOO_LARGE)
+            else:
+                middle = len(pages) // 2
+                yield from fit(pages[:middle])
+                yield from fit(pages[middle:])
+
+        pages = self.selection.pages
+        volumes = []
+        count = (len(pages) + MAX_BOOK_PAGES - 1) // MAX_BOOK_PAGES
+        batch = (len(pages) + count - 1) // count
+        for start in range(0, len(pages), batch):
+            for volume in fit(pages[start:start + batch]):
+                volumes.append({"volume": len(volumes) + 1, "dates": span(volume, self.selection.zone),
+                                "page_count": len(volume), "pages_in_order": [page["entry_id"] for page in volume]})
+        shelf.check_withdrawals(owner, (page["entry_id"] for page in pages), since)
+        result = {"status": "needs_volumes", "page_count": len(pages), "volumes": volumes,
+                  "handover": "Offer these volumes by date and page count. To make one, use its exact pages_in_order "
+                              "with the same journal, title, voices, words and time zone."}
+        return CallToolResult(content=[TextContent(type="text", text=json.dumps(result, ensure_ascii=False))],
+                              structuredContent=result)
+
+
 def make_book(selection: Selection, originals: dict[str, bytes], shelf: "Shelf", owner, *, title: str,
               voice: Voice = "all", opening_words: str = "", assistant_words: str = "", assistant_name: str = "",
-              folder: Path | None = None, since: float | None = None) -> dict:
+              folder: Path | None = None, since: float | None = None, print_copies: bool = False,
+              made_at: datetime | None = None) -> dict:
     """Render the chosen pages once and hold the file for its owner. Both servers share this path.
-    Books keep the original pictures, which can carry where and when they were taken.
     `since` is Shelf.begin() from before the pages were read: a page taken back after it keeps the file from being kept."""
-    html = render(title, selection.pages, voice, opening_words=opening_words, assistant_words=assistant_words,
-                  assistant_name=assistant_name, zone=selection.zone, pictures=originals)
-    return deliver(shelf, owner, summary("book", title.strip(), html, selection.pages, selection.skipped, voice,
-                                         selection.zone), html, folder, since)
+    def figure(page, alt):
+        return copy_figure(originals.get(page["entry_id"].lower()), alt)
+
+    parts = book_html(title, selection.pages, voice, opening_words=opening_words, assistant_words=assistant_words,
+                      assistant_name=assistant_name, zone=selection.zone, pictures=originals,
+                      print_copies=print_copies, made_at=made_at, picture_figure=figure if print_copies else None)
+    with BytesIO() as file:
+        for part in parts:
+            data = part.encode("utf-8")
+            if file.tell() + len(data) > MAX_BOOK_BYTES:
+                raise BookProblem(TOO_LARGE)
+            file.write(data)
+        html = file.getvalue()
+    result = summary("book", title.strip(), html, selection.pages, selection.skipped, voice, selection.zone)
+    result["picture_note"] = BOOK_COPIES_NOTE if print_copies else BOOK_ORIGINALS_NOTE
+    result["picture_mode"] = "print_copies" if print_copies else "originals"
+    if print_copies:
+        missing = 0
+        for page in result["pages"]:
+            if page["picture"] and page["entry_id"].lower() not in originals:
+                page["picture"] = False
+                missing += 1
+        result["picture_count"] -= missing
+        result["pictures_unavailable"] = missing
+    return deliver(shelf, owner, result, html, folder, since)
 
 
 def select_postcard(rows: Iterable[dict], pages: list[UUID]) -> Selection:
@@ -445,22 +582,23 @@ def select_postcard(rows: Iterable[dict], pages: list[UUID]) -> Selection:
 def make_postcard(selection: Selection, originals: dict[str, bytes], shelf: "Shelf", owner, *, caption: str,
                   reply_caption: str = "", folder: Path | None = None, since: float | None = None) -> dict:
     """Make new copies of the pictures, so the original photos' capture details stay behind."""
-    copies = [prepared_copy(original(page, originals)) for page in selection.pages]
+    copies = [prepared_copy(original(page, originals.get(page["entry_id"].lower()))) for page in selection.pages]
     html = postcard(copies, caption, reply_caption)
     title = (caption.strip() or "A postcard for you").splitlines()[0][:60]
     return deliver(shelf, owner, summary("postcard", title, html, selection.pages, [], None), html, folder, since)
 
 
-def deliver(shelf: "Shelf", owner, result: dict, html: str, folder: Path | None, since: float | None = None) -> dict:
+def deliver(shelf: "Shelf", owner, result: dict, html: str | bytes, folder: Path | None, since: float | None = None) -> dict:
     """Hold the file for the card. A local stdio companion also writes it beside the player's journal."""
     from .private_files import write_private
 
-    result.update(shelf.put(owner, result["file_name"], html, [page["entry_id"] for page in result["pages"]], since=since))
+    data = html.encode("utf-8") if isinstance(html, str) else html
+    result.update(shelf.put(owner, result["file_name"], data, [page["entry_id"] for page in result["pages"]], since=since))
     if folder is not None:
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         stem = result["file_name"].removesuffix(".html")
         target = folder / f"{stem} {datetime.now().strftime('%Y-%m-%d %H%M%S')}.html"
-        write_private(target, html.encode("utf-8"))
+        write_private(target, data)
         result["saved_to"] = str(target)
     return result
 
@@ -477,6 +615,17 @@ class Making:
     async def turn(self):
         async with self.slots:
             yield
+
+    async def run(self, function, *args, **kwargs):
+        """Keep the caller's turn until a running thread exits, even if its request is cancelled."""
+        work = asyncio.create_task(asyncio.to_thread(function, *args, **kwargs))
+        try:
+            return await asyncio.shield(work)
+        except asyncio.CancelledError:
+            # MCP cancels the enclosing AnyIO scope, which would otherwise cancel the join too.
+            with CancelScope(shield=True):
+                await asyncio.gather(work, return_exceptions=True)
+            raise
 
 
 @dataclass
@@ -519,17 +668,28 @@ class Shelf:
     def _held(self, owner=None) -> int:
         return sum(len(item.data) for item in self.books.values() if owner is None or item.owner == owner)
 
-    def put(self, owner, name: str, html: str, pages: Iterable[str] = (), *, since: float | None = None) -> dict:
+    def _check_withdrawals(self, owner, pages: frozenset[str], since: float | None, now: float) -> None:
+        if since is None:
+            return
+        if now - since >= WITHDRAWAL_MEMORY or any(
+                when >= since and who == owner and (gone is None or gone & pages)
+                for when, who, gone in self.withdrawn):
+            raise BookProblem(CHANGED)
+
+    def check_withdrawals(self, owner, pages: Iterable[str], since: float) -> None:
+        """Apply the same privacy boundary to a returned volume plan as to a shelved file."""
+        with self.lock:
+            self._check_withdrawals(owner, frozenset(page.lower() for page in pages), since, time.monotonic())
+
+    def put(self, owner, name: str, html: str | bytes, pages: Iterable[str] = (), *, since: float | None = None) -> dict:
         """Hold a file for its owner. `pages` names the journal pages it contains, so taking one back can drop it.
         With `since` from begin(), a file whose page was taken back while it was being made is refused instead."""
-        data = html.encode("utf-8")
-        now = time.monotonic()
+        data = html.encode("utf-8") if isinstance(html, str) else html
         mine = frozenset(str(page).lower() for page in pages)
         with self.lock:
+            now = time.monotonic()
             self._expire(now)
-            if since is not None and any(when >= since and who == owner and (gone is None or gone & mine)
-                                         for when, who, gone in self.withdrawn):
-                raise BookProblem(CHANGED)
+            self._check_withdrawals(owner, mine, since, now)
             if len(data) > self.max_bytes_each:
                 raise BookProblem(TOO_LARGE)
             for key in [key for key, item in self.books.items() if item.owner == owner]:
@@ -600,6 +760,10 @@ class Shelf:
             made["handover"] = ("This server hands the file over only through the card under this answer, in an app that "
                                 "shows cards. If no card appears, tell the player plainly that they cannot collect it here, "
                                 "and suggest trying in an app that shows cards. Never paste the file or invent a link.")
+        if made.get("picture_note"):
+            made["handover"] += " " + made["picture_note"]
+        if missing := made.get("pictures_unavailable"):
+            made["handover"] += f" Tell the player {missing} of their pictures could not be copied."
         return CallToolResult(content=[TextContent(type="text", text=json.dumps(made, ensure_ascii=False))],
                               structuredContent=made, _meta={"book_id": handle})
 
@@ -631,17 +795,15 @@ def file_result(file: dict) -> CallToolResult:
 
 FILE_TOOL_DOC = """Card-only: collect a made book or postcard over this authenticated session."""
 LINK_TOOL_DOC = """Card-only: make a single-use, ten-minute download link for a made book or postcard."""
-BOOK_DESCRIPTION = """On request, make a little book to keep: one HTML file with the chosen journal pages, dates, places
-and original pictures. It opens offline in a browser and prints well. Omit planet for the personal journal.
+BOOK_DESCRIPTION = """Make an offline, printable HTML journal book. Omit planet for the personal journal.
 Use since (inclusive) and before (exclusive) with time zones for a season or year, or pass pages_in_order as the exact
 page IDs in the player's order. Add leave_out for pages the player removes. Choose voice all, player or agent.
 title and opening_words are the player's own words, exactly. Put anything you wrote yourself in assistant_words, which
 the book marks as an assistant's, with assistant_name if you have one. Saved pages stay unchanged.
 Pages kept just for the player are never included or described. not_included lists only IDs the player chose to
 leave out or that had nothing in the chosen voices.
-Pictures in a book are the saved originals, which can carry where and when they were taken. Before the player shares a
-book widely, offer a postcard of the pictures they want to send.
-The book card lets the player save the file. The answer's handover says how the player gets it. Tell them that, and never paste the file or invent a link."""
+Follow handover and tell the player whether the pictures are originals or print copies. For needs_volumes, offer the
+returned dates and page counts. Make a chosen volume with its pages_in_order. Never paste the file or invent a link."""
 POSTCARD_DESCRIPTION = """On request, make a postcard or greeting card a friend can open without the app, as one HTML file: the
 player's own words as caption, with up to two pictures from journal pages. Pass the page IDs whose pictures the player
 chose and the same planet, or leave picture_pages out for a card with words alone. When the player asks you to write the
@@ -685,6 +847,10 @@ def main(argv: list[str] | None = None) -> None:
         rows = book_rows(journal, role, include_private=args.include_private)
         selection = select_book(rows, args.voice, since=args.since, before=args.before, order=args.page,
                                 leave_out=args.leave_out)
+        if len(selection.pages) > 200:
+            raise BookProblem("A book holds at most 200 pages. Choose a shorter span or leave some out.")
+        if smallest_book(selection.pages) > MAX_BOOK_BYTES:
+            raise BookProblem(TOO_LARGE)
         originals = book_pictures(journal, role, selection.picture_ids, include_private=args.include_private)
         html = render(args.title, selection.pages, args.voice, opening_words=args.opening,
                       private_included=args.include_private, pictures=originals)
