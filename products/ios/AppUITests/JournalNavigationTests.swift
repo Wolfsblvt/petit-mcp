@@ -5834,43 +5834,104 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.switches["Include this journal"].waitForExistence(timeout: 10))
     }
 
-    func testHomeOpensTheSavedSproutProviderWithoutStartingAChat() {
+    func testHomeOpensTheSavedSproutProviderWithoutStartingAChat() throws {
         executionTimeAllowance = 300
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = isolatedPlayPlanApp()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_RESET_SPROUT_PROVIDER"] = "1"
+        app.launchEnvironment["JOURNAL_TEST_CLOUD_LIMIT"] = "1"
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+            uid: "100000199", region: "test_region", name: "Lantern Grove",
+            instant: ISO8601DateFormatter().string(from: .now), dishes: 5)
         app.launch()
+        app.launchEnvironment["JOURNAL_TEST_RESET_SPROUT_PROVIDER"] = nil
 
         func selectProvider(_ name: String) {
-            app.buttons["Connection"].firstMatch.tap()
-            // SwiftUI exposes the picker options directly inside the Connection menu.
+            let connection = app.buttons["Connection"].firstMatch
+            XCTAssertTrue(connection.waitForExistence(timeout: 10), app.debugDescription)
+            connection.tap()
             let provider = app.buttons[name].firstMatch
             guard provider.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
             provider.tap()
         }
 
-        func openHomeChat() -> Bool {
+        func openPlanetChat() {
+            XCTAssertTrue(app.buttons["Ask Sprout"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
             openJournalRow("Ask Sprout", in: app)
-            let personal = app.buttons["My journal"]
-            if personal.exists { personal.tap(); return true }
-            return false
+            let planet = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Lantern Grove")).firstMatch
+            XCTAssertTrue(planet.waitForExistence(timeout: 10), app.debugDescription)
+            planet.tap()
         }
 
+        func checkAPISetup(_ name: String) {
+            let include = app.switches["Include this journal"]
+            XCTAssertTrue(include.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(app.segmentedControls.buttons[name].isSelected)
+            XCTAssertEqual(include.value as? String, "0")
+            XCTAssertFalse(app.buttons["Send to \(name)"].exists)
+            XCTAssertFalse(app.buttons["Stop response"].exists)
+            XCTAssertFalse(app.descendants(matching: .any)["planet-chat-draft"].exists)
+        }
+
+        XCTAssertTrue(app.buttons["Ask Sprout"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        openJournalRow("Ask Sprout", in: app)
+        let offline = app.buttons["Plan my next move offline"]
+        XCTAssertTrue(offline.waitForExistence(timeout: 10), app.debugDescription)
+        goBack(in: app)
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        app.buttons["Review this card"].tap()
+        openJournalSheetRow("Save to this device", in: app)
+        let greeting = app.staticTexts["orbit-planet-name"]
+        let saved = expectation(for: NSPredicate(format: "label CONTAINS %@", "Lantern Grove"), evaluatedWith: greeting)
+        wait(for: [saved], timeout: 15)
         selectProvider("Claude")
         app.terminate()
         app.launch()
-        let openedJournalPicker = openHomeChat()
-        let include = app.switches["Include this journal"]
-        XCTAssertTrue(include.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(app.segmentedControls.buttons["Claude"].isSelected)
-        XCTAssertEqual(include.value as? String, "0")
-        XCTAssertFalse(app.buttons["Send to Claude"].exists)
-        app.buttons["Done"].firstMatch.tap()
+        openPlanetChat()
+        checkAPISetup("Claude")
+        app.segmentedControls.buttons["OpenAI"].tap()
+        checkAPISetup("OpenAI")
+        app.terminate()
+        app.launch()
+        openPlanetChat()
+        checkAPISetup("Claude")
         goBack(in: app)
-        if openedJournalPicker { goBack(in: app) }
+        goBack(in: app)
+
+        selectProvider("Private Cloud Compute")
+        app.terminate()
+        app.launch()
+        openPlanetChat()
+        let reason = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@ OR label CONTAINS %@",
+            "daily cloud limit", "needs iOS 27", "unavailable in this build")).firstMatch
+        XCTAssertTrue(reason.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(app.buttons["Start cloud chat"].exists)
+        XCTAssertFalse(app.buttons["Send"].exists)
+        if app.switches["Include this journal"].exists {
+            XCTAssertEqual(app.switches["Include this journal"].value as? String, "0")
+        }
+        app.buttons["Ask the journal"].tap()
+        openJournalSheetRow("What’s in my latest planet reading?", in: app)
+        let answer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Planet: Lantern Grove")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Close answer"].tap()
+        app.buttons["Done"].tap()
+        app.buttons["Choose provider"].tap()
+        app.buttons["On device"].tap()
+        XCTAssertTrue(offline.waitForExistence(timeout: 10), app.debugDescription)
+        goBack(in: app)
+        goBack(in: app)
+        openPlanetChat()
+        XCTAssertTrue(reason.waitForExistence(timeout: 10), app.debugDescription)
+        goBack(in: app)
+        goBack(in: app)
         selectProvider("On device")
-        _ = openHomeChat()
-        XCTAssertTrue(app.navigationBars["Ask Sprout"].waitForExistence(timeout: 8), app.debugDescription)
-        XCTAssertFalse(include.exists)
+        app.terminate()
+        app.launch()
+        openPlanetChat()
+        XCTAssertTrue(offline.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(app.switches["Include this journal"].exists)
     }
 
     func testAPIChatStartsWithOnlyGuidesOnEachProvider() {

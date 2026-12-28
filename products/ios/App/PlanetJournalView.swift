@@ -13,7 +13,7 @@ struct PlanetJournalView: View {
         .flatMap { UIImage(contentsOfFile: $0.path) }
     private static let sproutMarkOnDark = UIImage(named: "on-dark-2048x1581")
 
-    @AppStorage("sproutHomeProvider") private var sproutEntry = SproutEntry.device
+    @AppStorage(SproutEntry.preferenceKey) private var sproutEntry = SproutEntry.device
     @AppStorage(GameLanguage.preferenceKey) private var gameLanguage = GameLanguage.selected
     @AppStorage("preferOfflineTabletVisit") private var preferOfflineTabletVisit = false
     @State private var journal = DeviceJournal(.files)
@@ -1338,7 +1338,7 @@ struct PlanetJournalView: View {
                     }
                     .accessibilityIdentifier("planet-overview-provider")
                 } footer: {
-                    Text("This is the starting choice when you open Sprout from Orbit. You can check the provider in chat before sending a question.")
+                    Text("Ask Sprout opens this provider from Orbit. Cloud and API chats ask before using your journal.")
                 }
             }
             .navigationTitle("Who answers")

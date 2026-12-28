@@ -56,7 +56,6 @@ struct APIChatSetup: View {
     let cards: [PlanetReading]
     let goals: PlayGoalJournal
     let sample: Bool
-    @Environment(\.dismiss) private var dismiss
     @State private var provider: APIProvider
 
     init(scope: PlayGoalScope, cards: [PlanetReading], goals: PlayGoalJournal, sample: Bool,
@@ -69,24 +68,20 @@ struct APIChatSetup: View {
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
+        VStack(spacing: 0) {
 #if targetEnvironment(simulator)
-                if sample && ProcessInfo.processInfo.arguments.contains("-ReviewAPIContinuation") {
-                    NavigationLink("Try sample conversation") {
-                        APIConversation(provider: .openAI, modelID: "sample", modelLimit: nil, key: "", includeJournal: false,
-                                        scope: scope, cards: cards, goals: goals, sample: true)
-                    }
+            if sample && ProcessInfo.processInfo.arguments.contains("-ReviewAPIContinuation") {
+                NavigationLink("Try sample conversation") {
+                    APIConversation(provider: .openAI, modelID: "sample", modelLimit: nil, key: "", includeJournal: false,
+                                    scope: scope, cards: cards, goals: goals, sample: true)
                 }
-#endif
-                Picker("Provider", selection: $provider) {
-                    ForEach(APIProvider.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }.pickerStyle(.segmented).padding(.horizontal)
-                ProviderSetup(provider: provider, scope: scope, cards: cards, goals: goals, sample: sample)
-                    .id(provider)
             }
-            .navigationTitle("API chat").navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { dismiss() } }
+#endif
+            Picker("Provider", selection: $provider) {
+                ForEach(APIProvider.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }.pickerStyle(.segmented).padding(.horizontal)
+            ProviderSetup(provider: provider, scope: scope, cards: cards, goals: goals, sample: sample)
+                .id(provider)
         }
     }
 }
@@ -129,6 +124,7 @@ private struct ProviderSetup: View {
                     Button("Forget saved key", role: .destructive, action: forget)
                     Text("Forgetting removes the local copy. You can revoke the key with the provider.").font(.footnote)
                 } else {
+                    Text("To chat with \(provider.rawValue), enter an API key and list models.").font(.footnote)
                     SecureField("\(provider.rawValue) API key", text: $key)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                         .onChange(of: key) { _ in clearModels() }

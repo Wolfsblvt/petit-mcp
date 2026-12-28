@@ -18,7 +18,28 @@ enum SproutEntry: String, CaseIterable, Identifiable {
     case openAI = "OpenAI"
     case claude = "Claude"
 
+    static let preferenceKey = "sproutHomeProvider"
     var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .device: "Ask Sprout"
+        case .appleCloud: rawValue
+        case .openAI, .claude: "API chat"
+        }
+    }
+}
+
+private struct SproutProviderMenu: View {
+    @Binding var selection: SproutEntry?
+    let choices: [SproutEntry]
+
+    var body: some View {
+        Menu("Choose provider") {
+            ForEach(choices) { provider in
+                Button(provider.rawValue) { selection = provider }
+            }
+        }
+    }
 }
 
 struct PlanetChat: View {
@@ -36,14 +57,19 @@ struct PlanetChat: View {
     var focusDraftOnOpen = false
     @State private var showingQuestions = false
     @State private var showingAnswer = false
-    @State private var providerSetup: SproutEntry?
-    @State private var openedEntry = false
+    @State private var alternateEntry: SproutEntry?
+    @State private var showingAPI = false
     @State private var connectedCards: [PlanetReading]?
     @State private var cardStatus: String?
     @Environment(\.scenePhase) private var phase
     @AppStorage(BackgroundReadings.foregroundCardRevisionKey) private var foregroundCardRevision: String?
 
     private var currentCards: [PlanetReading] { connectedCards ?? cards }
+    private var selectedEntry: SproutEntry { alternateEntry ?? entry }
+    private var cardCheck: BackgroundReadings.ForegroundCheckKey? {
+        guard phase == .active, !sample, selectedEntry == .device else { return nil }
+        return .init(scope: scope, revision: foregroundCardRevision)
+    }
 
     private func applyConnectedCards(_ readings: [PlanetReading]) {
         guard connectedCards != readings,
@@ -91,44 +117,76 @@ struct PlanetChat: View {
             }
             offlineAnswer
             Text(reason)
+            if selectedEntry == .appleCloud {
+                SproutProviderMenu(selection: $alternateEntry, choices: [.device, .openAI, .claude])
+            }
         }
     }
 
-    var body: some View {
-        Group {
+    @ViewBuilder private var providerView: some View {
+        switch selectedEntry {
+        case .device:
             #if canImport(FoundationModels)
             if #available(iOS 26, *) {
                 ApplePlanetChat(scope: scope, cards: currentCards, goals: goals, sample: sample, provider: .device,
                                 offlineAnswer: offlineAnswer, savedGoal: savedGoal, clue: clue,
-                                focusDraftOnOpen: focusDraftOnOpen && entry == .device, draft: openingQuestion)
+                                focusDraftOnOpen: focusDraftOnOpen, draft: openingQuestion)
             } else {
                 unavailable("On-device chat requires iOS 26 or later and Apple Intelligence. Planet questions work offline on this device.")
             }
             #else
             unavailable("Build with the Foundation Models SDK to use Apple Intelligence. Planet questions are available in this build.")
             #endif
-        }.navigationTitle("Ask Sprout").navigationBarTitleDisplayMode(.inline)
+        case .openAI, .claude:
+            APIChatSetup(scope: scope, cards: currentCards.map(\.withoutProfileNames), goals: goals, sample: sample,
+                         startingWith: selectedEntry == .claude ? .claude : .openAI)
+        case .appleCloud:
+            #if canImport(FoundationModels) && compiler(>=6.4)
+            if #available(iOS 27, *) {
+                CloudConversation(scope: scope, cards: currentCards.map(\.withoutProfileNames), goals: goals,
+                                  sample: sample, alternateEntry: $alternateEntry)
+            } else {
+                unavailable("Private Cloud Compute needs iOS 27 or later.")
+            }
+            #else
+            unavailable("Private Cloud Compute is unavailable in this build.")
+            #endif
+        }
+    }
+
+    var body: some View {
+        providerView
+        .id(selectedEntry)
+        .navigationTitle(selectedEntry.title)
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                if !sample {
+                if !sample && selectedEntry == .device {
                     ScreenshotButton(scope: scope, name: currentCards.first { $0.role == scope.role }?.planetName)
                 }
                 Button("Ask the journal") { showingQuestions = true }
             }
             ToolbarItemGroup(placement: .bottomBar) {
-                if connectedCards?.isEmpty == false, let role = scope.role {
+                if selectedEntry == .device, connectedCards?.isEmpty == false, let role = scope.role {
                     RefreshPlanetCardButton(journal: .connectedCards, role: role) {
                         connectedCards = $0
                         cardStatus = "Planet Card updated for this chat."
                     }
                     Spacer()
                 }
-                if !sample { ReadStarmigoButton(title: "Market").accessibilityLabel("Read current Starmigo prices") }
-                Button("API chat") { providerSetup = .openAI }
+                if !sample && selectedEntry == .device {
+                    ReadStarmigoButton(title: "Market").accessibilityLabel("Read current Starmigo prices")
+                }
+                if selectedEntry == .device {
+                    Button("API chat") { showingAPI = true }
+                } else if selectedEntry != .appleCloud {
+                    // The API setup already has its own OpenAI / Claude picker.
+                    SproutProviderMenu(selection: $alternateEntry, choices: [.device, .appleCloud])
+                }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let cardStatus {
+            if selectedEntry == .device, let cardStatus {
                 Text(cardStatus).font(.footnote).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal).padding(.vertical, 6)
@@ -143,8 +201,8 @@ struct PlanetChat: View {
             guard !sample, let update = change.object as? DeviceJournal.CardUpdate, update.scope == scope else { return }
             applyConnectedCards(update.readings)
         }
-        .task(id: phase == .active ? BackgroundReadings.ForegroundCheckKey(scope: scope, revision: foregroundCardRevision) : nil) {
-            guard phase == .active, !sample else { return }
+        .task(id: cardCheck) {
+            guard cardCheck != nil else { return }
             await PlanetCardBrowser.keepCurrent(in: scope, journal: .connectedCards, allowed: BackgroundReadings.currentVisitPermission()) { event in
                 switch event {
                 case .readings(let readings): applyConnectedCards(readings)
@@ -154,34 +212,11 @@ struct PlanetChat: View {
                 }
             }
         }
-        .onAppear {
-            guard !openedEntry else { return }
-            openedEntry = true
-            if entry != .device && !sample { providerSetup = entry }
-        }
-        .sheet(item: $providerSetup) { selected in
-            let sharedCards = currentCards.map(\.withoutProfileNames)
-            switch selected {
-            case .device:
-                EmptyView()
-            case .openAI, .claude:
-                APIChatSetup(scope: scope, cards: sharedCards, goals: goals, sample: sample,
-                             startingWith: selected == .claude ? .claude : .openAI)
-            case .appleCloud:
-                NavigationStack {
-                    Group {
-                        #if canImport(FoundationModels) && compiler(>=6.4)
-                        if #available(iOS 27, *) {
-                            CloudConversation(scope: scope, cards: sharedCards, goals: goals, sample: false)
-                        } else {
-                            Text("Private Cloud Compute needs iOS 27 or later.").padding()
-                        }
-                        #else
-                        Text("Private Cloud Compute is unavailable in this build.").padding()
-                        #endif
-                    }
-                    .toolbar { Button("Done") { providerSetup = nil } }
-                }
+        .sheet(isPresented: $showingAPI) {
+            NavigationStack {
+                APIChatSetup(scope: scope, cards: currentCards.map(\.withoutProfileNames), goals: goals, sample: sample)
+                    .navigationTitle("API chat").navigationBarTitleDisplayMode(.inline)
+                    .toolbar { Button("Done") { showingAPI = false } }
             }
         }
         .sheet(isPresented: $showingAnswer) {
@@ -888,9 +923,13 @@ private struct AppleChatProvider {
     @available(iOS 27, *)
     static func cloud(_ model: PrivateCloudComputeLanguageModel) -> Self {
         Self(name: "Apple · Private Cloud Compute", isCloud: true, unavailable: {
+            let limit = "You’ve reached Apple’s daily cloud limit. Try another provider or come back later."
+            #if targetEnvironment(simulator)
+            if ProcessInfo.processInfo.environment["JOURNAL_TEST_CLOUD_LIMIT"] == "1" { return limit }
+            #endif
             switch model.availability {
             case .available:
-                return model.quotaUsage.isLimitReached ? "You’ve reached Apple’s daily cloud limit. Return to on-device chat or try again later." : nil
+                return model.quotaUsage.isLimitReached ? limit : nil
             case .unavailable(.deviceNotEligible): return "Private Cloud Compute isn’t available on this device."
             case .unavailable(.systemNotReady): return "Private Cloud Compute isn’t ready yet. Try again later."
             default: return "Private Cloud Compute is unavailable. You can still use the journal."
@@ -910,6 +949,7 @@ private struct CloudConversation: View {
     let cards: [PlanetReading]
     let goals: PlayGoalJournal
     let sample: Bool
+    var alternateEntry: Binding<SproutEntry?>? = nil
     @State private var model = PrivateCloudComputeLanguageModel()
     @State private var started = false
     @State private var includeJournal = false
@@ -930,7 +970,9 @@ private struct CloudConversation: View {
                         } else {
                             Text("Public guides only. This chat can use what you type. It can’t read or change your saved journal.")
                         }
-                        Text("Return to Ask Sprout to use the on-device model. Switching back leaves this conversation behind.")
+                        if alternateEntry == nil {
+                            Text("Return to Ask Sprout to use the on-device model. Switching back leaves this conversation behind.")
+                        }
                     }
                     Section("Apple cloud access") {
                         if let reason = provider.unavailable() {
@@ -948,6 +990,13 @@ private struct CloudConversation: View {
             }
         }
         .navigationTitle("Private Cloud Compute")
+        .toolbar {
+            if !started, let alternateEntry {
+                ToolbarItem(placement: .bottomBar) {
+                    SproutProviderMenu(selection: alternateEntry, choices: [.device, .openAI, .claude])
+                }
+            }
+        }
     }
 }
 #endif
