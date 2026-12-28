@@ -27,6 +27,26 @@ final class GameLanguageTests: XCTestCase {
         return GameNames(language: .deu, rows: zip(rows, english).map { (row: $0.0, english: Optional($0.1)) })
     }
 
+    func testApplianceQuestionsInEveryGameLanguage() {
+        let questions: [GameLanguage: String] = [
+            .eng: "What does the Mixer Memo need?", .deu: "Wo ist der Entsafter?", .fra: "Le Mixeur",
+            .spa: "La Licuadora", .por: "Liquidificador", .ita: "Il Frullatore", .rus: "Блендер",
+            .tur: "Blender", .vie: "Máy Ép Trái Cây", .tha: "หาเครื่องคั้นน้ำผลไม้ได้ที่ไหน",
+            .jpn: "ミキサーの入手方法", .kor: "착즙기는 어디에?", .chs: "榨汁机怎么获得", .cht: "榨汁機怎麼獲得"
+        ]
+        for language in GameLanguage.allCases {
+            for query in [questions[language] ?? "", "Mixer"] {
+                let clues = MemoGuide.applianceClues(in: query, language: language)
+                XCTAssertEqual(clues.count, 1, language.rawValue)
+                XCTAssertTrue(clues.first?.contains("More New Kitchen Appliances") == true, language.rawValue)
+            }
+        }
+        XCTAssertTrue(MemoGuide.applianceClues(in: "four potatoes", language: .eng).isEmpty)
+        XCTAssertTrue(MemoGuide.applianceClues(in: "Ofenkartoffel", language: .deu).isEmpty)
+        XCTAssertTrue(MemoGuide.applianceClues(in: "オーブン", language: .eng).isEmpty)
+        XCTAssertEqual(MemoGuide.applianceMemo(for: "Four", language: "fra"), "Try Out New Kitchen Appliances")
+    }
+
     func testNamesFollowIDsAndPreservePersonalLabels() throws {
         let names = try names()
         let stack = BagCrop(itemID: "crop.1", name: "Moonberry", quantity: 3, observedAt: .now)
@@ -42,6 +62,11 @@ final class GameLanguageTests: XCTestCase {
         XCTAssertEqual(CollectionSearch(query: "Glühfisch").matches(in: [note], names: names), [note])
         XCTAssertEqual(CollectionSearch(query: "Glowfish").matches(in: [note], names: names), [note])
         XCTAssertEqual(note.note, "Meet me by Moonberry Hill")
+        XCTAssertTrue(note.description(names: names).hasPrefix("Glühfisch"))
+        XCTAssertTrue(note.wantedAdvice(names: names).contains("Meet me by Moonberry Hill"))
+        let shop = HomeShopReading(observedAt: .now, endsAt: nil, bids: [.init(itemID: "1", name: "Moonberry", unitPrice: 3)])
+        XCTAssertTrue(shop.report(names: names).contains("Mondbeere"))
+        XCTAssertTrue(shop.report().contains("Moonberry"))
     }
 
     func testResidentListsUseCatalogueNamesAndKeepUnknownSpellings() throws {
@@ -88,13 +113,20 @@ final class GameLanguageTests: XCTestCase {
         let recipe = SavedRecipe(card)
         var goal = PlayGoal(title: recipe.defaultGoalTitle, minutes: 5)
         goal.recipe = recipe
-        let plan = try await PlayGoalJournal().save(goal, in: .personal)
+        let journal = PlayGoalJournal()
+        let plan = try await journal.save(goal, in: .personal)
         XCTAssertEqual(plan.findGoals("Mondbeere", names: names).first?.id, goal.id)
         XCTAssertEqual(plan.findGoals("Moonberry", names: names).first?.id, goal.id)
         XCTAssertEqual(plan.findGoals("Mondkuchen", names: names).first?.id, goal.id)
         let widget = plan.homeScreenPlan(named: nil, server: nil, names: names)
         XCTAssertEqual(widget.steps.first?.title, "Craft Mondkuchen")
+        XCTAssertTrue(plan.packingStep(for: goal.id, names: names)?.contains("Mondbeere") == true)
+        XCTAssertTrue(plan.agenda(availableMinutes: 1).firstChoiceNotice(goal.id, names: names)?.contains("Mondkuchen") == true)
         XCTAssertEqual(plan.goals.first?.title, "Craft Moon cake")
+        let updated = try await journal.change(.save, title: "Craft Mondkuchen", id: goal.id,
+                                               minutes: 8, in: .personal, names: names)
+        XCTAssertEqual(updated.title, "Craft Moon cake")
+        XCTAssertEqual(updated.minutes, 8)
         goal.title = "My Moon cake experiment"
         XCTAssertEqual(names.goal(goal), goal.title)
     }

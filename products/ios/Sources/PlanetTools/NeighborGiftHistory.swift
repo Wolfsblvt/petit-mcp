@@ -77,11 +77,11 @@ enum NeighborGiftHistory {
         return removed ? "Removed the gift report for \(name)." : "No matching gift report for \(name)."
     }
 
-    static func roundReport(_ round: NeighborRound, plan: PlayGoals, since cutoff: Date) -> String {
+    static func roundReport(_ round: NeighborRound, plan: PlayGoals, since cutoff: Date, names: GameNames = .init()) -> String {
         var lines = ["Gift round since \(cutoff.ISO8601Format()) · \(round.card.source) · \(round.card.observedAt.ISO8601Format())"]
         if let warning = plan.laterGiftWarning() { lines.append(warning) }
         for stop in round.stops {
-            let label = round.card.roster?.label(for: stop.name) ?? stop.name
+            let label = round.card.roster?.label(for: stop.name, names: names) ?? names.neighbor(named: stop.name)
             switch plan.giftTiming(for: stop.name, since: cutoff) {
             case .recorded: lines.append("\(label) · Gift already reported this round.")
             case .checkGift: lines.append("\(label) · A date-only report overlaps the start. Check whether the gift already counts.")
@@ -91,7 +91,7 @@ enum NeighborGiftHistory {
         let goals = round.remainingGiftIDs(in: plan, since: cutoff)
         if !goals.isEmpty {
             lines.append("Packing check for open gift goals. Confirm uncertain stops in game before using a gift.")
-            lines.append(plan.packRecipes([], giftGoals: goals).report)
+            lines.append(plan.packRecipes([], giftGoals: goals, names: names).report)
         }
         lines.append("Check the in-game task counter for actual credit.")
         return lines.joined(separator: "\n")

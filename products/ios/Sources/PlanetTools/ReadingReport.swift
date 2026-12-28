@@ -51,7 +51,8 @@ struct ReadingReport {
         var report = Self(text: "")
         if !guidesOnly {
             report = try await returningBrief(selected, arguments: saved, scope: scope, journal: journal,
-                                              shop: shop, shopUnavailable: shopUnavailable, at: now)
+                                              shop: shop, shopUnavailable: shopUnavailable, at: now,
+                                              names: await reader.displayNames(GameLanguage(rawValue: language) ?? .eng))
         }
         guard game else { return report }
         let since = try LocalPlanetSession.comparisonStart(saved.filter { $0.key == "since" })
@@ -83,7 +84,7 @@ struct ReadingReport {
     /// Use the same comparisons as the standalone operations and keep their independent dates.
     static func returningBrief(_ selected: [PlanetReading], arguments: [String: Value], scope: PlayGoalScope,
                                journal: PlayGoalJournal, shop: HomeShopReading?, shopUnavailable: Bool,
-                               at now: Date) async throws -> Self {
+                               at now: Date, names: GameNames) async throws -> Self {
         guard arguments.keys.allSatisfy(["since", "source", "offset"].contains),
               case .int(let offset) = arguments["offset"] ?? .int(0), offset >= 0,
               offset == 0 || (scope.role != nil && arguments["since"] != nil) else {
@@ -101,12 +102,12 @@ struct ReadingReport {
                 comparison = progress.first
                 sections.append("Planet progress\n" + progress.map(\.text).joined(separator: "\n"))
                 let roster = RosterComparison(for: role, in: selected, since: since?.instant)
-                sections.append("Neighbor lists\n" + (roster?.report ?? "No two saved resident lists for this comparison."))
+                sections.append("Neighbor lists\n" + (roster?.report(names: names) ?? "No two saved resident lists for this comparison."))
             }
             if let since {
                 let notes = try await CollectionTools.report(CollectionTools.list.name,
                     arguments: ["since": .string(since.stamp), "offset": .int(offset),
-                                "limit": .int(LocalPlanetSession.collectionPageSize)], journal: journal, scope: scope)
+                                "limit": .int(LocalPlanetSession.collectionPageSize)], journal: journal, scope: scope, names: names)
                 sections.append("Player collection reports\n" + notes.text)
                 next = notes.nextOffset
                 if let next { sections.append("More player reports · since \(since.stamp) · offset \(next).") }
@@ -116,9 +117,9 @@ struct ReadingReport {
         }
         if offset == 0 {
             if let shop {
-                let bids = shop.bidChangeReport(since: since?.instant, at: now)
+                let bids = shop.bidChangeReport(since: since?.instant, at: now, names: names)
                 sections.append("Starmigo home shop · No planet ID\n" + bids.text)
-                let shelves = shop.shelfChanges(since: since?.instant)
+                let shelves = shop.shelfChanges(since: since?.instant, names: names)
                 sections.append("Seed and goods shelves\n" + shelves.map { $0.report(at: now) }.joined(separator: "\n\n")
                                 + "\n" + HomeShopReading.stockCoverage)
                 let checks = [bids.next] + shelves.flatMap { [$0.observedAt, $0.endsAt] }

@@ -26,6 +26,11 @@ struct PlanetCompanionApp: App {
         if ProcessInfo.processInfo.environment["JOURNAL_TEST_RESET_SPROUT_PROVIDER"] == "1" {
             UserDefaults.standard.removeObject(forKey: SproutEntry.preferenceKey)
         }
+        if ProcessInfo.processInfo.environment["JOURNAL_TEST_GAME_NAMES"] != nil,
+           ProcessInfo.processInfo.environment["JOURNAL_TEST_PLAY_PLAN"] != nil,
+           ProcessInfo.processInfo.environment["JOURNAL_TEST_RESET_LANGUAGE"] == "1" {
+            UserDefaults.standard.set(GameLanguage.eng.rawValue, forKey: GameLanguage.preferenceKey)
+        }
         if ProcessInfo.processInfo.environment["JOURNAL_TEST_RESET_READING_CHOICES"] == "1" {
             let defaults = UserDefaults.standard
             for key in [BackgroundReadings.foregroundCardChoiceKey, BackgroundReadings.openingCardKey,
@@ -48,15 +53,17 @@ struct PlanetCompanionApp: App {
                 .environment(\.gameNames, names)
                 .task(id: language) {
                     let choice = language
-                    if names.language != choice { names = GameNames(language: choice) }
-                    // Saved names start out in English. Without a choice there is nothing to look up at launch.
-                    guard choice != .eng || GameLanguage.isChosen else {
-                        await HomeScreenPlanUpdate.shared.use(names)
-                        return
-                    }
-                    let loaded = try? await CatalogueReader.shared.gameNames(choice)
+                    let reader = CatalogueReader.shared
+                    let saved = await reader.savedNames(choice)
+                    guard !Task.isCancelled, choice == language else { return }
+                    names = saved ?? GameNames(language: choice)
+                    let followEnglishDevice = choice == .eng && !GameLanguage.isChosen
+                    if saved != nil || followEnglishDevice { await HomeScreenPlanUpdate.shared.use(names) }
+                    guard !followEnglishDevice, !Task.isCancelled else { return }
+                    let loaded = try? await reader.gameNames(choice)
                     guard !Task.isCancelled, choice == language else { return }
                     if let loaded { names = loaded }
+                    else if saved != nil { return }
                     await HomeScreenPlanUpdate.shared.use(names)
                 }
                 .onOpenURL { url in

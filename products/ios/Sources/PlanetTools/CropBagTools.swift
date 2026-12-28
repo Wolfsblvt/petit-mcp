@@ -170,7 +170,7 @@ enum CropBagTools {
             guard arguments.keys.allSatisfy({ $0 == "language" }) else { throw MCPError.invalidParams("Give only the game language.") }
             let language = try CatalogueLanguage.read(arguments["language"])
             let saved = try await journal.read(scope)
-            guard language != "eng" else { return saved.backpackReport }
+            guard language != "eng" || GameLanguage.isChosen else { return saved.backpackReport }
             do { return try await reader.backpackReport(saved, language: language) }
             catch {
                 try Task.checkCancellation()
@@ -196,7 +196,7 @@ enum CropBagTools {
             let sale = prefix + plan.bagSale(using: shop, keep: keep, reserveVisit: reserve,
                                          availableMinutes: minutes, skipping: skipped, firstGoalID: first,
                                          reserveGoalIDs: extra, at: sampleDate ?? .now, targetDough: target,
-                                         travel: try travel(arguments))
+                                         travel: try travel(arguments), names: await reader.displayNames())
             guard includeWeeks, sampleDate == nil else { return sale }
             let crops = plan.cropBag.filter { $0.quantity > 0 }.map(\.label)
             return sale + (try await ShoppingLookup.saleWeeks(crops, reader: reader, role: scope.role))

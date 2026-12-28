@@ -298,8 +298,7 @@ private struct ItemUseNeighborView: View {
                 }
             } else { ProgressView("Opening gift guide…") }
         }
-        .task(id: attempt) {
-            guard visit == nil else { return }
+        .task(id: [String(attempt), gameNames.code]) {
             failure = nil
             do {
                 let result = try await NeighborGuide.shared.visit(slug, language: gameNames.code)
@@ -873,14 +872,14 @@ struct BagSaleView: View {
                         MarketAdviceView(advice: plan.bagSaleAdvice(using: shop, keep: keep, reserveVisit: reserveVisit,
                                                                     availableMinutes: availableMinutes, skipping: skipped,
                                                                     firstGoalID: firstGoalID, reserveGoalIDs: reserveGoalIDs,
-                                                                    at: at, targetDough: Int(target), travel: travel),
+                                                                    at: at, targetDough: Int(target), travel: travel, names: gameNames),
                                          travel: $travel)
                     }
                 }
             }
         }
         .navigationTitle("Bag surplus")
-        .task {
+        .task(id: gameNames.code) {
             guard !savedPlan.harvestCountsWithoutMarketGrade.isEmpty,
                   let grades = try? await CatalogueReader.shared.cropGrades(language: gameNames.code), !Task.isCancelled else { return }
             marketGrades = grades

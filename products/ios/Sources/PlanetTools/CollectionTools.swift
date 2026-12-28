@@ -75,7 +75,7 @@ enum CollectionTools {
         annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false))
 
     static func recipeBook(_ operation: String, arguments: [String: Value], journal: PlayGoalJournal,
-                           scope: PlayGoalScope) async throws -> String {
+                           scope: PlayGoalScope, names: GameNames = .init()) async throws -> String {
         guard let role = scope.role else { throw MCPError.invalidParams("Open the planet whose recipe book you want to use.") }
         if operation == listBook.name {
             guard arguments.keys.allSatisfy(["uid", "server", "mark"].contains),
@@ -89,7 +89,10 @@ enum CollectionTools {
                 }
                 mark = selected
             }
-            let rows = try await journal.read(scope).recipeBookEntries.filter { mark == nil || $0.mark == mark }
+            let rows = try await journal.read(scope).recipeBookEntries.filter { mark == nil || $0.mark == mark }.map {
+                RecipeBookEntry(uid: $0.uid, server: $0.server, recipeID: $0.recipeID,
+                                name: names.name($0.recipeID, fallback: $0.name), mark: $0.mark, observedAt: $0.observedAt)
+            }
             return String(decoding: try JSONEncoder().encode(rows), as: UTF8.self)
         }
         if operation == forgetBook.name {
@@ -360,12 +363,12 @@ enum CollectionTools {
     }
 
     static func report(_ operation: String, arguments: [String: Value], journal: PlayGoalJournal,
-                       scope: PlayGoalScope) async throws -> (text: String, nextOffset: Int?, outingQuery: String?) {
+                       scope: PlayGoalScope, names: GameNames = .init()) async throws -> (text: String, nextOffset: Int?, outingQuery: String?) {
         if operation == list.name {
             let (search, stamp, offset, limit) = try selection(arguments)
             let notes = try await journal.read(scope).collectionNotes
             if notes.isEmpty { return ("No collection notes on this planet. Name something you want to find.", nil, nil) }
-            let matches = search.matches(in: notes)
+            let matches = search.matches(in: notes, names: names)
             let timing = stamp.map { " After \($0). Edits count as reports." } ?? ""
             if matches.isEmpty { return ("No matching reports on this planet." + timing, nil, nil) }
             guard offset < matches.count else { return ("No further matches." + timing, nil, nil) }
@@ -375,7 +378,7 @@ enum CollectionTools {
             let range = page.count == 1 ? "Report \(end)" : "Reports \(offset + 1)–\(end)"
             var lines = ["Your reports only. Unlisted entries are unknown." + timing,
                          "\(range) of \(matches.count)"]
-            lines += page.map(\.description)
+            lines += page.map { $0.description(names: names) }
             let hasTarget = page.contains { $0.state == .wanted && $0.category == .creatures }
             return (lines.joined(separator: "\n"), next, hasTarget ? search.query : nil)
         }

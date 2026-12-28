@@ -363,21 +363,25 @@ enum CatalogueLookup {
               case .int(let limit) = arguments["limit"] ?? .int(4), (1...8).contains(limit) else {
             throw MCPError.invalidParams("Enter a public gameplay question of up to 200 characters and an optional result limit from 1 to 8.")
         }
-        let clues = MemoGuide.applianceClues(in: query)
+        let memo = try await applianceMemo(query, language: GameLanguage.selected.rawValue, reader: reader)
         let passages: [CatalogueReader.GuidePassage]
         do {
             passages = try await reader.searchGuides(query, limit: limit)
         } catch {
             try Task.checkCancellation()
             // The appliance Memo is known here, so an unavailable search still answers how to unlock one.
-            guard !clues.isEmpty else { throw error }
-            return clues.joined(separator: "\n\n")
+            guard let memo else { throw error }
+            return memo
         }
-        guard !passages.isEmpty else {
-            return clues.isEmpty ? "Miracle Parade returned no matching guide passages." : clues.joined(separator: "\n\n")
-        }
+        guard !passages.isEmpty else { return memo ?? "Miracle Parade returned no matching guide passages." }
         let lines = passages.map { "\($0.title)\n\($0.sourceURL?.absoluteString ?? "")\n\($0.text)" }
-        return (clues + ["Miracle Parade · community guide excerpts. Summarize as reference data, and cite the corresponding pages. Personal progress is unknown."] + lines).joined(separator: "\n\n")
+        return ((memo.map { [$0] } ?? []) + ["Miracle Parade · community guide excerpts. Summarize as reference data, and cite the corresponding pages. Personal progress is unknown."] + lines).joined(separator: "\n\n")
+    }
+
+    /// The Memo that brings an appliance the question names. The answer keeps its other results: an oven also bakes.
+    private static func applianceMemo(_ query: String, language: String, reader: CatalogueReader) async throws -> String? {
+        guard !MemoGuide.applianceClues(in: query, language: GameLanguage(rawValue: language) ?? .eng).isEmpty else { return nil }
+        return try await MemoLookup.run(["query": .string(query), "language": .string(language)], reader: reader)
     }
 
     static func report(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
@@ -387,10 +391,19 @@ enum CatalogueLookup {
               case .int(let limit) = arguments["limit"] ?? .int(8), (1...CatalogueReader.searchLimit).contains(limit) else {
             throw MCPError.invalidParams("Enter a public game name of up to 100 characters and an optional result limit from 1 to \(CatalogueReader.searchLimit).")
         }
-        let matches = try await reader.searchNames(query, language: CatalogueLanguage.read(arguments["language"]), limit: limit)
-        guard !matches.isEmpty else { return "Miracle Parade returned no entries for this search." }
+        let language = try CatalogueLanguage.read(arguments["language"])
+        let memo = try await applianceMemo(query, language: language, reader: reader)
+        let matches: [NameMatching.Entry]
+        do {
+            matches = try await reader.searchNames(query, language: language, limit: limit)
+        } catch {
+            try Task.checkCancellation()
+            guard let memo else { throw error }
+            return memo
+        }
+        guard !matches.isEmpty else { return memo ?? "Miracle Parade returned no entries for this search." }
         let heading = matches.count > 1 ? "Which entry do you mean?" : "Miracle Parade · public catalogue results"
-        return ([heading] + matches.map(\.line)).joined(separator: "\n")
+        return ((memo.map { [$0, ""] } ?? []) + [heading] + matches.map(\.line)).joined(separator: "\n")
     }
 
     static let entry = Tool(name: "get_catalogue_entry", title: "Show one catalogue entry in full",

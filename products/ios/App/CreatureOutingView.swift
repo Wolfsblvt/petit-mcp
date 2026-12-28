@@ -168,18 +168,21 @@ struct CreatureOutingView: View {
                 .frame(maxWidth: .infinity).padding().background(.bar)
             }
         }
-        .task(id: attempt) {
+        .task(id: [String(attempt), gameNames.code]) {
             error = nil
             do {
                 plan = try await journal.read(scope)
-                lastCatch = nil
                 if sample { guide = try CreatureGuide.sample() }
-                else { guide = try await CreatureGuide.load(language: gameNames.code) }
+                else {
+                    let result = try await CreatureGuide.load(language: gameNames.code)
+                    try Task.checkCancellation()
+                    guide = result
+                }
             } catch {
                 if !Task.isCancelled { self.error = error.localizedDescription }
             }
         }
-        .task(id: vignetteAttempt) {
+        .task(id: [String(vignetteAttempt), gameNames.code]) {
             guard vignetteAttempt > 0 else { return }
             vignetteReadFailed = false
             do {

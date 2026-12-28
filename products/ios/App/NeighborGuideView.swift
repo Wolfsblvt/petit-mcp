@@ -161,7 +161,7 @@ struct MoveInCheck: View {
     }
 
     var body: some View {
-        Text(MoveIn.warning).task(id: revision) { await reload() }
+        Text(MoveIn.warning).task(id: [String(revision), gameNames.code]) { await reload() }
         if let comparison {
             Text(readable(comparison.roster))
             Text(readable(comparison.galaxy))
@@ -271,7 +271,7 @@ struct MoveInCheck: View {
             let result = try await MoveIn.load(language: gameNames.code, readings: readings, plan: plan)
             try Task.checkCancellation()
             comparison = result
-            if !selected.isEmpty && result.candidates.isEmpty { selected = "" }
+            // A typed name or a selected ID remains the player's choice during a reload.
             if let wish { selected = wish.id }
             if message == "Couldn’t open this plan." { message = nil }
         } catch {
@@ -526,7 +526,10 @@ struct NeighborGiftRoundView: View {
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.immediately)
         .onAppear { if needsCheck { start() } }
-        .task(id: check?.id) { await run() }
+        .onChange(of: gameNames.code) { _ in
+            if check == nil, let result, result.options == options { start() }
+        }
+        .task(id: [check?.id.uuidString ?? "", gameNames.code]) { await run() }
         .task { await loadCard() }
         .sheet(item: $reportSelection, onDismiss: {
             if reported {
@@ -603,7 +606,7 @@ struct NeighborGiftRoundView: View {
 
     private func run() async {
         guard let current = check else { return }
-        defer { if check?.id == current.id { check = nil } }
+        defer { if !Task.isCancelled && check?.id == current.id { check = nil } }
         do {
             await loadCard()
             try Task.checkCancellation()
@@ -643,18 +646,22 @@ struct ResidentBirthdayView: View {
             calendarList(at: clock.date)
         }
         .navigationTitle("Resident birthdays")
-        .task(id: attempt) {
+        .task(id: [String(attempt), gameNames.code]) {
             failure = nil
             do {
                 let latest = try await journal.read(scope)
                 if let plan, plan != latest { changed(latest) }
                 plan = latest
-                guard guide == nil else { return }
+                if sample && guide != nil { return }
                 if sample {
                     let data = try sampleCalendar()
                     examples = try NeighborGuide.sampleVisits(from: data)
                     guide = try JSONDecoder().decode(NeighborGuide.BirthdayCalendar.self, from: data)
-                } else { guide = try await NeighborGuide.shared.birthdays(language: gameNames.code) }
+                } else {
+                    let calendar = try await NeighborGuide.shared.birthdays(language: gameNames.code)
+                    try Task.checkCancellation()
+                    guide = calendar
+                }
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }
@@ -692,7 +699,7 @@ struct ResidentBirthdayView: View {
                                                  sample: sample, initialVisit: example)
                             }
                         } else { Text(title) }
-                        if let gift = day.gift { Text(gift.packingNote).foregroundStyle(.secondary) }
+                        if let gift = day.gift { Text(gameNames.packingNote(gift)).foregroundStyle(.secondary) }
                         if let stop = day.visit {
                             if stop.visitedToday { Text("Visited today").foregroundStyle(.secondary) }
                             NeighborVisitButton(stop: stop, journal: journal, scope: scope, saving: $saving) { updated in
@@ -885,11 +892,15 @@ struct NeighborGiftView: View {
                 journalChanged()
             }
         }
-        .task(id: attempt) {
+        .task(id: [String(attempt), gameNames.code]) {
             failure = nil
             do {
                 if let initialVisit { visit = initialVisit }
-                else if visit == nil { visit = try await NeighborGuide.shared.visit(neighbor.slug, language: gameNames.code) }
+                else {
+                    let result = try await NeighborGuide.shared.visit(neighbor.slug, language: gameNames.code)
+                    try Task.checkCancellation()
+                    visit = result
+                }
             } catch { if !Task.isCancelled { failure = error.localizedDescription } }
         }
         .task(id: attempt) {
@@ -942,11 +953,12 @@ private struct NeighborCookingView: View {
             if let hints = visit.hints { GiftClues(hints: hints) }
         }
         .navigationTitle("Cooking for \(visit.neighbor.title(in: gameNames.code))")
-        .task(id: attempt) {
+        .task(id: [String(attempt), gameNames.code]) {
             failure = nil
             do {
                 let plan = try await journal.read(scope)
                 let book = try await RecipeGuide.shared.dishGuide(language: gameNames.code)
+                try Task.checkCancellation()
                 choices = visit.cookingAlternatives(in: book, plan: plan)
             } catch { if !Task.isCancelled { failure = error.localizedDescription } }
         }
@@ -968,6 +980,7 @@ private struct NeighborGiftComparisonView: View {
     private struct ComparisonRequest: Hashable {
         let ids: [String]
         let attempt: Int
+        let language: String
     }
 
     @State private var query = ""
@@ -1038,7 +1051,7 @@ private struct NeighborGiftComparisonView: View {
                         } label: {
                             HStack(spacing: 12) {
                                 icon(choice)
-                                Text(choice.name).foregroundStyle(.primary)
+                                Text(gameNames.name(choice.id, fallback: choice.name)).foregroundStyle(.primary)
                                 Spacer()
                                 Image(systemName: added ? "checkmark.circle.fill" : "plus.circle")
                                     .accessibilityHidden(true)
@@ -1048,7 +1061,7 @@ private struct NeighborGiftComparisonView: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(added)
-                        .accessibilityLabel(added ? "\(choice.name), in comparison" : "Add \(choice.name) to comparison")
+                        .accessibilityLabel(added ? "\(gameNames.name(choice.id, fallback: choice.name)), in comparison" : "Add \(gameNames.name(choice.id, fallback: choice.name)) to comparison")
                         .accessibilityIdentifier("compare-gift-" + choice.id)
                         Divider()
                     }
@@ -1091,7 +1104,7 @@ private struct NeighborGiftComparisonView: View {
                 if !Task.isCancelled { searchError = error.localizedDescription }
             }
         }
-        .task(id: ComparisonRequest(ids: selected.map(\.id), attempt: attempt)) {
+        .task(id: ComparisonRequest(ids: selected.map(\.id), attempt: attempt, language: gameNames.code)) {
             let choices = selected
             comparisonError = nil
             if choices.isEmpty { candidates = [:]; comparing = false; return }
@@ -1124,7 +1137,7 @@ private struct NeighborGiftComparisonView: View {
 
     private func candidateCard(_ choice: Choice) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack { icon(choice); Text(choice.name).font(.headline); Spacer() }
+            HStack { icon(choice); Text(gameNames.name(choice.id, fallback: choice.name)).font(.headline); Spacer() }
             if let candidate = candidates[choice.id] {
                 Text(candidate.reaction?.rawValue ?? "Unlisted · reaction unknown")
                     .font(.subheadline.weight(.semibold))
@@ -1135,7 +1148,7 @@ private struct NeighborGiftComparisonView: View {
             } else { Text(comparing ? "Reading item…" : "Details unavailable").font(.footnote).foregroundStyle(.secondary) }
             Button("Remove", role: .destructive) { selected.removeAll { $0.id == choice.id } }
                 .font(.footnote)
-                .accessibilityLabel("Remove \(choice.name) from comparison")
+                .accessibilityLabel("Remove \(gameNames.name(choice.id, fallback: choice.name)) from comparison")
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -79,9 +79,9 @@ enum MuseumLookup {
         return result
     }
 
-    static func report(_ plan: PlayGoals) -> String {
+    static func report(_ plan: PlayGoals, names: GameNames = .init()) -> String {
         let marks = plan.museumDonations
-        return (["\(marks.filter { $0.mark == .donated }.count) marked donated · \(marks.filter { $0.mark == .notDonated }.count) marked not donated. Other creatures are unknown."] + marks.map(\.report)).joined(separator: "\n")
+        return (["\(marks.filter { $0.mark == .donated }.count) marked donated · \(marks.filter { $0.mark == .notDonated }.count) marked not donated. Other creatures are unknown."] + marks.map { $0.report(names: names) }).joined(separator: "\n")
     }
 
     static func run(_ name: String, arguments: [String: Value], journal: PlayGoalJournal,
@@ -90,7 +90,7 @@ enum MuseumLookup {
         let saved = try await journal.read(scope)
         if name == list.name {
             guard arguments.isEmpty else { throw MCPError.invalidParams("Open the selected planet’s donation list.") }
-            return report(saved)
+            return report(saved, names: await reader.displayNames())
         }
         if name == forget.name {
             guard arguments.count == 2, case .string(let id) = arguments["creature_id"],

@@ -17,9 +17,10 @@ enum GameServerChoice {
 }
 
 /// Copies the plan last opened in Today to the Home Screen when the player leaves the app.
-@MainActor final class HomeScreenPlanUpdate {
+@MainActor final class HomeScreenPlanUpdate: ObservableObject {
     static let shared = HomeScreenPlanUpdate()
     private static let scopeKey = "homeScreenPlanScope"
+    @Published private(set) var preview: HomeScreenPlan?
     private weak var draft: TodayVisitDraft?
     private var names = GameNames(language: GameLanguage.selected)
 
@@ -45,6 +46,7 @@ enum GameServerChoice {
             let readings = try await DeviceJournal.savedReadings(in: scope)
             guard scope == .personal || !readings.isEmpty else {
                 try file.remove()
+                preview = nil
                 UserDefaults.standard.removeObject(forKey: Self.scopeKey)
                 return nil
             }
@@ -54,8 +56,12 @@ enum GameServerChoice {
                                             skipping: visit?.allSkipped ?? [], firstGoalID: visit?.firstGoalID,
                                             estimates: visit?.estimates ?? [:], names: names)
             try file.write(shown)
+            preview = shown
             return shown
-        } catch { return try? file.read() }
+        } catch {
+            preview = try? file.read()
+            return preview
+        }
     }
 }
 
@@ -91,7 +97,7 @@ struct HomeScreenPlanDestination: View {
 
 /// Show what the widget will say, with the one choice it needs.
 struct HomeScreenPlanView: View {
-    @State private var plan: HomeScreenPlan?
+    @ObservedObject private var update = HomeScreenPlanUpdate.shared
     @State private var scope: PlayGoalScope?
     @State private var server: BeforeResetGuide.Server?
     @State private var loaded = false
@@ -128,12 +134,12 @@ struct HomeScreenPlanView: View {
         .onChange(of: server) { choice in
             guard loaded, let scope else { return }
             GameServerChoice.save(choice, for: scope)
-            Task { plan = await HomeScreenPlanUpdate.shared.save() }
+            Task { await update.save() }
         }
         .navigationTitle("Home Screen widget")
         .navigationBarTitleDisplayMode(.inline)
         .task {
-            plan = await HomeScreenPlanUpdate.shared.save()
+            await update.save()
             scope = HomeScreenPlanUpdate.shared.scope
             server = scope.flatMap(GameServerChoice.saved(for:))
             loaded = true
@@ -141,7 +147,7 @@ struct HomeScreenPlanView: View {
     }
 
     private func preview(wide: Bool) -> some View {
-        HomeScreenPlanCard(plan: plan, date: .now, wide: wide)
+        HomeScreenPlanCard(plan: update.preview, date: .now, wide: wide)
             .padding(16)
             .frame(height: 158)
             .background(HomeScreenPlanSky(wide: wide))

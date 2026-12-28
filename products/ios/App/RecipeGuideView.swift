@@ -71,7 +71,7 @@ struct RecipeGuideView: View {
                                              replacing: replacing, choose: choose)
                         } label: {
                             VStack(alignment: .leading) {
-                                Text(recipe.title)
+                                Text(gameNames.name(recipe.id, fallback: recipe.title))
                                 if let ingredients = recipe.ingredients { Text(ingredients).font(.footnote).foregroundStyle(.secondary) }
                             }
                         }
@@ -267,7 +267,12 @@ struct CookingPlanView: View {
         .navigationTitle(mode.title)
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.immediately)
-        .task(id: request?.id) { await runCheck() }
+        .onChange(of: gameNames.code) { _ in
+            if let result, request == nil, result.check.query == query {
+                start(result.check.query, offset: result.check.offset, previousGameDayStart: result.check.previousGameDayStart)
+            }
+        }
+        .task(id: [request?.id.uuidString ?? "", gameNames.code]) { await runCheck() }
         .task { await loadSavedDays() }
     }
 
@@ -339,7 +344,7 @@ struct CookingPlanView: View {
 
     private func runCheck() async {
         guard let check = request else { return }
-        defer { if request?.id == check.id { request = nil } }
+        defer { if !Task.isCancelled && request?.id == check.id { request = nil } }
         do {
             let plan = try await journal.read(scope)
             let report = try await check.query.run(in: plan, using: .shared, offset: check.offset,
@@ -527,11 +532,15 @@ private struct RecipeDetailView: View {
             }
             Link("View on Miracle Parade", destination: recipe.source)
         }
-        .navigationTitle(summary.title)
-        .task(id: attempt) {
-            if loaded { full = summary; return }
+        .navigationTitle(gameNames.name(recipe.id, fallback: recipe.title))
+        .task(id: [String(attempt), gameNames.code]) {
+            if loaded && full == nil { full = summary; return }
             message = nil
-            do { full = try await RecipeGuide.shared.recipe(summary.slug, language: gameNames.code) }
+            do {
+                let detail = try await RecipeGuide.shared.recipe(summary.slug, language: gameNames.code)
+                try Task.checkCancellation()
+                full = detail
+            }
             catch { if !Task.isCancelled { message = error.localizedDescription } }
         }
     }
@@ -792,7 +801,7 @@ private struct CookingIngredientPicker: View {
                         dismiss()
                     } label: {
                         VStack(alignment: .leading) {
-                            Text(item.name)
+                            Text(gameNames.name(item.id, fallback: item.name))
                             Text(item.id).font(.footnote).foregroundStyle(.secondary)
                         }
                     }
@@ -803,11 +812,15 @@ private struct CookingIngredientPicker: View {
         .navigationTitle("Choose an ingredient")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $search, prompt: "Ingredient name or ID")
-        .task(id: attempt) {
+        .task(id: [String(attempt), gameNames.code]) {
             failure = nil
             do {
                 if sample { choices = CookingIngredient.sample }
-                else { choices = try await RecipeGuide.shared.cookingIngredients(language: gameNames.code) }
+                else {
+                    let items = try await RecipeGuide.shared.cookingIngredients(language: gameNames.code)
+                    try Task.checkCancellation()
+                    choices = items
+                }
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }
@@ -820,6 +833,7 @@ private enum CookingField: Hashable {
 }
 
 private struct CookingFilters: View {
+    @Environment(\.gameNames) private var gameNames
     @Binding var level: String
     @Binding var station: String
     @Binding var ingredient: CookingIngredient?
@@ -836,7 +850,7 @@ private struct CookingFilters: View {
         NavigationLink {
             CookingIngredientPicker(sample: sample, selection: $ingredient)
         } label: {
-            LabeledContent("Ingredient", value: ingredient?.name ?? "Any")
+            LabeledContent("Ingredient", value: ingredient.map { gameNames.name($0.id, fallback: $0.name) } ?? "Any")
         }
         .accessibilityIdentifier("choose-cooking-ingredient")
         if !sample {
@@ -899,12 +913,16 @@ struct DishDiscoveryView: View {
         .navigationTitle("Discover a dish")
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.immediately)
-        .task(id: attempt) {
+        .task(id: [String(attempt), gameNames.code]) {
             failure = nil
             do {
                 plan = try await journal.read(scope)
                 if sample { table = .sample }
-                else if table == nil { table = try await RecipeGuide.shared.dishGuide(language: gameNames.code) }
+                else {
+                    let result = try await RecipeGuide.shared.dishGuide(language: gameNames.code)
+                    try Task.checkCancellation()
+                    table = result
+                }
             } catch {
                 if !Task.isCancelled { failure = "Couldn’t open the menu and your notes. Try again." }
             }
@@ -982,11 +1000,11 @@ struct CatalogueRecipeView: View {
                 }
             } else { ProgressView("Opening recipe…") }
         }
-        .task(id: attempt) {
-            guard recipe == nil else { return }
+        .task(id: [String(attempt), gameNames.code]) {
             message = nil
             do {
                 let detail = try await RecipeGuide.shared.recipe(slug, language: gameNames.code)
+                try Task.checkCancellation()
                 guard detail.id == recipeID, !requiresDish || !detail.isMaterialCraft else { throw RecipeGuide.Failure.missing }
                 recipe = detail
             } catch {
@@ -1022,7 +1040,7 @@ struct PantryView: View {
                     if saved.dishes.isEmpty {
                         Text("Save a cooking goal to compare it offline.")
                     }
-                    ForEach(saved.choices(in: plan)) { choice in
+                    ForEach(saved.choices(in: plan, names: gameNames)) { choice in
                         if let id = choice.dish.goalID {
                             NavigationLink {
                                 RecipeBagView(goalID: id, journal: journal,
@@ -1050,7 +1068,10 @@ struct PantryView: View {
                 if !Task.isCancelled { plan = nil; failed = true }
             }
         }
-        .task(id: requested) {
+        .onChange(of: gameNames.code) { _ in
+            if page != nil && requested == nil { requested = offset }
+        }
+        .task(id: [String(requested ?? -1), gameNames.code]) {
             guard let start = requested else { return }
             failure = nil
             defer { if !Task.isCancelled { requested = nil } }
@@ -1105,7 +1126,7 @@ struct PantryView: View {
         if let page {
             Section {
                 if page.total == 0 { Text("No dishes listed for these filters.") }
-                ForEach(page.choices(in: plan)) { choice in
+                ForEach(page.choices(in: plan, names: gameNames)) { choice in
                     if let detail = choice.dish.detail {
                         NavigationLink {
                             RecipeDetailView(summary: detail, journal: journal, scope: scope, sample: false, loaded: true)

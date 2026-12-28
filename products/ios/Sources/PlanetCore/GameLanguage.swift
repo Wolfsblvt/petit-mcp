@@ -1,7 +1,7 @@
 import Foundation
 
 /// The game's catalogue codes are independent of the language of the app's controls.
-public enum GameLanguage: String, CaseIterable, Sendable {
+public enum GameLanguage: String, CaseIterable, Codable, Sendable {
     case eng, deu, fra, spa, por, ita, rus, tur, vie, tha, jpn, kor, chs, cht
 
     public var label: String {
@@ -58,10 +58,11 @@ extension Dictionary where Key == String, Value == String {
 }
 
 /// A read-only presentation of public names. The journal always keeps the original observation.
-public struct GameNames: Sendable {
-    public let language: GameLanguage
+public struct GameNames: Codable, Sendable {
+    public private(set) var language: GameLanguage
     public var code: String { language.rawValue }
-    private struct Names: Sendable {
+    public var isEmpty: Bool { entries.isEmpty }
+    private struct Names: Codable, Sendable {
         let display: String
         let english: String?
     }
@@ -78,7 +79,7 @@ public struct GameNames: Sendable {
         for (row, english) in rows {
             guard let display = row.displayName ?? english?.displayName else { continue }
             entries[row.id] = Names(display: display, english: english?.displayName)
-            if (row.kind ?? english?.kind) == "neighbor", let name = english?.displayName {
+            if (row.kind ?? english?.kind) == "neighbor", let name = english?.displayName ?? row.displayName {
                 neighbors[ReportedVisit.nameKey(name)] = display
             }
             if let slug = row.slug ?? english?.slug, let kind = row.kind ?? english?.kind {
@@ -98,6 +99,13 @@ public struct GameNames: Sendable {
             slugs[key] = nil
             marketIDs[key] = nil
         }
+    }
+
+    /// Preserve the requested language for other guides when only English labels are available.
+    func forLanguage(_ language: GameLanguage) -> Self {
+        var copy = self
+        copy.language = language
+        return copy
     }
 
     public func name(_ id: String?, fallback: String) -> String {
@@ -171,6 +179,11 @@ public struct GameNames: Sendable {
         return goal.title
     }
 
+    public func packingNote(_ gift: SavedGiftVisit) -> String {
+        let item = name(gift.giftID, fallback: gift.giftName)
+        return "Bring \(item) to \(neighbor(gift)). Catalogue reaction: \(gift.reaction.rawValue)."
+    }
+
     public func matches(_ id: String?, query: String) -> Bool {
         guard let id, let entry = entries[id] else { return false }
         return entry.display.localizedStandardContains(query) || entry.english?.localizedStandardContains(query) == true
@@ -182,6 +195,7 @@ public struct GameNames: Sendable {
 
     func matches(_ goal: PlayGoal, query: String) -> Bool {
         if let recipe = goal.recipe, matches(recipe.recipeID ?? slugs["recipe/" + recipe.slug], query: query) { return true }
+        if let wish = goal.moveIn, matches(wish.id, query: query) { return true }
         if let visit = goal.giftVisit, matches(slugs["neighbor/" + visit.neighborSlug], query: query) { return true }
         return goal.packingItems.contains { matches($0.id, query: query) }
             || goal.setup?.items.contains { matches($0.selectedID, query: query) } == true

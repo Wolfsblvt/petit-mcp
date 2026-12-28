@@ -32,18 +32,18 @@ extension PlayGoals {
     /// Recorded ingredients and gifts keyed by catalogue ID, independent of the market crop bag.
     public var recordedIngredients: [BagCrop] { ingredientBag.filter { !$0.isPersonalItem } }
 
-    public var backpackReport: String { backpackReport(names: [:]) }
+    public var backpackReport: String { backpackReport(names: .init()) }
 
-    func backpackReport(names: [String: String]) -> String {
+    public func backpackReport(names: GameNames) -> String {
         let crops = cropBag.map { crop in
-            stackReport(crop, displayName: crop.catalogueItemID.flatMap { names[$0] })
+            stackReport(crop, displayName: names.stack(crop))
         }
         var lines = [crops.isEmpty ? "No crop counts recorded for this planet." :
                      (["Player-reported crop bag"] + crops).joined(separator: "\n")]
         let ingredients = recordedIngredients
         if !ingredients.isEmpty {
             lines.append("Recorded ingredients and gifts · catalogue IDs")
-            lines += ingredients.map { stackReport($0, ingredientID: $0.itemID, displayName: names[$0.itemID]) }
+            lines += ingredients.map { stackReport($0, ingredientID: $0.itemID, displayName: names.stack($0)) }
         }
         let named = namedStacks
         if !named.isEmpty {
@@ -86,12 +86,12 @@ extension PlayGoals {
 
     public var bagReport: String {
         guard !cropBag.isEmpty else { return "No crop counts recorded for this planet." }
-        return (["Player-reported crop bag"] + cropBag.map(cropReport)).joined(separator: "\n")
+        return (["Player-reported crop bag"] + cropBag.map { cropReport($0) }).joined(separator: "\n")
     }
 
     /// Keep a stack's date and recount warning with the quantity in a focused answer.
-    func cropReport(_ crop: BagCrop) -> String {
-        stackReport(crop)
+    func cropReport(_ crop: BagCrop, names: GameNames = .init()) -> String {
+        stackReport(crop, displayName: names.stack(crop))
     }
 
     private func stackReport(_ stack: BagCrop, ingredientID: String? = nil, displayName: String? = nil) -> String {
@@ -117,7 +117,7 @@ extension PlayGoals {
                               skipping ids: Set<UUID> = [], firstGoalID: UUID? = nil,
                               reserveGoalIDs: Set<UUID> = [],
                               at now: Date = .now, targetDough: Int? = nil, travel: SaleTravel = .init(),
-                              confirmedBy stockDate: Date? = nil) -> MarketAdvice {
+                              confirmedBy stockDate: Date? = nil, names: GameNames = .init()) -> MarketAdvice {
         let visit = agenda(availableMinutes: availableMinutes, skipping: ids, firstGoalID: firstGoalID,
                            reserveGoalIDs: reserveGoalIDs)
         let open = openPackingGoals
@@ -129,27 +129,27 @@ extension PlayGoals {
         let gifts = reserveVisit ? visit.giftGoals : extra.filter { $0.giftVisit != nil }.map(\.id)
         let advice: MarketAdvice
         if !orders.isEmpty || !gifts.isEmpty {
-            let packing = packRecipes(orders, giftGoals: gifts, confirmedBy: stockDate, at: now)
+            let packing = packRecipes(orders, giftGoals: gifts, confirmedBy: stockDate, at: now, names: names)
             advice = packing.saleAdvice(in: self, using: shop, keep: keep, at: now, targetDough: targetDough, travel: travel,
-                                       confirmedBy: stockDate)
+                                       confirmedBy: stockDate, names: names)
         } else {
-            advice = priceSurplus(using: shop, keep: keep, at: now, targetDough: targetDough, travel: travel, confirmedBy: stockDate)
+            advice = priceSurplus(using: shop, keep: keep, at: now, targetDough: targetDough, travel: travel, confirmedBy: stockDate, names: names)
         }
         var notes: [String] = []
         let unpriced = harvestCountsWithoutMarketGrade.filter { $0.quantity > 0 }.map(\.itemID)
         if !unpriced.isEmpty {
             notes.append("Check the market grade before pricing these catalogue counts: " + unpriced.joined(separator: ", ") + ".")
         }
-        if reserveVisit, let notice = visit.firstChoiceNotice(firstGoalID) { notes.append(notice) }
-        if !extra.isEmpty { notes.append("Also packing for: " + extra.map(\.title).joined(separator: ", ")) }
+        if reserveVisit, let notice = visit.firstChoiceNotice(firstGoalID, names: names) { notes.append(notice) }
+        if !extra.isEmpty { notes.append("Also packing for: " + extra.map(names.goal).joined(separator: ", ")) }
         let packed = Set(orders.map { $0.0 } + gifts)
         let omitted = open.filter { !packed.contains($0.id) }
         if !omitted.isEmpty {
             notes.append("Open recipe or gift goals excluded from this estimate: \(omitted.count).")
             for goal in omitted {
-                let crops = cropBag.filter { goal.canUseCrop($0.itemID) }.map { "\($0.label) [\($0.itemID)]" }
+                let crops = cropBag.filter { goal.canUseCrop($0.itemID) }.map { "\(names.stack($0)) [\($0.itemID)]" }
                 let options = crops.isEmpty ? "" : " · Can use " + crops.joined(separator: ", ")
-                notes.append("Not packed · " + goal.title + options)
+                notes.append("Not packed · " + names.goal(goal) + options)
             }
         }
         guard !notes.isEmpty else { return advice }
@@ -160,10 +160,10 @@ extension PlayGoals {
                         reserveVisit: Bool = true, availableMinutes: Int? = nil,
                         skipping ids: Set<UUID> = [], firstGoalID: UUID? = nil,
                         reserveGoalIDs: Set<UUID> = [],
-                        at now: Date = .now, targetDough: Int? = nil, travel: SaleTravel = .init()) -> String {
+                        at now: Date = .now, targetDough: Int? = nil, travel: SaleTravel = .init(), names: GameNames = .init()) -> String {
         bagSaleAdvice(using: shop, keep: keep, reserveVisit: reserveVisit, availableMinutes: availableMinutes,
                       skipping: ids, firstGoalID: firstGoalID, reserveGoalIDs: reserveGoalIDs,
-                      at: now, targetDough: targetDough, travel: travel).text
+                      at: now, targetDough: targetDough, travel: travel, names: names).text
     }
 
     static func packingReasons(_ uses: [String: Int]) -> [String] {
@@ -172,7 +172,7 @@ extension PlayGoals {
 
     func priceSurplus(using shop: HomeShopReading?, keep: [String: Int], packed: [String: [String: Int]] = [:],
                       at now: Date, targetDough: Int? = nil, travel: SaleTravel = .init(),
-                      confirmedBy stockDate: Date? = nil) -> MarketAdvice {
+                      confirmedBy stockDate: Date? = nil, names: GameNames = .init()) -> MarketAdvice {
         let bag = cropBag
         guard !bag.isEmpty else {
             return MarketAdvice(harvestCountsWithoutMarketGrade.isEmpty ? bagReport
@@ -200,15 +200,15 @@ extension PlayGoals {
             let later = observation.observedAt > (stockDate ?? max(now, .now))
             if later || (stockDate != nil && recount) {
                 let reason = later ? "the count is newer than the comparison" : "a later recipe or gift may have used this stack"
-                lines.append("\(crop.label) [\(crop.itemID)] · \(observation.quantity) counted · \(observation.observedAt.ISO8601Format()) · recheck because \(reason)."
+                lines.append("\(names.stack(crop)) [\(crop.itemID)] · \(observation.quantity) counted · \(observation.observedAt.ISO8601Format()) · recheck because \(reason)."
                              + (reserve > 0 ? " You set aside \(reserve) from this count." : ""))
                 continue
             }
             if surplus > 0 {
                 stacks.append(HarvestStack(crop: crop.itemID, quantity: surplus))
-                if recount { recheck.append(crop.label) }
+                if recount { recheck.append(names.stack(crop)) }
             }
-            lines.append("\(crop.label) [\(crop.itemID)] · \(observation.quantity) counted · keep \(reserve) · \(surplus) available · \(observation.observedAt.ISO8601Format())")
+            lines.append("\(names.stack(crop)) [\(crop.itemID)] · \(observation.quantity) counted · keep \(reserve) · \(surplus) available · \(observation.observedAt.ISO8601Format())")
             var reasons = Self.packingReasons(uses)
             if recount && surplus == 0 { reasons.append("Recount before relying on this reserve") }
             if minimum > observation.quantity {
@@ -240,7 +240,7 @@ extension PlayGoals {
                 quoteTravel.homeOnly = true
                 summary.append("Only home bids are included. Refresh the shop and crop board together to compare buyers.")
             }
-            advice = shop.harvestAdvice(stacks, at: now, exactItemIDs: true, targetDough: targetDough, travel: quoteTravel)
+            advice = shop.harvestAdvice(stacks, at: now, exactItemIDs: true, targetDough: targetDough, travel: quoteTravel, names: names)
         }
         else { advice = MarketAdvice("Open a dated shop in Home crop bids to price your surplus. Include the board to compare buyers.") }
         let text = (summary + [advice.text, "Player-reported counts for the selected planet"] + lines).joined(separator: "\n")

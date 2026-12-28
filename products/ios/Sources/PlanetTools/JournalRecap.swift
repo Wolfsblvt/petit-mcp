@@ -94,7 +94,7 @@ enum JournalRecap {
     }
 
     static func run(_ args: [String: Value], scope: PlayGoalScope, plan: PlayGoals, readings: [PlanetReading],
-                    memories: MemoryBook?) async throws -> String {
+                    memories: MemoryBook?, names: GameNames = .init()) async throws -> String {
         guard args.keys.allSatisfy(["period", "since", "before", "section", "offset", "limit"].contains),
               case .int(let offset) = args["offset"] ?? .int(0), offset >= 0,
               case .int(let limit) = args["limit"] ?? .int(args["section"] == nil ? 6 : 10),
@@ -137,13 +137,13 @@ enum JournalRecap {
                 }
             case .giftsAndVisits:
                 events = plan.visits.filter { includes($0.reportedAt) }.map {
-                    Event($0.reportedAt, "Visit · " + $0.name + ($0.note.map { " · " + excerpt($0, 160) } ?? ""), happened: true)
+                    Event($0.reportedAt, "Visit · " + names.neighbor(named: $0.name) + ($0.note.map { " · " + excerpt($0, 160) } ?? ""), happened: true)
                 }
                 for gift in plan.giftReports {
                     guard let time = gift.timing.earliest, time < window.end,
                           gift.timing.dayBounds.map({ $0.end > window.start }) ?? includes(time) else { continue }
                     let note = gift.note.isEmpty ? "" : " · " + excerpt(gift.note, 160)
-                    events.append(Event(time, "Gift to \(gift.name) · \(gift.gift)" + note,
+                    events.append(Event(time, "Gift to \(names.neighbor(named: gift.name)) · \(gift.gift)" + note,
                                         happened: true, day: gift.timing.description))
                 }
             case .cooking:
@@ -157,24 +157,24 @@ enum JournalRecap {
                 }
                 events += batches(plan.recipeBookEntries.compactMap { row in
                     guard row.mark == .learned, let date = row.instant, includes(date) else { return nil }
-                    return (date, row.name)
+                    return (date, names.name(row.recipeID, fallback: row.name))
                 }, verb: "Marked learned")
             case .donations:
                 events = batches(plan.museumDonations.compactMap { row in
                     guard row.mark == .donated, let date = row.instant, includes(date) else { return nil }
-                    return (date, row.name)
+                    return (date, names.name(row.id, fallback: row.name))
                 }, verb: "Marked donated")
             case .discoveries:
                 events = batches(plan.collectionNotes.compactMap { row in
                     let date = row.screenshotCapturedAt ?? row.reportedAt
-                    return row.state == .discovered && includes(date) ? (date, row.name) : nil
+                    return row.state == .discovered && includes(date) ? (date, names.note(row)) : nil
                 }, verb: "Marked discovered")
             case .goalsFinished:
                 let undated = plan.goals.filter { $0.completed && $0.finishDate == nil }.count
                 if undated > 0 { lines.append("\(undated) finished goal(s) have no saved finish date and can’t be placed in a stretch.") }
                 events = plan.goals.compactMap { goal in
                     guard let date = goal.finishDate, includes(date) else { return nil }
-                    return Event(date, "Marked finished · " + goal.title)
+                    return Event(date, "Marked finished · " + names.goal(goal))
                 }
             case .profile:
                 lines.append(try profile(readings, window: window))

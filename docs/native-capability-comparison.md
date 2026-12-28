@@ -213,7 +213,9 @@ The phone offers some abilities with no server counterpart: saving a chosen cata
 
 ## Game names
 
-For game names, Sprout can pass the optional `language` field to the tools above. Use `eng`, `deu`, `fra`, `spa`, `por`, `ita`, `rus`, `tur`, `vie`, `tha`, `jpn`, `kor`, `chs` or `cht`. The phone defaults to the **Game language** choice in the **Planet** menu. Sprout compares the requested names and English aliases by catalogue ID on the phone. A shared name needs a choice. Missing translations fall back to English. Saved notes retain the player’s words. A saved recipe can show its original text offline. The English task board supplies the objective for daily tasks.
+For game names, Sprout can pass the optional `language` field to the tools above. Use `eng`, `deu`, `fra`, `spa`, `por`, `ita`, `rus`, `tur`, `vie`, `tha`, `jpn`, `kor`, `chs` or `cht`. The phone defaults to the **Game language** choice in the **Planet** menu. Sprout compares the requested names and English aliases by catalogue ID on the phone. A shared name needs a choice. Missing translations fall back to English. Saved notes retain the player’s words. The phone keeps the public display index for offline plans and reports. A saved recipe can show its original text offline. The English task board supplies the objective for daily tasks.
+
+The phone recognises appliance questions in all fourteen game languages. `plan_memo`, `search_catalogue` and `search_game_guides` use the public quests table to show the matching Memo and its listed clues, next to any other results. `plan_memo` and `search_catalogue` match the question on the device. `search_game_guides` sends it to the public guide search.
 
 ## Remaining gaps
 

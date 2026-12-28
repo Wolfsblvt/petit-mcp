@@ -199,11 +199,11 @@ struct DailyGuideView: View {
         .navigationTitle(screenshot == nil ? "Daily tasks" : "Review open tasks")
         .scrollDismissesKeyboard(.immediately)
         .searchable(text: $query, prompt: "Task, objective or set")
-        .task(id: attempt) {
+        .task(id: [String(attempt), gameNames.code]) {
             do { checklist = try await journal.read(scope).checklist }
             catch { saveError = "Couldn’t open the saved checklist." }
-            // Selection IDs belong to this particular copy of the task table.
-            guard guide == nil else { return }
+            // Task IDs come from the English board, including when rewards change language.
+            if sample && guide != nil { return }
             failure = nil
             do {
                 if sample {
@@ -211,7 +211,11 @@ struct DailyGuideView: View {
                         throw CocoaError(.fileNoSuchFile)
                     }
                     guide = try JSONDecoder().decode(DailyGuide.self, from: Data(contentsOf: file))
-                } else { guide = try await DailyGuide.load(language: gameNames.code) }
+                } else {
+                    let result = try await DailyGuide.load(language: gameNames.code)
+                    try Task.checkCancellation()
+                    guide = result
+                }
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }

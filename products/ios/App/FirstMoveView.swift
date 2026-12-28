@@ -43,7 +43,7 @@ struct VisitQuestion {
 
     init(plan: PlayGoals, minutes: Int?, skipping ids: Set<UUID>, estimates: [UUID: Int],
          firstGoalID: UUID?, collectionFocus: CollectionFocus?, reserving reserved: Set<UUID>, lowestFavorFirst: Bool,
-         notFarming: Bool = false, prioritizeReward: Bool? = nil) {
+         notFarming: Bool = false, prioritizeReward: Bool? = nil, names: GameNames = .init()) {
         self.lowestFavorFirst = lowestFavorFirst
         self.prioritizeReward = prioritizeReward
         self.minutes = minutes ?? plan.minutes
@@ -61,19 +61,19 @@ struct VisitQuestion {
         }
         let preferred = open.first { $0.id == firstGoalID && !ids.contains($0.id) }
         self.firstGoalID = preferred?.id.uuidString
-        if let preferred { lines.append("Try “\(preferred.title)” first if it fits.") }
+        if let preferred { lines.append("Try “\(names.goal(preferred))” first if it fits.") }
         if lowestFavorFirst { lines.append("For an extra Neighbor visit, suggest the lowest recorded favor first.") }
         if let collectionFocus {
             lines.append(collectionFocus == .leastComplete
                          ? "Try my least explored Omnidex category this visit."
                          : "Try the Omnidex category closest to finishing this visit.")
         }
-        if !deferred.isEmpty { lines.append("Skip for this visit: " + deferred.map(\.title).joined(separator: ", ")) }
-        if !held.isEmpty { lines.append("Keep supplies even if skipped: " + held.map(\.title).joined(separator: ", ")) }
+        if !deferred.isEmpty { lines.append("Skip for this visit: " + deferred.map(names.goal).joined(separator: ", ")) }
+        if !held.isEmpty { lines.append("Keep supplies even if skipped: " + held.map(names.goal).joined(separator: ", ")) }
         for goal in open where !ids.contains(goal.id) {
             if let time = estimates[goal.id] {
                 times[goal.id.uuidString] = time
-                lines.append("Allow \(time) min for “\(goal.title)” this visit.")
+                lines.append("Allow \(time) min for “\(names.goal(goal))” this visit.")
             }
         }
         self.estimates = times
@@ -471,7 +471,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 } else if saved.scope == .personal, let agenda, let shop,
                    saved.plan.watches.contains(where: { $0.evaluate(shop, at: now).reached }),
                    let reason = shop.watchLead(at: now, minutes: Int(draft.minutes) ?? saved.plan.minutes,
-                                               agenda: agenda, watches: saved.plan.watches) {
+                                               agenda: agenda, watches: saved.plan.watches, names: gameNames) {
                     Text("A price target is ready").font(.system(.title2, design: .rounded, weight: .bold))
                     Text(reason).font(.subheadline)
                     NavigationLink { HomeShopView() } label: { OrbitHomeAction(title: "Check bids", prominent: true) }
@@ -595,7 +595,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                    visit: VisitQuestion(plan: saved.plan, minutes: Int(draft.minutes), skipping: draft.allSkipped,
                                         estimates: draft.estimates, firstGoalID: draft.firstGoalID, collectionFocus: draft.focus,
                                         reserving: draft.reserveGoalIDs, lowestFavorFirst: draft.lowestFavorFirst,
-                                        notFarming: draft.notFarming, prioritizeReward: rewardOverride))
+                                        notFarming: draft.notFarming, prioritizeReward: rewardOverride, names: gameNames))
     }
 
     @ViewBuilder private var standaloneDock: some View {
@@ -816,7 +816,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 }
                 ForEach(open) { goal in
                     let label = gameNames.goal(goal) + (goal.minutes.map { " · \($0) min" } ?? "")
-                    let preview = visit.firstChoicePreview(goal.id, in: agenda)
+                    let preview = visit.firstChoicePreview(goal.id, in: agenda, names: gameNames)
                     Button {
                         draft.firstGoalID = goal.id
                         unavailableChoice = false
@@ -833,7 +833,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     .disabled(draft.allSkipped.contains(goal.id))
                 }
             }
-            if let choice = LocalPlanetSession.firstChoiceAdvice(draft.firstGoalID, in: agenda, interactive: true) {
+            if let choice = LocalPlanetSession.firstChoiceAdvice(draft.firstGoalID, in: agenda, interactive: true, names: gameNames) {
                 Text(choice.text).font(.footnote).textSelection(.enabled)
                 if let goal = choice.deferred {
                     savedClue(for: goal, scope: scope)
@@ -852,7 +852,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     }
 
     @ViewBuilder private func resumeBookmark(in visit: PlayGoals, agenda: PlayAgenda, scope: PlayGoalScope) -> some View {
-        if let offer = visit.bookmarkOffer(in: agenda, preferring: draft.firstGoalID) {
+        if let offer = visit.bookmarkOffer(in: agenda, preferring: draft.firstGoalID, names: gameNames) {
             Button {
                 if offer.needsTime {
                     duration = ""
@@ -947,7 +947,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     }
                     if !choosingFirst { resumeBookmark(in: visit, agenda: agenda, scope: saved.scope) }
                     let lead = shop?.watchLead(at: now, minutes: Int(draft.minutes) ?? saved.plan.minutes,
-                                               agenda: agenda, watches: saved.plan.watches)
+                                               agenda: agenda, watches: saved.plan.watches, names: gameNames)
                     if let lead { priceTargets(saved, at: now, lead: lead) }
                     let focus = draft.focus ?? saved.plan.collectionFocus ?? .nearestFinish
                     let suggestion = saved.progress?.unfinished(focus).first
@@ -955,7 +955,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                                                                     visit: suggestion, focus: focus,
                                                                     rosterCard: saved.rosterCard,
                                                                     interactiveRows: true, lowestFavorFirst: draft.lowestFavorFirst,
-                                                                    includeCollectionLine: false)
+                                                                    includeCollectionLine: false, names: gameNames)
                     let firstPackingID = agenda.packingGoals.first?.id
                     ForEach(Array(advice.scheduled.enumerated()), id: \.element.goal.id) { index, step in
                         let goal = step.goal
