@@ -352,6 +352,7 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(choices.contains("Purple Lily Seeds") && choices.contains("Purple Rose Seeds"), choices)
         XCTAssertTrue(choices.contains("2 Dough each") && choices.contains("Uncounted"), choices)
         XCTAssertFalse(choices.contains("breed "), choices)
+        XCTAssertTrue(choices.contains("grows only from seeds") && choices.contains("their source is unknown"), choices)
         let path = try await tools.perform(name, argumentsJSON: #"{"target":"Samtblume","language":"deu"}"#)
         XCTAssertTrue(path.contains("2 × Weiße Lilie") && path.contains("several tries"), path)
         XCTAssertEqual(path.components(separatedBy: "Korallenlilie [forage.3]").count, 2)

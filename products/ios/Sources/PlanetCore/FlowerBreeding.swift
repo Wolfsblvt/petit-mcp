@@ -58,13 +58,15 @@ private struct FlowerGuide {
 
     func matches(_ target: String) -> [Flower] {
         let query = RecipeGuide.catalogueNameKey(target)
-        var exact: [Flower] = [], partial: [Flower] = []
+        let words = target.split(whereSeparator: \.isWhitespace).map { RecipeGuide.catalogueNameKey(String($0)) }
+        var exact: [Flower] = [], partial: [Flower] = [], loose: [Flower] = []
         for flower in flowers {
             let names = [flower.name, flower.english].map(RecipeGuide.catalogueNameKey)
             if flower.id == query || names.contains(query) { exact.append(flower) }
             else if names.contains(where: { $0.contains(query) }) { partial.append(flower) }
+            else if !words.isEmpty, names.contains(where: { name in words.allSatisfy { name.contains($0) } }) { loose.append(flower) }
         }
-        return exact.isEmpty ? partial : exact
+        return [exact, partial].first { !$0.isEmpty } ?? loose
     }
 
     func describe(_ pair: Pair) -> String {
@@ -200,11 +202,12 @@ extension CatalogueReader {
                 if let available { line += " · short by \(step.needed - available)" }
                 let check = available == nil ? "If needed, " : ""
                 if let seed = item.seed {
-                    line += " · \(check)buy \(seed)"
-                    for listing in shops where !listing.price.temporary && RecipeGuide.catalogueNameKey(listing.english) ==
-                        RecipeGuide.catalogueNameKey(item.englishSeed ?? "") {
-                        line += " · " + listing.price.line(displayCurrency: listing.displayCurrency)
+                    line += " · \(check)buy \(seed) · grows only from seeds, no listed pair makes it"
+                    let offers = shops.filter {
+                        !$0.price.temporary && RecipeGuide.catalogueNameKey($0.english) == RecipeGuide.catalogueNameKey(item.englishSeed ?? "")
                     }
+                    for listing in offers { line += " · " + listing.price.line(displayCurrency: listing.displayCurrency) }
+                    if offers.isEmpty, !shops.isEmpty { line += " · no published shop sells these seeds, so their source is unknown" }
                 } else if let pair = step.pair {
                     line += " · \(check)breed " + guide.describe(pair)
                     for other in guide.pairs[item.id] ?? [] where other != pair {

@@ -27,11 +27,26 @@ def next_reward(table, current_level, language):
     return {"status": "no_confirmed_reward", "level": level}
 
 
+FRUITS = ("Luca pays for nodes. A Luca Fruit is something else: it goes into a fruit slot of the tree and restyles the planet's "
+          "grass, rivers, beaches, cliffs, reefs or sky. Look up table luca-fruits for each fruit and where it comes from.")
+
+
+def luca_costs(options, language):
+    """Every listed price per node, so the cheapest next step is visible before a node is chosen."""
+    prices = {}
+    for row in options:
+        name, cost = catalogue.localized(row.get("node"), language), named(row.get("cost"), "eng")
+        if name and len(cost) == 1 and cost[0]["name"] == "Luca" and type(cost[0].get("qty")) is int and cost[0]["qty"] >= 0:
+            prices.setdefault(name, []).append(cost[0]["qty"])
+    return [{"node": name, "luca": sorted(amounts)} for name, amounts in sorted(prices.items(), key=lambda entry: min(entry[1]))]
+
+
 def node_costs(table, node, available_luca, language):
     options = rows(table, "nodes")
     choices = list(dict.fromkeys(name for row in options if (name := catalogue.localized(row.get("node"), language))))
     if not node:
-        return {"status": "choose_node" if choices else "no_listings", "nodes": choices}
+        return {"status": "choose_node" if choices else "no_listings", "nodes": choices,
+                "luca_costs": luca_costs(options, language), "luca_fruits": FRUITS}
     key = node.strip().casefold()
     listings = []
     for row in options:

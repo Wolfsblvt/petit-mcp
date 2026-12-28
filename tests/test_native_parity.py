@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
-from petit_mcp import server
+from petit_mcp import dyeing, server
 
 ROLE = {"uid": "42", "server": "one"}
 STAMP = "2026-03-01T10:00:00Z"
@@ -38,6 +38,10 @@ CATALOGUE = {
     ("/datasets/neighbor-services", None): {"sections": [{"id": "giftarium", "columns": [], "rows": [
         {"item": [{"ref": "furniture.2"}], "price": [{"qty": 6, "name": {"eng": "Omni-Voucher"}}]},
         {"item": [{"ref": "furniture.7"}], "price": [{"qty": 15, "name": {"eng": "Omni-Voucher"}}]}]}]},
+    ("/datasets/furniture-dyeing", None): {"sections": [
+        {"id": "how-it-works", "rows": [{"rule": {"eng": "Pick Dye at the DIY Bench."}}, {"rule": {"eng": "It costs Color Cans."}}]},
+        {"id": "dyeable", "rows": [{"set": {"eng": "Sample Lane"}, "count": 1,
+                                    "pieces": [{"ref": "furniture.1", "name": {"eng": "Sample Bench"}}]}]}]},
     ("/datasets/shops", None): {"sections": [{"id": "glenn-offers", "columns": [
         {"key": "item", "type": "items"}, {"key": "price"}, {"key": "currency"}, {"key": "limit"}, {"key": "level"}],
         "rows": [{"item": [{"ref": "furniture.8"}], "price": 25, "currency": {"eng": "Dough"}, "level": 2, "limit": 10}]}]},
@@ -60,6 +64,7 @@ class NativeParity(unittest.IsolatedAsyncioTestCase):
             seat = await self.call("plan_furniture", {"item": "Sample Seat"})
             arch = await self.call("plan_furniture", {"item": "furniture.7", "quantity": 3})
             lamp = await self.call("plan_furniture", {"item": "furniture.8", "quantity": 12})
+            asked = await dyeing.asked_about("Can I recolour my sofa?", "eng")
         self.assertEqual((bench["furniture"]["id"], bench["acquisition_clues"], bench["value_without_currency"]),
                          ("furniture.1", ["Town shop"], 21))
         option, = bench["crafting_options"]
@@ -70,6 +75,13 @@ class NativeParity(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((material["label"], material["quantity"], material["alternatives"][0]["id"]),
                          ("Fixture wood", 6, "material.10"))
         self.assertEqual(seat["status"], "choose_furniture")
+        self.assertEqual((bench["dyeing"]["answer"], bench["dyeing"]["how"]),
+                         ("Can be dyed: Sample Bench.", ["Pick Dye at the DIY Bench.", "It costs Color Cans."]))
+        self.assertTrue(seat["dyeing"]["answer"].startswith("No. None of the furniture"))
+        self.assertEqual(seat["dyeing"]["dyeable_sets"], ["Sample Lane (1)"])
+        self.assertEqual(asked["furniture_dyeing"]["dyeable_pieces"], {"Sample Lane": ["Sample Bench"]})
+        for other in ("Which flowers dye my hair blue?", "What is the dynamic weather?"):
+            self.assertEqual(await dyeing.asked_about(other, "eng"), {})
         self.assertEqual({row["id"] for row in seat["unresolved"][0]["candidates"]}, {"furniture.2", "furniture.3"})
         self.assertEqual((arch["value_without_currency"], arch["crafting_options"]), (900, []))
         self.assertEqual(arch["giftarium_offer"]["total_omni_vouchers"], 45)

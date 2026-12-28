@@ -6,7 +6,16 @@ public struct FurniturePlan: Sendable {
     public enum Resolution: Sendable {
         case found(FurniturePlan)
         case choose(name: String, candidates: [(id: String, name: String)])
-        case noExactMatch(String)
+        case noExactMatch(String, close: [(id: String, name: String)])
+
+        /// The piece, or the pieces to choose from.
+        public var pieceIDs: [String] {
+            switch self {
+            case .found(let plan): return [plan.id]
+            case .choose(_, let candidates): return candidates.map { $0.id }
+            case .noExactMatch(_, let close): return close.map { $0.id }
+            }
+        }
 
         public var report: String {
             switch self {
@@ -15,8 +24,12 @@ public struct FurniturePlan: Sendable {
                 return "Several furniture pieces are named “\(name)”: "
                     + candidates.map { "\($0.name) [\($0.id)]" }.joined(separator: ", ")
                     + ". Choose one by its furniture ID."
-            case .noExactMatch(let name):
-                return "No furniture piece in the public catalogue is named exactly “\(name)”. Use search_catalogue to find its furniture ID."
+            case .noExactMatch(let name, let close):
+                let missing = "No furniture piece in the public catalogue is named exactly “\(name)”. "
+                guard !close.isEmpty else { return missing + "Use search_catalogue to find its furniture ID." }
+                return missing + "Pieces with that word: "
+                    + close.prefix(12).map { "\($0.name) [\($0.id)]" }.joined(separator: ", ")
+                    + (close.count > 12 ? " and \(close.count - 12) more" : "") + ". Choose one by its furniture ID."
             }
         }
     }
@@ -145,7 +158,12 @@ extension RecipeGuide {
         let matches = table.pieces.filter {
             $0.id == typed || [$0.name, $0.english].map(Self.catalogueNameKey).contains(keyName)
         }
-        guard let entity = matches.first else { return .noExactMatch(typed) }
+        guard let entity = matches.first else {
+            let close = table.pieces.filter { piece in
+                [piece.name, piece.english].contains { Self.catalogueNameKey($0).contains(keyName) }
+            }
+            return .noExactMatch(typed, close: close.map { ($0.id, $0.name) })
+        }
         guard matches.count == 1 else {
             return .choose(name: typed, candidates: matches.map { ($0.id, $0.name) })
         }

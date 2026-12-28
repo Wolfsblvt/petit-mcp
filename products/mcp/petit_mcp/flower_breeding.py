@@ -18,6 +18,9 @@ DESCRIPTION = (
 GUIDE = "https://miracleparade.com/data/flower-breeding"
 NOTE = "Community guide. Breeding can take several tries. Check seed stock and unlocks in game."
 
+SEED_ONLY = "Starting color. It grows from seeds, and the guide lists no pair that breeds it."
+NO_SELLER = "No published shop sells these seeds. Say that where they come from is unknown."
+
 
 @dataclass(frozen=True)
 class Flower:
@@ -62,14 +65,17 @@ def _guide(table: dict, language: str):
 
 def _matches(target: str, flowers: dict[str, Flower]) -> list[str]:
     query = catalogue.name_key(target)
-    exact, partial = [], []
+    words = target.split()
+    exact, partial, loose = [], [], []
     for key, flower in flowers.items():
         names = [catalogue.name_key(name) for name in (flower.name, flower.english)]
         if query == key or query in names:
             exact.append(key)
         elif any(query in name for name in names):
             partial.append(key)
-    return exact or partial
+        elif words and any(all(catalogue.name_key(word) in name for word in words) for name in names):
+            loose.append(key)
+    return exact or partial or loose
 
 
 async def flower_bag(planet, records, goals, reports, flowers, language, *, fetch_recipes=True):
@@ -203,8 +209,11 @@ async def plan(target, language, planet, records, goals, reports):
                 step["short_by"] = max(0, needed - counts[key])
             if flowers[key].seed:
                 step["seed"] = flowers[key].seed
+                step["origin"] = SEED_ONLY
                 if key in seeds:
                     step["offers"] = offers.get(key, [])
+                    if not step["offers"] and answer["shops"]["status"] == "ok":
+                        step["seed_source"] = NO_SELLER
             if counts.get(key, 0) >= needed:
                 step["action"] = "use_counted"
             elif flowers[key].seed:

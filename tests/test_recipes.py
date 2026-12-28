@@ -204,7 +204,8 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
         def fetch(path, **params):
             if params.get("ids") == "forage.10":
                 return {"status": "ok", "data": [{"id": "forage.10", "name": "Fixture wood"}]}
-            data = {"/search-index": index, "/entities": [entity], "/recipe": output, "/datasets/shops": shops}
+            data = {"/search-index": index, "/entities": [entity], "/recipe": output, "/datasets/shops": shops,
+                    "/datasets/furniture-dyeing": {}}
             return {"status": "ok", "source": "fixture", "data": data[path]}
 
         def sold(price, currency, piece="furniture.1"):
@@ -229,7 +230,8 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
         detail.assert_awaited_once_with("recipe", "bench", "deu,eng")
         self.assertEqual(ambiguous["status"], "choose_furniture")
         self.assertEqual([call.args[0] for call in lookup.await_args_list],
-                         ["/search-index", "/entities", "/recipe", "/datasets/shops", "/entities", "/search-index"])
+                         ["/search-index", "/entities", "/recipe", "/datasets/shops", "/entities", "/datasets/furniture-dyeing",
+                          "/search-index", "/datasets/furniture-dyeing"])
         self.assertTrue(all("Sample Bench" not in str(call) for call in lookup.await_args_list))
 
     async def test_furniture_offer_uses_the_giftarium_currency_even_with_an_unlabelled_buy_value(self):
@@ -241,7 +243,7 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
         ]}]}
         with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **params: {
                 "status": "ok", "data": {"/entities": [arch], "/recipe": [], "/datasets/shops": {"sections": []},
-                                        "/datasets/neighbor-services": offers}[path]}):
+                                        "/datasets/neighbor-services": offers, "/datasets/furniture-dyeing": {}}[path]}):
             _, answer = await server.mcp.call_tool("plan_furniture", {"item": "furniture.1", "quantity": 3})
         self.assertEqual(answer["value_without_currency"], 900)
         self.assertNotIn("shop_total", answer)

@@ -1591,6 +1591,8 @@ final class JournalNavigationTests: XCTestCase {
         let title = app.textFields["Task title in game"]
         XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription)
         title.tap()
+        // On a slow runner the first tap can arrive before the sheet settles.
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 5) { title.tap() }
         title.typeText("Check the orchard")
         app.buttons["Add task"].tap()
         XCTAssertTrue(app.buttons["Saved checklist"].waitForExistence(timeout: 10), app.debugDescription)
@@ -4769,6 +4771,9 @@ final class JournalNavigationTests: XCTestCase {
         let preview = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Crop board")).firstMatch
         guard preview.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
 
+        // A full swipe can jump past a buyer. Short drags look below first, then above.
+        let upper = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.40))
+        let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
         func checkListings() {
             for (code, item, price) in [("Sample Garden", "sample-wheat", 21),
                                         ("Sample Brook", "sample-wheat", 18),
@@ -4776,8 +4781,9 @@ final class JournalNavigationTests: XCTestCase {
                 let listing = app.descendants(matching: .any).matching(NSPredicate(
                     format: "label CONTAINS %@ AND label CONTAINS %@ AND label CONTAINS %@",
                     code, item, "\(price) Dough per unit")).firstMatch
-                for _ in 0..<4 where !listing.isHittable { app.swipeUp() }
-                XCTAssertTrue(listing.isHittable, code)
+                for _ in 0..<6 where !listing.isHittable { lower.press(forDuration: 0.05, thenDragTo: upper) }
+                for _ in 0..<8 where !listing.isHittable { upper.press(forDuration: 0.05, thenDragTo: lower) }
+                XCTAssertTrue(listing.isHittable, code + "\n" + app.debugDescription)
             }
         }
         checkListings()
@@ -5385,10 +5391,14 @@ final class JournalNavigationTests: XCTestCase {
         revealVisitRow(app.staticTexts["Visit Moonberry Hill"].firstMatch, in: app)
 
         func chooseLanguage(_ label: String) {
-            app.buttons["Connection"].firstMatch.tap()
-            let picker = app.descendants(matching: .any)["game-language"].firstMatch
-            if picker.waitForExistence(timeout: 3) { picker.tap() }
-            else { app.buttons["Game language"].firstMatch.tap() }
+            let menu = app.buttons["Connection"].firstMatch
+            let picker = app.descendants(matching: .any).matching(
+                NSPredicate(format: "identifier == %@ OR label BEGINSWITH %@", "game-language", "Game language")).firstMatch
+            menu.tap()
+            // A tap that ends the list's scrolling doesn't open the menu.
+            if !picker.waitForExistence(timeout: 5) { menu.tap() }
+            XCTAssertTrue(picker.waitForExistence(timeout: 5), app.debugDescription)
+            picker.tap()
             let choice = app.buttons[label].firstMatch
             XCTAssertTrue(choice.waitForExistence(timeout: 5), app.debugDescription)
             choice.tap()

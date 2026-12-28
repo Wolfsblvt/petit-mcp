@@ -4,7 +4,7 @@ import PlanetCore
 
 enum FurnitureLookup {
     static let tool = Tool(name: "plan_furniture", title: "How do I get this furniture?",
-        description: "Find one furniture piece by exact catalogue name or furniture ID. Shows acquisition clues, published shop prices with their currencies, temporary offers, Giftarium vouchers and recipes. When one recipe has a known yield, see its materials for the requested quantity. Name matching stays on this device. Use plan_decorating for a look and plan_crafting_session to compare materials with the bag.",
+        description: "Find one furniture piece by catalogue name or furniture ID. A part of a name lists matching pieces. Shows whether it can be dyed, acquisition clues, published shop prices with their currencies, temporary offers, Giftarium vouchers and recipes. When one recipe has a known yield, see its materials for the requested quantity. Name matching stays on this device. Use plan_decorating for a look and plan_crafting_session to compare materials with the bag.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["item"],
                       "properties": ["language": CatalogueLanguage.schema, "item": ["type": "string", "minLength": 1, "maxLength": 300],
                                      "quantity": ["type": "integer", "minimum": 1,
@@ -23,6 +23,8 @@ enum FurnitureLookup {
             }
             quantity = count
         }
-        return try await guide.furniture(item, quantity: quantity, language: CatalogueLanguage.read(args["language"])).report
+        let language = try CatalogueLanguage.read(args["language"])
+        let found = try await guide.furniture(item, quantity: quantity, language: language)
+        return found.report + (try await guide.dyeing(found.pieceIDs, language: language))
     }
 }

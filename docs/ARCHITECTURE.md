@@ -21,7 +21,8 @@ The Python application serves a single player's journal over stdio or authentica
 | `recipe_book.py` | Validate dated learned and locked marks for a selected planet, reconcile them with legacy discovery evidence and preserve both sources in recipe advice |
 | `cooking_progress.py` | Validate dated cooking-screen reports, reconcile independent Chef Level, XP, proficiency and game-day observations, compare public milestones and budget alternate dish rotations and quest recipes against the selected planet's bag |
 | `museum.py` | Validate dated, sourced donation marks keyed by canonical creature ID and planet, independent of discovery and goals |
-| `arbor.py` | Match a dated tree level to its next reward and compare named milestones with a player's Luca budget |
+| `arbor.py` | Match a dated tree level to its next reward, list every node's Luca prices and compare named milestones with a player's Luca budget |
+| `dyeing.py` | Say whether a furniture piece can be dyed, how, and which sets can, from the whole public table. The phone uses `DyeingGuide.swift` |
 | `memos.py` | Find Memo instructions, match explicitly named prerequisites to their feature unlocks and filter by Neighbor |
 | `daily_tasks.py` | Match player-reported board tasks with their published objectives and identify activities shared by several open tasks |
 | `saved_tasks.py` | Keep a dated personal or planet-specific board in SQLite. Revision checks protect counter edits and full replacements, while the reading-only transfer leaves these reports private |

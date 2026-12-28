@@ -55,6 +55,9 @@ class ArborPlan(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("additional_luca_needed", listing)
             different = await server.plan_luca_arbor(current_level=4, node="Different", available_luca=0)
             self.assertNotIn("additional_luca_needed", different["node_options"]["listings"][0])
+            open_question = (await server.plan_luca_arbor(current_level=4))["node_options"]
+            self.assertEqual(open_question["luca_costs"], [{"node": "Slots", "luca": [20, 50]}])
+            self.assertIn("A Luca Fruit is something else", open_question["luca_fruits"])
             unknown = await server.plan_luca_arbor(current_level=4, node="private search")
             self.assertEqual(unknown["node_options"]["nodes"], ["Beach", "Slots", "Different"])
         with patch("petit_mcp.catalogue.fetch", return_value={"status": "rate_limited", "retry_after": "20"}):

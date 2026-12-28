@@ -13,6 +13,8 @@ NAMES = {"eng": {"furniture.1": "Teak Garden Bridge", "furniture.2": "Simple Bri
 
 async def index(path, **params):
     """The real source falls back to English for a language code it does not know."""
+    if path == "/datasets/furniture-dyeing":
+        return {"status": "source_unavailable"}
     assert path == "/search-index", path
     names = NAMES.get(params["lang"], NAMES["eng"])
     return {"status": "ok", "data": [{"id": key, "kind": key.split(".")[0], "name": name, "slug": key} for key, name in names.items()]}

@@ -763,6 +763,7 @@ struct NeighborGiftView: View {
     @State private var saving = false
     @State private var saveNotice: String?
     @State private var visit: NeighborGuide.Visit?
+    @State private var pastimes: NeighborGuide.Pastimes?
     @State private var bagPlan: PlayGoals?
     @State private var counting: NeighborGuide.Favorite?
     @State private var bagUnavailable = false
@@ -853,6 +854,18 @@ struct NeighborGiftView: View {
                         ForEach(visit.profileFacts, id: \.self) { Text($0) }
                     }
                 }
+                if let pastimes, !pastimes.entries.isEmpty {
+                    Section {
+                        ForEach(pastimes.entries) { entry in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(entry.activity)
+                                Text(entry.detail).font(.footnote).foregroundStyle(.secondary)
+                            }.accessibilityElement(children: .combine)
+                        }
+                        Link(pastimes.more > 0 ? "\(pastimes.more) more on Miracle Parade" : "View on Miracle Parade",
+                             destination: NeighborGuide.Pastimes.source)
+                    } header: { Text("What they do all day") } footer: { Text(NeighborGuide.Pastimes.note) }
+                }
                 ForEach(NeighborGuide.Reaction.allCases, id: \.self) { reaction in
                     let gifts = visit.gifts.filter { $0.reaction == reaction }
                     if !gifts.isEmpty {
@@ -913,6 +926,13 @@ struct NeighborGiftView: View {
                     visit = result
                 }
             } catch { if !Task.isCancelled { failure = error.localizedDescription } }
+        }
+        .task(id: [String(attempt), gameNames.code]) {
+            // An extra: the visit stays usable when this table can't be read.
+            guard !sample, initialVisit == nil,
+                  let read = try? await NeighborGuide.shared.pastimes(of: neighbor, language: gameNames.code),
+                  !Task.isCancelled else { return }
+            pastimes = read
         }
         .task(id: attempt) {
             guard scope.role != nil else { return }

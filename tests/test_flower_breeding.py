@@ -57,6 +57,9 @@ class FlowerBreeding(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((lily["name"], rose["name"]), ("Purple Lily", "Purple Rose"))
         self.assertEqual(lily["offers"][0]["price"], 2)
         self.assertEqual(rose["offers"], [])
+        self.assertIn("no pair that breeds it", rose["origin"])
+        self.assertIn("unknown", rose["seed_source"])
+        self.assertNotIn("seed_source", lily)
         self.assertNotIn("parents", lily)
         self.assertNotIn("short_by", lily)
         self.assertEqual(self.source.await_args_list, [call("/datasets/flower-breeding", langs="eng"),

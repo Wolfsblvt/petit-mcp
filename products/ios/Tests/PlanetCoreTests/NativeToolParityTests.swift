@@ -117,6 +117,8 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
              {"id":"furniture.10","name":{"eng":"Wicker Chair"},"materials":{"value":["material:natural-fiber"]}},
              {"id":"furniture.11","name":{"eng":"Garden Pond"},"category":"outdoor","setTheme":{"value":"Hearthside"}}]
             """#
+        case "/v1/datasets/furniture-dyeing?langs=eng":
+            body = #"{"sections":[{"id":"how-it-works","rows":[{"rule":{"eng":"Pick Dye at the DIY Bench."}},{"rule":{"eng":"It costs Color Cans."}}]},{"id":"dyeable","rows":[{"set":{"eng":"Sample Lane"},"pieces":[{"ref":"furniture.1","name":{"eng":"Sample Bench"}}]}]}]}"#
         case "/v1/furniture/sample-bench?langs=eng":
             body = #"{"id":"furniture.1","buyPrice":{"value":21},"name":{"eng":"Sample Bench"}}"#
         case "/v1/datasets/home-rating?langs=eng":
@@ -747,6 +749,10 @@ final class NativeToolParityTests: XCTestCase {
         let guide = try await tools.perform("search_game_guides", argumentsJSON: #"{"query":"How do I unlock the oven?"}"#)
         XCTAssertTrue(guide.contains("Try Out New Kitchen Appliances") && guide.contains("Mobai"), guide)
         XCTAssertFalse(guide.contains("Same server"), guide)
+        XCTAssertFalse(guide.contains("can be dyed"), guide)
+        XCTAssertFalse(DyeingGuide.asked("Which flowers dye my hair blue?"))
+        let sofa = try await tools.perform("search_game_guides", argumentsJSON: #"{"query":"dye furniture color"}"#)
+        XCTAssertTrue(sofa.contains("Only these 1 pieces can be dyed") && sofa.contains("Sample Lane: Sample Bench"), sofa)
         XCTAssertTrue(try XCTUnwrap(ServerQuestion.answer("Can my friend on another server visit me?")).contains("Both players need the same one"))
         XCTAssertNil(ServerQuestion.answer("When does the server day reset?"))
         await session.close()
@@ -769,12 +775,17 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertTrue(bench.contains("6 × Fixture wood [material.10]"), bench)
         XCTAssertTrue(bench.contains("plan_crafting_session with bench: 2"), bench)
         XCTAssertFalse(bench.contains("Giftarium"), bench)
+        XCTAssertTrue(bench.contains("Dyeing: possible for Sample Bench.") && bench.contains("Color Cans"), bench)
 
         let ambiguous = try await tools.perform("plan_furniture", argumentsJSON: #"{"item":"Sample Seat"}"#)
         XCTAssertTrue(ambiguous.contains("Several furniture pieces are named “Sample Seat”"), ambiguous)
         XCTAssertTrue(ambiguous.contains("[furniture.2]") && ambiguous.contains("[furniture.3]"), ambiguous)
         let unknown = try await tools.perform("plan_furniture", argumentsJSON: #"{"item":"Sample Throne"}"#)
         XCTAssertTrue(unknown.contains("No furniture piece in the public catalogue is named exactly"), unknown)
+        XCTAssertFalse(unknown.contains("Dyeing"), unknown)
+        let part = try await tools.perform("plan_furniture", argumentsJSON: #"{"item":"seat"}"#)
+        XCTAssertTrue(part.contains("Pieces with that word: Sample Seat [furniture.2], Sample Seat [furniture.3]"), part)
+        XCTAssertTrue(part.contains("Dyeing: not possible") && part.contains("Sample Lane (1)"), part)
         await session.close()
     }
 
