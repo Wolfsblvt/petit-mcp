@@ -85,12 +85,13 @@ private enum PublishedValue: Codable, Sendable {
 extension CatalogueReader {
     /// Match names the player read off a screen. The names stay on the device: only the whole public index is requested.
     /// Matching ignores letter case and typographic apostrophes. A name with no single exact entry stays unresolved.
-    public func matchNames(_ names: [String], kind: String? = nil, inventoryOnly: Bool = false) async throws -> NameMatching {
+    public func matchNames(_ names: [String], kind: String? = nil, inventoryOnly: Bool = false,
+                           language: String = "eng") async throws -> NameMatching {
         var labels: [String] = []
         for name in names where !labels.contains(name) { labels.append(name) }
         guard !labels.isEmpty else { throw Failure.invalidQuery }
         let rows = try await read([IndexName].self, path: "search-index", route: "search-index",
-                                  params: [.init(name: "lang", value: "eng")])
+                                  params: [.init(name: "lang", value: language)], language: language)
         guard !rows.isEmpty else { throw Failure.unavailable }
         let wanted = Set(labels.map(RecipeGuide.catalogueNameKey))
         var options: [String: [NameMatching.Entry]] = [:]

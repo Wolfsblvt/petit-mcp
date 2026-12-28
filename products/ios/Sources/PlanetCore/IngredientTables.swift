@@ -19,19 +19,26 @@ struct IngredientTables: Sendable {
     private(set) var members: [String: [Member]] = [:]
     private(set) var creatureGroup: [String: String] = [:]
 
-    private struct LocalText: Decodable, Sendable { let eng: String? }
-    private struct ClassRef: Decodable, Sendable { let key: String? }
+    struct LocalText: Decodable, Sendable {
+        let names: [String: String]
+        var eng: String? { names["eng"] }
+        init(from decoder: Decoder) throws {
+            names = try decoder.singleValueContainer().decode([String: String].self)
+        }
+    }
+    struct ClassRef: Decodable, Sendable { let key: String?; let name: LocalText? }
 
     /// One crop, forage or creature row. Every field is optional so one odd row never hides the table.
-    private struct Row: Decodable, Sendable {
+    struct Row: Decodable, Sendable {
         let id: String?
         let name: LocalText?
         let countsAs: [ClassRef]?
         let classKey: String?
+        let creatureClass: LocalText?
         let cookingGrade: Int?
         let rarity: Int?
 
-        enum CodingKeys: String, CodingKey { case id, name, countsAs, classKey, cookingGrade, rarity }
+        enum CodingKeys: String, CodingKey { case id, name, countsAs, classKey, cookingGrade, rarity, creatureClass }
         private struct Value: Decodable, Sendable { let value: Int? }
 
         init(from decoder: Decoder) throws {
@@ -40,13 +47,18 @@ struct IngredientTables: Sendable {
             name = try? fields.decode(LocalText.self, forKey: .name)
             countsAs = try? fields.decode([ClassRef].self, forKey: .countsAs)
             classKey = try? fields.decode(String.self, forKey: .classKey)
+            creatureClass = try? fields.decode(LocalText.self, forKey: .creatureClass)
             cookingGrade = try? fields.decode(Int.self, forKey: .cookingGrade)
             rarity = (try? fields.decode(Int.self, forKey: .rarity)) ?? (try? fields.decode(Value.self, forKey: .rarity))?.value
         }
     }
 
-    private enum Table: String, CaseIterable {
+    enum Table: String, CaseIterable {
         case crop, forage, critter
+    }
+
+    static func rows(using reader: CatalogueReader, table: Table, language: String = "eng") async throws -> [Row] {
+        try await reader.read([Row].self, path: table.rawValue, route: table.rawValue + "-table", params: [], language: language)
     }
 
     /// Read the public tables, or return nil when one cannot be read so the examples stay the whole answer.
@@ -55,7 +67,7 @@ struct IngredientTables: Sendable {
         for table in Table.allCases where creatures || table != .critter {
             let rows: [Row]
             do {
-                rows = try await reader.read([Row].self, path: table.rawValue, route: table.rawValue + "-table", params: [])
+                rows = try await Self.rows(using: reader, table: table)
             } catch {
                 try Task.checkCancellation()
                 return nil

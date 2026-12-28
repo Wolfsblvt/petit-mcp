@@ -52,9 +52,10 @@ enum CookingLookup {
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     private static let quest = Tool(name: "resolve_quest_dish", title: "Which cooking recipe does this quest mean?",
-        description: "Compare a remembered dish name with recipe cards. Use memo_query for a Memo title or a feature that explicitly requires one. Add an ingredient clue or a visible slot grade such as stellar. If both are given, look for a slot that matches both. Exact title and Memo evidence keep precedence. Include the reported Dough reward and exact ingredient IDs to set aside when useful. Candidate matches do not record recipe knowledge.",
+        description: "Find a dish for every named ingredient, e.g. egg and tomato, even without a title. Pass ingredient_clue as a list and dish_clue as the player's words. Use the catalogue language of the clues. Compare a remembered dish name with recipe cards. Use memo_query for a Memo title or a feature that explicitly requires one. Add an ingredient clue or a visible slot grade such as stellar. If both are given, look for a slot that matches both. Exact title and Memo evidence keep precedence. Include the reported Dough reward and exact ingredient IDs to set aside when useful. Candidate matches do not record recipe knowledge.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["dish_clue"], "properties": [
-            "dish_clue": label, "memo_query": label, "ingredient_clue": label, "ingredient_grade": label, "set_aside": reservesSchema,
+            "dish_clue": label, "memo_query": label, "ingredient_clue": ["oneOf": .array([label, ["type": "array", "minItems": 1, "maxItems": 5, "items": label]])],
+            "language": CatalogueLanguage.schema, "ingredient_grade": label, "set_aside": reservesSchema,
             "order_reward_dough": count,
             "chef_level": ["type": "integer", "minimum": 1,
                            "description": "Give only a level the player states. Otherwise the dated level in their latest saved cooking report is named and used."]
@@ -126,7 +127,7 @@ enum CookingLookup {
             let fields = String(decoding: try JSONEncoder().encode(continuation), as: UTF8.self)
             return noted(page.text, note) + "\n\nFor more recipes, reuse these fields with the same plan inputs.\n" + fields
         case quest.name:
-            guard args.keys.allSatisfy({ ["dish_clue", "memo_query", "ingredient_clue", "ingredient_grade", "set_aside", "order_reward_dough", "chef_level"].contains($0) }),
+            guard args.keys.allSatisfy({ ["dish_clue", "memo_query", "ingredient_clue", "language", "ingredient_grade", "set_aside", "order_reward_dough", "chef_level"].contains($0) }),
                   let clue = try optionalLabel(args, "dish_clue") else {
                 throw MCPError.invalidParams("Supply the quest dish clue.")
             }
@@ -142,8 +143,20 @@ enum CookingLookup {
             }
             let saved = try await journal.read(scope)
             let (named, note) = await recipes.naming(saved)
+            let ingredients: [String]
+            if case .array(let rows) = args["ingredient_clue"] {
+                guard (1...5).contains(rows.count) else { throw MCPError.invalidParams("Give one to five ingredients.") }
+                ingredients = try rows.map { value in
+                    guard case .string(let name) = value, CookingReport.validLabel(name) else {
+                        throw MCPError.invalidParams("Give each ingredient by name.")
+                    }
+                    return name
+                }
+            } else {
+                ingredients = try [optionalLabel(args, "ingredient_clue")].compactMap { $0 }
+            }
             let answer = try await recipes.questDish(clue, memoQuery: optionalLabel(args, "memo_query"),
-                                                    ingredientClue: optionalLabel(args, "ingredient_clue"),
+                                                    ingredients: ingredients, language: CatalogueLanguage.read(args["language"]),
                                                     ingredientGrade: optionalLabel(args, "ingredient_grade"), reward: reward,
                                                     chefLevel: statedLevel, in: named, reserving: reserves(args))
             return noted(answer, note)

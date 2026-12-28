@@ -211,7 +211,7 @@ struct ReadingReport {
         return [Self(text: heading, nextOffset: end < count ? end : nil)] + pairs
     }
 
-    private static func compare(_ selected: [PlanetReading], from: Int, to: Int, detailed: Bool) throws -> Self {
+    static func compare(_ selected: [PlanetReading], from: Int, to: Int, detailed: Bool) throws -> Self {
         let earlier = selected[from], latest = selected[to]
         let comparison = try PlanetProgress(earlier: earlier, latest: latest)
         var lines = ["\(earlier.source) (\(earlier.observedAt.ISO8601Format())) → \(latest.source) (\(latest.observedAt.ISO8601Format()))"]

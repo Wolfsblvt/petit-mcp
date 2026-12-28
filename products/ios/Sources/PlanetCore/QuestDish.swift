@@ -4,6 +4,15 @@ extension RecipeGuide {
     /// Compare a quest clue with the public recipe and Memo indexes. The clue, bag and journal stay on the device.
     public func questDish(_ clue: String, memoQuery: String?, ingredientClue: String?, ingredientGrade: String? = nil, reward: Int?,
                           chefLevel: Int? = nil, in plan: PlayGoals, reserving: [String: Int]) async throws -> String {
+        try await questDish(clue, memoQuery: memoQuery, ingredients: [ingredientClue].compactMap { $0 },
+                            language: "eng", ingredientGrade: ingredientGrade, reward: reward, chefLevel: chefLevel,
+                            in: plan, reserving: reserving)
+    }
+
+    /// The chat tool can also identify dishes from ingredients alone.
+    public func questDish(_ clue: String, memoQuery: String?, ingredients: [String], language: String,
+                          ingredientGrade: String?, reward: Int?, chefLevel: Int?, in plan: PlayGoals,
+                          reserving: [String: Int]) async throws -> String {
         let now = Date.now
         let (plan, warning) = plan.planningBag(at: now)
         var lines: [String] = []
@@ -27,7 +36,8 @@ extension RecipeGuide {
                 lines.append("Memo reference unavailable. Recipe matches below use the catalogue.")
             }
         }
-        let index = try await reader.read([QuestRecipe].self, path: "search-index", route: "search-index", params: [])
+        let index = try await reader.read([QuestRecipe].self, path: "search-index", route: "search-index",
+                                          params: language == "eng" ? [] : [.init(name: "lang", value: language)], language: language)
         let key = Self.questKey(clue)
         guard !key.isEmpty else { throw Failure.invalidQuery }
         let choices = index.compactMap { row -> QuestCandidate? in
@@ -36,7 +46,11 @@ extension RecipeGuide {
             let exact = aliases.contains(key)
             let memo = aliases.contains { alias in memoText.contains { $0.contains(" " + alias + " ") } }
             let score = aliases.map { max(Self.questSimilarity(key, $0), Self.questWordCoverage(key, $0)) }.max() ?? 0
-            guard exact || memo || aliases.contains(where: { $0.contains(key) }) || score >= 0.55 else { return nil }
+            let short = key.count <= 3 && key.allSatisfy(\.isASCII)
+            let part = aliases.contains { alias in
+                short ? alias.split(separator: " ").contains { $0 == key || $0 == key + "s" } : alias.contains(key)
+            }
+            guard exact || memo || part || (!short && score >= 0.55) else { return nil }
             return QuestCandidate(id: row.id, slug: slug, name: name, exact: exact, memo: memo, score: score)
         }.sorted { $0.rank() < $1.rank() }
         let listedDishes = try? await dishGuide()
@@ -59,11 +73,30 @@ extension RecipeGuide {
                 .map { "\($0.value) × \(plan.stackLabel($0.key))" }.joined(separator: ", "))
             lines += plan.reserveChecks(reserving, at: now)
         }
-        let ingredient = Self.questKey(ingredientClue ?? "")
+        var candidates = unique
+        var byIngredients = false
+        if exactNames.isEmpty && memoNames.isEmpty {
+            do {
+                let pantry = try await QuestPantry.read(using: reader, language: language)
+                if let result = pantry.answer(clue: clue, ingredients: ingredients, plan: plan, guide: listedDishes) {
+                    byIngredients = true
+                    lines += result.lines
+                    candidates = result.dishes.prefix(4).map { dish in
+                        let row = dish.listing
+                        return QuestCandidate(id: row.id, slug: row.slug, name: row.name?[language] ?? row.name?["eng"] ?? row.slug,
+                                              exact: false, memo: false, score: 0)
+                    }
+                }
+            } catch {
+                try Task.checkCancellation()
+                if !ingredients.isEmpty { lines.append("The public ingredient tables are unavailable. I can only check possible titles and their cards.") }
+            }
+        }
+        let ingredient = Self.questKey(ingredients.count == 1 ? ingredients[0] : "")
         let grade = Self.questKey(ingredientGrade ?? "")
         let hasSlotClue = !ingredient.isEmpty || !grade.isEmpty
         var matches: [(candidate: QuestCandidate, card: Recipe?, slots: [Recipe.Dish.Slot])] = []
-        for candidate in unique.prefix(8) {
+        for candidate in candidates.prefix(8) {
             let detail = try? await recipe(candidate.slug)
             try Task.checkCancellation()
             let card = detail?.id == candidate.id ? detail : nil
@@ -74,11 +107,12 @@ extension RecipeGuide {
             } : []
             matches.append((candidate, card, slots))
         }
-        if hasSlotClue {
+        if hasSlotClue && !byIngredients {
             matches.sort { $0.candidate.rank(slotMatch: !$0.slots.isEmpty) < $1.candidate.rank(slotMatch: !$1.slots.isEmpty) }
         }
         for (row, card, matchingSlots) in matches {
-            let evidence = [row.exact ? "exact catalogue name" : "possible name match", row.memo ? "named in a matching Memo" : nil]
+            let match = byIngredients ? "takes the named ingredients" : (row.exact ? "exact catalogue name" : "possible name match")
+            let evidence = [match, row.memo ? "named in a matching Memo" : nil]
                 .compactMap { $0 }.joined(separator: ", ")
             lines.append("\n\(row.name) [\(row.id)] · \(evidence)")
             guard let detail = card else {
@@ -134,8 +168,8 @@ extension RecipeGuide {
                 else { try Task.checkCancellation() }
             }
         }
-        if unique.isEmpty { lines.append("No recipe matched that clue in the public index.") }
-        else if unique.count > 8 { lines.append("\(unique.count) candidates matched. A more exact title or Memo can narrow the list.") }
+        if !byIngredients && unique.isEmpty { lines.append("No recipe matched that clue in the public index.") }
+        else if !byIngredients && unique.count > 8 { lines.append("\(unique.count) candidates matched. A more exact title or Memo can narrow the list.") }
         lines.append("Confirm the exact objective and card in game. Candidate matches never change learned marks or ingredient counts.")
         return lines.joined(separator: "\n")
     }

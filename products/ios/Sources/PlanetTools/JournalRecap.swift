@@ -1,0 +1,190 @@
+import Foundation
+import MCP
+import PlanetCore
+
+/// One account of a half-open stretch in the open journal, using only the evidence each record carries.
+enum JournalRecap {
+    private enum Section: String, CaseIterable {
+        case pages, giftsAndVisits = "gifts_and_visits", cooking, donations, discoveries, goalsFinished = "goals_finished", profile
+
+        var empty: String {
+            switch self {
+            case .pages: "No recallable pages saved"
+            case .giftsAndVisits: "No gifts or Neighbor visits saved"
+            case .cooking: "No cooking progress or learned recipes saved"
+            case .donations: "No donations marked"
+            case .discoveries: "No discoveries marked"
+            case .goalsFinished: "No goals marked finished"
+            case .profile: "No profile comparison available"
+            }
+        }
+    }
+
+    static let tool = Tool(name: "what_did_i_do", title: "What did I do this week?",
+        description: "Recap the open journal for any stretch, including pages and places when available, gifts and visits, cooking, donations, discoveries, finished goals and profile changes. Use period for this week or other local calendar dates, or since inclusive and before exclusive with UTC offsets (end defaults to now). Distinguish what happened from what was only written down. Say what was missing. Follow see_more with the same window, section and offset.",
+        inputSchema: ["type": "object", "additionalProperties": false, "properties": [
+            "period": ["type": "string", "enum": .array(JournalPeriod.allCases.map { .string($0.rawValue) })],
+            "since": ["type": "string", "format": "date-time"], "before": ["type": "string", "format": "date-time"],
+            "section": ["type": "string", "enum": .array(Section.allCases.map { .string($0.rawValue) })],
+            "offset": ["type": "integer", "minimum": 0], "limit": ["type": "integer", "minimum": 1, "maximum": 25]]],
+        annotations: .init(readOnlyHint: true, openWorldHint: false))
+
+    private struct Event {
+        let date: Date
+        let text: String
+        init(_ date: Date, _ text: String, happened: Bool = false, day: String? = nil) {
+            self.date = date
+            let time = day ?? PlanetReading.exportTimestamp(date)
+            self.text = "\(time) · \(happened ? "Happened" : "Only written down") · \(text)"
+        }
+    }
+
+    private static func window(_ args: [String: Value]) throws -> DateInterval {
+        if let period = args["period"] {
+            guard args["since"] == nil, args["before"] == nil, case .string(let name) = period,
+                  let interval = JournalPeriod(rawValue: name)?.interval(at: .now, calendar: .current) else {
+                throw MCPError.invalidParams("Give one local period or an explicit date range.")
+            }
+            return interval
+        }
+        guard case .string(let start) = args["since"], let since = PlanetReading.instant(start),
+              case .string(let end) = args["before"] ?? .string(PlanetReading.exportTimestamp(.now)),
+              let before = PlanetReading.instant(end), since < before else {
+            throw MCPError.invalidParams("Give since and, optionally, a later before time. Include time zones.")
+        }
+        return DateInterval(start: since, end: before)
+    }
+
+    private static func pageEvent(_ page: MemoryPage) -> Event {
+        let words = page.correction ?? page.playerText
+        var parts = [page.title]
+        if let place = page.place { parts.append(place) }
+        if !words.isEmpty { parts.append((page.correction == nil ? "Your words" : "Your correction") + ": " + excerpt(words, 240)) }
+        if !page.agentNote.isEmpty { parts.append((page.agentName ?? "Agent") + ": " + excerpt(page.agentNote, 160)) }
+        if !page.pictures.isEmpty { parts.append("\(page.pictures.count) picture(s)") }
+        if page.happenedAt != nil { parts.append("Saved \(PlanetReading.exportTimestamp(page.recordedAt))") }
+        parts.append(page.id.uuidString)
+        return Event(page.date, parts.joined(separator: " · "), happened: page.happenedAt != nil)
+    }
+
+    private static func excerpt(_ text: String, _ limit: Int) -> String {
+        text.count > limit ? String(text.prefix(limit)) + "…" : text
+    }
+
+    private static func batches(_ rows: [(Date, String)], verb: String) -> [Event] {
+        Dictionary(grouping: rows, by: { $0.0 }).map { date, entries in
+            let names = entries.map { $0.1 }.sorted()
+            let more = names.count > 8 ? " and \(names.count - 8) more" : ""
+            return Event(date, verb + " · " + names.prefix(8).joined(separator: ", ") + more)
+        }
+    }
+
+    private static func profile(_ readings: [PlanetReading], window: DateInterval) throws -> String {
+        guard let latest = readings.firstIndex(where: { $0.observedAt < window.end }) else {
+            return "No profile reading saved before the end of this stretch."
+        }
+        guard let start = readings.firstIndex(where: { $0.observedAt <= window.start }) else {
+            return "No baseline reading saved by the start of this stretch."
+        }
+        guard readings[latest].observedAt > readings[start].observedAt else {
+            return "No newer reading saved during this stretch."
+        }
+        let comparison = try ReadingReport.compare(readings, from: start, to: latest, detailed: false)
+        return "Only written down · Two saved readings. What happened between them is unknown.\n" + comparison.text
+    }
+
+    static func run(_ args: [String: Value], scope: PlayGoalScope, plan: PlayGoals, readings: [PlanetReading],
+                    memories: MemoryBook?) async throws -> String {
+        guard args.keys.allSatisfy(["period", "since", "before", "section", "offset", "limit"].contains),
+              case .int(let offset) = args["offset"] ?? .int(0), offset >= 0,
+              case .int(let limit) = args["limit"] ?? .int(args["section"] == nil ? 6 : 10),
+              (1...25).contains(limit) else { throw MCPError.invalidParams("Use a nonnegative offset and a limit of 1 to 25.") }
+        let window = try window(args)
+        let sections: [Section]
+        if let value = args["section"] {
+            guard case .string(let name) = value, let section = Section(rawValue: name) else {
+                throw MCPError.invalidParams("Choose a recap section.")
+            }
+            sections = [section]
+        } else {
+            guard offset == 0 else { throw MCPError.invalidParams("Choose a section to read more.") }
+            sections = scope.role == nil ? [.pages, .goalsFinished] : Section.allCases
+        }
+        func includes(_ time: Date) -> Bool { time >= window.start && time < window.end }
+        var lines = ["\(PlanetReading.exportTimestamp(window.start)) to before \(PlanetReading.exportTimestamp(window.end)) · Open journal",
+                     "Nothing saved for a stretch doesn’t mean nothing happened."]
+        for section in sections {
+            if scope.role == nil && section != .pages && section != .goalsFinished {
+                lines.append("Open a planet journal for \(section.rawValue).")
+                continue
+            }
+            var events: [Event] = []
+            switch section {
+            case .pages:
+                guard let memories else {
+                    lines.append("Journal pages are unavailable in this conversation.")
+                    continue
+                }
+                let pages = try await memories.recall("", in: scope).filter { includes($0.date) }
+                events = pages.map(pageEvent)
+                let places = Dictionary(grouping: pages.compactMap(\.place), by: ReportedVisit.nameKey)
+                if !places.isEmpty {
+                    let names = places.values.sorted { $0.count > $1.count }.prefix(10)
+                    lines.append("Places · " + names.map { "\($0[0]) (\($0.count) pages)" }.joined(separator: ", "))
+                }
+            case .giftsAndVisits:
+                events = plan.visits.filter { includes($0.reportedAt) }.map {
+                    Event($0.reportedAt, "Visit · " + $0.name + ($0.note.map { " · " + excerpt($0, 160) } ?? ""), happened: true)
+                }
+                for gift in plan.giftReports {
+                    guard let time = gift.timing.earliest, time < window.end,
+                          gift.timing.dayBounds.map({ $0.end > window.start }) ?? includes(time) else { continue }
+                    let note = gift.note.isEmpty ? "" : " · " + excerpt(gift.note, 160)
+                    events.append(Event(time, "Gift to \(gift.name) · \(gift.gift)" + note,
+                                        happened: true, day: gift.timing.description))
+                }
+            case .cooking:
+                for report in plan.cookingReports {
+                    guard let date = report.instant, includes(date) else { continue }
+                    let details = [report.chefLevel.map { "Chef Level \($0)" }, report.chefXP.map { "\($0) XP" },
+                                   report.learnedTotal.map { "\($0) learned" }, report.cookedTotal.map { "\($0) cooked" },
+                                   report.proficientTotal.map { "\($0) proficient" }, report.gameDay,
+                                   report.dishes.map { "\($0.count) dishes with progress" }, report.milestoneNotes].compactMap { $0 }
+                    events.append(Event(date, (["Cooking report"] + details).joined(separator: " · ")))
+                }
+                events += batches(plan.recipeBookEntries.compactMap { row in
+                    guard row.mark == .learned, let date = row.instant, includes(date) else { return nil }
+                    return (date, row.name)
+                }, verb: "Marked learned")
+            case .donations:
+                events = batches(plan.museumDonations.compactMap { row in
+                    guard row.mark == .donated, let date = row.instant, includes(date) else { return nil }
+                    return (date, row.name)
+                }, verb: "Marked donated")
+            case .discoveries:
+                events = batches(plan.collectionNotes.compactMap { row in
+                    let date = row.screenshotCapturedAt ?? row.reportedAt
+                    return row.state == .discovered && includes(date) ? (date, row.name) : nil
+                }, verb: "Marked discovered")
+            case .goalsFinished:
+                let undated = plan.goals.filter { $0.completed && $0.finishDate == nil }.count
+                if undated > 0 { lines.append("\(undated) finished goal(s) have no saved finish date and can’t be placed in a stretch.") }
+                events = plan.goals.compactMap { goal in
+                    guard let date = goal.finishDate, includes(date) else { return nil }
+                    return Event(date, "Marked finished · " + goal.title)
+                }
+            case .profile:
+                lines.append(try profile(readings, window: window))
+                continue
+            }
+            guard !events.isEmpty else { lines.append(section.empty + " for these days."); continue }
+            let batch = events.sorted { ($0.date, $0.text) < ($1.date, $1.text) }.dropFirst(offset).prefix(limit)
+            lines.append("\(section.rawValue) · \(events.count) saved")
+            lines += batch.map(\.text)
+            if offset < events.count - batch.count {
+                lines.append("see_more · section \(section.rawValue), offset \(offset + batch.count)")
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
+}

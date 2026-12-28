@@ -70,7 +70,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Undiscovered dishes | `plan_dish_discoveries` | Same name | Same |
 | Chef Level plan from saved progress | `plan_cooking_progress` | Same name | Same |
 | Published Chef Level milestones without a planet | `get_chef_level_requirements` | Same name | Same: the level is the player’s report, and a level the table skips stays unlisted |
-| Quest dish names | `resolve_quest_dish` | Same name | Same |
+| Quest dishes by title, Memo or ingredients | `resolve_quest_dish` | Same name | Sprout accepts one ingredient or a list in any catalogue language. Each needs its own slot. The recipe screen still takes one ingredient |
 | Cooking screen reports | `record_cooking_report`, `list_cooking_reports`, `forget_cooking_report` | Same names | Same |
 | Recipe book marks | `compare_recipe_book`, `record_recipe_book`, `list_recipe_book`, `forget_recipe_book_entry` | Same names | Same |
 | Uses of one item | `find_item_uses` | Same name | Same |
@@ -81,6 +81,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 | --- | --- | --- | --- |
 | Read dated bag counts | `list_ingredient_counts` | `get_crop_bag` | Same ability |
 | Record or forget counts | `record_bag_counts`, `record_ingredient_count`, `forget_ingredient_count` | `change_crop_bag`, Backpack screen | Same ability |
+| Keep the bag up to date after gaining or using items | `change_bag_by_name`, `undo_bag_change` | Same names | Both use one change ID for the whole report. Uncounted stacks stay unknown. A gain preserves a pending gift recount. Undo leaves later edits alone. Receipts stay local to the journal and are omitted from exports |
 | Record counts by displayed name | `record_named_bag_counts` | Same name, plus the Backpack screenshot importer | Differs: English names only, and a count the player reports is recorded as of now, so a screenshot needs its capture time. A newer count already on the planet is kept and reported instead of failing the whole batch |
 | Gathering trip | `plan_gathering_trip` | Same name | Same |
 | Vignettes | `discover_vignettes`, `plan_vignette` | Same names, plus `save_vignette_goal` | Same; the phone can also keep the checklist as a goal |
@@ -132,7 +133,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Forget a collection entry | `forget_collection_entry` | Same name, Collection notes screen | Differs: the phone names the note by category and exact name, because its notes have no catalogue entry ID. The reply repeats the note and the call that records it again |
 | Match transcribed Omnidex names to the catalogue | `match_catalogue_names` | Same name; `compare_recipe_book` matches recipe labels | Differs: English names. Matching runs on the device and saves nothing, as on the server |
 | Omni-Gallery marks and plans | `record_museum_donations`, `list_museum_donations`, `forget_museum_donation`, `plan_museum_donations`, `plan_saved_museum_donations` | Same names | Same |
-| Combine gallery observations | `compare_museum_reports` | `plan_saved_museum_donations` | Same ability |
+| Combine gallery observations and check progress | `compare_museum_reports`, `plan_saved_museum_donations` | `plan_saved_museum_donations` | Both count published creatures by hall and exhibit. Conflicting marks are separate. Unmarked creatures stay unknown and appear by name only on request |
 | Creature outings and sightings | `plan_creature_outing`, `narrow_creature_sighting` | Same names | Same |
 
 ### Neighbors
@@ -157,6 +158,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 | Correct, forget or undo a saved page | `correct_journal_page`, `forget_journal_page`, `undo_journal_save` | Same names, Journal screen revise and forget | Differs: undo takes back only an unchanged page saved earlier in the same conversation, and a page taken back stays taken back if a retry reuses its ID. A page the player withdrew from assistant recall cannot be corrected or forgotten from chat |
 | Keep a page out of assistant recall | `keep_journal_page_private` | “Just for you” switch in the page editors | App: the player decides on the page |
 | Recall pages and suggest an outing | `search_journal_pages` | Same name, plus `suggest_journal_outing` | Same |
+| Recap a stretch of play | `what_did_i_do` | Same name, plus local calendar periods | The phone reads the open journal only. Pages require on-device recall. Both distinguish event dates from written records, omit private pages and flag undated finished goals |
 | Show an original picture | `open_journal_picture` | Same name in Sprout’s chat | Same |
 | Save an attached picture to the hosted workspace | `remember_journal_attachment` | None | No phone meaning |
 
@@ -182,4 +184,4 @@ The phone offers some abilities with no server counterpart: saving a chosen cata
 
 These are the phone gaps recorded above, ordered by how often a player is likely to meet them:
 
-None of the gaps this comparison listed first is still open. What differs is named in the rows above: Sprout matches player-typed names in English only, saves text-only pages from chat, and has no undo for a deleted goal or a forgotten collection entry. New differences belong in this list, ordered by how often a player is likely to meet them.
+Sprout’s general name matcher and absolute bag counts use English. Relative bag changes and quest ingredients also accept catalogue language codes. Chat saves text-only pages. Deleting a goal or forgetting a collection entry has no undo.

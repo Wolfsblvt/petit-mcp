@@ -11,7 +11,7 @@ public struct CreatureOutingSelection: Hashable, Sendable {
 
 /// Use the in-game conditions supplied by the player. The phone's clock and weather can differ.
 enum CreatureOutingTool {
-    private static let conditionFields: [String: Value] = [
+    static let conditionFields: [String: Value] = [
             "biome": ["type": "string", "enum": .array(CreatureGuide.Biome.allCases.map { .string($0.rawValue) })],
             "season": ["type": "string", "enum": ["spring", "summer", "autumn", "winter"]],
             "weather": ["type": "string", "enum": ["rain", "snow", "dry"]],
