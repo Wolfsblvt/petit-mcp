@@ -200,6 +200,7 @@ private struct ShopShelvesView: View {
 
 struct HomeShopView: View {
     @Environment(\.gameNames) private var gameNames
+    @Environment(\.dynamicTypeSize) private var textSize
     private let journal = HomeShopJournal.appDisplay
     private let screenshots: ScreenshotButton?
     private let receivesReminders: Bool
@@ -329,7 +330,17 @@ struct HomeShopView: View {
                     }
                     ForEach(Array(reading.bids.enumerated()), id: \.offset) { _, bid in
                         VStack(alignment: .leading) {
-                            LabeledContent(gameNames.bid(bid), value: reading.price(for: bid, units: Int(quantity)))
+                            let name = gameNames.bid(bid)
+                            let price = reading.price(for: bid, units: Int(quantity))
+                            if textSize.isAccessibilitySize {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(name)
+                                    Text(price).foregroundStyle(.secondary)
+                                }
+                                .accessibilityElement(children: .combine)
+                            } else {
+                                LabeledContent(name, value: price)
+                            }
                             if let id = bid.itemID { Text("Item " + id).font(.caption).foregroundStyle(.secondary) }
                             comparison(for: bid, in: reading)
                         }
@@ -591,6 +602,7 @@ private struct HomePriceHistoryView: View {
                             if let id = crop.itemID { Text("\(gameNames.bid(crop)) · \(id)").tag(id) }
                         }
                     }
+                    .wholeChoiceAtLargeText()
                 } footer: {
                     Text(sample ? "Synthetic home bids." : "These readings belong to this device. Starmigo supplies no planet ID. Changes between visits are unknown.")
                 }
@@ -656,6 +668,7 @@ struct PriceWatchesView: View {
                             if let id = bid.itemID { Text("\(gameNames.bid(bid)) [\(id)]").tag(id) }
                         }
                     }
+                    .wholeChoiceAtLargeText()
                     TextField("Minimum Dough per unit", text: $minimum).keyboardType(.numberPad).focused($typing)
                     Button(saved == nil ? "Watch this price" : "Update target") {
                         guard let draft else { return }
@@ -746,7 +759,8 @@ struct PriceWatchesView: View {
                 Toggle("Notify me when my price is met", isOn: Binding(get: { enabled }, set: {
                     changeNotifications($0, for: watch)
                 }))
-                .accessibilityHint(gameNames.market(watch.itemID, fallback: watch.name))
+                .accessibilityLabel("Notify me when my price is met for " + gameNames.market(watch.itemID, fallback: watch.name))
+                .accessibilityIdentifier("Notify me when my price is met")
                 let boundaries = [Date.now, plan.notifiedPeriod(for: watch)].compactMap { $0 }
                 TimelineView(.explicit(boundaries.sorted())) { context in
                     Text(settings.message(for: watch, in: plan, at: context.date))
@@ -1034,5 +1048,18 @@ private struct HarvestView: View {
             .environment(\.colorScheme, .light)
             .tint(HarvestSlipPalette.ink)
         }
+    }
+}
+
+extension View {
+    /// A picker's menu shortens a long choice at the largest text sizes. Its own page shows the choice whole.
+    func wholeChoiceAtLargeText() -> some View { modifier(WholeChoiceAtLargeText()) }
+}
+
+private struct WholeChoiceAtLargeText: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    func body(content: Content) -> some View {
+        if textSize.isAccessibilitySize { content.pickerStyle(.navigationLink) } else { content }
     }
 }

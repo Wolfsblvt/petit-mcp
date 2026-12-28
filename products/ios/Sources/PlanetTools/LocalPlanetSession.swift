@@ -1315,6 +1315,7 @@ public struct LocalPlanetSession: Sendable {
                 currentShop = homeShop
             }
             let homeShop = currentShop
+            let noSavedShop = "There is no saved home shop reading. Open Starmigo to save one."
             // Only read-only price answers change with the clock. Sample visits stay at their recorded time.
             let priceTime = sampleDate ?? Date.now
             if request.name == CatalogueLookup.guides.name {
@@ -1529,7 +1530,7 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == "get_crop_price_history" {
                 let arguments = request.arguments ?? [:]
-                guard let homeShop else { throw MCPError.invalidParams("Open a home shop reading first.") }
+                guard let homeShop else { return .init(content: [.text(text: noSavedShop, annotations: nil, _meta: nil)]) }
                 guard arguments.keys.allSatisfy({ ["crop", "before", "limit", "minimum_unit_bid"].contains($0) }),
                       case .string(let crop) = arguments["crop"], !crop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                       case .int(let limit) = arguments["limit"] ?? .int(14), (1...100).contains(limit) else {
@@ -1691,7 +1692,7 @@ public struct LocalPlanetSession: Sendable {
                 }
             case "find_seed_listings", "find_shop_stock":
                 guard let homeShop else {
-                    answer = "There is no saved home shop reading. Open Starmigo to save one."
+                    answer = noSavedShop
                     break
                 }
                 let arguments = request.arguments ?? [:]
@@ -1717,7 +1718,10 @@ public struct LocalPlanetSession: Sendable {
                         .compactMap { $0 }.filter { $0 > priceTime }.min()
                 }
             case "get_shop_stock_changes":
-                guard let homeShop else { throw MCPError.invalidParams("Open a home shop reading first.") }
+                guard let homeShop else {
+                    answer = noSavedShop
+                    break
+                }
                 let prefix = sampleDate == nil ? "" : "Sample shelves.\n"
                 let since = try Self.comparisonStart(request.arguments ?? [:])
                 let shelves = homeShop.shelfChanges(since: since?.instant, names: names)
@@ -1726,7 +1730,10 @@ public struct LocalPlanetSession: Sendable {
                     priceChange = shelves.flatMap { [$0.observedAt, $0.endsAt] }.compactMap { $0 }.filter { $0 > priceTime }.min()
                 }
             case "get_home_crop_bids":
-                guard let homeShop else { throw MCPError.invalidParams("Open a home shop reading first.") }
+                guard let homeShop else {
+                    answer = noSavedShop
+                    break
+                }
                 let arguments = request.arguments ?? [:]
                 let prefix = sampleDate == nil ? "" : "Sample prices at the time of the reading.\n"
                 priceChange = nextChange()

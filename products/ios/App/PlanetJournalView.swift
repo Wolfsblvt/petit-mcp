@@ -1681,6 +1681,8 @@ struct PlanetJournalView: View {
                             findingPlanetInBook: Bool = false, openingHeight: CGFloat? = nil) -> some View {
         let firstEvening = planets.isEmpty && !loading && errorMessage == nil
         let canAskSprout = !loading && !importing
+        // At the largest text sizes this card is longer than the screen. A swipe there scrolls to its buttons.
+        let pullsOpen = openingHeight != nil && !dynamicTypeSize.isAccessibilitySize
         let reviewingPicture = switch bookScreenshotReview {
         case .picture, .shared: bookNavigation
         case .inbox, nil: false
@@ -1745,7 +1747,7 @@ struct PlanetJournalView: View {
                     .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 18))
                 } else if firstEvening {
                     VStack(alignment: .leading, spacing: 8) {
-                        if openingHeight != nil {
+                        if pullsOpen {
                             Capsule().fill(.white.opacity(todayPull >= phoneTodayOpenDistance ? 0.9 : 0.45))
                                 .frame(width: 32, height: 4)
                                 .frame(maxWidth: .infinity)
@@ -1779,7 +1781,7 @@ struct PlanetJournalView: View {
                     .padding(12)
                     .background(.white.opacity(0.13), in: RoundedRectangle(cornerRadius: 18))
                     .contentShape(RoundedRectangle(cornerRadius: 18))
-                    .simultaneousGesture(pullOpenToday(enabled: openingHeight != nil), including: openingHeight == nil ? .none : .all)
+                    .simultaneousGesture(pullOpenToday(enabled: pullsOpen), including: pullsOpen ? .all : .subviews)
                 } else if let initial, !bookNavigation || bookRoom != .today {
                     Button { orbitDestination = .reading(initial) } label: {
                         OrbitHomeAction(title: initial.origin == .planetCard ? "Open saved Planet Card" : "Open imported readings",
@@ -2643,6 +2645,7 @@ private struct SamplePlanetView: View {
 
 private struct PlanetTimeline: View {
     @Environment(\.gameNames) private var gameNames
+    @Environment(\.dynamicTypeSize) private var textSize
     let cards: [PlanetReading]
     let goals: PlayGoalJournal
     let journalID: UUID
@@ -2659,7 +2662,9 @@ private struct PlanetTimeline: View {
             let agenda = plan?.agenda()
             if sample, let role = cards.first?.role {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .center, spacing: 12) {
+                    let greeting = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                        : AnyLayout(HStackLayout(spacing: 12))
+                    greeting {
                         Image("OrbitWorld").resizable().scaledToFit().frame(width: 76, height: 76)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 4) {
@@ -3434,6 +3439,7 @@ struct PlanetQuestions: View {
 }
 
 private struct JournalAnswer: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.gameNames) private var gameNames
     let question: LocalPlanetSession.Question
     let session: LocalPlanetSession
@@ -3499,12 +3505,11 @@ private struct JournalAnswer: View {
             .focused($editingAnswer)
             .submitLabel(.done)
             .onSubmit { editingAnswer = false }
-        Picker("Status", selection: $options.search.state) {
-            Text("All").tag(nil as CollectionNote.State?)
-            ForEach(CollectionNote.State.allCases, id: \.self) { state in
-                Text(state.rawValue.capitalized).tag(Optional(state))
-            }
-        }.pickerStyle(.segmented)
+        if textSize.isAccessibilitySize {
+            reportStatusPicker.pickerStyle(.navigationLink)
+        } else {
+            reportStatusPicker.pickerStyle(.segmented)
+        }
         Picker("Category", selection: $options.search.category) {
             Text("All categories").tag(nil as CollectionNote.Category?)
             ForEach(CollectionNote.Category.allCases, id: \.self) { category in
@@ -3512,6 +3517,15 @@ private struct JournalAnswer: View {
             }
         }
         CollectionReportFilter(after: $options.search.after)
+    }
+
+    private var reportStatusPicker: some View {
+        Picker("Status", selection: $options.search.state) {
+            Text("All").tag(nil as CollectionNote.State?)
+            ForEach(CollectionNote.State.allCases, id: \.self) { state in
+                Text(state.rawValue.capitalized).tag(Optional(state))
+            }
+        }
     }
 
     @ViewBuilder private var goalFilters: some View {
@@ -3639,7 +3653,9 @@ private struct JournalAnswer: View {
                 }
                 // The dated words stay in full under a card, for reading closely, copying and VoiceOver.
                 Section(answerCards.isEmpty ? "From your journal" : "In full") {
-                    if let answer { Text(answer).textSelection(.enabled) }
+                    if let answer {
+                        Text(answer).textSelection(.enabled).accessibilityIdentifier("journal-answer-text")
+                    }
                     else { ProgressView("Reading…") }
                     if let nextOffset {
                         Button(isTimeline ? "Older comparisons" : "Next reports") { options.reportOffset = nextOffset }
@@ -3723,7 +3739,10 @@ private struct JournalAnswer: View {
                             .accessibilityLabel("Read current Starmigo prices")
                             .accessibilityIdentifier("journal-answer-market")
                     }
-                    Button("Close answer") { dismiss() }
+                    Button { dismiss() } label: {
+                        if textSize.isAccessibilitySize { Text("Close") } else { Text("Close answer") }
+                    }
+                    .accessibilityLabel("Close answer")
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     if question.id != "list_collection_entries" {

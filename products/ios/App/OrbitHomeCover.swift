@@ -13,8 +13,13 @@ struct OrbitHomeAction: View {
     }
 
     @ViewBuilder private var content: some View {
-        if let symbol { Label(title, systemImage: symbol) }
-        else { Text(title) }
+        // A Label wraps its words around the icon at the largest text sizes and cuts a letter off.
+        if let symbol {
+            HStack(spacing: 10) {
+                Image(systemName: symbol).accessibilityHidden(true)
+                Text(title)
+            }
+        } else { Text(title) }
     }
 
     var body: some View {
@@ -144,6 +149,92 @@ private struct OrbitVisitCue: View {
     }
 }
 
+/// Turn the planet sideways or pull it down. An upward swipe belongs to the page around it.
+private struct PlanetDrag: ViewModifier {
+    let touch: GestureState<CGSize>
+    @Binding var pan: CGSize
+    let pullsDown: Bool
+    let finished: (CGSize) -> Void
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18, *) {
+            // Since iOS 18 a SwiftUI drag holds the list still, even as a simultaneous gesture.
+            content.gesture(PlanetPan(pullsDown: pullsDown) { pan = $0 } finished: { finished($0) })
+        } else {
+            content.simultaneousGesture(DragGesture(minimumDistance: 14)
+                .updating(touch) { value, state, _ in state = value.translation }
+                .onEnded { finished($0.translation) })
+        }
+    }
+}
+
+@available(iOS 18, *)
+private struct PlanetPan: UIGestureRecognizerRepresentable {
+    let pullsDown: Bool
+    let moved: (CGSize) -> Void
+    let finished: (CGSize) -> Void
+
+    init(pullsDown: Bool, moved: @escaping (CGSize) -> Void, finished: @escaping (CGSize) -> Void) {
+        self.pullsDown = pullsDown
+        self.moved = moved
+        self.finished = finished
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator(pullsDown: pullsDown) }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let recognizer = UIPanGestureRecognizer()
+        recognizer.maximumNumberOfTouches = 1
+        recognizer.delegate = context.coordinator
+        return recognizer
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        context.coordinator.pullsDown = pullsDown
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        let translation = recognizer.translation(in: recognizer.view)
+        let movement = CGSize(width: translation.x, height: translation.y)
+        switch recognizer.state {
+        case .began, .changed: moved(movement)
+        case .ended:
+            moved(.zero)
+            finished(movement)
+        case .cancelled, .failed: moved(.zero)
+        default: break
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var pullsDown: Bool
+
+        init(pullsDown: Bool) { self.pullsDown = pullsDown }
+
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let recognizer = recognizer as? UIPanGestureRecognizer else { return true }
+            let speed = recognizer.velocity(in: recognizer.view)
+            if abs(speed.x) > abs(speed.y) { return true }
+            return pullsDown && speed.y > 0 && pageIsAtTop(around: recognizer.view)
+        }
+
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+
+        /// Farther down the page, a downward swipe scrolls back up instead of asking Sprout.
+        private func pageIsAtTop(around view: UIView?) -> Bool {
+            var parent = view
+            while let current = parent {
+                if let page = current as? UIScrollView {
+                    return page.contentOffset.y <= 1 - page.adjustedContentInset.top
+                }
+                parent = current.superview
+            }
+            return true
+        }
+    }
+}
+
 /// An illustrated opening to the real journal. Its places are remembered names, not game-map coordinates.
 struct OrbitHomeCover<Status: View, Actions: View>: View {
     let initial: FirstMoveView.Planet?
@@ -185,10 +276,30 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
     @State private var loadedLandmarks: [JournalLandmark] = []
     @State private var market: HomeShopReading?
     @ObservedObject private var foregroundMarket = ForegroundMarket.shared
-    @GestureState private var drag = 0.0
-    @GestureState private var sproutPull: CGFloat = 0
+    /// The finger's path across the planet on systems before iOS 18.
+    @GestureState private var touch = CGSize.zero
+    @State private var pan = CGSize.zero
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let sproutPullThreshold: CGFloat = 98
+
+    private var movement: CGSize { pan == .zero ? touch : pan }
+    private var sproutPull: CGFloat {
+        pullToAsk != nil && movement.height > abs(movement.width) ? movement.height : 0
+    }
+
+    private func turned(by movement: CGSize, diameter: CGFloat) -> Double {
+        abs(movement.width) > abs(movement.height) ? Double(movement.width / max(100, diameter)) * .pi : 0
+    }
+
+    private func finishDrag(_ movement: CGSize, diameter: CGFloat) {
+        if abs(movement.width) > abs(movement.height) {
+            withAnimation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.78)) {
+                bearing += turned(by: movement, diameter: diameter)
+            }
+        } else if movement.height >= sproutPullThreshold {
+            pullToAsk?()
+        }
+    }
 
     private var currentReading: PlanetReading? { displayedPlanet == initial ? reading : nil }
     private var landmarks: [JournalLandmark] { displayedPlanet == initial ? loadedLandmarks : [] }
@@ -288,6 +399,7 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
             if firstEvening {
                 Text("Every little world has a story.")
                     .font(.system(.subheadline, design: .serif).italic())
+                    .multilineTextAlignment(integratedSky ? .leading : .center)
                     .foregroundStyle(.white.opacity(0.85))
             } else if let reading = currentReading {
                 Text("\(reading.source) · \(reading.observedAt.formatted(date: .abbreviated, time: .shortened))")
@@ -330,6 +442,7 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
         GeometryReader { geometry in
             let diameter = max(0, min(geometry.size.width * 0.76, geometry.size.height * 0.93))
             let center = CGPoint(x: geometry.size.width / 2, y: geometry.size.height / 2)
+            let drag = turned(by: movement, diameter: diameter)
             ZStack {
                 orbitRing(diameter: diameter, front: false)
                     .position(center)
@@ -372,31 +485,13 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
                 }
             }
             .contentShape(Rectangle())
-            .simultaneousGesture(DragGesture(minimumDistance: 14)
-                .updating($drag) { value, state, _ in
-                    if abs(value.translation.width) > abs(value.translation.height) {
-                        state = Double(value.translation.width / max(100, diameter)) * .pi
-                    } else {
-                        state = 0
-                    }
-                }
-                .updating($sproutPull) { value, state, _ in
-                    state = pullToAsk != nil && value.translation.height > abs(value.translation.width)
-                        ? value.translation.height : 0
-                }
-                .onEnded { value in
-                    if abs(value.translation.width) > abs(value.translation.height) {
-                        withAnimation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.78)) {
-                            bearing += Double(value.translation.width / max(100, diameter)) * .pi
-                        }
-                    } else if value.translation.height >= sproutPullThreshold {
-                        pullToAsk?()
-                    }
-                })
+            .modifier(PlanetDrag(touch: $touch, pan: $pan, pullsDown: pullToAsk != nil) {
+                finishDrag($0, diameter: diameter)
+            })
             .overlay {
                 if showVisitCue, !firstEvening, let market, !market.bids.isEmpty, let end = market.endsAt {
                     OrbitMarketRing(observedAt: market.observedAt, deadline: end, diameter: diameter,
-                                    center: center, tilt: ringTilt, openMarket: openMarket)
+                                    center: center, tilt: ringTilt(diameter: diameter), openMarket: openMarket)
                         .id(end)
                 }
             }
@@ -415,13 +510,13 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
             .mask(alignment: front ? .bottom : .top) {
                 Rectangle().frame(height: diameter * 0.21 + 1)
             }
-            .rotationEffect(.radians(ringTilt))
+            .rotationEffect(.radians(ringTilt(diameter: diameter)))
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
 
-    private var ringTilt: Double {
-        (-19 + (reduceMotion ? 0 : sin(bearing + drag) * 8)) * .pi / 180
+    private func ringTilt(diameter: CGFloat) -> Double {
+        (-19 + (reduceMotion ? 0 : sin(bearing + turned(by: movement, diameter: diameter)) * 8)) * .pi / 180
     }
 
     private struct PlacePin {
@@ -433,6 +528,7 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
     private func visiblePlaces(diameter: CGFloat) -> [PlacePin] {
         guard !landmarks.isEmpty else { return [] }
         var visible: [PlacePin] = []
+        let drag = turned(by: movement, diameter: diameter)
         for (index, landmark) in landmarks.enumerated() {
             let angle = 2 * Double.pi * Double(index) / Double(landmarks.count) + bearing + drag
             guard cos(angle) > 0 else { continue }

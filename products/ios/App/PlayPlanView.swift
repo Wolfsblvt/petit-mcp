@@ -3,6 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct PlayPlanView: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.gameNames) private var gameNames
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
@@ -62,7 +63,7 @@ struct PlayPlanView: View {
                                 Text(gameNames.goal(recent)).font(.headline)
                                 Text(bookmark.text)
                                 if let note = recent.note {
-                                    Text(note).lineLimit(2).foregroundStyle(.secondary)
+                                    Text(note).lineLimit(textSize.isAccessibilitySize ? nil : 2).foregroundStyle(.secondary)
                                 }
                                 if let detail = recent.savedPlanDetail {
                                     Text(detail).font(.footnote).foregroundStyle(.secondary)
@@ -209,6 +210,7 @@ struct PlayPlanView: View {
 }
 
 struct GoalSummary: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.gameNames) private var gameNames
     let goal: PlayGoal
     let search: String
@@ -219,17 +221,21 @@ struct GoalSummary: View {
             if let detail = goal.savedPlanDetail(names: gameNames) {
                 Text(detail).font(.footnote).foregroundStyle(.secondary)
             }
-            if let request = goal.neighborRequest { Text(request.objective).lineLimit(2).foregroundStyle(.secondary) }
+            if let request = goal.neighborRequest {
+                Text(request.objective).lineLimit(textSize.isAccessibilitySize ? nil : 2).foregroundStyle(.secondary)
+            }
             if let match = goal.ingredientMatch(search, names: gameNames) {
                 Text(match).font(.footnote).foregroundStyle(.secondary)
             }
             if let bookmark = goal.bookmark {
-                Text(bookmark.text).lineLimit(2).foregroundStyle(.secondary)
+                Text(bookmark.text).lineLimit(textSize.isAccessibilitySize ? nil : 2).foregroundStyle(.secondary)
             }
             if let sighting = goal.sighting, sighting.clues != goal.bookmark?.text {
                 Text(sighting.clues).font(.footnote).foregroundStyle(.secondary)
             }
-            if let note = goal.note { Text(note).lineLimit(2).foregroundStyle(.secondary) }
+            if let note = goal.note {
+                Text(note).lineLimit(textSize.isAccessibilitySize ? nil : 2).foregroundStyle(.secondary)
+            }
             Text("Priority \(goal.priority)/5 · " + (goal.minutes.map { "\($0) min" } ?? "No estimate"))
                 .font(.footnote).foregroundStyle(.secondary)
         }

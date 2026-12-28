@@ -77,6 +77,7 @@ struct RecipeGuideView: View {
                                 Text(gameNames.name(recipe.id, fallback: recipe.title))
                                 if let ingredients = recipe.ingredients { Text(ingredients).font(.footnote).foregroundStyle(.secondary) }
                             }
+                            .accessibilityElement(children: .combine)
                         }
                     }
                 }

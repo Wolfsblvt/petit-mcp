@@ -69,7 +69,7 @@ struct MemoryBookView: View {
                            moveDestinations: moveDestinations, openScreenshotReview: openScreenshotReview,
                            showRoomChrome: showRoomChrome) { selected = $0.id }
                     .id(scope)
-            } else { ProgressView() }
+            } else { ProgressView().accessibilityLabel("Opening journal") }
         }
         .navigationTitle("My journal")
         .task(id: selected) { await load() }
@@ -139,6 +139,7 @@ struct MemoryBookView: View {
 }
 
 struct DatedPages: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     let scope: PlayGoalScope
     let name: String
     private let allowsPlaceRename: Bool
@@ -208,10 +209,11 @@ struct DatedPages: View {
                     .accessibilityIdentifier("journal-search-result")
                 }
             }
-            Picker("By", selection: $voice) {
-                ForEach(MemoryPage.Voice.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            if textSize.isAccessibilitySize {
+                voicePicker.pickerStyle(.menu)
+            } else {
+                voicePicker.pickerStyle(.segmented)
             }
-            .pickerStyle(.segmented)
             Button("Write a page") { composing = true }
             if pages.contains(where: { !$0.pictures.isEmpty }) {
                 Picker("Browse", selection: $gallery) {
@@ -256,10 +258,12 @@ struct DatedPages: View {
                     ForEach(visibleDrafts) { draft in
                         VStack(alignment: .leading, spacing: 6) {
                             Text([draft.title, draft.playerText, draft.agentNote].first { !$0.isEmpty }
-                                 ?? "Untitled page").lineLimit(2)
+                                 ?? "Untitled page").lineLimit(textSize.isAccessibilitySize ? nil : 2)
                             if let place = draft.place { Text(place).font(.footnote) }
                             Text("\(draft.recordedAt.formatted()) · \(draft.pictures.count) pictures").font(.caption)
-                            HStack(spacing: 24) {
+                            let actions = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                                : AnyLayout(HStackLayout(spacing: 24))
+                            actions {
                                 Button("Resume") { resuming = draft }
                                 Button("Discard", role: .destructive) { discarding = draft }
                             }.buttonStyle(.borderless)
@@ -281,6 +285,9 @@ struct DatedPages: View {
                         Section {
                             PageContent(scope: scope, page: page, voice: voice)
                             Button("Open page") { editing = page }
+                                .accessibilityLabel(page.title.isEmpty ? "Open journal page" : "Open page \(page.title)")
+                                .accessibilityValue(page.date.formatted())
+                                .accessibilityIdentifier("Open page")
                         }
                     }
                 }
@@ -424,6 +431,12 @@ struct DatedPages: View {
             NavigationStack {
                 ReviewMemoryPage(scope: scope, page: page, moveDestinations: moveDestinations, didMove: didMove)
             }
+        }
+    }
+
+    private var voicePicker: some View {
+        Picker("By", selection: $voice) {
+            ForEach(MemoryPage.Voice.allCases, id: \.self) { Text($0.rawValue).tag($0) }
         }
     }
 
@@ -1602,7 +1615,7 @@ private struct JournalPicture: View {
                 Image(uiImage: image).resizable().scaledToFit()
                     .accessibilityLabel("Picture \(index + 1) of \(page.pictures.count) · \(page.title)")
             } else if failed { Text("Couldn’t open the saved picture.") }
-            else { ProgressView() }
+            else { ProgressView().accessibilityLabel("Opening journal picture") }
         }
         .task(id: page.pictures[index]) {
             image = nil
@@ -2105,6 +2118,7 @@ struct ReviewMemoryPage: View {
     @State private var moment: Date?
     @State private var initialized = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var correction = ""
     @State private var place = ""
     @State private var places: [String] = []
@@ -2248,10 +2262,14 @@ struct ReviewMemoryPage: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button(hasChanges ? "Cancel" : "Done") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save changes") {
+                Button {
                     if removals.isEmpty { change(delete: false) }
                     else { confirmingRemoval = true }
+                } label: {
+                    // The page's name needs the room beside these buttons at the largest text sizes.
+                    if textSize.isAccessibilitySize { Text("Save") } else { Text("Save changes") }
                 }
+                .accessibilityLabel("Save changes")
                 .disabled(wouldBeEmpty)
                 .confirmationDialog(removals.count == 1 ? "Remove this picture?" : "Remove these \(removals.count) pictures?", isPresented: $confirmingRemoval, titleVisibility: .visible) {
                     Button("Remove and save changes", role: .destructive) { change(delete: false) }
