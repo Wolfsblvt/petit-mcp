@@ -73,6 +73,10 @@ struct DecoratingReading {
 
     static func currency(_ word: String) -> String? { currencies[RecipeGuide.catalogueNameKey(word)] }
 
+    static var feelChoices: [String] { moods.compactMap(\.names.first) }
+    static var colorChoices: [String] { knownColors.sorted() }
+    static var materialChoices: [String] { knownMaterials.sorted() }
+
     let feel: String
     private var colors, materials: [String]
     private var words: [String] = []

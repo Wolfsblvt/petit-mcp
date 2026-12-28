@@ -280,8 +280,11 @@ Tap **Finish and plan for 10 min** after watering. The planner leaves enough tim
 | Look up a general mechanic, Bond level or feature | **Game guides** from the journal home |
 | Choose a collection, find a creature or check rewards | [Omnidex](omnidex.md) |
 | Discover a dish or check what I can make | [Cooking, crafting and packing](cooking-and-crafting.md) |
+| See what I can catch in this season, weather or hour | [What can I catch?](omnidex.md#what-can-i-catch) |
 | Buy seeds, compare prices or sell a harvest | [Crops and bids](crops-and-bids.md) |
 | Set or change an event, season or birthday reminder | [Calendar reminders](#calendar-reminders) |
+| Find a shop, a price or what an amount buys | [Where do I buy it?](crops-and-bids.md#where-do-i-buy-it) |
+| Decorate, get a furniture piece, plan an outfit or craft from my bag | [Make it mine](cooking-and-crafting.md#make-it-mine) |
 | Ask a question with or without Apple Intelligence | [Ask the journal](#ask-the-journal) |
 | Change accounts, export a plan or remove saved data | [Manage saved data](saved-data.md#switch-accounts-or-remove-local-data) |
 

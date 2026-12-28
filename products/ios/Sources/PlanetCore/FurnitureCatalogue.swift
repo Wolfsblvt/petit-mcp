@@ -1,20 +1,38 @@
 import Foundation
 
 /// A shop row with its own currency. A rotating shelf is a possibility, even for a standing price.
-struct FurniturePrice: Sendable {
-    let shop, currency: String
-    var displayCurrency: String? = nil
-    let amount: Int
-    let temporary: Bool
-    let restocks: String?
-    let level, limit: Int?
+public struct FurniturePrice: Sendable {
+    public let shop, currency: String
+    public internal(set) var displayCurrency: String? = nil
+    public let amount: Int
+    public let temporary: Bool
+    public let restocks: String?
+    public let level, limit: Int?
+
+    /// The currency name in the player's game language where the table gives one.
+    public var unit: String { displayCurrency ?? currency }
+
+    /// What the table says about buying it: a temporary offer, the restock rhythm, the shop level and the purchase limit.
+    public var terms: [String] {
+        var terms: [String] = []
+        if temporary { terms.append("temporary offer, check in game") }
+        if let restocks { terms.append(restocks) }
+        if let level, level > 1 { terms.append("Shop level \(level)") }
+        if let limit, limit > 0 { terms.append("up to \(limit) per purchase") }
+        return terms
+    }
+
+    /// The listed price for several pieces. Nil for one piece, or when the sum cannot be held.
+    public func total(for quantity: Int) -> Int? {
+        let total = amount.multipliedReportingOverflow(by: quantity)
+        return quantity > 1 && !total.overflow ? total.partialValue : nil
+    }
 
     func line(quantity: Int = 1, displayCurrency: String? = nil) -> String {
         let currency = displayCurrency ?? self.displayCurrency ?? self.currency
         var line = "\(shop) · \(amount) \(currency) each"
         if temporary { line += " · temporary offer, check in game" }
-        let total = amount.multipliedReportingOverflow(by: quantity)
-        if quantity > 1, !total.overflow { line += " · \(total.partialValue) \(currency) for \(quantity)" }
+        if let total = total(for: quantity) { line += " · \(total) \(currency) for \(quantity)" }
         if let restocks { line += " · " + restocks }
         if let level, level > 1 { line += " · Shop level \(level)" }
         if let limit, limit > 0 { line += " · up to \(limit) per purchase" }
@@ -134,19 +152,20 @@ struct FurniturePiece: Sendable {
 
 extension CatalogueReader {
     /// Only fixed public tables enter these requests. A missing shop table leaves the furniture usable.
-    func furnitureTable(language: String = "eng") async throws -> (pieces: [FurniturePiece], pricesAvailable: Bool) {
-        let rows = try await read([CatalogueValue].self, path: "furniture", route: "furniture", params: [], language: language)
+    /// `savedAt` is the oldest saved copy used when the source could not be reached.
+    func furnitureTable(language: String = "eng") async throws -> (pieces: [FurniturePiece], pricesAvailable: Bool, savedAt: Date?) {
+        let (rows, date) = try await wholeTable([CatalogueValue].self, path: "furniture", route: "furniture", language: language)
         let shops = try await furnitureReference("shops", language: language)
-        let prices = shops.map { FurniturePrice.read($0, language: language) } ?? [:]
+        let prices = shops.map { FurniturePrice.read($0.table, language: language) } ?? [:]
         var seen = Set<String>()
         let pieces = rows.compactMap { FurniturePiece($0, prices: prices, language: language) }.filter { seen.insert($0.id).inserted }
-        return (pieces, shops != nil)
+        return (pieces, shops != nil, [date, shops?.savedAt].compactMap { $0 }.min())
     }
 
-    func furnitureReference(_ key: String, language: String = "eng") async throws -> CatalogueValue? {
+    func furnitureReference(_ key: String, language: String = "eng") async throws -> (table: CatalogueValue, savedAt: Date?)? {
         do {
-            let table = try await read(CatalogueValue.self, path: "datasets/" + key, route: "datasets", params: [], language: language)
-            return table["sections"]?.array == nil ? nil : table
+            let (table, date) = try await wholeTable(CatalogueValue.self, path: "datasets/" + key, route: "datasets", language: language)
+            return table["sections"]?.array == nil ? nil : (table, date)
         } catch {
             try Task.checkCancellation()
             return nil

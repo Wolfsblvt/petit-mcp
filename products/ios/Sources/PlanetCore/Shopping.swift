@@ -92,41 +92,224 @@ struct ShopListing: Sendable {
         return "\(title) · \(shelf) · " + price.line(displayCurrency: displayCurrency)
     }
 
-    static func shelves(_ listings: [Self]) -> [String] {
+    static func shelfRows(_ listings: [Self]) -> [ShopAnswer.Shelf] {
         let groups = Dictionary(grouping: listings, by: \.shelf)
         return groups.keys.sorted().compactMap { key in
             guard let rows = groups[key], let first = rows.first else { return nil }
-            let title = "\(first.price.shop) [\(key)] · \(rows.count) listings · " + Set(rows.map(\.displayCurrency)).sorted().joined(separator: ", ")
-            return ([title] + cheapest(rows)).joined(separator: "\n")
+            return ShopAnswer.Shelf(id: key, shop: first.price.shop, listings: rows.count,
+                                    currencies: Set(rows.map(\.displayCurrency)).sorted(), cheapest: cheapest(rows))
         }
     }
 
-    /// One line per currency, leaving out free starter offers.
-    static func cheapest(_ listings: [Self]) -> [String] {
+    /// One row per currency, leaving out free starter offers.
+    static func cheapest(_ listings: [Self]) -> [ShopAnswer.Lowest] {
         Set(listings.map { $0.price.currency }).sorted().compactMap { currency in
             let offers = listings.filter { $0.price.currency == currency && $0.price.amount > 0 }
             guard let lowest = offers.min(by: { ($0.price.amount, $0.name) < ($1.price.amount, $1.name) }) else { return nil }
-            let condition = lowest.conditional ? " · temporary" : ""
-            return "Cheapest · \(lowest.name) · \(lowest.price.amount) \(lowest.displayCurrency)" + condition
+            return ShopAnswer.Lowest(name: lowest.name, amount: lowest.price.amount, currency: lowest.displayCurrency,
+                                     conditional: lowest.conditional)
+        }
+    }
+}
+
+/// One answer from the public shop table, as rows. The shop screen draws these rows and Sprout says `text`,
+/// so the two never disagree.
+public struct ShopAnswer: Sendable {
+    /// One sale as the table lists it. Stock, unlocks and today's shelf are only known in game.
+    public struct Offer: Sendable, Identifiable {
+        public let id: String
+        public let name: String
+        public let itemID: String?
+        public let shelf: String
+        public let price: FurniturePrice
+        /// A temporary or free introductory offer.
+        public let conditional: Bool
+        let line: String
+    }
+
+    /// The lowest priced listing in one currency.
+    public struct Lowest: Sendable, Identifiable {
+        public let name: String
+        public let amount: Int
+        public let currency: String
+        public let conditional: Bool
+        public var id: String { currency }
+
+        var line: String { "Cheapest · \(name) · \(amount) \(currency)" + (conditional ? " · temporary" : "") }
+    }
+
+    public struct Shelf: Sendable, Identifiable {
+        /// The shelf ID that opens its prices.
+        public let id: String
+        public let shop: String
+        public let listings: Int
+        public let currencies: [String]
+        public let cheapest: [Lowest]
+
+        var lines: [String] {
+            ["\(shop) [\(id)] · \(listings) \(listings == 1 ? "listing" : "listings") · " + currencies.joined(separator: ", ")] + cheapest.map(\.line)
+        }
+    }
+
+    /// The amount each offer was compared with. A saved count carries its date and where it came from.
+    public struct Budget: Sendable {
+        public let amount: Int
+        public let currency: String
+        public let savedAt: Date?
+        public let savedSource: String?
+
+        var line: String {
+            guard let savedAt, let savedSource else { return "Your budget · \(amount) \(currency)" }
+            return "Saved on this planet · \(amount) \(currency) · \(savedAt.ISO8601Format()) · \(savedSource). Check the current balance in game."
+        }
+    }
+
+    /// One of several items that share a name. `itemID` picks it where the table gives one.
+    public struct Choice: Sendable, Identifiable {
+        public let name: String
+        public let itemID: String?
+        public var id: String { itemID ?? name }
+
+        var label: String { itemID.map { "\(name) [\($0)]" } ?? name }
+    }
+
+    /// Why a named item has no listing.
+    public enum Missing: Sendable {
+        /// The chosen shop does not list it. Another one may.
+        case otherShop
+        /// The item exists, but no published shop lists it.
+        case unsold(name: String, id: String)
+        /// No item has exactly this name. These are close.
+        case similar([String])
+        case unknownName
+        /// The name list could not be read.
+        case unchecked
+
+        func text(for item: String) -> String {
+            switch self {
+            case .otherShop: return "This shop does not list \(item). Search again without a shop."
+            case .unsold(let name, let id):
+                return "\(name) [\(id)] exists, but no published shop lists it. "
+                    + "Look for where it comes from with search_game_guides. If the guides do not say, it is unknown."
+            case .similar(let names): return "No item is called exactly \(item). Is it one of these? " + names.joined(separator: ", ")
+            case .unknownName:
+                return "No published item is called \(item). Say that first, and ask which item the player means. "
+                    + "Do not suggest shops, events or drops for it."
+            case .unchecked: return "No matching public listing. Try a shop or shelf name."
+            }
+        }
+    }
+
+    public enum Kind: Sendable {
+        /// Several items share the name.
+        case chooseItem([Choice])
+        /// A budget only compares offers in one currency.
+        case chooseCurrency([String])
+        case noListing
+        case missingItem(String, Missing)
+        /// No count of this currency is saved for the open planet.
+        case noBalance(currency: String)
+        /// The saved count is dated in the future or waits for a recount.
+        case staleBalance(currency: String, date: String)
+        case shelves([Shelf])
+        case offers
+    }
+
+    static let source = "Miracle Parade · https://miracleparade.com/data/shops"
+    public static let giftariumMissing = "The Giftarium and its Omni-Voucher prices could not be read. They are missing here, not empty."
+    public static let caution = "Check today’s stock, unlocks and purchase limits in game. Each price is for one item."
+
+    public let kind: Kind
+    public let budget: Budget?
+    /// Every currency the matching listings ask for, before a budget narrows them.
+    public let currencies: [String]
+    /// Offers matching the question before paging.
+    public let matching: Int
+    /// The cheapest standing offer per currency, when the first page spans more than one.
+    public let cheapest: [Lowest]
+    public let standing: [Offer]
+    public let conditional: [Offer]
+    public let nextOffset: Int?
+    /// Set when a saved copy of a table answered instead of the source.
+    public let notice: String?
+    /// The Giftarium keeps its prices in a second table, which can fail on its own.
+    public internal(set) var giftariumRead = true
+
+    private var sources: String {
+        Self.source + "\n" + (giftariumRead ? "Giftarium · https://miracleparade.com/data/neighbor-services" : Self.giftariumMissing)
+    }
+
+    init(_ kind: Kind, budget: Budget? = nil, currencies: [String] = [], matching: Int = 0, cheapest: [Lowest] = [],
+         standing: [Offer] = [], conditional: [Offer] = [], nextOffset: Int? = nil, notice: String? = nil) {
+        self.kind = kind
+        self.budget = budget
+        self.currencies = currencies
+        self.matching = matching
+        self.cheapest = cheapest
+        self.standing = standing
+        self.conditional = conditional
+        self.nextOffset = nextOffset
+        self.notice = notice
+    }
+
+    public var text: String {
+        switch kind {
+        case .chooseItem(let choices):
+            return "Which item do you mean? " + choices.map(\.label).joined(separator: ", ")
+        case .chooseCurrency(let currencies):
+            return "Which currency? " + currencies.joined(separator: ", ") + "\n" + sources
+        case .noListing:
+            return "No matching public listing. Try a shop or shelf name.\n" + sources
+        case .missingItem(let item, let missing):
+            return missing.text(for: item) + "\n" + sources
+        case .noBalance(let currency):
+            return "No confirmed \(currency) balance for this planet. Give an amount or check the backpack.\n" + sources
+        case .staleBalance(let currency, let date):
+            return "Check the \(currency) count dated \(date) before shopping.\n" + sources
+        case .shelves(let shelves):
+            var lines = [sources, Self.caution]
+            if let notice { lines.append(notice) }
+            lines += shelves.flatMap(\.lines)
+            lines.append("Use a shelf ID as shop to see its prices.")
+            return lines.joined(separator: "\n")
+        case .offers:
+            var lines = [sources, Self.caution]
+            if let notice { lines.append(notice) }
+            if let budget {
+                lines += [budget.line, "Each offer is compared separately."]
+                if matching == 0 { lines.append("No matching offers within that amount.") }
+            }
+            lines.append("\(matching) matching offers")
+            if !cheapest.isEmpty {
+                lines += cheapest.map(\.line)
+                lines.append("Pass one currency to see what it buys, cheapest first.")
+            }
+            lines += standing.map(\.line)
+            if !conditional.isEmpty {
+                lines.append("Temporary or introductory offers · check conditions in game")
+                lines += conditional.map(\.line)
+            }
+            if standing.isEmpty && conditional.isEmpty && matching > 0 { lines.append("No further offers.") }
+            if let nextOffset { lines.append("Next offset · \(nextOffset)") }
+            return lines.joined(separator: "\n")
         }
     }
 }
 
 extension CatalogueReader {
     /// Tell an item no published shop lists from a name the catalogue does not know. The name is compared on the phone.
-    private func unlisted(_ item: String, language: String) async throws -> String {
+    private func unlisted(_ item: String, language: String) async throws -> ShopAnswer.Missing {
         let index: [(row: IndexName, english: IndexName?)]
         do { index = try await nameIndex(language: language) } catch {
             try Task.checkCancellation()
-            return "No matching public listing. Try a shop or shelf name."
+            return .unchecked
         }
         let key = RecipeGuide.catalogueNameKey(item)
         func names(_ entry: (row: IndexName, english: IndexName?)) -> [String] {
             [entry.row.displayName, entry.english?.displayName].compactMap { $0 }
         }
         if let entry = index.first(where: { $0.row.id == item || names($0).map(RecipeGuide.catalogueNameKey).contains(key) }) {
-            return "\(names(entry).first ?? item) [\(entry.row.id)] exists, but no published shop lists it. "
-                + "Look for where it comes from with search_game_guides. If the guides do not say, it is unknown."
+            return .unsold(name: names(entry).first ?? item, id: entry.row.id)
         }
         let words = key.split(separator: " ")
         let close = key.count > 2 ? index.compactMap { entry in
@@ -136,26 +319,43 @@ extension CatalogueReader {
             }
         } : []
         if !close.isEmpty {
-            let shortest = close.sorted { ($0.count, $0) < ($1.count, $1) }.prefix(3)
-            return "No item is called exactly \(item). Is it one of these? " + shortest.joined(separator: ", ")
+            return .similar(Array(close.sorted { ($0.count, $0) < ($1.count, $1) }.prefix(3)))
         }
-        return "No published item is called \(item). Say that first, and ask which item the player means. "
-            + "Do not suggest shops, events or drops for it."
+        return .unknownName
     }
 
     /// Compare independent offers on the phone. Only the two fixed public tables can leave the device.
     public func shopReport(shop: String?, item: String?, kind: String?, currency: String?, budget: Int?,
                            affordable: Bool, plan: PlayGoals?, limit: Int, offset: Int, language: String = "eng", at now: Date = .now) async throws -> String {
+        try await shopAnswer(shop: shop, item: item, kind: kind, currency: currency, budget: budget, affordable: affordable,
+                             plan: plan, limit: limit, offset: offset, language: language, at: now).text
+    }
+
+    /// The same comparison as rows, for the shop screen.
+    public func shopAnswer(shop: String?, item: String?, kind: String?, currency: String?, budget: Int?,
+                           affordable: Bool, plan: PlayGoals?, limit: Int, offset: Int, language: String = "eng", at now: Date = .now) async throws -> ShopAnswer {
         guard (1...50).contains(limit), offset >= 0, budget.map({ $0 >= 0 }) != false else { throw Failure.invalidQuery }
-        let table = try await read(CatalogueValue.self, path: "datasets/shops", route: "datasets", params: [], language: language)
-        var rows = ShopListing.read(table, language: language)
-        guard !rows.isEmpty else { throw Failure.unavailable }
+        let (table, tableDate) = try await wholeTable(CatalogueValue.self, path: "datasets/shops", route: "datasets", language: language)
+        let listed = ShopListing.read(table, language: language)
+        guard !listed.isEmpty else { throw Failure.unavailable }
         var vouchers: [ShopListing] = []
+        var saved = [tableDate]
         do {
-            vouchers = ShopListing.readGiftarium(try await read(CatalogueValue.self, path: "datasets/neighbor-services", route: "datasets",
-                                                                params: [], language: language), language: language)
+            let (services, date) = try await wholeTable(CatalogueValue.self, path: "datasets/neighbor-services", route: "datasets", language: language)
+            vouchers = ShopListing.readGiftarium(services, language: language)
+            saved.append(date)
         } catch { try Task.checkCancellation() }
-        rows += vouchers
+        var answer = try await compare(listed + vouchers, saved: saved, shop: shop, item: item, kind: kind, currency: currency, budget: budget,
+                                       affordable: affordable, plan: plan, limit: limit, offset: offset, language: language, at: now)
+        answer.giftariumRead = !vouchers.isEmpty
+        return answer
+    }
+
+    private func compare(_ listed: [ShopListing], saved dates: [Date?], shop: String?, item: String?, kind: String?, currency: String?,
+                         budget: Int?, affordable: Bool, plan: PlayGoals?, limit: Int, offset: Int, language: String,
+                         at now: Date) async throws -> ShopAnswer {
+        var rows = listed
+        var saved = dates
         if let shop {
             // A shelf ID is copied as it stands. “Loomix” is the shop, even when one shelf has the ID “loomix”.
             let exact = rows.filter { $0.shelf == shop.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -183,92 +383,92 @@ extension CatalogueReader {
             var named = exact.isEmpty ? rows.filter { ShopListing.matches(item, $0.name) || ShopListing.matches(item, $0.english) } : exact
             if named.isEmpty, kind == nil {
                 // “Carpet” names no item, but it is a type of furniture.
-                named = (try? await offers(rows, ofKind: item, language: language)) ?? []
+                if let typed = try? await offers(rows, ofKind: item, language: language) {
+                    named = typed.rows
+                    saved.append(typed.savedAt)
+                }
                 try Task.checkCancellation()
             }
             rows = named
             itemListed = !named.isEmpty
-            let choices = Set(rows.map { row in row.id.map { id in "\(row.name) [\(id)]" } ?? row.name })
             if !exact.isEmpty && Set(rows.map { $0.id ?? $0.english }).count > 1 {
-                return "Which item do you mean? " + choices.sorted().joined(separator: ", ")
+                let choices = rows.map { ShopAnswer.Choice(name: $0.name, itemID: $0.id) }
+                let byLabel = Dictionary(choices.map { ($0.label, $0) }, uniquingKeysWith: { first, _ in first })
+                return ShopAnswer(.chooseItem(byLabel.keys.sorted().compactMap { byLabel[$0] }))
             }
         }
-        if let kind { rows = try await offers(rows, ofKind: kind, language: language) }
+        if let kind {
+            let typed = try await offers(rows, ofKind: kind, language: language)
+            rows = typed.rows
+            saved.append(typed.savedAt)
+        }
         if let currency {
             rows = rows.filter { [$0.price.currency, $0.displayCurrency].map(ShopListing.currencyKey).contains(ShopListing.currencyKey(currency)) }
         }
-        let source = "Miracle Parade · https://miracleparade.com/data/shops\n" + (vouchers.isEmpty
-            ? "The Giftarium and its Omni-Voucher prices could not be read. They are missing here, not empty."
-            : "Giftarium · https://miracleparade.com/data/neighbor-services")
         guard !rows.isEmpty else {
             // An item filtered out by type or currency is on a shelf, so its name is fine.
-            guard let item, !itemListed else { return "No matching public listing. Try a shop or shelf name.\n" + source }
-            if shop != nil { return "This shop does not list \(item). Search again without a shop.\n" + source }
-            return try await unlisted(item, language: language) + "\n" + source
+            guard let item, !itemListed else { return ShopAnswer(.noListing) }
+            if shop != nil { return ShopAnswer(.missingItem(item, .otherShop)) }
+            return ShopAnswer(.missingItem(item, try await unlisted(item, language: language)))
         }
-        var lines = [source, "Check today’s stock, unlocks and purchase limits in game. Each price is for one item."]
+        let asked = Set(rows.map(\.displayCurrency)).sorted()
+        var compared: ShopAnswer.Budget?
         if affordable || budget != nil {
             let currencies = Set(rows.map { $0.price.currency }).sorted()
             guard currencies.count == 1, let unit = currencies.first else {
-                return "Which currency? " + Set(rows.map(\.displayCurrency)).sorted().joined(separator: ", ") + "\n" + source
+                return ShopAnswer(.chooseCurrency(asked), currencies: asked)
             }
             let display = rows.first { $0.displayCurrency != unit }?.displayCurrency ?? unit
             let amount: Int
             if let budget {
                 amount = budget
-                lines.append("Your budget · \(amount) \(display)")
+                compared = .init(amount: amount, currency: display, savedAt: nil, savedSource: nil)
             } else {
-                guard let plan, let stack = try await savedBalance(unit, in: plan, language: language) else {
-                    return "No confirmed \(display) balance for this planet. Give an amount or check the backpack.\n" + source
-                }
-                let date = stack.observedAt.ISO8601Format()
+                guard let plan else { return ShopAnswer(.noBalance(currency: display)) }
+                let (count, currencyDate) = try await savedBalance(unit, in: plan, language: language)
+                saved.append(currencyDate)
+                guard let stack = count else { return ShopAnswer(.noBalance(currency: display)) }
                 guard stack.observedAt <= now, !plan.needsRecount(stack, ingredientID: stack.itemID) else {
-                    return "Check the \(display) count dated \(date) before shopping.\n" + source
+                    return ShopAnswer(.staleBalance(currency: display, date: stack.observedAt.ISO8601Format()))
                 }
                 amount = stack.quantity
-                lines.append("Saved on this planet · \(amount) \(display) · \(date) · \(stack.sourceLabel). Check the current balance in game.")
+                compared = .init(amount: amount, currency: display, savedAt: stack.observedAt, savedSource: stack.sourceLabel)
             }
-            lines.append("Each offer is compared separately.")
             rows = rows.filter { $0.price.amount <= amount }
-            if rows.isEmpty { lines.append("No matching offers within that amount.") }
         } else if item == nil, kind == nil, Set(rows.map(\.shelf)).count > 1 {
-            lines += ShopListing.shelves(rows)
-            lines.append("Use a shelf ID as shop to see its prices.")
-            return lines.joined(separator: "\n")
+            return ShopAnswer(.shelves(ShopListing.shelfRows(rows)), currencies: asked, notice: Self.shopNotice(saved))
         }
         rows.sort {
             ($0.conditional ? 1 : 0, $0.price.currency, $0.price.amount, $0.name, $0.shelf)
                 < ($1.conditional ? 1 : 0, $1.price.currency, $1.price.amount, $1.name, $1.shelf)
         }
-        let page = rows.dropFirst(offset).prefix(limit)
-        lines.append("\(rows.count) matching offers")
+        let page = Array(rows.enumerated().dropFirst(offset).prefix(limit)).map { index, row in
+            ShopAnswer.Offer(id: "\(index)·\(row.shelf)·\(row.id ?? row.name)", name: row.name, itemID: row.id, shelf: row.shelf,
+                             price: row.price, conditional: row.conditional, line: row.line)
+        }
         // Rows sort by currency, so the first page alone can hide everything sold for another one.
         let cheapest = ShopListing.cheapest(rows.filter { !$0.conditional })
-        if offset == 0, cheapest.count > 1 {
-            lines += cheapest
-            lines.append("Pass one currency to see what it buys, cheapest first.")
-        }
-        lines += page.filter { !$0.conditional }.map(\.line)
-        let conditional = page.filter(\.conditional)
-        if !conditional.isEmpty {
-            lines.append("Temporary or introductory offers · check conditions in game")
-            lines += conditional.map(\.line)
-        }
-        if page.isEmpty && !rows.isEmpty { lines.append("No further offers.") }
-        if offset + page.count < rows.count { lines.append("Next offset · \(offset + page.count)") }
-        return lines.joined(separator: "\n")
+        return ShopAnswer(.offers, budget: compared, currencies: asked, matching: rows.count,
+                          cheapest: offset == 0 && cheapest.count > 1 ? cheapest : [],
+                          standing: page.filter { !$0.conditional }, conditional: page.filter(\.conditional),
+                          nextOffset: offset + page.count < rows.count ? offset + page.count : nil,
+                          notice: Self.shopNotice(saved))
+    }
+
+    private static func shopNotice(_ dates: [Date?]) -> String? {
+        savedNotice("Shops", dates: dates, check: "Check prices and stock in game.")
     }
 
     /// Prefer the catalogue’s own item type. A name holds it only sometimes.
-    private func offers(_ rows: [ShopListing], ofKind said: String, language: String) async throws -> [ShopListing] {
+    private func offers(_ rows: [ShopListing], ofKind said: String, language: String) async throws -> (rows: [ShopListing], savedAt: Date?) {
         let kind = ItemKind.nameWord(said)
         let named = rows.filter { $0.matchesKind(kind) }
-        guard !ShopListing.broadKinds.contains(RecipeGuide.catalogueNameKey(kind)) else { return named }
+        guard !ShopListing.broadKinds.contains(RecipeGuide.catalogueNameKey(kind)) else { return (named, nil) }
         let clothes = (exact: ItemKind.clothes(kind), wider: ItemKind.widerClothes(kind))
         let isClothing = clothes.exact != nil || clothes.wider != nil
         do {
             let path = isClothing ? "clothing" : "furniture"
-            let table = try await read([CatalogueValue].self, path: path, route: path, params: [], language: language)
+            let (table, date) = try await wholeTable([CatalogueValue].self, path: path, route: path, language: language)
             var types: [String: [String]] = [:]
             for piece in table {
                 guard let id = piece["id"]?.string else { continue }
@@ -278,26 +478,26 @@ extension CatalogueReader {
                 rows.filter { row in (row.id.flatMap { types[$0] } ?? []).contains { ItemKind.isType(word, $0) } }
             }
             let typed = offers(ofType: isClothing ? clothes.exact ?? kind : ItemKind.type(kind))
-            if !typed.isEmpty { return typed }
-            if named.isEmpty, let wider = clothes.wider ?? ItemKind.widerType(kind) { return offers(ofType: wider) }
-            return named
+            if !typed.isEmpty { return (typed, date) }
+            if named.isEmpty, let wider = clothes.wider ?? ItemKind.widerType(kind) { return (offers(ofType: wider), date) }
+            return (named, date)
         } catch {
             try Task.checkCancellation()
             // Without the types, the shelf and item names still answer.
             guard !named.isEmpty else { throw error }
-            return named
+            return (named, nil)
         }
     }
 
-    private func savedBalance(_ currency: String, in plan: PlayGoals, language: String) async throws -> BagCrop? {
+    private func savedBalance(_ currency: String, in plan: PlayGoals, language: String) async throws -> (BagCrop?, Date?) {
         let counts = plan.ingredientBag.filter { $0.itemID.hasPrefix("currency.") }
-        guard !counts.isEmpty else { return nil }
-        let table = try await read([CatalogueValue].self, path: "currency", route: "currency", params: [], language: language)
+        guard !counts.isEmpty else { return (nil, nil) }
+        let (table, date) = try await wholeTable([CatalogueValue].self, path: "currency", route: "currency", language: language)
         let keys = table.compactMap { row -> String? in
             guard let name = row["name"]?.label, ShopListing.currencyKey(name) == ShopListing.currencyKey(currency) else { return nil }
             return row["id"]?.string
         }
-        guard keys.count == 1, let id = keys.first else { return nil }
-        return counts.first { $0.itemID == id }
+        guard keys.count == 1, let id = keys.first else { return (nil, date) }
+        return (counts.first { $0.itemID == id }, date)
     }
 }

@@ -2,7 +2,7 @@
 
 ## Meaning
 
-Look for a new dish, check ingredients or set aside supplies before selling any crops. Count an item once, even when several goals need it.
+Look for a new dish, check ingredients or set aside supplies before selling any crops. Count an item once, even when several goals need it. Furniture, decorating, outfits and crafts from your bag are under [Make it mine](#make-it-mine).
 
 ## Make room in a full bag
 
@@ -98,6 +98,17 @@ Ask “How much is a Sample Bench?” or “How do I make three?” Sprout uses 
 Ask “I want a cozy cottage room. What should I get?” Sprout uses `plan_decorating` to suggest sets and individual pieces. It explains the colours, materials and names behind each suggestion. Room and garden fit is an estimate from kind and slot. The catalogue gives no style or placement rule.
 
 Open a set by name or choose pieces by name or ID. Tell Sprout which ones you own, the largest footprint that fits and how much you want to spend in Dough, Footprint or Bazaar Jelly. The budget starts with the cheapest missing pieces priced in that currency. Temporary offers stay outside the total. Ask how to raise your Home Rating to see what it counts and the points for each star level. With an open look, it shows the applicable tiers if the fitting pieces stood in one home. The rest of the home can change the result. This question saves nothing.
+
+## Make it mine
+
+Open **Almanac → Make it mine**, or **Make it mine** on a planet, to get these answers without chat. Each page uses the planner Sprout uses and requests public tables. A furniture piece can also request its own public recipe. Your words, counts and wardrobe are compared on the phone. Nothing on these pages is saved.
+
+- **Decorate**. Type how the room or garden should feel, or pick a colour, material, kind of piece or largest footprint. **Suggest pieces** lists sets and single pieces with the reason for each match. Open a set, turn on the pieces you already have and read what the rest costs. A budget covers one currency at a time, cheapest missing pieces first. **Show Home Rating points** adds the tiers the fitting pieces would reach in one home.
+- **How do I get this piece?** Type part of a furniture name in your game language or in English and choose the piece. The page shows where the catalogue points, each shop price with its currency, Giftarium vouchers and temporary offers apart from standing ones, and each recipe with its materials for the number of pieces you want. On a planet, **Compare with my bag** checks those materials against your saved counts.
+- **Plan an outfit**. Describe a style, colour or season, or name a piece to start from. On a planet, **Use this planet’s saved wardrobe** marks the clothes you already counted. Turn pieces on or off for this check, and add a budget and its currency to price the missing ones.
+- **What can my bag craft?** List materials with or without a count, or use the counts saved on a planet. **Covered** shows designs the materials cover. **To check** shows designs with a shortfall or an amount you did not count. Each design gets the whole bag on its own. Check your Inspo Cards in game.
+
+Names follow your game language. Offline, a page uses the tables the phone saved earlier and shows their date. A table the phone never saved needs a connection.
 
 ## Find and count ingredients
 

@@ -986,10 +986,17 @@ struct PlanetJournalView: View {
             NavigationLink("Web check-in rewards") { WebCheckInView() }
         }
         Section("Collect") {
+            NavigationLink("What can I catch?") {
+                CatchGuideView(journal: .device, scope: .personal, sample: false)
+            }
             NavigationLink("What did I see?") { CreatureSightingView(journal: .device, scope: .personal) }
             NavigationLink("Omnidex rewards") {
                 RewardVisit(readings: [], journal: .device, scope: .personal, sample: false)
             }
+        }
+        Section("Shop and make") {
+            NavigationLink("Where do I buy it?") { ShopGuideView(journal: .device, scope: .personal) }
+            NavigationLink("Make it mine") { MakeItMineView(journal: .device, scope: .personal) }
         }
         Section("Look it up") {
             NavigationLink("Game guides") { GameGuidesView() }
@@ -2834,6 +2841,18 @@ private struct PlanetTimeline: View {
                 NavigationLink("Crop care") {
                     CropCareView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
                 }
+                NavigationLink("What can I catch?") {
+                    CatchGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+                }
+                // The practice planet has no shop, furniture or clothing tables of its own.
+                if !sample {
+                    NavigationLink("Where do I buy it?") {
+                        ShopGuideView(journal: goals, scope: .init(journalID: journalID, role: role))
+                    }
+                    NavigationLink("Make it mine") {
+                        MakeItMineView(journal: goals, scope: .init(journalID: journalID, role: role))
+                    }
+                }
             }
         }
         .scrollContentBackground(sample ? .hidden : .automatic)
@@ -3790,6 +3809,28 @@ struct JournalAnswerLinks: View {
            !used.isDisjoint(with: ["get_home_crop_bids", "get_crop_price_history", "get_shop_stock_changes", "find_seed_listings", "find_shop_stock", "check_price_watches", "change_price_watch",
                                    "compare_crop_bids", "assess_home_crop_bids", "refresh_market"]) {
             NavigationLink("Open home crop bids") { HomeShopView() }
+        }
+        if used.contains("find_what_to_catch") {
+            NavigationLink("What can I catch?") {
+                CatchGuideView(journal: goals, scope: scope, sample: sample)
+            }
+        }
+        if !sample {
+            if used.contains("browse_shops") {
+                NavigationLink("Where do I buy it?") { ShopGuideView(journal: goals, scope: scope) }
+            }
+            if used.contains("plan_decorating") {
+                NavigationLink("Decorate a room or garden") { DecorateView(journal: goals, scope: scope) }
+            }
+            if used.contains("plan_furniture") {
+                NavigationLink("How do I get this piece?") { FurnitureFinderView(journal: goals, scope: scope) }
+            }
+            if used.contains("plan_outfit") {
+                NavigationLink("Plan an outfit") { OutfitPlanView(journal: goals, scope: scope) }
+            }
+            if used.contains("find_crafts_from_my_bag") {
+                NavigationLink("What can my bag craft?") { BagCraftsView(journal: goals, scope: scope) }
+            }
         }
         if used.contains("lookup_cooking_recipe") {
             NavigationLink("Open recipe guide") {
