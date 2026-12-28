@@ -409,7 +409,9 @@ extension RecipePacking {
         func itemName(_ id: String, _ fallback: String) -> String {
             copy == .player ? gameNames.playerName(id, fallback: fallback) : gameNames.name(id, fallback: fallback)
         }
-        let recipeName: (SavedRecipe) -> String = copy == .player ? gameNames.playerRecipe : gameNames.recipe
+        func recipeName(_ recipe: SavedRecipe) -> String {
+            copy == .player ? gameNames.playerRecipe(recipe) : gameNames.recipe(recipe)
+        }
         var requirements: [RecipeRequirement] = []
         var needed: [Int?] = []
         var groupIndices: [Int] = []
