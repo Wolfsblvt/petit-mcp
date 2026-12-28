@@ -3,6 +3,8 @@ import Foundation
 /// Public Miracle Parade catalogue requests, with a separate retry window per API route.
 public actor CatalogueReader {
     public static let shared = CatalogueReader(session: .shared)
+    /// The source refuses a larger page, which would look like an outage to the player.
+    public static let searchLimit = 20
     private let session: URLSession
     private var resumeAt: [String: Date] = [:]
     private var pendingGuides: [URL: Task<Data, Error>] = [:]
@@ -96,7 +98,8 @@ public actor CatalogueReader {
         private let path: String
 
         public var sourceURL: URL? {
-            guard !path.hasPrefix("//"), path.range(of: #"^/[a-zA-Z0-9_/-]+$"#, options: .regularExpression) != nil else { return nil }
+            // A passage may point at a section of its page.
+            guard path.range(of: #"^/[a-zA-Z0-9_-][a-zA-Z0-9_/-]*(#[a-zA-Z0-9_-]+)?$"#, options: .regularExpression) != nil else { return nil }
             return URL(string: "https://miracleparade.com" + path)
         }
     }
@@ -110,8 +113,9 @@ public actor CatalogueReader {
         let reply = try await read(GuideResponse.self, path: "retrieve", route: "retrieve", params: [
             .init(name: "q", value: text), .init(name: "limit", value: String(limit)), .init(name: "lang", value: "eng")
         ])
-        let passages = Array(reply.chunks.prefix(limit))
-        guard passages.allSatisfy({ $0.sourceURL != nil }) else { throw Failure.unavailable }
+        // One passage without a usable link must not hide the others.
+        let passages = reply.chunks.prefix(limit).filter { $0.sourceURL != nil }
+        guard reply.chunks.isEmpty || !passages.isEmpty else { throw Failure.unavailable }
         return passages
     }
 
@@ -254,7 +258,7 @@ public actor CatalogueReader {
     /// Look up a public name without including a planet or its saved data in the request.
     public func searchEntries(_ query: String, limit: Int = 8) async throws -> [SearchMatch] {
         let name = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard (1...100).contains(name.count), (1...25).contains(limit) else { throw Failure.invalidQuery }
+        guard (1...100).contains(name.count), (1...Self.searchLimit).contains(limit) else { throw Failure.invalidQuery }
         let reply = try await read(SearchResponse.self, path: "search", route: "search", params: [
             .init(name: "q", value: name), .init(name: "limit", value: String(limit)), .init(name: "lang", value: "eng")
         ])
