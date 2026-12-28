@@ -12,7 +12,8 @@ from .ingredients import ItemCount
 TITLE = "Something bigger to work towards"
 DESCRIPTION = (
     "I have a few days off, what's a nice bigger thing to work towards, and how do I split it? Use for a weekend, a holiday "
-    "or any aim over several days, not for tonight. Call it right away. days is how many days they have, likes what they "
+    "or any aim over several days, not for tonight. Also for \"what unlocks next on my planet\": lead with the nearest unlock "
+    "and what is missing, and look at friendships with plan_neighbor_bonds too. Call it right away. days is how many days they have, likes what they "
     "enjoy, and starting their first free day as a date when it is not today. It compares open goals, Home Rating, Omnidex "
     "rewards, recipes and museum donations with what is saved, then splits the gap per day. Recommend projects[0] in the "
     "player's words with its days, and name the others in one line. A share is arithmetic, not a promise. With basis "

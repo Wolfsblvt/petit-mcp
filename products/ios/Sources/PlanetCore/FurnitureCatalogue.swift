@@ -82,6 +82,7 @@ struct FurniturePiece: Sendable {
     let theme: String?
     let colors, materials, sources: [String]
     let size: DecoratingGuide.Size?
+    let leafType: String?
     let craftable: Bool
     let prices: [FurniturePrice]
 
@@ -105,6 +106,7 @@ struct FurniturePiece: Sendable {
         craftable = row["recipe"]?.object != nil
         self.prices = prices[id] ?? []
         let slot = row.field("slot")?.string
+        leafType = row.field("leafType")?.string
         if slot == "furniture:interior-fixture" || Self.roomKinds.contains(kind) {
             place = "room"
         } else if slot == "furniture:outdoor-feature" || row["category"]?.string == "outdoor" || Self.gardenKinds.contains(kind) {

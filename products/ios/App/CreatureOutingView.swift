@@ -45,6 +45,7 @@ struct CreatureOutingView: View {
                 let outing = guide.outing(for: wanted, conditions: conditions)
                 if let notice = guide.directory.offlineNotice { Text(notice).font(.footnote) }
                 Section {
+                    if !sample { CreatureHomesRow(plan: plan) }
                     NavigationLink("What did I see?") {
                         CreatureSightingView(journal: journal, scope: scope, sample: sample, directory: guide.directory,
                                              initial: .init(habitat: "", conditions: conditions)) { name, report in
@@ -61,6 +62,7 @@ struct CreatureOutingView: View {
                             VStack(alignment: .leading) {
                                 Text(creature.title).font(.headline)
                                 Text(creature.clues).font(.subheadline)
+                                if !sample { CreatureHomesRow(creature: creature.id, plan: plan) }
                                 if let note = guide.entry(for: creature, in: plan) {
                                     Text(note.state.rawValue.capitalized).foregroundStyle(.secondary)
                                 } else {
@@ -131,6 +133,7 @@ struct CreatureOutingView: View {
                                 Text(creature.title).font(.headline)
                                 Text(creature.fit(conditions).rawValue)
                                 Text(creature.clues).font(.subheadline).foregroundStyle(.secondary)
+                                if !sample { CreatureHomesRow(creature: creature.id, plan: plan) }
                                 if let entry = guide.entry(for: creature, in: plan) {
                                     if !entry.note.isEmpty { Text("Your note: " + entry.note) }
                                     Button("Caught \(gameNames.note(entry))") {
@@ -267,6 +270,70 @@ private struct OutingVignetteView: View {
                                _ = try await journal.save(edited, in: scope)
                                saved = true
                            }, delete: {})
+        }
+    }
+}
+
+/// Opens the public guide in place on the existing catching screen.
+private struct CreatureHomesRow: View {
+    @Environment(\.gameNames) private var gameNames
+    var creature: String? = nil
+    let plan: PlayGoals
+    @State private var expanded = false
+    @State private var report: CreatureHomes.Report?
+    @State private var failed = false
+    @State private var attempt = 0
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $expanded) {
+            if expanded {
+                details
+                    .task(id: [gameNames.code, String(attempt), creature ?? ""]) {
+                        failed = false
+                        report = nil
+                        do {
+                            let answer = try await CreatureHomes.load(creature: creature, language: gameNames.code, plan: plan)
+                            try Task.checkCancellation()
+                            report = answer
+                        } catch {
+                            if !Task.isCancelled { failed = true }
+                        }
+                    }
+            }
+        } label: {
+            if creature == nil { Text("Homes for creatures") }
+            else { Text("Where could it live?") }
+        }
+    }
+
+    @ViewBuilder private var details: some View {
+        if let report {
+            ForEach(report.notes, id: \.self) { Text($0).font(.footnote) }
+            ForEach(report.homes) { home in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(home.name).font(.headline)
+                    Text(home.lines.joined(separator: "\n")).font(.subheadline)
+                }
+            }
+            if !report.catchClues.isEmpty {
+                Text(report.catchClues.joined(separator: "\n")).font(.subheadline)
+            }
+            if let crafting = report.crafting {
+                DisclosureGroup("Crafting and my bag") {
+                    Text(crafting).font(.subheadline)
+                }
+            }
+            if !report.attractions.isEmpty {
+                Text("Vignettes that attract creatures").font(.headline)
+                ForEach(report.attractions) { Text($0.line) }
+                Link("How to build a Vignette", destination: URL(string: "https://miracleparade.com/guides/vignettes")!)
+            }
+            Link("Furniture guide from Miracle Parade", destination: URL(string: "https://miracleparade.com/furniture")!)
+        } else if failed {
+            Text("Couldn’t open the creature homes guide.")
+            Button("Try again") { attempt += 1 }
+        } else {
+            ProgressView("Opening creature homes…")
         }
     }
 }

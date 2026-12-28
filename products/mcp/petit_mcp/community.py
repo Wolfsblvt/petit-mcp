@@ -28,13 +28,14 @@ from starlette.routing import Route
 
 from . import achievements, arbor, bag_changes, bag_names, catching, checkin, crop_prices, daily_tasks, decorating, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, outfits, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet, week
 from . import galaxy as galaxies
+from . import creature_homes
 from . import catch_log, catch_up, crafting, dough, finds, flower_breeding, friend_visit, hair_dye, move_in, my_week, neighbor_bonds, projects, shopping, spare, voyage
 from .collector_metadata import DOCUMENT_PATH, document
 from .connection_status import refresh_recovery_action
 from .community_setup import setup_page
 from .compact import CompactMCP
 from .owner_journal import OwnerJournal, OwnerOAuth, owner_recovery_from_environment
-from . import before_reset, book, community_events, community_pages, cooking_progress, crop_breeding, ingredient_groups, invitations, museum, neighbor_reports, outings, pages, places, recipe_book, saved_tasks, starting, transfer, traveling_recipes, treasures
+from . import before_reset, book, community_events, community_pages, cooking_progress, crop_breeding, ingredient_groups, invitations, market_weeks, museum, neighbor_reports, outings, pages, places, recipe_book, saved_tasks, starting, transfer, traveling_recipes, treasures
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, collection_results,
                          collection_search_role, recent_reports, target_suggestion)
@@ -2219,7 +2220,7 @@ def application(settings: CommunitySettings, keys=None):
         player = player_subject()
         roster = await journal.roster(player, uid, server) if candidates is None else {}
         rows = await journal.list_neighbor_reports(player, uid, server)
-        return neighbor_reports.chats_for_round(rows, roster, candidates, clock or before_reset.ClockReport())
+        return neighbor_reports.chats_for_round(rows, roster, candidates, before_reset.clock_for(clock, server) or before_reset.ClockReport())
 
     @app.tool(annotations=READ_LOCAL)
     async def plan_neighbor_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
@@ -2254,6 +2255,8 @@ def application(settings: CommunitySettings, keys=None):
         to reserve ingredients. Treat each gift_options alternative as a swap for one stop. Omit limit to include every
         named stop. Check whether any dated Card favor level or listed Bond Memo still applies."""
         player = player_subject()
+        if gifted_since is None and since is None:
+            clock = before_reset.clock_for(clock, server)
         gifted_since, timing = before_reset.gift_round_timing(clock, gifted_since, since, for_tomorrow=for_tomorrow)
         now = datetime.now(UTC)
         latest = await journal.latest_visits(player, uid, server, at=now)
@@ -2349,7 +2352,7 @@ def application(settings: CommunitySettings, keys=None):
         return await cooking_progress.progression(uid, server, await journal.cooking_reports(player, uid, server),
             await journal.recipe_planning_evidence(player, uid, server), await journal.ingredient_counts(player, uid, server),
             language, game_day, target_level, set_aside, await journal.gift_reports(player, uid, server), offset,
-            clock=clock, previous_game_day_start=previous_game_day_start)
+            clock=clock if game_day else before_reset.clock_for(clock, server), previous_game_day_start=previous_game_day_start)
 
     @app.tool(annotations=READ_SOURCE)
     async def resolve_quest_dish(uid: PlanetUid, server: Region, dish_clue: Name, memo_query: Name | None = None,
@@ -2570,6 +2573,22 @@ def application(settings: CommunitySettings, keys=None):
             donations = (await journal.list_museum_donations(player, planet.uid, planet.server))["entries"]
         return await finds.identify(looks, kind, habitat, language, collection, donations)
 
+    @app.tool(title=creature_homes.TITLE, description=creature_homes.DESCRIPTION, annotations=READ_SOURCE)
+    async def find_creature_homes(kind: catching.KindWord | None = None, creature: Name | None = None,
+                                  planet: PlanetRole | None = None, language: Language = "eng") -> dict[str, Any]:
+        player = player_subject()
+        if not planet:
+            planet, _ = week.resolve_planet(None, await journal.planning_roles(player))
+        counts, gifts, collection = [], None, []
+        if planet:
+            counts = await journal.ingredient_counts(player, planet.uid, planet.server)
+            gifts = await journal.gift_reports(player, planet.uid, planet.server)
+            page = await journal.collection_entries(player, planet.uid, planet.server, None, None, 2000, 0,
+                                                    creatures_only=True)
+            collection = page["entries"]
+        result = await creature_homes.guide(kind, creature, language, records=counts, reports=gifts, collection=collection)
+        return {**result, "role": planet.model_dump()} if planet else result
+
     @app.tool(title="What can I catch?", description=catching.DESCRIPTION, annotations=READ_SOURCE)
     async def find_what_to_catch(kind: catching.KindWord | None = None, season: catching.SeasonChoice | None = None,
                                  planet_hour: catching.HourWord | None = None, weather: hunting.Weather | None = None,
@@ -2654,7 +2673,7 @@ def application(settings: CommunitySettings, keys=None):
         if planet is not None:
             player = player_subject()
             roster = await journal.roster(player, planet.uid, planet.server)
-            if clock is not None:
+            if (clock := before_reset.clock_for(clock, planet.server)) is not None:
                 since, timing = before_reset.gift_round_timing(clock, None, None)
                 gifted = await journal.gifted_neighbors_since(player, planet.uid, planet.server, since, at=datetime.now(UTC))
         result = await gift_finder.who_likes(item, language, roster, gifted)
@@ -2789,7 +2808,7 @@ def application(settings: CommunitySettings, keys=None):
             result["shop_label"] = label
         if issue:
             result["market"] = issue
-        return result
+        return {**result, **market_weeks.price_updates()}
 
     async def treasure_journals(player: str, planet: PlanetRole | None) -> list[tuple[str, list[dict]]]:
         """The planet's own pages first. The personal journal can also hold other planets."""
@@ -3368,11 +3387,12 @@ def application(settings: CommunitySettings, keys=None):
         Name each stack by in-game name or catalogue ID. Without a shared shop label or live prices, normal_prices ranks
         the stacks by the catalogue's normal sell price. Say that today's shop or a buyer may pay differently."""
         if label is None:
-            return {"status": "no_shared_shop", "normal_prices": await starting.harvest_guide(harvest, language)}
+            return {"status": "no_shared_shop", "normal_prices": await starting.harvest_guide(harvest, language),
+                    **market_weeks.price_updates()}
         result = await shared_harvest_sale(label, harvest, limit, target_dough, home_only, skip_buyer_codes)
         if result.get("status") in starting.NO_LIVE_PRICES | {"no_shared_board"}:
             result["normal_prices"] = await starting.harvest_guide(harvest, language)
-        return result
+        return {**result, **market_weeks.price_updates()}
 
     async def shared_harvest_sale(label, harvest, limit, target_dough, home_only, skip_buyer_codes):
         if home_only:
@@ -3404,23 +3424,27 @@ def application(settings: CommunitySettings, keys=None):
         return shop, board, None
 
     @app.tool(annotations=READ_SOURCE)
-    async def plan_before_reset(clock: before_reset.ClockReport, minutes: Minutes | None = None,
+    async def plan_before_reset(clock: before_reset.ClockReport | None = None, minutes: Minutes | None = None,
                                 snow: before_reset.SnowReport | None = None, checklist: daily_tasks.Checklist | None = None,
                                 harvest: Harvest | None = None, label: ShopLabel | None = None,
                                 home_only: bool = False, language: Language = "eng", *, planet: PlanetRole | None = None,
                                 use_saved_plan: bool = True, keep: BagCounts | None = None,
                                 gift_reserves: BagCounts | None = None) -> dict[str, Any]:
-        """Rank actions before reset in the player's local time. Give the game server or reported reset time.
-        Select an exact planet to reuse its saved Footprints and bag. A supplied checklist or harvest overrides that part.
+        """Rank actions before reset in the player's local time. The player's only saved planet, its game server, saved
+        Footprints and bag are used unless you name another planet or give the game server or a reported reset time.
+        A supplied checklist or harvest overrides that part.
         It also lists known Neighbors with no gift reported since the last reset.
         Use use_saved_plan=false for this request's reports only. Set a shop label for prices. Saved stock protects open
         recipe goals and confirmed gift_reserves by catalogue ID. Use keep for total minimums including those reservations.
         Check gift_reserve_checks for shortages or missing counts. Check current counters and bids before acting."""
+        player, choice = player_subject(), None
+        if planet is None and use_saved_plan:
+            planet, choice = week.resolve_planet(None, await journal.planning_roles(player))
+        clock = before_reset.clock_for(clock, planet.server if planet else None) or before_reset.ClockReport()
         use_journal = planet is not None and use_saved_plan
         if (keep or gift_reserves) and (not use_journal or harvest is not None):
             raise ValueError("Select a planet to set aside saved stock, or give a harvest whose quantities are already free to sell.")
         comparison, bag, saved_board, now, route = None, None, None, None, None
-        player = player_subject()
         if use_journal:
             if checklist is None:
                 saved_board = await journal.task_board(player, planet)
@@ -3467,7 +3491,7 @@ def application(settings: CommunitySettings, keys=None):
                                          neighbor_route=route, kitchen=kitchen)
         if saved_board is not None:
             result["saved_board"] = saved_board.reference()
-        return result
+        return {**result, **(before_reset.unchosen(choice) if choice else {})}
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, label: ShopLabel | None = None, keep: BagCounts | None = None,
@@ -3603,10 +3627,14 @@ def application(settings: CommunitySettings, keys=None):
         return {**shop_stock.changes(rows, section, since), "source": "player-shared Starmigo shop", "label": label}
 
     @app.tool(annotations=READ_SOURCE)
-    async def assess_home_crop_bids(label: ShopLabel, language: Language = "eng") -> dict:
-        """Compare bids from this shared shop with published prices for each harvest grade."""
-        comparison = await crop_prices.home_bids(await get_shared_shop(label), language)
-        return {**comparison, "label": label}
+    async def assess_home_crop_bids(label: ShopLabel | None = None, language: Language = "eng",
+                                    crop: crop_prices.AskedCrop | None = None) -> dict:
+        """Is this a good bid? Compare bids from a shared shop with published prices for each harvest grade.
+        Name the crop the player asks about to get its normal price and Greenmarket range in published_price, even with
+        no shared shop. A bid near the top of that range is a good one."""
+        shop = await get_shared_shop(label) if label else None
+        return {**await crop_prices.judge(shop, language, crop), **({"label": label} if label else {}),
+                **market_weeks.price_updates()}
 
     @app.tool(annotations=READ_LOCAL)
     async def get_crop_price_history(label: ShopLabel, crop: Annotated[str, Field(min_length=1, max_length=100)],
@@ -3614,7 +3642,8 @@ def application(settings: CommunitySettings, keys=None):
                                      minimum_unit_bid: price_history.MinimumBid | None = None) -> dict[str, Any]:
         """Compare one grade’s home bids under one shop label. Compare displays or distinct price_periods on this page.
         Try minimum_unit_bid to count confirmed periods meeting a target, including the newest, without saving a watch.
-        Use before to page back. These prices cannot predict the next bid."""
+        Use before to page back. These prices cannot predict the next bid.
+        price_updates says at what time of day the bids change."""
         rows = await journal.shop_readings(player_subject(), label, limit, crops_only=True, before=before)
         result = price_history.crop_timeline(price_history.combine([], *rows), crop, minimum_unit_bid)
         result.update(label=label, source="player-shared Starmigo shop",
@@ -3623,7 +3652,7 @@ def application(settings: CommunitySettings, keys=None):
             result["oldest_reading_at"] = rows[-1]["observed_at"]
         elif before:
             result["status"] = "no_earlier_readings"
-        return result
+        return {**result, **({} if result["timeline"] else crop_prices.JUDGE_WITHOUT_READING), **market_weeks.price_updates()}
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def remove_shared_shop(label: ShopLabel) -> dict:
@@ -3840,7 +3869,7 @@ def application(settings: CommunitySettings, keys=None):
                                     gift_clock: before_reset.ClockReport | None = None,
                                     use_saved_checklist: bool = True) -> WorkspacePlayPlan:
         """Choose a first move from goals, time and shared readings. Include a checklist, harvest, reward or invitation.
-        Works with no planet or goals yet. For a new player's first steps, also use search_game_guides for the beginner guide.
+        Works with no planet or goals yet. first_days then holds what a new player should know early.
         For screenshot tasks, set checklist.source to screenshot and give its capture time when known.
         Set done only when the checkmark or open state is clear. Verify current counters before acting.
         The selected planet's saved board supplies tasks when checklist is omitted, or the personal board in an unscoped plan.
@@ -4077,7 +4106,8 @@ def application(settings: CommunitySettings, keys=None):
         elif not suggestions:
             action = ("Choose a goal to split into a shorter step or give it a time estimate." if active else
                       "Name a creature to find or a dish to cook. You can look these up before sharing a planet.")
-        return {"recommendations": suggestions, **goals, "session_settings": settings,
+        return {"recommendations": suggestions, **(await starting.first_days() if suggest_tasks and not roles and uid is None else {}), **goals,
+                "session_settings": settings,
                 "suggest_task_search": suggest_tasks, "write_allowed": WRITE in get_access_token().scopes,
                 **({"shop_label": shop_label} if shop_label is not None else {}),
                 **travel.choices(),

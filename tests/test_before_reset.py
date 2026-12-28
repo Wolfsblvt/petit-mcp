@@ -317,6 +317,37 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Check whether Rose still takes a gift today", uncertain["actions"][0]["action"])
         self.assertEqual([(row["name"], row["gift"]) for row in round_plan["future_gifts"]], [("Cove", "crop.8")])
 
+    async def test_the_only_saved_planet_brings_its_server_and_records(self):
+        role = {"uid": "42", "server": "os_euro"}
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **more: {"status": "unavailable"}
+                      if path == "/neighbor" else public_reference(path, **more)), \
+                patch("petit_mcp.server.datetime", wraps=datetime) as planner_clock, \
+                patch("petit_mcp.before_reset.datetime", wraps=datetime) as reset_clock, \
+                patch.object(server, "get_market_observation", return_value={"status": "no_observation"}):
+            planner_clock.now.return_value = reset_clock.now.return_value = NOW
+            _, nobody = await server.mcp.call_tool("plan_before_reset", {"minutes": 10})
+            book = server.journal()
+            book.remember({"role": role, "observed_at": (NOW - timedelta(hours=2)).isoformat(), "source": "fixture",
+                           "facts": {"neighbors": {"entries": [{"name": name} for name in ("Rose", "Brook")]}}})
+            server.record_neighbor_visit(**role, name="Brook", visited_at=NOW - timedelta(hours=1), gift="crop.8")
+            _, answer = await server.mcp.call_tool("plan_before_reset", {"minutes": 10})
+            _, abroad = await server.mcp.call_tool("plan_before_reset", {"clock": {"game_server": "asia"}})
+            _, reported_only = await server.mcp.call_tool("plan_before_reset", {"use_saved_plan": False})
+            gifts = await server.plan_neighbor_gift_round(**role)
+            chats = server.plan_neighbor_chats(**role)
+            server.remember_my_planet(server.starting.ToldPlanet(uid="43", game_server="asia"))
+            _, two = await server.mcp.call_tool("plan_before_reset", {})
+        self.assertEqual((nobody["reset"]["basis"], nobody["actions"][0]["kind"]), ("unknown", "reset"))
+        self.assertEqual((answer["reset"]["game_server"], answer["reset"]["next_local"]), ("europe", "2026-12-27T05:00:00+00:00"))
+        self.assertIn("Visit Rose.", answer["actions"][0]["action"])
+        self.assertEqual(abroad["reset"]["game_server"], "asia")
+        self.assertEqual(reported_only["reset"]["basis"], "unknown")
+        self.assertEqual(gifts["gift_reset"]["game_server"], "europe")
+        self.assertEqual(chats["reset_basis"], "published_server_schedule")
+        self.assertEqual([planet["uid"] for planet in two["planets"]], ["42", "43"])
+        self.assertEqual(two["reset"]["basis"], "unknown")
+
     async def test_snowman_limit_caps_even_a_reported_open_space(self):
         with patch("petit_mcp.catalogue.fetch", side_effect=public_reference), patch(
                 "petit_mcp.before_reset.datetime", wraps=datetime) as clock:

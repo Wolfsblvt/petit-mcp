@@ -411,6 +411,7 @@ final class NativeToolParityTests: XCTestCase {
         let tools = try await session.catalogue()
         let name = "plan_bigger_project"
         XCTAssertTrue(tools.selectionIndex.contains("plan_bigger_project · Days off"))
+        XCTAssertTrue(tools.selectionIndex.contains("What do I unlock next on my planet?"))
         XCTAssertTrue(SproutVoice.gameplayInstructions(in: tools, selected: [name]).contains("never a promise"))
 
         let answer = try await tools.perform(name, argumentsJSON:
@@ -675,6 +676,10 @@ final class NativeToolParityTests: XCTestCase {
         let tools = try await session.catalogue()
         let shelves = try await tools.perform("browse_shops", argumentsJSON: #"{"shop":"Loomix"}"#)
         XCTAssertTrue(shelves.contains("loomix-hairstyles") && shelves.contains("Cheapest · Lake Curls · 400 Footprint"), shelves)
+        XCTAssertFalse(shelves.contains("higher shop level"), shelves)
+        let glenn = try await tools.perform("browse_shops", argumentsJSON: #"{"shop":"Glenn’s Goods"}"#)
+        XCTAssertTrue(glenn.contains("Shop level 2 · 1 more item · Glenn’s Goods 1"), glenn)
+        XCTAssertTrue(glenn.contains("No table gives the cost of a level"), glenn)
         let price = try await tools.perform("browse_shops", argumentsJSON: #"{"item":"Lake Curls"}"#)
         XCTAssertTrue(price.contains("400 Footprint each") && price.contains("up to 1 per purchase"), price)
         let unsold = try await tools.perform("browse_shops", argumentsJSON: #"{"item":"pear"}"#)

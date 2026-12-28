@@ -51,24 +51,6 @@ def _names(row: dict, language: str) -> set[str]:
             if (name := catalogue.localized(row.get("name"), lang))}
 
 
-def material_requirements(recipe: dict) -> dict[str, int] | None:
-    """Add repeated lines before checking a stack. An empty or partial card can't prove a fit."""
-    lines = recipe.get("materials")
-    if not isinstance(lines, list) or not lines:
-        return None
-    totals = Counter()
-    for line in lines:
-        item = line.get("item") if isinstance(line, dict) else None
-        key = item.get("id") if isinstance(item, dict) else None
-        if not isinstance(key, str) or not catalogue.PUBLIC_ITEM.fullmatch(key):
-            return None
-        amount = recipes.quantity(line.get("qty"), 1)
-        if amount is None:
-            return None
-        totals[key] += amount
-    return dict(totals)
-
-
 def _said(readings: list[Material], materials: dict, language: str) -> tuple[dict, list, dict]:
     """Only exact labels identify stacks. A broad word like wood can name several different materials."""
     aliases = {key: _names(row, language) | {key} for key, row in materials.items()}
@@ -213,7 +195,8 @@ def _rank(design: dict) -> tuple:
 
 
 async def find(*, records: list[dict], reports: GiftReports | None, said_counts: SaidCounts | None,
-               item: str | None, place: str | None, crafts: int, language: str, limit: int, offset: int) -> dict:
+               item: str | None, place: str | None, crafts: int, language: str, limit: int, offset: int,
+               item_ids: set[str] | None = None) -> dict:
     """Read the same four lists for every question. Only a public language code goes upstream."""
     langs = "eng" if language == "eng" else f"{language},eng"
     paths = ("/recipe", "/furniture", "/forage", "/critter")
@@ -234,8 +217,10 @@ async def find(*, records: list[dict], reports: GiftReports | None, said_counts:
             continue
         if not isinstance(card.get("id"), str) or not isinstance(output.get("id"), str):
             continue
+        if item_ids is not None and output["id"] not in item_ids:
+            continue
         listed += 1
-        needs = material_requirements(card)
+        needs = recipes.material_requirements(card)
         for key, amount in (needs or {}).items():
             materials[key] = items.get(key, {})
             targets[key] = max(targets.get(key, 0), amount * crafts)
@@ -251,7 +236,7 @@ async def find(*, records: list[dict], reports: GiftReports | None, said_counts:
     for match, card, piece, needs in designs:
         if match != best:
             continue
-        if not item and not any(bag[key]["quantity"] or "check" in bag[key] or "recount" in bag[key]
+        if not item and item_ids is None and not any(bag[key]["quantity"] or "check" in bag[key] or "recount" in bag[key]
                                 or "future_count" in bag[key] or bag[key].get("source") == starting.SAID
                                 for key in needs or {}):
             continue

@@ -79,7 +79,7 @@ extension CropTable {
         let currency = GameMoney.name("Dough", language: language)
         var lines = [
             "What to plant · \(choices.count) crops · Miracle Parade",
-            "Water each seedling stage or the crop comes out Stunted. Fewer stages mean fewer waterings. No public source gives growing hours, so a daily visit may miss a stage. You can’t calculate profit per day. Check the plot timer in game before counting on a featured week.",
+            "Water each seedling stage or the crop comes out Stunted. Fewer stages mean fewer waterings. No public source gives growing hours, so a daily visit may miss a stage. A ripe crop stays in the field until it is harvested, so being away costs nothing after the last watering. You can’t calculate profit per day. Check the plot timer in game before counting on a featured week.",
             "Published prices per seed and per harvested crop. Highest regular price first, then soonest next featured day. Greenmarket ranges are for Regular crops."
         ]
         if let schedule {

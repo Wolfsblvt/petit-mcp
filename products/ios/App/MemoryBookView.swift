@@ -572,16 +572,26 @@ private struct PictureGallery: View {
     }
 }
 
-private struct MemoryTransferView: View {
+@MainActor private struct MemoryTransferView: View {
     let scope: PlayGoalScope
     let name: String
     @State private var reviewed: [MemoryPage]?
     @State private var preview: MemoryBook.RestorePreview?
-    @State private var document: JournalExportDocument?
-    @State private var exporting = false
+    @State private var exportFile: StagedJournalExport?
     @State private var importing = false
-    @State private var busy = false
+    @State private var transfer: Task<Void, Never>?
+    @State private var status: TransferStatus?
     @State private var message: String?
+
+    private struct TransferStatus {
+        let id = UUID()
+        let label: String
+        var completed = 0
+        var total = 0
+        var stopping = false
+    }
+
+    private static let backupType = UTType(exportedAs: "com.wolfsblvt.petitplanet.journal-backup")
 
     var body: some View {
         List {
@@ -594,12 +604,34 @@ private struct MemoryTransferView: View {
             } header: { Text(name) } footer: {
                 Text("The backup includes both voices and original pictures with their metadata. Before deleting the app, save the backup to a private location outside the app’s folder.")
             }
+            .disabled(transfer != nil)
             if let reviewed, !reviewed.isEmpty {
                 NavigationLink("Make a keepsake") {
                     JournalKeepsakeView(scope: scope)
                 }
+                .disabled(transfer != nil)
             }
             if let message { Text(message) }
+            if let status {
+                Section {
+                    if status.stopping {
+                        ProgressView("Stopping…")
+                    } else if status.total > 0 {
+                        ProgressView(value: Double(status.completed), total: Double(status.total)) {
+                            Text(status.label)
+                        } currentValueLabel: {
+                            Text("\(status.completed) of \(status.total) pictures")
+                        }
+                    } else {
+                        ProgressView(status.label)
+                    }
+                    Button("Stop", role: .cancel) {
+                        self.status?.stopping = true
+                        transfer?.cancel()
+                    }
+                    .disabled(status.stopping)
+                }
+            }
             Section {
                 Button("Choose a journal backup") { importing = true }
                 if let preview {
@@ -618,29 +650,42 @@ private struct MemoryTransferView: View {
             } header: { Text("Restore into \(name)") } footer: {
                 Text("Only missing pages are added. A backup may bring back pages you deleted. Check the list before restoring.")
             }
+            .disabled(transfer != nil)
         }
         .navigationTitle("Journal backup")
-        .disabled(busy)
         .task { await load() }
-        .fileExporter(isPresented: $exporting, document: document, contentType: .json,
-                      defaultFilename: "Dear Little Planet backup") { result in
-            document = nil
-            switch result {
-            case .success(let url): message = "Saved " + url.lastPathComponent
-            case .failure(let error):
-                if (error as NSError).code != NSUserCancelledError { message = "Couldn’t save the file." }
+        .onDisappear {
+            transfer?.cancel()
+            preview = nil
+        }
+        .sheet(item: $exportFile) { file in
+            JournalExportPicker(file: file) { result in
+                exportFile = nil
+                switch result {
+                case .saved(let url): message = "Saved " + url.lastPathComponent
+                case .failed: message = "Couldn’t save the file."
+                case .cancelled: break
+                }
             }
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
+        .fileImporter(isPresented: $importing, allowedContentTypes: [Self.backupType, .json]) { result in
             preview = nil
-            message = nil
-            busy = true
-            Task {
-                defer { busy = false }
-                do { preview = try await MemoryBook.device.preview(from: result.get(), in: scope) }
-                catch MemoryBook.ArchiveProblem.wrongBook { message = "Open the matching planet or personal book first." }
-                catch MemoryBook.ArchiveProblem.missingPicture { message = "A picture is missing. Choose another backup." }
-                catch {
+            begin("Checking backup") { progress in
+                do {
+                    let checked = try await MemoryBook.device.preview(from: result.get(), in: scope, progress: progress)
+                    try Task.checkCancellation()
+                    preview = checked
+                } catch is CancellationError {
+                    // Closing the transfer screen and Stop both cancel this check.
+                } catch MemoryBook.ArchiveProblem.wrongBook {
+                    message = "Open the matching planet or personal book first."
+                } catch MemoryBook.ArchiveProblem.missingPicture {
+                    message = "A picture is missing. Choose another backup."
+                } catch MemoryBook.ArchiveProblem.newerVersion {
+                    message = "Update Dear Little Planet to open this newer backup."
+                } catch MemoryBook.ArchiveProblem.tooLarge {
+                    message = "This backup is too large to open. For an older JSON backup, try exporting the book again as a streamed backup."
+                } catch {
                     if (error as NSError).code != NSUserCancelledError {
                         message = "Couldn’t verify this backup. No pages were added."
                     }
@@ -656,14 +701,14 @@ private struct MemoryTransferView: View {
     }
 
     private func export(_ pages: [MemoryPage]) {
-        busy = true
-        message = nil
-        Task {
-            defer { busy = false }
+        begin("Preparing backup") { progress in
             do {
-                let data = try await MemoryBook.device.backup(in: scope, matching: pages)
-                document = JournalExportDocument(data: data)
-                exporting = true
+                let file = try StagedJournalExport(filename: "Dear Little Planet backup.petitjournal")
+                try await MemoryBook.device.writeBackup(to: file.url, in: scope, matching: pages, progress: progress)
+                try Task.checkCancellation()
+                exportFile = file
+            } catch is CancellationError {
+                // The staging file is released with the operation.
             } catch {
                 message = "Couldn’t export the reviewed book. Check the current pages and try again."
                 await load()
@@ -672,15 +717,36 @@ private struct MemoryTransferView: View {
     }
 
     private func restore(_ chosen: MemoryBook.RestorePreview) {
-        busy = true
-        Task {
-            defer { busy = false }
+        preview = nil
+        begin("Restoring pages") { progress in
             do {
-                try await MemoryBook.device.restore(chosen, in: scope)
+                try await MemoryBook.device.restore(chosen, in: scope, progress: progress)
                 message = "Added \(chosen.additions.count) pages."
-            } catch { message = "Couldn’t restore the pages. Review the current book and choose the file again." }
-            preview = nil
+            } catch is CancellationError {
+                message = "Restore stopped. No pages were added."
+            } catch {
+                message = "Couldn’t restore the pages. Review the current book and choose the file again."
+            }
             await load()
+        }
+    }
+
+    private func begin(_ label: String, work: @escaping @MainActor (@escaping MemoryBook.TransferProgress) async -> Void) {
+        let activity = TransferStatus(label: label)
+        status = activity
+        message = nil
+        transfer = Task {
+            defer {
+                status = nil
+                transfer = nil
+            }
+            await work { completed, total in
+                Task { @MainActor in
+                    guard let current = status, current.id == activity.id, completed >= current.completed else { return }
+                    status?.completed = completed
+                    status?.total = total
+                }
+            }
         }
     }
 }
@@ -1132,7 +1198,7 @@ struct JournalKeepsakeView: View {
                     .toolbar { Button("Done") { presentation = nil } }
                 }
             case .export(let file):
-                KeepsakeFilePicker(file: file) { result in
+                JournalExportPicker(file: file) { result in
                     presentation = nil
                     switch result {
                     case .saved(let url): message = "Saved " + url.lastPathComponent
@@ -1276,7 +1342,7 @@ struct JournalKeepsakeView: View {
             defer { busy = false }
             do {
                 let heading = name.isEmpty ? "Dear Little Planet" : name
-                let file = try StagedKeepsake()
+                let file = try StagedJournalExport(filename: "Dear Little Planet keepsake.html")
                 try await MemoryBook.device.writeAlbum(to: file.url, in: scope, name: heading,
                     matching: reviewed, includePrivate: request == nil && edits.includePrivate, within: range,
                     order: selection, voice: edits.voice, recallOnly: request != nil)
@@ -1300,34 +1366,34 @@ private struct KeepsakePresentation: Identifiable {
     enum Content {
         case preview(KeepsakeEdition)
         case share(KeepsakeEdition)
-        case export(StagedKeepsake)
+        case export(StagedJournalExport)
     }
 
     let id = UUID()
     let content: Content
 }
 
-/// Keeps the staged HTML alive for the preview or Files picker.
-private final class StagedKeepsake: Sendable {
+/// Keeps a staged journal file alive for its preview or system export.
+private final class StagedJournalExport: Identifiable, Sendable {
     let url: URL
 
-    init() throws {
+    init(filename: String) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        url = directory.appendingPathComponent("Dear Little Planet keepsake.html")
+        url = directory.appendingPathComponent(filename)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
     }
 
     deinit { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 }
 
-private struct KeepsakeFilePicker: UIViewControllerRepresentable {
+private struct JournalExportPicker: UIViewControllerRepresentable {
     enum Outcome {
         case saved(URL)
         case cancelled
         case failed
     }
 
-    let file: StagedKeepsake
+    let file: StagedJournalExport
     let finished: (Outcome) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(file: file, finished: finished) }
@@ -1342,10 +1408,10 @@ private struct KeepsakeFilePicker: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
 
     final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        private let file: StagedKeepsake
+        private let file: StagedJournalExport
         private let finished: (Outcome) -> Void
 
-        init(file: StagedKeepsake, finished: @escaping (Outcome) -> Void) {
+        init(file: StagedJournalExport, finished: @escaping (Outcome) -> Void) {
             self.file = file
             self.finished = finished
         }
@@ -1364,7 +1430,7 @@ private struct KeepsakeFilePicker: UIViewControllerRepresentable {
 private struct KeepsakeEdition: Identifiable, Transferable {
     let id = UUID()
     let title: String
-    let file: StagedKeepsake
+    let file: StagedJournalExport
     let scope: PlayGoalScope
     let reviewed: [MemoryPage]
     let recallOnly: Bool
@@ -1470,7 +1536,7 @@ private struct KeepsakeBookPreview: View {
 }
 
 private struct KeepsakeWebPage: UIViewRepresentable {
-    let file: StagedKeepsake
+    let file: StagedJournalExport
     let finished: (WKWebView?) -> Void
 
     func makeCoordinator() -> Reader { Reader(finished: finished) }

@@ -1,0 +1,11 @@
+---
+import GuideArticle from "../../components/GuideArticle.astro";
+import { guidePages } from "../../guide/content.js";
+
+export function getStaticPaths() {
+  return guidePages.map(({ slug }) => ({ params: { chapter: slug } }));
+}
+
+const { chapter } = Astro.params;
+---
+<GuideArticle slug={chapter} />

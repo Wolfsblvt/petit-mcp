@@ -203,6 +203,7 @@ class PlayPlan(GoalPlan):
     """Common first-move result for an MCP client."""
 
     recommendations: list[Recommendation]
+    first_days: NotRequired[dict[str, Any] | None]
     write_allowed: bool
     session_settings: SessionSettings
     matching_planets: list[dict[str, Any]]
