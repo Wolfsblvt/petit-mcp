@@ -85,7 +85,7 @@ def _singular(name: str) -> str | None:
 
 async def said_counts(readings: bag_names.Readings, language: str) -> dict:
     """Resolve the names a player says in chat against the public index. Nothing is saved or sent as player text."""
-    reference = await catalogue.match_names([reading.name for reading in readings], language, inventory_only=True)
+    reference = await catalogue.match_names([reading.name for reading in readings], language, inventory_only=True, close=5)
     if reference["status"] != "ok":
         return reference
     matched = dict(reference["matched"])

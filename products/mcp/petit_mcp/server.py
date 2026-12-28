@@ -16,7 +16,7 @@ from uuid import UUID
 
 from mcp.server.fastmcp import FastMCP, Image
 from mcp.types import ToolAnnotations
-from pydantic import AwareDatetime, Field, StrictBool
+from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 
 from . import account, catalogue, checkin, crop_breeding, crop_prices, farming, gathering, hunting, ingredient_groups, neighbors, omnidex_rewards, price_history, recipes, shop_stock, traveling_recipes, visits
 from .journal import Journal
@@ -137,7 +137,8 @@ if sample_active.get():
     instructions = f"Tell the player this is practice. {SAMPLE_NOTICE} {instructions}"
 mcp = CompactMCP("Petit Planet (sample)" if sample_active.get() else "Petit Planet", instructions=instructions)
 GoalId = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")]
-Language = Annotated[str, Field(pattern=r"^[a-z]{2,5}$")]
+Language = Annotated[str, BeforeValidator(catalogue.language_code),
+                     Field(pattern=r"^[a-z]{3}$", description="Language of item names: " + ", ".join(catalogue.LANGUAGES))]
 READ_LOCAL = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
 READ_SOURCE = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=True)
 PLAY_PLAN_VIEW = "ui://petit-planet/play-plan-v1.html"
@@ -1090,8 +1091,8 @@ async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_furniture(item: Name, quantity: Annotated[int, Field(ge=1)] = 1,
                          language: Language = "eng") -> dict[str, Any]:
-    """Find a furniture piece by exact catalogue name or public furniture ID. Show where the catalogue says to get it
-    and any recipes that produce it. For one recipe with a known yield, show the materials for the requested quantity.
+    """Find a furniture piece by name or public furniture ID. A part of a name such as "bridge" lists matching pieces to
+    choose from. Show where the catalogue says to get it and any recipes that produce it. For one recipe with a known yield, show the materials for the requested quantity.
     For a Giftarium redemption use giftarium_offer for the published voucher cost for that quantity.
     Treat glenn_temporary_offer as a published conditional price and check the offer in game.
     Check currency, availability and recipe unlocks in game. To compare materials with the bag, use plan_recipe_from_journal."""
