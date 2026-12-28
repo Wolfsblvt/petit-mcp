@@ -283,8 +283,9 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
 
     async def test_bag_menu_filters_to_this_planets_learned_recipes_before_paging(self):
         foods = ["Apple Pie", "Berry Pie", "Fruit Tea", "Squash Soup"]
-        rows = [{"chef": 1, "cookware": "Pot", "dish": [{"ref": f"recipe.{i}", "name": name}]}
-                for i, name in enumerate(foods, 1)]
+        rows = [{"chef": 1, "cookware": "Pot", "type": {"eng": kind},
+                 "dish": [{"ref": f"recipe.{i}", "name": name}]}
+                for i, (name, kind) in enumerate(zip(foods, ["Dessert", "Dessert", "Drink", "Soup"]), 1)]
         catalogue = {"status": "ok", "source": "fixture",
                      "data": {"sections": [{"id": "dishes", "rows": rows}]}}
         items = {f"recipe.{i}": {"slug": f"dish-{i}", "name": name}
@@ -307,6 +308,11 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
             _, first = await server.mcp.call_tool("find_dishes_from_my_bag", args)
             _, second = await server.mcp.call_tool("find_dishes_from_my_bag", {**args, "offset": first["next_offset"]})
             _, all_recipes = await server.mcp.call_tool("find_dishes_from_my_bag", {**args, "learned_only": False})
+            for word, names in (("something sweet", ["Apple Pie", "Berry Pie"]), ("Desserts", ["Apple Pie", "Berry Pie"]),
+                                ("juice", ["Fruit Tea"]), ("soups", ["Squash Soup"])):
+                _, kind = await server.mcp.call_tool("find_dishes_from_my_bag", {
+                    **args, "limit": 4, "learned_only": False, "dish_type": word})
+                self.assertCountEqual([dish["name"] for dish in kind["dishes"]], names, word)
             captured = datetime.now(UTC)
             entries = [{"uid": "42", "server": "one", "recipe_id": "recipe.1", "name": "Apple Pie",
                         "mark": "learned", "observed_at": captured.isoformat()},

@@ -2116,8 +2116,10 @@ def application(settings: CommunitySettings, keys=None):
                                     limit: Annotated[int, Field(ge=1, le=25)] = 8, offset: Annotated[int, Field(ge=0)] = 0,
                                     ingredient_id: recipes.IngredientId | None = None,
                                     category: recipes.DishCategory | None = None,
+                                    dish_type: recipes.DishType | None = None,
                                     meal_effect: Name | None = None) -> dict[str, Any]:
-        """Find dishes missing from this planet's journal. Optionally filter by category, such as Simple or Signature,
+        """Find dishes missing from this planet's journal. Optionally filter by dish_type, such as dessert, soup or drink,
+        by category, such as Simple or Signature,
         by a forage ingredient ID, or by a meal effect name such as Power Spread or Spreading Joy.
         An unrecorded dish may already be known in game. A gift effect is separate from the Neighbor's reaction.
         Check ingredient labels against plan_recipe before assuming a grade fits. Without chef_level, each dish is
@@ -2125,7 +2127,7 @@ def application(settings: CommunitySettings, keys=None):
         player = player_subject()
         states = await journal.recipe_planning_evidence(player, uid, server)
         return await recipes.dish_page(states, None, uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
-                                       category=category, meal_effect=meal_effect,
+                                       category=category, dish_type=dish_type, meal_effect=meal_effect,
                                        chef_evidence=cooking_progress.chef_level_evidence(
                                            chef_level, await journal.cooking_reports(player, uid, server)))
 
@@ -2136,6 +2138,7 @@ def application(settings: CommunitySettings, keys=None):
                                       limit: Annotated[int, Field(ge=1, le=12)] = 6, offset: Annotated[int, Field(ge=0)] = 0,
                                       ingredient_id: recipes.IngredientId | None = None,
                                       category: recipes.DishCategory | None = None,
+                                      dish_type: recipes.DishType | None = None,
                                       learned_only: bool = False, meal_effect: Name | None = None,
                                       said_counts: bag_names.Readings | None = None) -> dict[str, Any]:
         """Use when the player asks what they can cook from their bag. Compare each dish with this planet's dated counts.
@@ -2143,7 +2146,8 @@ def application(settings: CommunitySettings, keys=None):
         a planet, and are not saved. Omit uid and server when no planet is known.
         Report the dates of the stacks used and flag recounts, unchecked alternatives, grades and unlocks.
         Set learned_only for recipes with learned book marks or current legacy discovery evidence.
-        Optionally filter by category, a forage ingredient ID or a meal effect name. Follow next_offset with the same filters.
+        Set dish_type for a dessert or anything sweet, a drink, soup, stew, main, grilled, fried or stir-fried dish. Optionally
+        filter by category, a forage ingredient ID or a meal effect name. Follow next_offset with the same filters.
         A listed effect does not guarantee a trigger or a particular gift reaction. For several dishes at once,
         use plan_crafting_session to check them together against one bag. Give chef_level only when the player states it;
         otherwise chef_level_check compares each dish with the dated level in chef_level_evidence."""
@@ -2159,7 +2163,7 @@ def application(settings: CommunitySettings, keys=None):
 
         async def page(states, records, uid, server):
             return await recipes.dish_page(states, records, uid, server, chef_level, cookware, language, limit, offset,
-                                           ingredient_id, category=category, reports=reports,
+                                           ingredient_id, category=category, dish_type=dish_type, reports=reports,
                                            learned_only=learned_only, meal_effect=meal_effect, chef_evidence=chef_evidence)
         if said_counts is not None:
             return await starting.dishes_from_said_counts(said_counts, states, records, uid, server, language, page)

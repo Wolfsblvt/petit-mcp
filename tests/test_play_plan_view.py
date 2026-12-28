@@ -4276,10 +4276,11 @@ async def browser_specimen(recipe_preview: Path | None = None):
 
                     await frame.get_by_text("Dish filters", exact=True).click()
                     await frame.get_by_label("Meal effect", exact=True).fill("Spreading Joy")
+                    await frame.get_by_label("Kind of dish", exact=True).select_option("Dessert")
                     await frame.get_by_role("button", name="Apply filters").click()
                     request_id, args = await dish_request(1, "find_dishes_from_my_bag")
-                    assert args["meal_effect"] == "Spreading Joy"
-                    effect_menu = {**empty.structuredContent["menu"], "meal_effect": "Spreading Joy"}
+                    assert (args["meal_effect"], args["dish_type"]) == ("Spreading Joy", "Dessert")
+                    effect_menu = {**empty.structuredContent["menu"], "meal_effect": "Spreading Joy", "dish_type": "Dessert"}
                     await deliver(id=request_id, result={"structuredContent": {
                         "role": role, "menu": effect_menu, "status": "ok",
                         "matching_or_unconfirmed": 7, "next_offset": 6,
@@ -4301,7 +4302,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         await page.screenshot(path=recipe_preview.with_name(recipe_preview.stem + "-effect.png"))
                     await frame.get_by_role("button", name="Next dishes").click()
                     request_id, args = await dish_request(2, "find_dishes_from_my_bag")
-                    assert args["meal_effect"] == "Spreading Joy" and args["offset"] == 6
+                    assert (args["meal_effect"], args["dish_type"], args["offset"]) == ("Spreading Joy", "Dessert", 6)
                     await deliver(id=request_id, result={"structuredContent": {
                         **empty.structuredContent, "menu": {**effect_menu, "offset": 6}}})
                     await frame.get_by_text("Record a positive count", exact=False).wait_for()
