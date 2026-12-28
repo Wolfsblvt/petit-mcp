@@ -1203,7 +1203,12 @@ private struct CloudConversation: View {
 private struct ApplePlanetChat: View {
     private struct JournalRevision: Equatable {
         let opened: Int
+        /// Nil for the personal journal itself, or until a question has read it.
         let personal: Int?
+
+        func changed(since earlier: JournalRevision) -> Bool {
+            opened != earlier.opened || (earlier.personal != nil && personal != earlier.personal)
+        }
     }
 
     @Environment(\.dynamicTypeSize) private var textSize
@@ -1341,14 +1346,13 @@ private struct ApplePlanetChat: View {
                 JournalChatCapture(scope: scope, catalogue: catalogue, words: $draft, busy: $captureBusy,
                                    sendTitle: needsFreshQuestion ? "Send as new question" : "Send", send: send) { question, answer, revision in
                     if let revision {
-                        if let previous = memoryRevision {
-                            if revision != previous.opened {
-                                contextStart = messages.count
-                                transcript = nil
-                                interruptedReadings.removeAll()
-                            }
-                            memoryRevision = JournalRevision(opened: revision, personal: previous.personal)
+                        if let previous = memoryRevision, revision != previous.opened {
+                            contextStart = messages.count
+                            transcript = nil
+                            interruptedReadings.removeAll()
                         }
+                        // Remember the journal behind a picture even when it is the first question.
+                        memoryRevision = JournalRevision(opened: revision, personal: memoryRevision?.personal)
                         pictureContext = "Player: \(question.text.prefix(600))\nSprout: \(answer.text.prefix(1200))"
                     }
                     messages += [question, answer]
@@ -1663,7 +1667,7 @@ private struct ApplePlanetChat: View {
         response = Task { @MainActor in
             defer { response = nil }
             let revision = await currentJournalRevision()
-            if let memoryRevision, revision != memoryRevision {
+            if let memoryRevision, revision?.changed(since: memoryRevision) ?? true {
                 contextStart = max(0, messages.count - 1)
                 transcript = nil
                 deviceStarted = false
