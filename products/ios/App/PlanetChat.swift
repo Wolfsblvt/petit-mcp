@@ -250,6 +250,9 @@ private struct JournalPriceAdvice: View {
     let checks: [LocalPlanetSession.PriceCheck]
     let catalogue: LocalPlanetSession.Catalogue?
     let sample: Bool
+    let scope: PlayGoalScope
+    let readings: [PlanetReading]
+    let goals: PlayGoalJournal
     @State private var refreshed: [LocalPlanetSession.Reply] = []
     @State private var request: UUID?
     @State private var failed = false
@@ -275,7 +278,14 @@ private struct JournalPriceAdvice: View {
                 if !refreshed.isEmpty {
                     Text("From the saved shop · checked on this device").bold()
                     ForEach(refreshed.indices, id: \.self) { i in
-                        Text(refreshed[i].text).textSelection(.enabled)
+                        if refreshed[i].cards.isEmpty {
+                            Text(refreshed[i].text).textSelection(.enabled)
+                        } else {
+                            AnswerCards(cards: refreshed[i].cards, scope: scope, readings: readings, goals: goals, sample: sample)
+                            DisclosureGroup("Journal evidence") {
+                                Text(refreshed[i].text).textSelection(.enabled)
+                            }
+                        }
                     }
                     Divider()
                     Text("Original answer").bold()
@@ -350,6 +360,18 @@ struct JournalMessage: Identifiable {
         var seen = Set<CreatureOutingSelection>()
         return readings.compactMap(\.outing).filter { seen.insert($0).inserted }
     }
+
+    /// What the operations of this turn looked up, each shown once.
+    var answerCards: [AnswerCard] {
+        var seen = Set<AnswerCard>()
+        return readings.flatMap(\.cards).filter { seen.insert($0).inserted }
+    }
+
+    /// A saved page keeps the looked-up answer with the words about it.
+    var noteForJournal: String {
+        ([text] + answerCards.map { $0.plainText(date: AnswerCardView.readable) })
+            .filter { !$0.isEmpty }.joined(separator: "\n\n")
+    }
 }
 
 struct JournalMessageRow: View {
@@ -368,7 +390,8 @@ struct JournalMessageRow: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(message.speaker).font(.caption).foregroundStyle(.secondary)
             if !message.priceChecks.isEmpty {
-                JournalPriceAdvice(checks: message.priceChecks, catalogue: catalogue, sample: sample)
+                JournalPriceAdvice(checks: message.priceChecks, catalogue: catalogue, sample: sample,
+                                   scope: scope, readings: cards, goals: goals)
                     .disabled(busy)
             }
             if let picture = message.picturePreview {
@@ -376,6 +399,10 @@ struct JournalMessageRow: View {
                     .resizable().scaledToFit().frame(maxWidth: 240, maxHeight: 160)
                     .clipShape(.rect(cornerRadius: 12))
             }
+            // The looked-up answer leads. The words about it follow.
+            AnswerCards(cards: message.answerCards, scope: scope, readings: cards, goals: goals, sample: sample,
+                        showsActions: !guidesOnly)
+                .disabled(busy)
             if !message.text.isEmpty {
                 Text(message.text).textSelection(.enabled)
             } else if message.picturePreview == nil && (message.originalPicture != nil || message.savedPageID != nil) {
@@ -434,7 +461,8 @@ struct JournalMessageRow: View {
                                        collections: Set(message.readings.flatMap(\.collections)),
                                        outings: message.outings, searches: message.searches,
                                        observations: message.observations, goalLinks: message.goalLinks,
-                                       matchingBags: message.matchingBags)
+                                       matchingBags: message.matchingBags,
+                                       onCard: AnswerCards.offered(message.answerCards, scope: scope, sample: sample))
                         .disabled(busy)
                 }
             }
@@ -442,7 +470,7 @@ struct JournalMessageRow: View {
         .sheet(isPresented: $writingPage) {
             let mine = message.speaker == "You"
             WriteMemoryPage(scope: scope, name: scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? "Personal journal",
-                            agentNote: mine ? "" : message.text, agentName: message.speaker,
+                            agentNote: mine ? "" : message.noteForJournal, agentName: message.speaker,
                             startingPicture: message.originalPicture, sourceMessageID: message.id,
                             onSave: { page in savedFromMessage = page.id }, words: mine ? message.text : "")
         }
@@ -1162,6 +1190,7 @@ private struct CloudConversation: View {
 
 @available(iOS 26, *)
 private struct ApplePlanetChat: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     let scope: PlayGoalScope
     let cards: [PlanetReading]
     let goals: PlayGoalJournal
@@ -1200,75 +1229,21 @@ private struct ApplePlanetChat: View {
         VStack(spacing: 0) {
             ScrollViewReader { scroll in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 16) {
-                        ForEach(messages) { message in
-                            JournalMessageRow(message: message, catalogue: catalogue, busy: response != nil,
-                                              guidesOnly: guidesOnly, scope: scope, cards: cards, goals: goals, sample: sample)
+                    VStack(alignment: .leading, spacing: 16) {
+                        messageHistory
+                        if textSize.isAccessibilitySize && (catalogue != nil || canKeepJournalPage) {
+                            Divider()
+                            composer
                         }
-                        if catalogue == nil && !canKeepJournalPage && !draft.isEmpty {
-                            Text("Unsent question").font(.caption).foregroundStyle(.secondary)
-                            Text(draft).textSelection(.enabled)
-                        }
-                        if let notice { Text(notice).foregroundStyle(.secondary) }
-                        if let offlineAnswer, transcript == nil, !deviceStarted, response == nil {
-                            if let savedGoal {
-                                Text("Your first question includes the latest journal entry for “\(savedGoal.title)” on this device.")
-                                    .font(.footnote)
-                            } else if let clue {
-                                Text("Your first question includes up to \(LocalPlanetSession.collectionPageSize) current notes matching “\(clue.query)” on this planet, even if you edit the question.")
-                                    .font(.footnote)
-                            }
-                            offlineAnswer.buttonStyle(.bordered)
-                            Text("The offline answer uses your journal. It leaves the chat draft unsent.")
-                                .font(.footnote).foregroundStyle(.secondary)
-                        }
-                        if catalogue == nil && notice != nil { Button("Check availability again") { attempt += 1 } }
-                        if catalogue == nil && notice == nil { ProgressView("Opening chat…") }
-                        if response != nil { ProgressView("Reading your question…") }
                     }.frame(maxWidth: .infinity, alignment: .leading).padding()
                 }
                 .onChange(of: messages.last?.id) { latest in
                     if let latest { scroll.scrollTo(latest, anchor: .bottom) }
                 }
             }
-            if catalogue != nil || canKeepJournalPage {
+            if !textSize.isAccessibilitySize && (catalogue != nil || canKeepJournalPage) {
                 Divider()
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(provider.name + (guidesOnly ? " · Public guides only" : "")).font(.caption).foregroundStyle(.secondary)
-                    if catalogue != nil {
-                        Text("Catalogue lookups send the recipe or Neighbor name or slug to Miracle Parade. Web rewards use HoYoLAB’s public calendar without sending your count to HoYoLAB.").font(.caption).foregroundStyle(.secondary)
-                    }
-                    if needsFreshQuestion {
-                        Text("This conversation is too long for the model. Earlier messages stay visible. Check any completed changes above, then ask a shorter question that stands on its own.")
-                            .font(.footnote)
-                    }
-                    TextField(catalogue == nil ? "Write a journal note" : (guidesOnly ? "Ask about a public guide" : "Ask about this planet"),
-                              text: $draft, axis: .vertical)
-                        .textFieldStyle(.roundedBorder).lineLimit(1...4)
-                        .disabled(captureBusy)
-                        .focused($draftFocused)
-                        .accessibilityIdentifier("planet-chat-draft")
-                    if let response { Button("Stop response") { response.cancel() } }
-                    else if canKeepJournalPage {
-                        JournalChatCapture(scope: scope, catalogue: catalogue, words: $draft, busy: $captureBusy,
-                                           sendTitle: needsFreshQuestion ? "Send as new question" : "Send", send: send) { question, answer, revision in
-                            if let revision {
-                                if let memoryRevision, revision != memoryRevision {
-                                    contextStart = messages.count
-                                    transcript = nil
-                                    interruptedReadings.removeAll()
-                                }
-                                memoryRevision = revision
-                                pictureContext = "Player: \(question.text.prefix(600))\nSprout: \(answer.text.prefix(1200))"
-                            }
-                            messages += [question, answer]
-                        }
-                    }
-                    else {
-                        Button(needsFreshQuestion ? "Send as new question" : "Send", action: send)
-                            .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-                }.padding()
+                composer.padding()
             }
         }
         #if compiler(>=6.4)
@@ -1294,6 +1269,76 @@ private struct ApplePlanetChat: View {
             if let connection { Task { await connection.close() } }
             connection = nil
             catalogue = nil
+        }
+    }
+
+    private var messageHistory: some View {
+        LazyVStack(alignment: .leading, spacing: 16) {
+            ForEach(messages) { message in
+                JournalMessageRow(message: message, catalogue: catalogue, busy: response != nil,
+                                  guidesOnly: guidesOnly, scope: scope, cards: cards, goals: goals, sample: sample)
+            }
+            if catalogue == nil && !canKeepJournalPage && !draft.isEmpty {
+                Text("Unsent question").font(.caption).foregroundStyle(.secondary)
+                Text(draft).textSelection(.enabled)
+            }
+            if let notice { Text(notice).foregroundStyle(.secondary) }
+            if let offlineAnswer, transcript == nil, !deviceStarted, response == nil {
+                if let savedGoal {
+                    Text("Your first question includes the latest journal entry for “\(savedGoal.title)” on this device.")
+                        .font(.footnote)
+                } else if let clue {
+                    Text("Your first question includes up to \(LocalPlanetSession.collectionPageSize) current notes matching “\(clue.query)” on this planet, even if you edit the question.")
+                        .font(.footnote)
+                }
+                offlineAnswer.buttonStyle(.bordered)
+                Text("The offline answer uses your journal. It leaves the chat draft unsent.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if catalogue == nil && notice != nil { Button("Check availability again") { attempt += 1 } }
+            if catalogue == nil && notice == nil { ProgressView("Opening chat…") }
+            if response != nil { ProgressView("Reading your question…") }
+        }
+    }
+
+    // At large sizes this scrolls with the conversation, leaving space to reach every action.
+    private var composer: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(provider.name + (guidesOnly ? " · Public guides only" : "")).font(.caption).foregroundStyle(.secondary)
+            if catalogue != nil {
+                Text("Catalogue lookups send the recipe or Neighbor name or slug to Miracle Parade. Web rewards use HoYoLAB’s public calendar without sending your count to HoYoLAB.").font(.caption).foregroundStyle(.secondary)
+            }
+            if needsFreshQuestion {
+                Text("This conversation is too long for the model. Earlier messages stay visible. Check any completed changes above, then ask a shorter question that stands on its own.")
+                    .font(.footnote)
+            }
+            TextField(catalogue == nil ? "Write a journal note" : (guidesOnly ? "Ask about a public guide" : "Ask about this planet"),
+                      text: $draft, axis: .vertical)
+                .textFieldStyle(.roundedBorder).lineLimit(1...4)
+                .disabled(captureBusy)
+                .focused($draftFocused)
+                .accessibilityIdentifier("planet-chat-draft")
+            if let response { Button("Stop response") { response.cancel() } }
+            else if canKeepJournalPage {
+                JournalChatCapture(scope: scope, catalogue: catalogue, words: $draft, busy: $captureBusy,
+                                   sendTitle: needsFreshQuestion ? "Send as new question" : "Send", send: send) { question, answer, revision in
+                    if let revision {
+                        if let memoryRevision, revision != memoryRevision {
+                            contextStart = messages.count
+                            transcript = nil
+                            interruptedReadings.removeAll()
+                        }
+                        memoryRevision = revision
+                        pictureContext = "Player: \(question.text.prefix(600))\nSprout: \(answer.text.prefix(1200))"
+                    }
+                    messages += [question, answer]
+                }
+            }
+            else {
+                Button(needsFreshQuestion ? "Send as new question" : "Send", action: send)
+                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
         }
     }
 

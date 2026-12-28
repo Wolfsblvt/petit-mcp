@@ -153,17 +153,22 @@ def replay(stored: dict | None, request: str) -> dict | None:
             "note": "This exact change was already saved, so the bag did not change again."}
 
 
-def restorable(stored_stacks: list[dict], current: dict[str, dict]) -> tuple[list[dict], list[dict]]:
+def restorable(stored_stacks: list[dict], current: dict[str, dict], *,
+               dough_history: dict | None = None) -> tuple[list[dict], list[dict]]:
     """Split a change's stacks into those still as it left them and those touched since."""
     restore, kept = [], []
     for stack in stored_stacks:
         row = current.get(stack["item_id"])
-        if row and row["quantity"] == stack["now"] and datetime.fromisoformat(row["observed_at"]) == datetime.fromisoformat(stack["written_at"]):
+        baseline_changed = (stack.get("archived_dough") and
+                            (not dough_history or dough_history["quantity"] != stack["was"]
+                             or dough_history["source"] != stack["was_source"]
+                             or datetime.fromisoformat(dough_history["observed_at"]) != datetime.fromisoformat(stack["was_counted_at"])))
+        if not baseline_changed and row and row["quantity"] == stack["now"] and datetime.fromisoformat(row["observed_at"]) == datetime.fromisoformat(stack["written_at"]):
             restore.append(stack)
         else:
             kept.append({"item_id": stack["item_id"], "name": stack["name"], "status": "changed_since",
                          **({"counted": row["quantity"], "counted_at": row["observed_at"]} if row else {"counted": None}),
-                         "action": f"{stack['name']} was counted or changed after this, so it was left alone. "
+                         "action": f"{stack['name']} has a changed count or baseline, so it was left alone. "
                                    "Ask the player for the real count if it matters."})
     return restore, kept
 

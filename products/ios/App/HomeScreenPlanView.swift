@@ -108,6 +108,7 @@ struct HomeScreenPlanView: View {
                 VStack(spacing: 14) {
                     preview(wide: true)
                     preview(wide: false).frame(width: 158)
+                    lockScreenPreview
                 }
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
@@ -129,6 +130,7 @@ struct HomeScreenPlanView: View {
             }
             Section("Add it") {
                 Text("Touch and hold an empty place on your Home Screen, choose Edit, then Add Widget. Search for Dear Planet and pick Your next step.")
+                Text("For the Lock Screen, touch and hold it, choose Customize, then tap the row below the clock or the line above it.")
             }
         }
         .onChange(of: server) { choice in
@@ -144,6 +146,18 @@ struct HomeScreenPlanView: View {
             server = scope.flatMap(GameServerChoice.saved(for:))
             loaded = true
         }
+    }
+
+    private var lockScreenPreview: some View {
+        LockScreenPlanLine(plan: update.preview, date: .now, inline: false)
+            .foregroundStyle(.white)
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .frame(width: 186, height: 74)
+            .background(Color(red: 0.10, green: 0.12, blue: 0.29), in: RoundedRectangle(cornerRadius: 16))
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("On the Lock Screen: \(update.preview?.steps.first?.title ?? "no step yet")")
+            .accessibilityIdentifier("lock-screen-plan-preview")
     }
 
     private func preview(wide: Bool) -> some View {

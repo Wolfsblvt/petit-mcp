@@ -25,7 +25,7 @@ final class JournalScaleTests: XCTestCase {
         let role = PlanetReading.Role(uid: "42", server: "garden")
         let id = UUID()
         let scope = PlayGoalScope(journalID: id, role: role)
-        let store = PlanetHistory(accountID: id, directory: directory)
+        let store = try PlanetHistory(accountID: id, directory: directory)
         try store.remember((0..<days).map { day in
             PlanetReading(role: role, source: "fixture", observedAt: start.addingTimeInterval(Double(day) * 86_400),
                           counters: ["omnidex.summary.total": day], planetName: "Dapple")

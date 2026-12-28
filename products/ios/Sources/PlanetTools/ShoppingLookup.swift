@@ -5,7 +5,7 @@ import PlanetCore
 enum ShoppingLookup {
     private static let text: Value = ["type": "string", "minLength": 1, "maxLength": 160]
     static let tool = Tool(name: "browse_shops", title: "What does this shop sell and what can I afford?",
-        description: "Browse public shelves, find an item price or compare individual offers with a budget. Use shop, shelf, item and currency names with language. Use kind for clothes, furniture, seeds, hairstyles or a furniture type such as Lighting or Seating. A shop like Loomix shows shelves and their cheapest listings. Pass a shelf ID as shop to open it. For 500 Footprints use budget 500 and currency Footprints. Currency Omni-Voucher opens the Giftarium. To use the open planet’s dated count instead, set affordable true and name the currency. Keep temporary and introductory offers separate. Check stock in game.",
+        description: "Browse public shelves, find an item price or compare individual offers with a budget. Use shop, shelf, item and currency names with language. Use kind for clothes, furniture, seeds, hairstyles or a furniture type such as Lighting or Seating. A shop like Loomix shows shelves and their cheapest listings. Shop Glenn’s Goods also says what each higher shop level adds, for whether a stall upgrade is worth it. Pass a shelf ID as shop to open it. For 500 Footprints use budget 500 and currency Footprints. Currency Omni-Voucher opens the Giftarium. To use the open planet’s dated count instead, set affordable true and name the currency. Keep temporary and introductory offers separate. Check stock in game.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "language": CatalogueLanguage.schema, "shop": text, "item": text, "kind": text, "currency": text,
             "budget": ["type": "integer", "minimum": 0], "affordable": ["type": "boolean"],
@@ -13,7 +13,7 @@ enum ShoppingLookup {
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let weeks = Tool(name: "get_greenmarket_weeks", title: "When is a good week to sell this crop?",
-        description: "Find the current and next featured Greenmarket weeks for a crop, such as tomatoes, even without saved bids. Pass the crop name with language and the game server if known. A featured week is a chance to compare prices. Use get_home_crop_bids for actual offers.",
+        description: "Find the current and next featured Greenmarket weeks for a crop, such as tomatoes, and when today’s prices change, even without saved bids. Pass the crop name with language and the game server if known. A featured week is a chance to compare prices. Use get_home_crop_bids for actual offers.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["crop"], "properties": [
             "language": CatalogueLanguage.schema, "crop": text, "game_server": BeforeResetLookup.clockFields["game_server"]!
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
@@ -63,7 +63,7 @@ enum ShoppingLookup {
         return server ?? gameServer(role)
     }
 
-    private static func gameServer(_ role: PlanetReading.Role?) -> BeforeResetGuide.Server? {
+    static func gameServer(_ role: PlanetReading.Role?) -> BeforeResetGuide.Server? {
         guard let region = role?.server else { return nil }
         switch region {
         case "os_usa": return .america

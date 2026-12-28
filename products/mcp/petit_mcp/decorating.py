@@ -10,7 +10,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, BeforeValidator, Field, StringConstraints
 
-from . import catalogue
+from . import catalogue, recipes
 from .catalogue import field_value as _value, resolve_pieces as resolve, tags as _tags
 from .collection import Name, Note
 from .ingredients import ItemId
@@ -415,6 +415,7 @@ def _how_to_get(pieces: list[dict]) -> list[str]:
 
 
 HOUSE_GATE = re.compile(r"Home Rating of ([\d,]+)")
+BIGGER_HOUSE = re.compile(r"\b(bigger|larger|next|new|upgrade\w*( \w+)?) (house|home)\b|\bhouse upgrades?\b")
 HOUSE_NOTE = ("A Home Rating only opens the order. Each larger house also costs what is listed here. Name both when the player asks whether "
               "an upgrade is worth it, and ask which house they live in.")
 
@@ -460,6 +461,21 @@ def houses(table: object, language: str) -> list[dict]:
                              "cost": cost, "build_days": row.get("days"), "interior": catalogue.localized(row.get("interior"), language),
                              "storage": row.get("storage")})
     return sorted(rows, key=lambda row: row["home_rating"])
+
+
+async def houses_asked_about(query: str, language: str) -> dict:
+    """Houses are upgrades, not catalogue entries, so a name search finds nothing without this table."""
+    said = catalogue.name_key(query)
+    table = await catalogue.fetch("/datasets/upgrades", langs="eng" if language == "eng" else f"{language},eng")
+    if table["status"] != "ok":
+        return {}
+    english = [catalogue.name_key(row["house"]) for row in houses(table.get("data"), "eng")]
+    local = houses(table.get("data"), language)
+    named = [row for name, row in zip(english, local, strict=True)
+             if any(key and (key in said or len(said) > 4 and said in key) for key in (name, catalogue.name_key(row["house"])))]
+    if not named and not BIGGER_HOUSE.search(said):
+        return {}
+    return {"houses": named or local, "house_note": HOUSE_NOTE, "houses_url": catalogue.SOURCE + "/data/upgrades"}
 
 
 def rating_rules(table: dict, upgrades: object, language: str) -> dict:
@@ -589,9 +605,10 @@ async def decorate(*, feel: str | None = None, place: str | None = None, colors:
 
     if set_name is not None or pieces:
         kept_set = saved.set if saved is not None and set_name is None else None
-        return _look(base, entries, by_set, set_keys, names_by_key, set_name, pieces or [], have or [], wanted,
+        look = _look(base, entries, by_set, set_keys, names_by_key, set_name, pieces or [], have or [], wanted,
                      feel, place, chosen, limit, budget, rating, language, goal_id, furniture.get("observed_at"),
                      kept_set)
+        return await with_materials(look, language)
     feel_key = catalogue.name_key(feel or "")
     named = any(len(key) > 1 and key in feel_key for keys in set_keys.values() for key in keys)
     if not (understood(wanted) or place or chosen or named or budget):
@@ -606,6 +623,39 @@ async def decorate(*, feel: str | None = None, place: str | None = None, colors:
     place = place or ("room" if rating else None)
     return _ideas(base, entries, by_set, set_keys, wanted, feel_key, place, by_word,
                   limit, budget, rating_rules(rating, upgrades, language) if rating is not None else None)
+
+
+async def with_materials(look: dict, language: str) -> dict:
+    """List what the craftable pieces the player still needs are made from, and add it up for the whole look."""
+    wanted = {row["id"]: row for row in look.get("pieces", []) if row.get("craftable") and not row["have"]}
+    if not wanted:
+        return look
+    langs = "eng" if language == "eng" else f"{language},eng"
+    designs, *tables = await asyncio.gather(*(catalogue.fetch(path, langs=langs) for path in ("/recipe", "/forage", "/critter")))
+    if designs["status"] != "ok" or not isinstance(designs.get("data"), list):
+        look["materials_unavailable"] = designs["status"] if designs["status"] != "ok" else "source_schema_changed"
+        return look
+    names = {row["id"]: catalogue.localized(row.get("name"), language) for table in tables
+             if table["status"] == "ok" and isinstance(table.get("data"), list)
+             for row in table["data"] if isinstance(row, dict) and isinstance(row.get("id"), str)}
+    totals: Counter[str] = Counter()
+    listed = set()
+    for card in designs["data"]:
+        made = card.get("output") if isinstance(card, dict) else None
+        key = made.get("id") if isinstance(made, dict) else None
+        if key not in wanted or key in listed or (needs := recipes.material_requirements(card)) is None:
+            continue
+        listed.add(key)
+        wanted[key]["craft_from"] = [f"{amount} {names.get(item) or item}" for item, amount in needs.items()]
+        totals.update(needs)
+    if listed:
+        look["missing_crafting_materials"] = {
+            "pieces": len(listed),
+            "total": [{"id": item, "name": names.get(item) or item, "quantity": amount} for item, amount in totals.most_common()],
+            "note": "One of each missing craftable piece. Each design needs its Inspo Card. Ask which ones they have."}
+    if unlisted := [row["name"] for key, row in wanted.items() if key not in listed]:
+        look["materials_not_listed"] = unlisted
+    return look
 
 
 def _ideas(base, entries, by_set, set_keys, wanted, feel_key, place, by_word, limit, budget, rules) -> dict:
@@ -769,6 +819,7 @@ def _look(base, entries, by_set, set_keys, names_by_key, set_name, piece_names, 
     if goal_id:
         result["goal_id"] = goal_id
     result["next"] = ("To keep this look with the player's goals, pass look_draft as look to save_goal, or to edit_goal for a "
-                      "saved one. Open a craftable piece with plan_furniture for its materials.")
+                      "saved one. When asked what it costs, give missing_crafting_materials beside the shop prices. "
+                      "plan_furniture compares one craftable piece with the bag.")
     result["coverage"] = COVERAGE
     return result

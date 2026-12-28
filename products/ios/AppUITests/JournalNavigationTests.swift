@@ -669,6 +669,20 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Ask Sprout"].exists)
     }
 
+    func testSwipingUpFromThePlanetScrollsThePage() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        continueAfterFailure = false
+        let app = isolatedPhoneApp()
+        app.launch()
+        let illustration = app.descendants(matching: .any)["orbit-planet-illustration"].firstMatch
+        XCTAssertTrue(illustration.waitForExistence(timeout: 20), app.debugDescription)
+        let before = illustration.frame.minY
+        let planet = illustration.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+        planet.press(forDuration: 0.05, thenDragTo: planet.withOffset(CGVector(dx: 0, dy: -160)))
+        XCTAssertTrue(!illustration.exists || illustration.frame.minY < before - 60, app.debugDescription)
+        XCTAssertFalse(app.textFields["Minutes for this visit"].exists, "Scrolling must not open Today")
+    }
+
     func testPullOpeningCardUpOpensTodayAndKeepsTheTodayButton() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
         continueAfterFailure = false
@@ -1696,7 +1710,7 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Transfer play plan", in: app)
         openJournalRow("Preview portable player export", in: app)
         XCTAssertTrue(app.staticTexts["1 collection note"].waitForExistence(timeout: 10), app.debugDescription)
-        let remainder = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "original pictures remain in their native stores")).firstMatch
+        let remainder = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "every other journal page with its original pictures")).firstMatch
         for _ in 0..<4 where !remainder.exists { app.swipeUp() }
         XCTAssertTrue(remainder.exists, app.debugDescription)
         openJournalRow("Cancel export", in: app)
@@ -1753,7 +1767,7 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Preview portable player export", in: app)
         XCTAssertTrue(app.staticTexts["1 recipe mark"].waitForExistence(timeout: 12), app.debugDescription)
         XCTAssertTrue(app.staticTexts["1 collection note"].exists, app.debugDescription)
-        let remainder = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Journal take-back decisions stay in their original backups")).firstMatch
+        let remainder = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Journal changes you took back")).firstMatch
         for _ in 0..<4 where !remainder.isHittable { app.swipeUp() }
         XCTAssertTrue(remainder.isHittable, app.debugDescription)
         openJournalRow("Export listed player records", in: app)
@@ -2825,7 +2839,7 @@ final class JournalNavigationTests: XCTestCase {
         let app = screenshotJournalApp()
         app.launch()
         openJournalRow("Open my journal", in: app)
-        openJournalSheetRow("Write a greeting card", in: app)
+        openJournalRow("Write a greeting card", in: app)
         let message = app.descendants(matching: .any)["greeting-message"].firstMatch
         guard message.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
         XCTAssertFalse(app.buttons["Share card"].exists)
@@ -2890,8 +2904,7 @@ final class JournalNavigationTests: XCTestCase {
         openJournalSheetRow("Preview printable book", in: app)
         let bookText = app.webViews.descendants(matching: .staticText)
         let cover = bookText.matching(NSPredicate(format: "label == %@", "River bench")).firstMatch
-        // The printed page reaches the accessibility tree a little after it is drawn.
-        XCTAssertTrue(cover.waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertTrue(cover.waitForExistence(timeout: 10), app.debugDescription)
         capture("River bench — printable book")
     }
 
@@ -3064,6 +3077,8 @@ final class JournalNavigationTests: XCTestCase {
         if !file.isHittable && currentFolder.isHittable && backInFiles.isHittable {
             backInFiles.tap()
             if locations.isHittable && !locations.isSelected { locations.tap() }
+            // Browse can return to the same folder. Choosing it once more opens the list of locations.
+            if !file.waitForExistence(timeout: 2) && currentFolder.isHittable && locations.isHittable { locations.tap() }
         }
         let onDevice = app.descendants(matching: .any)["On My iPhone"].firstMatch
         if !file.isHittable && onDevice.isHittable { onDevice.tap() }
@@ -4843,10 +4858,11 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         openJournalRow("Market", in: app)
-        app.buttons["Explore a sample shop"].tap()
-        app.buttons["Price watches"].tap()
+        openJournalRow("Explore a sample shop", in: app)
+        XCTAssertTrue(app.buttons["Explore a sample shop"].waitForNonExistence(timeout: 5), app.debugDescription)
+        openJournalRow("Price watches", in: app)
         let minimum = app.textFields["Minimum Dough per unit"]
-        XCTAssertTrue(minimum.waitForExistence(timeout: 5))
+        XCTAssertTrue(minimum.waitForExistence(timeout: 5), app.debugDescription)
         minimum.tap()
         minimum.typeText("18")
         let history = app.staticTexts["Home bids at 18 Dough or more · 0 of 2 confirmed periods."]
@@ -5550,6 +5566,8 @@ final class JournalNavigationTests: XCTestCase {
 
     func testGameLanguageKeepsTodayAndReopensTheSavedPlanetOffline() throws {
         continueAfterFailure = false
+        // Two launches and three trips through the menu outlast the default allowance.
+        executionTimeAllowance = 420
         let app = isolatedPlayPlanApp()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString,
                                 "-importedPlanetJournal", UUID().uuidString, "-ReviewSampleBoard"]
@@ -5588,8 +5606,12 @@ final class JournalNavigationTests: XCTestCase {
                 NSPredicate(format: "identifier == %@ OR label BEGINSWITH %@", "game-language", "Game language")).firstMatch
             menu.tap()
             // A tap that ends the list's scrolling doesn't open the menu.
-            if !picker.waitForExistence(timeout: 5) { menu.tap() }
+            if !app.buttons["open-planet-overview"].waitForExistence(timeout: 5) { menu.tap() }
             XCTAssertTrue(picker.waitForExistence(timeout: 5), app.debugDescription)
+            let choices = XCTAttachment(screenshot: app.screenshot())
+            choices.name = "Planet menu before choosing \(label)"
+            choices.lifetime = .keepAlways
+            add(choices)
             picker.tap()
             let choice = app.buttons[label].firstMatch
             XCTAssertTrue(choice.waitForExistence(timeout: 5), app.debugDescription)
@@ -5599,9 +5621,11 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Visit Moonberry Hill"].firstMatch.waitForExistence(timeout: 8), app.debugDescription)
         let restore = app.buttons["Bring back · Craft Mondkuchen"]
         revealVisitRow(restore, in: app, towardStart: true)
-        XCTAssertEqual(budget.value as? String, "12")
         restore.tap()
         revealVisitRow(app.staticTexts["Craft Mondkuchen"].firstMatch, in: app, towardStart: true)
+        // The list drops rows that scroll away, so bring the minutes back before reading them.
+        revealVisitRow(budget, in: app, towardStart: true)
+        XCTAssertEqual(budget.value as? String, "12")
         let switched = XCTAttachment(screenshot: app.screenshot())
         switched.name = "Today · German catalogue, original player words"
         switched.lifetime = .keepAlways
@@ -5619,14 +5643,17 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Connection"].firstMatch.tap()
         openJournalSheetRow("open-planet-overview", in: app)
         openJournalSheetRow("planet-overview-home-screen", in: app)
-        let preview = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Craft Mondkuchen")).firstMatch
+        // The planet behind this sheet names the same goal, so ask for the widget's whole sentence.
+        let preview = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label CONTAINS %@ AND label CONTAINS %@", "Craft Mondkuchen", "Plan from today")).firstMatch
         XCTAssertTrue(preview.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(preview.label.contains("Plan from today"), preview.label)
         let widget = XCTAttachment(screenshot: app.screenshot())
         widget.name = "Home Screen plan · offline after relaunch"
         widget.lifetime = .keepAlways
         add(widget)
         goBack(in: app)
+        // Back leads to the planet's sheet. The menu waits behind it.
+        app.navigationBars["Your planet"].buttons["Close"].tap()
         chooseLanguage("English")
     }
 
@@ -5661,6 +5688,7 @@ final class JournalNavigationTests: XCTestCase {
         let preview = app.descendants(matching: .any).matching(step).firstMatch
         XCTAssertTrue(preview.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(preview.label.contains("Plan from today"), preview.label)
+        XCTAssertTrue(app.descendants(matching: .any)["On the Lock Screen: Water the test orchard"].firstMatch.exists, app.debugDescription)
         let page = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         page.name = "Home Screen widget preview"
         page.lifetime = .keepAlways
@@ -6652,9 +6680,11 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Save"].tap()
         XCTAssertTrue(app.navigationBars["Play plan"].waitForExistence(timeout: 10))
         goBack(in: app)
-        let updated = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
-                                                           "Visit the pond", "7 min left")).firstMatch
-        XCTAssertTrue(updated.waitForExistence(timeout: 10), app.debugDescription)
+        // The answer card names the goal and keeps the remaining minutes on their own line.
+        for words in ["First: Visit the pond", "7 min left"] {
+            let updated = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+            XCTAssertTrue(updated.waitForExistence(timeout: 10), app.debugDescription)
+        }
         app.buttons["Close answer"].tap()
         openJournalRow("What’s in my latest planet reading?", in: app)
         let level = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Profile · Level: 5")).firstMatch
@@ -7766,23 +7796,42 @@ final class JournalNavigationTests: XCTestCase {
         add(picture)
         // The simulators run a newer iOS than the oldest one the app supports.
         guard #available(iOS 17, *) else { throw XCTSkip("The accessibility audit needs iOS 17.") }
+        // The audit calls these clipped although every word shows in this screen's attachment, at the normal and the largest size.
+        let wholeInPictures = ["Add goal", "Journal page", "Crop grade", "Gift to bring",
+                               "The offline answer uses your journal. It leaves the chat draft unsent."]
         var found: [String] = []
         try app.performAccessibilityAudit { issue in
             let element = issue.element.map { element in
                 let name = [element.identifier, element.label].filter { !$0.isEmpty }.joined(separator: " / ")
-                let frame = element.frame
-                return "\(name) (\(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))x\(Int(frame.height)))"
+                return "\(name.isEmpty ? "Unnamed \(element.elementType)" : name) · \(element.frame)"
             } ?? "unnamed element"
             let line = "\(screen) · \(issue.compactDescription) · \(element)"
-            // Print every finding at once, so a later step that fails cannot hide it.
-            print("AUDIT", line)
-            // Contrast and clipping are guesses over the sky's gradient: white on navy fails and nothing is cut off.
-            // Judge those two from the attached picture. The audit also lists shapes that VoiceOver never reaches.
-            let judgedByEye = issue.auditType == .contrast || issue.auditType == .textClipped
-            let hiddenShape = issue.element.map { $0.elementType == .other && $0.label.isEmpty } ?? false
-            let expected = judgedByEye || hiddenShape || issue.element?.isEnabled == false
-                || issue.compactDescription.contains("partially unsupported")
-            if !expected { found.append(line) }
+            let unnamedDecoration = issue.element.map {
+                $0.elementType == .other && $0.identifier.isEmpty && $0.label.isEmpty
+            } ?? false
+            // Apple reports unsupported audit coverage as an issue. Keep that gap visible in the log.
+            if issue.compactDescription.contains("partially unsupported") {
+                print("AUDIT (unsupported by simulator)", line)
+            } else if issue.auditType == .contrast {
+                // The simulator has flagged plain white on dark text and missed white words on a white button.
+                // Judge contrast in this screen's attachment.
+                print("AUDIT (check contrast in the picture)", line)
+            } else if unnamedDecoration {
+                // The audit also visits grabbers and spacers that are hidden from VoiceOver.
+                print("AUDIT (hidden decoration)", line)
+            } else if issue.element == nil {
+                // These name nothing to look at. Judge the whole screen in its attachment.
+                print("AUDIT (names no element)", line)
+            } else if issue.auditType == .textClipped,
+                      [.textField, .searchField].contains(issue.element?.elementType ?? .other) {
+                // A one-line field scrolls its own words.
+                print("AUDIT (field scrolls)", line)
+            } else if issue.auditType == .textClipped, let label = issue.element?.label, wholeInPictures.contains(label) {
+                print("AUDIT (whole in the picture)", line)
+            } else {
+                print("AUDIT", line)
+                found.append(line)
+            }
             return true
         }
         return found
@@ -7826,27 +7875,283 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(found.isEmpty, "\n" + found.joined(separator: "\n"))
     }
 
-    func testGuidesAndPlansPassTheAccessibilityAudit() throws {
+    private func startLargeTextAudit(_ app: XCUIApplication) throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
         continueAfterFailure = false
         executionTimeAllowance = 420
-        let app = isolatedPlayPlanApp()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
-        openJournalRow("Write a page", in: app)
-        XCTAssertTrue(app.navigationBars["New page"].waitForExistence(timeout: 15), app.debugDescription)
-        var found = try auditFindings("New page", in: app)
-        app.buttons["Close"].tap()
-        openJournalRow("Explore a sample planet", in: app)
-        XCTAssertTrue(app.navigationBars["Sample planet"].waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(app.buttons["Today"].firstMatch.waitForExistence(timeout: 20), app.debugDescription)
+    }
+
+    /// Swipe inside the active page so actions far below the fold remain reachable at the largest text size.
+    private func revealAuditControl(_ control: XCUIElement, in surface: XCUIElement, towardStart: Bool = false) {
+        let app = XCUIApplication()
+        // A row under the clear navigation bar still counts as hittable. A tap there reaches the bar or the clock.
+        func canUse() -> Bool {
+            guard control.isHittable else { return false }
+            let bars = app.navigationBars.allElementsBoundByIndex.map(\.frame.maxY)
+            return control.frame.midY > (bars.max() ?? 0)
+        }
+        for _ in 0..<16 where !canUse() {
+            if towardStart { surface.swipeDown(velocity: .slow) }
+            else { surface.swipeUp(velocity: .slow) }
+        }
+        // An audit can leave the page past the control.
+        for _ in 0..<16 where !canUse() {
+            if towardStart { surface.swipeUp(velocity: .slow) }
+            else { surface.swipeDown(velocity: .slow) }
+        }
+        XCTAssertTrue(canUse(), "Could not reach \(control)\n" + app.debugDescription)
+    }
+
+    /// The first visit's choices sit below the fold at the largest text size.
+    private func openLargeTextSamplePlanet(in app: XCUIApplication) throws -> [String] {
+        let sample = app.buttons["Explore a sample planet"].firstMatch
+        revealAuditControl(sample, in: app.collectionViews.firstMatch)
+        let found = try auditFindings("Orbit · first visit choices", in: app)
+        revealAuditControl(sample, in: app.collectionViews.firstMatch)
+        sample.tap()
+        XCTAssertTrue(app.navigationBars["Sample planet"].waitForExistence(timeout: 10), app.debugDescription)
+        return found
+    }
+
+    func testLargeTextJournalPageAccessibility() throws {
+        let app = screenshotJournalApp()
+        try startLargeTextAudit(app)
+        openJournalRow("Open my journal", in: app)
+        let write = app.collectionViews.buttons["Write a page"].firstMatch
+        XCTAssertTrue(write.waitForExistence(timeout: 10), app.debugDescription)
+        let journal = app.collectionViews.containing(.button, identifier: "Write a page").firstMatch
+        revealAuditControl(write, in: journal)
+        write.tap()
+        let editor = app.navigationBars["New page"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 10), app.debugDescription)
+        let words = app.descendants(matching: .any)["memory-words"].firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 8), app.debugDescription)
+        var found = try auditFindings("New page · writing", in: app)
+        revealAuditControl(words, in: app)
+        words.tap()
+        words.typeText("Today I moved the river bench to see the sunset.")
+        let save = app.buttons["Save page"]
+        revealAuditControl(save, in: app)
+        found += try auditFindings("New page · save", in: app)
+        // The audit tries other text sizes, which can scroll the page away from the button.
+        revealAuditControl(save, in: app)
+        save.tap()
+        XCTAssertTrue(app.navigationBars["Journal page"].waitForExistence(timeout: 10), app.debugDescription)
+        found += try auditFindings("Saved journal page", in: app)
+        let privacy = app.switches["Just for you"].firstMatch
+        revealAuditControl(privacy, in: app)
+        found += try auditFindings("Saved journal page · privacy and correction", in: app)
+        XCTAssertTrue(found.isEmpty, "\n" + found.joined(separator: "\n"))
+    }
+
+    func testLargeTextScreenshotReviewAccessibility() throws {
+        let app = screenshotJournalApp()
+        app.launchArguments += ["-ImportScreenshot"]
+        try startLargeTextAudit(app)
+        openJournalRow("Open my journal", in: app)
+        app.buttons["Add screenshots to this journal"].tap()
+        let sample = app.buttons["Use sample screenshot"]
+        XCTAssertTrue(sample.waitForExistence(timeout: 10), app.debugDescription)
+        revealAuditControl(sample, in: app)
+        sample.tap()
+        XCTAssertTrue(app.images["Selected screenshot"].waitForExistence(timeout: 30), app.debugDescription)
+        var found = try auditFindings("Screenshot review · preview", in: app)
+        let full = app.buttons["View full screenshot"]
+        revealAuditControl(full, in: app.scrollViews.firstMatch)
+        full.tap()
+        XCTAssertTrue(app.images["Original screenshot"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Zoom in"].isHittable, app.debugDescription)
+        found += try auditFindings("Original screenshot · zoom controls", in: app)
+        app.buttons["Zoom in"].tap()
+        XCTAssertTrue(app.buttons["Fit screenshot"].isHittable && app.buttons["Fit screenshot"].isEnabled, app.debugDescription)
+        app.buttons["Fit screenshot"].tap()
+        app.navigationBars["Screenshot"].buttons["Done"].tap()
+        let save = app.buttons["save-screenshot"]
+        revealAuditControl(save, in: app.scrollViews.firstMatch)
+        found += try auditFindings("Screenshot review · save", in: app)
+        XCTAssertTrue(found.isEmpty, "\n" + found.joined(separator: "\n"))
+    }
+
+    func testLargeTextSampleVisitAccessibility() throws {
+        let app = isolatedPhoneApp()
+        try startLargeTextAudit(app)
+        var found = try openLargeTextSamplePlanet(in: app)
         found += try auditFindings("Sample planet", in: app)
+        let visit = app.buttons["Try a 15-minute visit"]
+        revealAuditControl(visit, in: app.collectionViews.firstMatch)
+        visit.tap()
+        XCTAssertTrue(app.navigationBars["Sample visit"].waitForExistence(timeout: 10), app.debugDescription)
+        let route = app.collectionViews.firstMatch
+        XCTAssertTrue(route.waitForExistence(timeout: 10), app.debugDescription)
+        let goals = app.buttons["Try two sample goals"]
+        revealAuditControl(goals, in: route)
+        found += try auditFindings("Sample visit · opening", in: app)
+        revealAuditControl(goals, in: route)
+        goals.tap()
+        let minutes = app.textFields["Minutes for this visit"]
+        revealAuditControl(minutes, in: route)
+        found += try auditFindings("Sample visit · visit time", in: app)
+        let finish = app.buttons["finish-first-goal"]
+        revealAuditControl(finish, in: route)
+        found += try auditFindings("Sample visit · next goal", in: app)
+        XCTAssertTrue(found.isEmpty, "\n" + found.joined(separator: "\n"))
+    }
+
+    func testLargeTextCropBidsAndWatchesAccessibility() throws {
+        let app = isolatedPhoneApp()
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
+        try startLargeTextAudit(app)
+        openJournalRow("Market", in: app)
+        let market = app.collectionViews["home-crop-bids"]
+        XCTAssertTrue(market.waitForExistence(timeout: 10), app.debugDescription)
+        let sample = market.buttons["Explore a sample shop"]
+        revealAuditControl(sample, in: market)
+        sample.tap()
+        let watches = market.buttons["Price watches"]
+        XCTAssertTrue(watches.waitForExistence(timeout: 10), app.debugDescription)
+        let units = market.textFields["home-crop-units"]
+        revealAuditControl(units, in: market)
+        var found = try auditFindings("Sample crop bids · quantity", in: app)
+        let price = market.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "17 Dough per unit")).firstMatch
+        revealAuditControl(price, in: market)
+        found += try auditFindings("Sample crop bids · Wheat and price per unit", in: app)
+        revealAuditControl(watches, in: market, towardStart: true)
+        watches.tap()
+        XCTAssertTrue(app.navigationBars["Price watches"].waitForExistence(timeout: 10), app.debugDescription)
+        let minimum = app.textFields["Minimum Dough per unit"]
+        revealAuditControl(minimum, in: app.collectionViews.firstMatch)
+        found += try auditFindings("Sample price watches · target", in: app)
+        revealAuditControl(minimum, in: app.collectionViews.firstMatch)
+        minimum.tap()
+        minimum.typeText("20")
+        let watch = app.buttons["Watch this price"]
+        revealAuditControl(watch, in: app.collectionViews.firstMatch)
+        XCTAssertTrue(watch.isEnabled, app.debugDescription)
+        watch.tap()
+        let stop = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Stop watching ")).firstMatch
+        revealAuditControl(stop, in: app.collectionViews.firstMatch)
+        found += try auditFindings("Sample price watches · saved target", in: app)
+        XCTAssertTrue(found.isEmpty, "\n" + found.joined(separator: "\n"))
+    }
+
+    func testLargeTextGuidesAndPlayPlanAccessibility() throws {
+        let app = isolatedPhoneApp()
+        try startLargeTextAudit(app)
+        openJournalRow("Almanac", in: app)
+        let almanac = app.collectionViews["phone-almanac"]
+        XCTAssertTrue(almanac.waitForExistence(timeout: 10), app.debugDescription)
+        let recipes = almanac.buttons["Recipe guide"]
+        revealAuditControl(recipes, in: almanac)
+        recipes.tap()
+        XCTAssertTrue(app.navigationBars["Recipe guide"].waitForExistence(timeout: 10), app.debugDescription)
+        var found = try auditFindings("Recipe guide", in: app)
         goBack(in: app)
-        openPersonalPlayPlan(in: app)
-        XCTAssertTrue(app.navigationBars["Play plan"].waitForExistence(timeout: 15), app.debugDescription)
+
+        let neighbors = almanac.buttons["Neighbor gift guide"]
+        revealAuditControl(neighbors, in: almanac)
+        neighbors.tap()
+        XCTAssertTrue(app.navigationBars["Neighbor gift guide"].waitForExistence(timeout: 10), app.debugDescription)
+        found += try auditFindings("Neighbor gift guide", in: app)
+        goBack(in: app)
+
+        let plan = almanac.buttons["My play plan"]
+        revealAuditControl(plan, in: almanac)
+        plan.tap()
+        XCTAssertTrue(app.navigationBars["Play plan"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Add goal"].waitForExistence(timeout: 10), app.debugDescription)
         found += try auditFindings("My play plan", in: app)
+        XCTAssertTrue(found.isEmpty, "\n" + found.joined(separator: "\n"))
+    }
+
+    func testLargeTextSampleGuidesAccessibility() throws {
+        let app = isolatedPhoneApp()
+        try startLargeTextAudit(app)
+        var found = try openLargeTextSamplePlanet(in: app)
+        let sample = app.navigationBars["Sample planet"]
+        let timeline = app.collectionViews.firstMatch
+        let recipeGuide = timeline.buttons["Recipe guide for this planet"]
+        revealAuditControl(recipeGuide, in: timeline)
+        recipeGuide.tap()
+        XCTAssertTrue(app.navigationBars["Recipe guide"].waitForExistence(timeout: 10), app.debugDescription)
+        let cooking = app.buttons["Try a sample cooking goal"]
+        revealAuditControl(cooking, in: app.collectionViews.firstMatch)
+        cooking.tap()
+        XCTAssertTrue(app.navigationBars["Sample Garden Loaf"].waitForExistence(timeout: 10), app.debugDescription)
+        found += try auditFindings("Sample Garden Loaf · recipe and packing", in: app)
         goBack(in: app)
-        openAlmanacGuide("Recipe guide", in: app)
-        XCTAssertTrue(app.navigationBars["Recipe guide"].waitForExistence(timeout: 15), app.debugDescription)
-        found += try auditFindings("Recipe guide", in: app)
+        XCTAssertTrue(app.navigationBars["Recipe guide"].waitForExistence(timeout: 10), app.debugDescription)
+        goBack(in: app)
+        XCTAssertTrue(sample.waitForExistence(timeout: 10), app.debugDescription)
+
+        let neighborGuide = timeline.buttons["Neighbor gift guide"]
+        revealAuditControl(neighborGuide, in: timeline)
+        neighborGuide.tap()
+        XCTAssertTrue(app.navigationBars["Neighbor gift guide"].waitForExistence(timeout: 10), app.debugDescription)
+        let gift = app.buttons["Try a gift for Cove Friend"]
+        XCTAssertTrue(gift.waitForExistence(timeout: 10), app.debugDescription)
+        revealAuditControl(gift, in: app.collectionViews.firstMatch)
+        gift.tap()
+        let giftChoice = app.buttons["gift-choice"]
+        revealAuditControl(giftChoice, in: app.collectionViews.firstMatch)
+        found += try auditFindings("Sample Neighbor · gift and visit choices", in: app)
+        XCTAssertTrue(found.isEmpty, "\n" + found.joined(separator: "\n"))
+    }
+
+    func testLargeTextSproutAndJournalQuestionsAccessibility() throws {
+        let app = isolatedPhoneApp()
+        app.launchArguments += ["-sproutHomeProvider", "On device"]
+        try startLargeTextAudit(app)
+        openJournalRow("Ask Sprout", in: app)
+        XCTAssertTrue(app.navigationBars["Ask Sprout"].waitForExistence(timeout: 10), app.debugDescription)
+        let draft = app.descendants(matching: .any)["planet-chat-draft"].firstMatch
+        revealAuditControl(draft, in: app.scrollViews.firstMatch)
+        var found = try auditFindings("Ask Sprout · composer", in: app)
+        let ask = app.buttons["Ask the journal"].firstMatch
+        XCTAssertTrue(ask.isHittable, app.debugDescription)
+        ask.tap()
+        XCTAssertTrue(app.navigationBars["Planet questions"].waitForExistence(timeout: 10), app.debugDescription)
+        let question = app.buttons["What did my home shop offer?"]
+        XCTAssertTrue(app.buttons["What should I do next?"].waitForExistence(timeout: 15), app.debugDescription)
+        found += try auditFindings("Ask the journal · questions", in: app)
+        // This sheet covers another list, so swipe on the screen itself.
+        revealAuditControl(question, in: app)
+        question.tap()
+        XCTAssertTrue(app.navigationBars["Journal answer"].waitForExistence(timeout: 10), app.debugDescription)
+        let answer = app.staticTexts["journal-answer-text"]
+        revealAuditControl(answer, in: app)
+        found += try auditFindings("Ask the journal · offline answer", in: app)
+        XCTAssertTrue(found.isEmpty, "\n" + found.joined(separator: "\n"))
+    }
+
+    func testLargeTextSettingsAccessibility() throws {
+        let app = isolatedPhoneApp()
+        try startLargeTextAudit(app)
+        app.buttons["Connection"].firstMatch.tap()
+        let refresh = app.buttons["Reading refresh settings"]
+        XCTAssertTrue(app.buttons["open-planet-overview"].waitForExistence(timeout: 10), app.debugDescription)
+        // The menu scrolls at this text size. A swipe that starts outside it would close it.
+        for _ in 0..<8 where !refresh.isHittable {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)))
+        }
+        XCTAssertTrue(refresh.isHittable, app.debugDescription)
+        refresh.tap()
+        let settings = app.navigationBars["Reading refresh"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.switches["allow-background-readings"].waitForExistence(timeout: 10), app.debugDescription)
+        var found = try auditFindings("Reading refresh settings · background", in: app)
+        revealAuditControl(app.switches["allow-opening-card"], in: app.collectionViews.firstMatch)
+        found += try auditFindings("Reading refresh settings · during play", in: app)
+        settings.buttons["Done"].tap()
+        if #available(iOS 27, *) {
+            openJournalRow("Open my journal", in: app)
+            _ = openJournalSettings(in: app)
+            XCTAssertTrue(app.switches["Write along"].waitForExistence(timeout: 10), app.debugDescription)
+            found += try auditFindings("Journal settings", in: app)
+        }
         XCTAssertTrue(found.isEmpty, "\n" + found.joined(separator: "\n"))
     }
 }

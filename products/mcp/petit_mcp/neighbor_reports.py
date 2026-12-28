@@ -1,4 +1,4 @@
-"""Confirmed Neighbor chats, requests and Snowfall progress in the shared player format."""
+"""Confirmed Neighbor chats, requests, Bond levels and Snowfall progress."""
 
 from collections.abc import Iterable
 from datetime import UTC, date, datetime
@@ -7,14 +7,14 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
-from . import snowfall
+from . import catalogue, snowfall
 from .before_reset import ClockReport, RESET_GUIDE, VisitClock
 from .collection import Name
 from .ingredients import BagSource, ItemCount, ObservationTime, PlanetRole, check_observation_time
 from .visits import local_day_bounds, roster_names
 
 
-ReportKind = Literal["chat", "request", "snowfall"]
+ReportKind = Literal["chat", "request", "snowfall", "bond"]
 
 
 class Chat(BaseModel):
@@ -86,7 +86,67 @@ class Snowfall(BaseModel):
         return self
 
 
-Report = Annotated[Chat | Request | Snowfall, Field(discriminator="type")]
+class Bond(BaseModel):
+    """A player's dated reading for any Neighbor, independent of Card favor."""
+
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["bond"]
+    neighbor: Name
+    bond_level: ItemCount
+    source: BagSource
+    observed_at: ObservationTime
+
+
+Report = Annotated[Chat | Request | Snowfall | Bond, Field(discriminator="type")]
+
+
+class ToldBond(Bond):
+    """A level the player reads out now. An assistant without a clock would otherwise invent a time of day."""
+
+    observed_at: ObservationTime | None = Field(default=None, description="Omit for right now")
+
+
+Told = Annotated[Chat | Request | Snowfall | ToldBond, Field(discriminator="type")]
+
+
+def seen(report: Told, report_id: UUID, entries: Iterable[dict]) -> Report:
+    """Date a reading given now. A retry keeps the time from its first attempt."""
+    if not isinstance(report, ToldBond):
+        return report
+    facts = report.model_dump(exclude={"observed_at"})
+    at = report.observed_at or next(
+        (row["report"]["observed_at"] for row in choose(entries, "bond", report_id)
+         if {key: row["report"][key] for key in facts} == facts), datetime.now(UTC).isoformat(timespec="seconds"))
+    return Bond(**facts, observed_at=at)
+
+
+def bond_reports(entries: Iterable[dict]) -> list[dict]:
+    return [entry["report"] for entry in entries if entry["report"]["type"] in ("bond", "snowfall")
+            and entry["report"].get("bond_level") is not None]
+
+
+def bond_reading(keys: set[str], saved: Iterable[dict], now: datetime,
+                 *, level: int | None = None, observed_at: datetime | None = None) -> dict:
+    """Pick the latest known reading without giving undated evidence a made-up time."""
+    if level is not None and observed_at is None:
+        return {"bond_level": level, "bond_source": "Player report for this answer"}
+    readings = [(observed_at, level, "Player report for this answer")] if level is not None else []
+    for report in saved:
+        if catalogue.name_key(report["neighbor"]) not in keys:
+            continue
+        at = datetime.fromisoformat(report["observed_at"]) if report.get("observed_at") else None
+        if at is None or at <= now:
+            kind = "Snowfall report" if report["type"] == "snowfall" else "Bond report"
+            readings.append((at, report["bond_level"], f"Saved {kind} ({report['source'].replace('_', ' ')})"))
+    if not readings:
+        return {"bond_level": None}
+    latest = max((at for at, _, _ in readings if at is not None), default=None)
+    current = [(value, source) for at, value, source in readings if at == latest]
+    if len({value for value, _ in current}) > 1:
+        return {"bond_level": None, "bond_source": "Conflicting reports. Check Bond in game."}
+    value, source = current[0]
+    return {"bond_level": value, "bond_source": source, "bond_observed_at": latest.isoformat() if latest else None,
+            "bond_age_days": (now - latest).days if latest else None}
 
 
 class Entry(PlanetRole):

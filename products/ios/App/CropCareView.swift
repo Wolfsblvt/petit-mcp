@@ -174,7 +174,10 @@ private struct SeedShoppingView: View {
             order[crop] = count
         }
         if order.isEmpty { return .init(lines: ["Enter seed quantities below. Leave other crops blank."]) }
-        return table.seedEstimate(order, availableDough: funds ?? plan?.dough?.quantity)
+        let saved = plan?.dough.flatMap { $0.observedAt <= Date.now ? $0 : nil }
+        return table.seedEstimate(order, availableDough: funds ?? saved?.quantity,
+                                  doughCounts: budget.isEmpty ? plan?.doughCounts ?? [] : [],
+                                  dateLabel: { $0.formatted() })
     }
 
     var body: some View {

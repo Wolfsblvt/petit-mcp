@@ -5,7 +5,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from . import catalogue, crafting, decorating, gift_finder, ingredient_groups, neighbors, recipe_book, recipes, sample, starting
+from . import catalogue, decorating, gift_finder, ingredient_groups, neighbors, recipe_book, recipes, sample, starting
 from .ingredients import PlanetRole, bag_counts_at, compare_stock
 from .planning import goals_for_planet
 from .visits import GiftReports
@@ -62,7 +62,7 @@ def _dish_slots(card: dict, groups: ingredient_groups.Groups, pantry: ingredient
 
 def _requirements(card: dict, groups: ingredient_groups.Groups, pantry: ingredient_groups.Pantry,
                   language: str, held: set[str]) -> tuple[list[dict], str]:
-    if materials := crafting.material_requirements(card):
+    if materials := recipes.material_requirements(card):
         return [{"label": key, "quantity": amount, "alternatives": [{"id": key}]}
                 for key, amount in materials.items()], "materials"
     return _dish_slots(card, groups, pantry, language, held)

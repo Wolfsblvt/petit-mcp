@@ -218,7 +218,7 @@ def _row(row: dict, language: str, fit, rules, special: dict[str, bool], marks) 
     clues = catch_clues(row, language)
     kind = CATEGORY_KIND.get(row.get("category"))
     answer = {"id": row["id"], "name": catalogue.localized(row.get("name"), language), "slug": row.get("slug"),
-              "kind": kind, "habitat": place_name(row, language),
+              "kind": kind, "habitat": place_name(row, language), "rarity": ingredient_groups.creature_rarity(row),
               "windows": listed_windows(rules), "clues": clues}
     if (price := ingredient_groups.listed_price(row.get("sellPrice"))) is not None:
         answer["sell_price"] = price
