@@ -3253,7 +3253,7 @@ private struct SendJournalPage: View {
             GuideHeading("Destination")
         } footer: {
             if workspace?.id != nil {
-                Text("The workspace ID shows whose sign-in receives this copy. To use another, disconnect under Connection first.")
+                Text("The workspace ID shows whose sign-in receives this copy. To use another, disconnect under Options → Companion MCP first.")
             }
         }
     }
