@@ -223,7 +223,7 @@ final class OfflineGuideTests: XCTestCase {
         XCTAssertNil(GameGuideSearch("Was hat Rosalind gestern gesagt? 27 Birnen", language: .deu))
         XCTAssertNil(GameGuideSearch("Rosalinds Angelika", language: .deu))
         for everyday in ["Bäume fällen", "Wo verkaufe ich Gemüse?", "neuer Nachbar", "Ich bin müde", "Codes", "Blumen kreuzen",
-                         "Wie komme ich über den Fluss?", "tägliche Aufgaben"] {
+                         "Wie komme ich über den Fluss?", "tägliche Aufgaben", "Ich kann nicht mehr rennen"] {
             XCTAssertNotNil(GameGuideSearch(everyday, language: .deu), everyday)
         }
         // English only adds everyday words to its ordinary search, so it has no topic list to offer.
