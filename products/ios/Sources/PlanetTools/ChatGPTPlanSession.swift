@@ -12,11 +12,13 @@ public actor ChatGPTPlanSession {
         public let number: Int
         public let signedIn: Bool
         public let sharingEnabled: Bool
+        public let permissionDenied: Bool
     }
 
     public struct Settings: Sendable {
         public let accounts: [Account]
         public let active: Account?
+        public let canRetryRegistration: Bool
     }
 
     struct Tokens: Codable, Sendable {
@@ -24,8 +26,11 @@ public actor ChatGPTPlanSession {
         let refresh: String?
         let expires: Date?
         let scopes: Set<String>
+        var permissionDenied: Bool? = nil
 
-        var allowsPlan: Bool { ChatGPTPlanAuthorization.planScopes.isSubset(of: scopes) }
+        var allowsPlan: Bool { permissionDenied != true && ChatGPTPlanAuthorization.planScopes.isSubset(of: scopes) }
+
+        var sharingError: ModelRequestError { permissionDenied == true ? .planPermissionDenied : .planSharingOff }
     }
 
     struct Registration: Codable, Sendable {
@@ -39,6 +44,8 @@ public actor ChatGPTPlanSession {
         var hostID = UUID()
         var active: String?
         var registrations: [Registration] = []
+        // A validated callback can supply a client ID before we can verify the account's identity.
+        var unverifiedRegistration: String?
     }
 
     struct Store: Sendable {
@@ -100,12 +107,18 @@ public actor ChatGPTPlanSession {
     private struct OAuthFailure: Error {
         let code: String?
         let status: Int
-        var expired: Bool {
+        var isTemporary: Bool { status == 408 || status == 429 || status >= 500 }
+        var invalidatesRefresh: Bool {
             switch code {
             case "invalid_grant", "invalid_refresh_token", "token_expired", "refresh_token_expired",
                  "refresh_token_invalidated", "refresh_token_reused": true
             default: false
             }
+        }
+
+        var deniesPermission: Bool {
+            code == "invalid_scope" || code == "insufficient_scope" ||
+                ModelRequestError.planError(code: code) == .planPermissionDenied
         }
     }
 
@@ -117,7 +130,7 @@ public actor ChatGPTPlanSession {
     private let now: @Sendable () -> Date
     private var pendingState: String?
     private var managing = false
-    private var refreshes: [String: Task<Tokens, Error>] = [:]
+    private var refreshes: [String: Task<Void, Error>] = [:]
     private var requests: [UUID: (account: String, exchange: ModelExchange)] = [:]
 
     private init() {
@@ -143,9 +156,11 @@ public actor ChatGPTPlanSession {
         let record = try store.load()
         let accounts = record.registrations.enumerated().map { index, registration in
             Account(id: registration.id, email: registration.email, number: index + 1,
-                    signedIn: registration.tokens != nil, sharingEnabled: registration.tokens?.allowsPlan == true)
+                    signedIn: registration.tokens != nil, sharingEnabled: registration.tokens?.allowsPlan == true,
+                    permissionDenied: registration.tokens?.permissionDenied == true)
         }
-        return Settings(accounts: accounts, active: accounts.first { $0.id == record.active })
+        return Settings(accounts: accounts, active: accounts.first { $0.id == record.active },
+                        canRetryRegistration: record.unverifiedRegistration != nil)
     }
 
     /// Begin on the port already bound by the caller's loopback listener.
@@ -156,7 +171,8 @@ public actor ChatGPTPlanSession {
             throw ModelRequestError.planSignInFailed
         }
         try store.save(record)
-        let attempt = try ChatGPTPlanAuthorization(port: port, hostID: record.hostID, clientID: account, consent: consent)
+        let attempt = try ChatGPTPlanAuthorization(port: port, hostID: record.hostID,
+                                                   clientID: account ?? record.unverifiedRegistration, consent: consent)
         pendingState = attempt.state
         return attempt
     }
@@ -190,9 +206,20 @@ public actor ChatGPTPlanSession {
                 record.registrations.append(registration)
             }
             record.active = id
+            if record.unverifiedRegistration == id { record.unverifiedRegistration = nil }
             try store.save(record)
         } catch let failure as OAuthFailure {
-            throw failure.status >= 500 ? ModelRequestError.planTemporarilyUnavailable : .planSignInFailed
+            if failure.isTemporary { throw ModelRequestError.planTemporarilyUnavailable }
+            if failure.code == "invalid_grant" {
+                try Task.checkCancellation()
+                var record = try store.load()
+                if !record.registrations.contains(where: { $0.id == id }) {
+                    record.unverifiedRegistration = id
+                    try store.save(record)
+                }
+                throw ModelRequestError.planCodeExpired
+            }
+            throw ModelRequestError.planSignInFailed
         }
     }
 
@@ -234,18 +261,27 @@ public actor ChatGPTPlanSession {
     }
 
     public func models(account id: String) async throws -> [ProviderModel] {
-        try await withExchange(account: id, configuration: .ephemeral) { try await $0.models() }
+        try await models(account: id, configuration: .ephemeral)
     }
 
-    func send(_ body: Data, account id: String, configuration: URLSessionConfiguration) async throws -> Data {
-        try await withExchange(account: id, configuration: configuration) { try await $0.send(body) }
+    func models(account id: String, configuration: URLSessionConfiguration) async throws -> [ProviderModel] {
+        try await withExchange(account: id, configuration: configuration) { try await $0.models() }
+    }
+
+    func reply(to body: Data, account id: String, configuration: URLSessionConfiguration) async throws -> ModelReply {
+        try await withExchange(account: id, configuration: configuration) { exchange in
+            let bytes = try await exchange.send(body)
+            return try ModelReply(provider: .chatGPTPlan, data: ModelTurn.terminalEvent(in: bytes))
+        }
     }
 
     private func withExchange<Output: Sendable>(account id: String, configuration: URLSessionConfiguration,
                                                  operation: @Sendable (ModelExchange) async throws -> Output) async throws -> Output {
         let access = try await authorization(account: id)
         try Task.checkCancellation()
-        guard !managing, try store.load().active == id else { throw ModelRequestError.planSignInRequired }
+        let current = try activeTokens(for: id)
+        guard current.allowsPlan else { throw current.sharingError }
+        guard current.access == access else { throw ModelRequestError.planTemporarilyUnavailable }
         let exchange = try ModelExchange(provider: .chatGPTPlan, apiKey: access, configuration: configuration)
         let requestID = UUID()
         requests[requestID] = (id, exchange)
@@ -257,35 +293,46 @@ public actor ChatGPTPlanSession {
         do { result = .success(try await operation(exchange)) }
         catch { result = .failure(error) }
         try Task.checkCancellation()
-        guard !managing, try store.load().active == id else { throw ModelRequestError.planSignInRequired }
+        var tokens = try activeTokens(for: id)
+        if case .failure(let error) = result, error as? ModelRequestError == .planPermissionDenied, tokens.access == access {
+            // A late refusal from a replaced access token cannot block the new one.
+            tokens.permissionDenied = true
+            try replaceTokens(tokens, account: id)
+        }
+        guard tokens.allowsPlan else { throw tokens.sharingError }
         return try result.get()
+    }
+
+    private func activeTokens(for id: String) throws -> Tokens {
+        let record = try store.load()
+        guard !managing, record.active == id, let tokens = record.registrations.first(where: { $0.id == id })?.tokens else {
+            throw ModelRequestError.planSignInRequired
+        }
+        return tokens
     }
 
     func authorization(account id: String) async throws -> String {
         guard !managing else { throw ModelRequestError.planTemporarilyUnavailable }
-        let record = try store.load()
-        guard record.active == id, let tokens = record.registrations.first(where: { $0.id == id })?.tokens else {
-            throw ModelRequestError.planSignInRequired
-        }
-        guard tokens.allowsPlan else { throw ModelRequestError.planSharingOff }
+        let tokens = try activeTokens(for: id)
+        guard tokens.allowsPlan else { throw tokens.sharingError }
         guard let expires = tokens.expires, let access = tokens.access else { throw ModelRequestError.planSignInRequired }
         if expires.timeIntervalSince(now()) > 60 { return access }
         guard tokens.refresh != nil || expires <= now() else { return access }
-        let rotation: Task<Tokens, Error>
+        let rotation: Task<Void, Error>
         if let existing = refreshes[id] {
             rotation = existing
         } else {
             rotation = Task { try await refresh(tokens, account: id) }
             refreshes[id] = rotation
         }
-        let renewed = try await rotation.value
-        guard !managing, try store.load().active == id else { throw ModelRequestError.planSignInRequired }
-        guard renewed.allowsPlan else { throw ModelRequestError.planSharingOff }
+        try await rotation.value
+        let renewed = try activeTokens(for: id)
+        guard renewed.allowsPlan else { throw renewed.sharingError }
         guard let access = renewed.access else { throw ModelRequestError.planSignInRequired }
         return access
     }
 
-    private func refresh(_ previous: Tokens, account id: String) async throws -> Tokens {
+    private func refresh(_ previous: Tokens, account id: String) async throws {
         defer { refreshes.removeValue(forKey: id) }
         guard let credential = previous.refresh else {
             try replaceTokens(nil, account: id)
@@ -296,16 +343,24 @@ public actor ChatGPTPlanSession {
                 "grant_type": "refresh_token", "client_id": id, "refresh_token": credential,
                 "resource": ChatGPTPlanAuthorization.resource
             ])
-            let updated = try response.tokens(now: now())
+            var updated = try response.tokens(now: now())
             guard !updated.allowsPlan || updated.refresh != nil else { throw ModelRequestError.planSignInFailed }
+            // Rotation may have started before another request learned that this grant was refused.
+            let record = try store.load()
+            updated.permissionDenied = record.registrations.first(where: { $0.id == id })?.tokens?.permissionDenied
             try replaceTokens(updated, account: id)
-            return updated
         } catch let failure as OAuthFailure {
-            if failure.expired {
+            if failure.isTemporary { throw ModelRequestError.planTemporarilyUnavailable }
+            if failure.invalidatesRefresh {
                 try replaceTokens(nil, account: id)
                 throw ModelRequestError.planSignInRequired
             }
-            if failure.status >= 500 { throw ModelRequestError.planTemporarilyUnavailable }
+            if failure.deniesPermission {
+                var denied = previous
+                denied.permissionDenied = true
+                try replaceTokens(denied, account: id)
+                throw ModelRequestError.planPermissionDenied
+            }
             throw ModelRequestError.planAccessDenied
         }
     }
@@ -317,6 +372,9 @@ public actor ChatGPTPlanSession {
         }
         record.registrations[index].tokens = tokens
         try store.save(record)
+        if tokens?.allowsPlan != true {
+            for request in requests.values where request.account == id { request.exchange.close() }
+        }
     }
 
     private func token(_ fields: [String: String]) async throws -> TokenResponse {

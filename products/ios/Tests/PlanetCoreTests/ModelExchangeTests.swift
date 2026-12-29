@@ -26,7 +26,8 @@ private final class ModelEndpoint: URLProtocol, @unchecked Sendable {
 
     override func startLoading() {
         let auth = request.value(forHTTPHeaderField: "Authorization")
-        let usesPlan = auth == "Bearer plan-only-fixture"
+        let usesPlan = auth == "Bearer plan-only-fixture" || auth == "Bearer plan-scope-fixture" ||
+            auth == "Bearer plan-outage-fixture"
         guard let url = request.url, request.value(forHTTPHeaderField: "Cookie") == nil,
               auth == "Bearer fixture-only" || usesPlan else {
             client?.urlProtocol(self, didFailWithError: URLError(.badURL))
@@ -37,6 +38,10 @@ private final class ModelEndpoint: URLProtocol, @unchecked Sendable {
             XCTAssertNil(request.httpBodyStream)
             XCTAssertEqual(request.value(forHTTPHeaderField: "Accept"), "application/json")
             switch url.absoluteString {
+            case "https://api.openai.com/v1/models" where auth == "Bearer plan-scope-fixture":
+                respond(url, 403, #"{"error":{"code":"chatpass_v2_scope_not_authorized"}}"#)
+            case "https://api.openai.com/v1/models" where auth == "Bearer plan-outage-fixture":
+                respond(url, 503, #"{"error":{"code":"subscription_sharing_user_unavailable"}}"#)
             case "https://api.openai.com/v1/models" where usesPlan:
                 respond(url, 200, #"{"models":[{"slug":"fixture-sol","display_name":"Fixture Sol","visibility":"list"},{"slug":"internal","display_name":"Internal","visibility":"hide"}]}"#)
             case "https://api.openai.com/v1/models":
@@ -84,6 +89,10 @@ private final class ModelEndpoint: URLProtocol, @unchecked Sendable {
                 }
                 if model == "fixture-admission-limit" {
                     respond(url, 429, #"{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}"#)
+                    return
+                }
+                if model == "fixture-denied-permission" {
+                    respond(url, 200, "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"chatpass_v2_invalid_authorization_context\"}}}\n\n")
                     return
                 }
             }
@@ -159,6 +168,55 @@ final class ModelExchangeTests: XCTestCase {
             let limitedReceipts = await limited.receipts
             XCTAssertTrue(limitedReceipts.isEmpty)
         }
+    }
+
+    func testPlanListingAndStreamRefusalsChangeTheSettingsRecovery() async throws {
+        let account = "oaiapp_fixture"
+        func session(access: String) -> ChatGPTPlanSession {
+            let tokens = ChatGPTPlanSession.Tokens(access: access, refresh: "renewable-fixture",
+                                                  expires: Date().addingTimeInterval(3600),
+                                                  scopes: ChatGPTPlanAuthorization.planScopes)
+            let registration = ChatGPTPlanSession.Registration(id: account, subject: "synthetic-player",
+                                                               email: nil, tokens: tokens)
+            let store = PlanStore(.init(active: account, registrations: [registration]))
+            return ChatGPTPlanSession(store: store.store, transport: { _ in throw URLError(.unsupportedURL) })
+        }
+
+        let listing = session(access: "plan-scope-fixture")
+        do {
+            _ = try await listing.models(account: account, configuration: offline())
+            XCTFail("Model listing accepted a refused grant")
+        } catch ModelRequestError.planPermissionDenied { }
+        let afterListing = try await listing.settings()
+        XCTAssertTrue(afterListing.active?.permissionDenied == true)
+        XCTAssertTrue(afterListing.active?.signedIn == true)
+        XCTAssertFalse(afterListing.active?.sharingEnabled == true)
+
+        let outage = session(access: "plan-outage-fixture")
+        do {
+            _ = try await outage.models(account: account, configuration: offline())
+            XCTFail("Model listing accepted a temporary failure")
+        } catch ModelRequestError.planTemporarilyUnavailable { }
+        let afterOutage = try await outage.settings()
+        XCTAssertTrue(afterOutage.active?.sharingEnabled == true)
+
+        let chat = session(access: "plan-only-fixture")
+        let local = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal())
+        defer { Task { await local.close() } }
+        let catalogue = try await local.catalogue()
+        let turn = ModelTurn(provider: .chatGPTPlan, model: "fixture-denied-permission", prompt: "Read my plan.", catalogue: catalogue)
+        do {
+            _ = try await turn.run(chatGPTPlan: chat, account: account, configuration: offline())
+            XCTFail("A provider refusal completed the question")
+        } catch ModelRequestError.planPermissionDenied { }
+        let afterChat = try await chat.settings()
+        XCTAssertTrue(afterChat.active?.permissionDenied == true)
+        XCTAssertTrue(afterChat.active?.signedIn == true)
+        XCTAssertFalse(afterChat.active?.sharingEnabled == true)
+        let interruption = await turn.interruption
+        XCTAssertEqual(interruption?.action, .settings)
+        let receipts = await turn.receipts
+        XCTAssertTrue(receipts.isEmpty)
     }
 
     func testAccountModelsIncludeEveryPageWithoutAConversation() async throws {

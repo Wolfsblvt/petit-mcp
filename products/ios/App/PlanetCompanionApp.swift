@@ -126,20 +126,32 @@ struct PlanetCompanionApp: App {
     var body: some Scene {
         let language = gameLanguageOverride.flatMap(GameLanguage.init(rawValue:)) ?? GameLanguage.selected
         WindowGroup {
-            #if targetEnvironment(simulator)
-            // The picture journey shows the answer cards alone, in states that are hard to reach by playing.
-            if ProcessInfo.processInfo.arguments.contains("-AnswerCardPictures") {
-                AnswerCardPictures()
+            #if DEBUG && CHATGPT_PLAN_BROWSER_TEST && targetEnvironment(simulator)
+            if ProcessInfo.processInfo.arguments.contains("-ChatGPTPlanBrowserJourney") {
+                ChatGPTPlanBrowserJourney()
             } else {
-                journal(language)
+                journalOrPictures(language)
             }
             #else
-            journal(language)
+            journalOrPictures(language)
             #endif
         }
         .backgroundTask(.appRefresh(BackgroundReadings.identifier)) {
             await BackgroundReadings.refresh()
         }
+    }
+
+    @ViewBuilder private func journalOrPictures(_ language: GameLanguage) -> some View {
+        #if targetEnvironment(simulator)
+        // The picture journey shows the answer cards alone, in states that are hard to reach by playing.
+        if ProcessInfo.processInfo.arguments.contains("-AnswerCardPictures") {
+            AnswerCardPictures()
+        } else {
+            journal(language)
+        }
+        #else
+        journal(language)
+        #endif
     }
 
     private func journal(_ language: GameLanguage) -> some View {

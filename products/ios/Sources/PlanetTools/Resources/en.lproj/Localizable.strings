@@ -996,7 +996,9 @@
 
 "Your ChatGPT sign-in has ended. Sign in again to use your plan." = "Your ChatGPT sign-in has ended. Sign in again to use your plan.";
 "Couldn’t finish signing in to ChatGPT. Try again." = "Couldn’t finish signing in to ChatGPT. Try again.";
+"That ChatGPT sign-in code no longer works. Try signing in again." = "That ChatGPT sign-in code no longer works. Try signing in again.";
 "ChatGPT plan sharing is off for this app. Enable it in the ChatGPT plan settings to continue." = "ChatGPT plan sharing is off for this app. Enable it in the ChatGPT plan settings to continue.";
+"OpenAI refused ChatGPT plan access for this app. Check sharing in the ChatGPT plan settings." = "OpenAI refused ChatGPT plan access for this app. Check sharing in the ChatGPT plan settings.";
 "You’ve reached a ChatGPT usage limit. Check your usage in ChatGPT settings." = "You’ve reached a ChatGPT usage limit. Check your usage in ChatGPT settings.";
 "ChatGPT plan access is unavailable for this account, workspace, or model." = "ChatGPT plan access is unavailable for this account, workspace, or model.";
 "ChatGPT plan access is temporarily unavailable. Try again later." = "ChatGPT plan access is temporarily unavailable. Try again later.";

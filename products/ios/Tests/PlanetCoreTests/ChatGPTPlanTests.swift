@@ -5,7 +5,7 @@ import Security
 @testable import PlanetTools
 import XCTest
 
-private final class PlanStore: Sendable {
+final class PlanStore: Sendable {
     private let record: OSAllocatedUnfairLock<ChatGPTPlanSession.Record>
 
     init(_ initial: ChatGPTPlanSession.Record = .init()) {
@@ -29,11 +29,14 @@ private actor PlanEndpoint {
     private var renewalCalls = 0
     private var offline = false
     private var scope = "openid offline_access resource.invoke chatgpt.tokens.use.direct"
+    private var tokenFailure: (code: String, status: Int)?
 
     init(now: Date) { self.now = now }
 
     func setOffline() { offline = true }
     func setSharingOff() { scope = "openid offline_access" }
+    func failTokenExchange(code: String, status: Int) { tokenFailure = (code, status) }
+    func allowTokenExchange() { tokenFailure = nil }
     func renewalCount() -> Int { renewalCalls }
 
     func prepare(_ attempt: ChatGPTPlanAuthorization, wrongNonce: Bool = false) throws {
@@ -109,6 +112,9 @@ private actor PlanEndpoint {
             } else {
                 XCTAssertTrue(body.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fauth%2Fcallback"))
                 XCTAssertTrue(body.contains("code_verifier="))
+            }
+            if let tokenFailure {
+                return (try JSONEncoder().encode(["error": tokenFailure.code]), tokenFailure.status)
             }
             if !scope.contains("chatgpt.tokens.use.direct") {
                 return (try JSONSerialization.data(withJSONObject: ["id_token": idToken, "scope": scope]), 200)
@@ -235,11 +241,101 @@ final class ChatGPTPlanTests: XCTestCase {
         } catch ModelRequestError.planSharingOff { }
     }
 
-    private func callbackURL(_ attempt: ChatGPTPlanAuthorization) -> URL {
-        attempt.redirect.appending(queryItems: [
+    func testExpiredFirstCodeResumesIssuedRegistrationWithoutActivatingIt() async throws {
+        let now = Date()
+        let endpoint = PlanEndpoint(now: now)
+        let store = PlanStore().store
+        let initial = ChatGPTPlanSession(store: store, transport: endpoint.respond, now: { now })
+        let first = try await initial.begin(port: 1455)
+        await endpoint.failTokenExchange(code: "invalid_grant", status: 400)
+        do {
+            try await initial.complete(first, callback: callbackURL(first))
+            XCTFail("An expired code completed sign-in")
+        } catch ModelRequestError.planCodeExpired { }
+
+        let session = ChatGPTPlanSession(store: store, transport: endpoint.respond, now: { now })
+        let afterExpiry = try await session.settings()
+        XCTAssertTrue(afterExpiry.canRetryRegistration)
+        XCTAssertTrue(afterExpiry.accounts.isEmpty)
+        XCTAssertNil(afterExpiry.active)
+        let retry = try await session.begin(port: 1455)
+        XCTAssertEqual(retry.clientID, "oaiapp_fixture")
+        XCTAssertTrue(retry.state != first.state && retry.nonce != first.nonce && retry.verifier != first.verifier)
+        XCTAssertFalse(retry.accepts(callbackURL(first)))
+
+        await endpoint.allowTokenExchange()
+        try await endpoint.prepare(retry, wrongNonce: true)
+        do {
+            try await session.complete(retry, callback: callbackURL(retry, includeClientID: false))
+            XCTFail("The saved registration stood in for verified identity")
+        } catch ModelRequestError.planSignInFailed { }
+        let afterUnverifiedIdentity = try await session.settings()
+        XCTAssertNil(afterUnverifiedIdentity.active)
+        XCTAssertTrue(afterUnverifiedIdentity.canRetryRegistration)
+
+        let fresh = try await session.begin(port: 1455)
+        try await endpoint.prepare(fresh)
+        try await session.complete(fresh, callback: callbackURL(fresh, includeClientID: false))
+        let verified = try await session.settings()
+        XCTAssertEqual(verified.active?.id, "oaiapp_fixture")
+        XCTAssertTrue(verified.active?.sharingEnabled == true)
+        XCTAssertFalse(verified.canRetryRegistration)
+    }
+
+    func testRefreshDistinguishesOutagePermissionRefusalAndDisconnection() async throws {
+        let now = Date()
+        let endpoint = PlanEndpoint(now: now)
+        let store = PlanStore().store
+        let session = ChatGPTPlanSession(store: store, transport: endpoint.respond, now: { now })
+        let initial = try await session.begin(port: 1455)
+        try await endpoint.prepare(initial)
+        try await session.complete(initial, callback: callbackURL(initial))
+
+        // Even a misleading provider body cannot make an infrastructure failure erase the sign-in.
+        await endpoint.failTokenExchange(code: "invalid_grant", status: 503)
+        do {
+            _ = try await session.authorization(account: "oaiapp_fixture")
+            XCTFail("An unavailable refresh authorized inference")
+        } catch ModelRequestError.planTemporarilyUnavailable { }
+        let afterOutage = try await session.settings()
+        XCTAssertTrue(afterOutage.active?.sharingEnabled == true)
+
+        await endpoint.failTokenExchange(code: "invalid_scope", status: 400)
+        do {
+            _ = try await session.authorization(account: "oaiapp_fixture")
+            XCTFail("A refused refresh authorized inference")
+        } catch ModelRequestError.planPermissionDenied { }
+        let afterRefusal = try await session.settings()
+        XCTAssertTrue(afterRefusal.active?.signedIn == true)
+        XCTAssertTrue(afterRefusal.active?.permissionDenied == true)
+        XCTAssertFalse(afterRefusal.active?.sharingEnabled == true)
+        XCTAssertTrue(try store.load().registrations.first?.tokens?.refresh != nil)
+
+        await endpoint.allowTokenExchange()
+        let recovery = try await session.begin(port: 1455, account: "oaiapp_fixture", consent: true)
+        try await endpoint.prepare(recovery)
+        try await session.complete(recovery, callback: callbackURL(recovery))
+        let afterConsent = try await session.settings()
+        XCTAssertTrue(afterConsent.active?.sharingEnabled == true)
+
+        await endpoint.failTokenExchange(code: "invalid_grant", status: 400)
+        do {
+            _ = try await session.authorization(account: "oaiapp_fixture")
+            XCTFail("An unusable refresh credential authorized inference")
+        } catch ModelRequestError.planSignInRequired { }
+        let afterDisconnection = try await session.settings()
+        XCTAssertEqual(afterDisconnection.active?.id, "oaiapp_fixture")
+        XCTAssertFalse(afterDisconnection.active?.signedIn == true)
+        XCTAssertFalse(afterDisconnection.active?.permissionDenied == true)
+        XCTAssertNil(try store.load().registrations.first?.tokens)
+    }
+
+    private func callbackURL(_ attempt: ChatGPTPlanAuthorization, includeClientID: Bool = true) -> URL {
+        var fields: [URLQueryItem] = [
             .init(name: "state", value: attempt.state),
-            .init(name: "code", value: "synthetic-code"),
-            .init(name: "client_id", value: "oaiapp_fixture")
-        ])
+            .init(name: "code", value: "synthetic-code")
+        ]
+        if includeClientID { fields.append(.init(name: "client_id", value: "oaiapp_fixture")) }
+        return attempt.redirect.appending(queryItems: fields)
     }
 }

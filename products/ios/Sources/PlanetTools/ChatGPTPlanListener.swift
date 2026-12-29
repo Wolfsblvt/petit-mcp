@@ -12,6 +12,11 @@ public final class ChatGPTPlanListener {
     private var deadline: Task<Void, Never>?
     private var terminal: Error?
     private var port: UInt16?
+#if DEBUG && targetEnvironment(simulator)
+    private static let fixturePath = "/sign-in-fixture"
+    private var servesFixture = false
+    private var servedFixture = false
+#endif
 
     public init() throws {
         let parameters = NWParameters.tcp
@@ -21,6 +26,10 @@ public final class ChatGPTPlanListener {
     }
 
     public func start() async throws -> UInt16 {
+        try await start(timeout: .seconds(300))
+    }
+
+    private func start(timeout: Duration) async throws -> UInt16 {
         try Task.checkCancellation()
         return try await withCheckedThrowingContinuation { pending in
             if let terminal { pending.resume(throwing: terminal); return }
@@ -36,13 +45,34 @@ public final class ChatGPTPlanListener {
             }
             deadline = Task { @MainActor [weak self] in
                 do {
-                    try await Task.sleep(for: .seconds(300))
+                    try await Task.sleep(for: timeout)
                     self?.stop(ModelRequestError.planSignInFailed)
                 } catch { }
             }
             listener.start(queue: .main)
         }
     }
+
+#if DEBUG && targetEnvironment(simulator)
+    public enum BrowserFixtureResult {
+        case redirectReceived, fixtureNotReached, callbackNotReceived
+    }
+
+    /// Starts a loopback-only browser journey. The callback has no code and cannot create an account.
+    public func exerciseBrowserHandoff(open: (URL) -> Bool) async -> BrowserFixtureResult {
+        defer { stop() }
+        do {
+            let port = try await start(timeout: .seconds(25))
+            let attempt = try ChatGPTPlanAuthorization(port: port, hostID: UUID(), clientID: nil, consent: false)
+            let page = URL(string: "http://127.0.0.1:\(port)\(Self.fixturePath)")!
+            servesFixture = true
+            _ = try await receive(attempt) { open(page) }
+            return .redirectReceived
+        } catch {
+            return servedFixture ? .callbackNotReceived : .fixtureNotReached
+        }
+    }
+#endif
 
     public func receive(_ attempt: ChatGPTPlanAuthorization, open: () -> Bool) async throws -> URL {
         try Task.checkCancellation()
@@ -114,6 +144,17 @@ public final class ChatGPTPlanListener {
     }
 
     private func handle(_ connection: NWConnection, headers: Data) {
+#if DEBUG && targetEnvironment(simulator)
+        if servesFixture, let attempt, let port,
+           Self.requestTarget(headers: headers, port: port) == Self.fixturePath {
+            servedFixture = true
+            let callback = attempt.redirect.appending(queryItems: [
+                .init(name: "state", value: attempt.state), .init(name: "error", value: "access_denied")
+            ])
+            respond(connection, status: "302 Found", location: callback)
+            return
+        }
+#endif
         guard let port, let attempt, let pending = receiving,
               let callback = Self.callbackURL(headers: headers, port: port), attempt.accepts(callback) else {
             respond(connection, status: "400 Bad Request")
@@ -129,22 +170,28 @@ public final class ChatGPTPlanListener {
     }
 
     static func callbackURL(headers: Data, port: UInt16) -> URL? {
+        guard let target = requestTarget(headers: headers, port: port),
+              target.hasPrefix(ChatGPTPlanAuthorization.callbackPath + "?") else { return nil }
+        return URL(string: "http://127.0.0.1:\(port)\(target)")
+    }
+
+    private static func requestTarget(headers: Data, port: UInt16) -> Substring? {
         guard let request = String(data: headers, encoding: .utf8) else { return nil }
         let lines = request.components(separatedBy: "\r\n")
         guard let line = lines.first?.split(separator: " ", omittingEmptySubsequences: false),
-              line.count == 3, line[0] == "GET", line[2] == "HTTP/1.1",
-              line[1].hasPrefix(ChatGPTPlanAuthorization.callbackPath + "?") else { return nil }
+              line.count == 3, line[0] == "GET", line[2] == "HTTP/1.1" else { return nil }
         let authority = "127.0.0.1:\(port)"
         let hosts = lines.dropFirst().compactMap { header -> String? in
             guard let colon = header.firstIndex(of: ":"), header[..<colon].lowercased() == "host" else { return nil }
             return header[header.index(after: colon)...].trimmingCharacters(in: .whitespaces)
         }
         guard hosts == [authority] else { return nil }
-        return URL(string: "http://\(authority)\(line[1])")
+        return line[1]
     }
 
-    private func respond(_ connection: NWConnection, status: String) {
-        let response = "HTTP/1.1 \(status)\r\nConnection: close\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\n\r\n"
+    private func respond(_ connection: NWConnection, status: String, location: URL? = nil) {
+        let redirect = location.map { "Location: \($0.absoluteString)\r\nContent-Length: 0\r\n" } ?? ""
+        let response = "HTTP/1.1 \(status)\r\n\(redirect)Connection: close\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\n\r\n"
         connection.send(content: Data(response.utf8), completion: .contentProcessed { [weak self] _ in
             Task { @MainActor in
                 if let self { self.disconnect(connection) }

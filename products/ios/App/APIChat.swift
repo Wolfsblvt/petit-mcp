@@ -134,7 +134,10 @@ private struct ProviderSetup: View {
     private var usePlan: Bool { offersPlan && preferPlan }
     private var plan: ChatGPTPlanSession { .device }
     private var conversationAccess: ConversationAccess? {
-        if usePlan { return planSettings?.active.map { .chatGPTPlan(account: $0.id) } }
+        if usePlan {
+            guard let active = planSettings?.active, active.sharingEnabled else { return nil }
+            return .chatGPTPlan(account: active.id)
+        }
         return .key(key)
     }
 
@@ -256,8 +259,10 @@ private struct ProviderSetup: View {
                     if active.sharingEnabled {
                         Button("List models") { planAction { try await loadPlanModels(active.id) } }
                     } else {
-                        Text(ModelRequestError.planSharingOff.playerMessage)
+                        Text(active.permissionDenied ? ModelRequestError.planPermissionDenied.playerMessage
+                             : ModelRequestError.planSharingOff.playerMessage)
                         Button("Enable ChatGPT plan sharing") { signIn(active.id, consent: true) }
+                            .disabled(planWindow == nil)
                     }
                     Button("Sign out of ChatGPT", role: .destructive) {
                         planAction {
@@ -268,6 +273,7 @@ private struct ProviderSetup: View {
                         }
                     }
                 } else if let active = planSettings?.active {
+                    Text(accountLabel(active))
                     Text(ModelRequestError.planSignInRequired.playerMessage)
                     Button("Sign in again") { signIn(active.id) }
                         .disabled(planWindow == nil)
@@ -292,7 +298,8 @@ private struct ProviderSetup: View {
                     }
                     .disabled(accounts.allSatisfy { $0.id == planSettings?.active?.id && $0.signedIn })
                 }
-                Button("Continue with ChatGPT") { signIn(nil) }
+                Button(planSettings?.canRetryRegistration == true
+                       ? String(localized: "Retry ChatGPT sign-in") : String(localized: "Continue with ChatGPT")) { signIn(nil) }
                     .disabled(planWindow == nil)
             }
             Link("Manage usage", destination: ChatGPTPlanSession.usageURL)
@@ -321,8 +328,8 @@ private struct ProviderSetup: View {
             let settings = try await plan.settings()
             planSettings = settings
             if let active = settings.active, active.sharingEnabled {
-                showPlanWelcome = !hasSeenPlanWelcome
                 try await loadPlanModels(active.id)
+                showPlanWelcome = !hasSeenPlanWelcome
             }
         }
     }
@@ -341,10 +348,16 @@ private struct ProviderSetup: View {
             do { try await action() }
             catch {
                 if !Task.isCancelled {
-                    if let problem = error as? ModelRequestError { notice = problem.playerMessage }
+                    planSettings = try? await plan.settings()
+                    if let problem = error as? ModelRequestError {
+                        // Keep the explanation beside its recovery button when the account records the change.
+                        let active = planSettings?.active
+                        if problem == .planPermissionDenied && active?.permissionDenied == true { return }
+                        if problem == .planSignInRequired && active?.signedIn == false { return }
+                        notice = problem.playerMessage
+                    }
                     else if error is CancellationError { notice = String(localized: "ChatGPT sign-in was cancelled.") }
                     else { notice = ModelRequestError.planSignInFailed.playerMessage }
-                    if let settings = try? await plan.settings() { planSettings = settings }
                 }
             }
         }

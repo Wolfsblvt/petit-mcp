@@ -2,8 +2,8 @@ import Foundation
 import MCP
 
 /// A provider's final event. Only a completed response can authorize client tool calls.
-struct ModelReply {
-    enum Outcome {
+struct ModelReply: Sendable {
+    enum Outcome: Sendable {
         case completed(expectsTools: Bool?)
         case refused, truncated, paused, contextFull, filtered, stopped
     }

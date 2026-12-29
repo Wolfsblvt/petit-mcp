@@ -86,7 +86,8 @@ public actor ModelTurn {
             case .busy, .offline, .planTemporarilyUnavailable: action = .retry
             case .requestTooLarge: action = .newQuestion
             case .keyRequired, .accessDenied, .modelUnavailable, .refused, .planSignInRequired, .planSignInFailed,
-                 .planSharingOff, .planLimit, .planAccessDenied, .planKeychain: action = .settings
+                 .planCodeExpired, .planSharingOff, .planPermissionDenied, .planLimit, .planAccessDenied,
+                 .planKeychain: action = .settings
             }
             stop(Interruption(action, failure.localizedDescription, requestError: failure))
         } else if error is CancellationError {
@@ -189,19 +190,38 @@ public actor ModelTurn {
             throw error
         }
         defer { exchange.close() }
-        return try await run { try await exchange.send($0) }
+        return try await run(send: { try await exchange.send($0) })
     }
 
     /// Keep a question bound to the selected ChatGPT account, including after local tool calls.
     public func run(chatGPTPlan session: ChatGPTPlanSession, account: String) async throws -> String {
+        try await run(chatGPTPlan: session, account: account, configuration: .ephemeral)
+    }
+
+    func run(chatGPTPlan session: ChatGPTPlanSession, account: String,
+             configuration: URLSessionConfiguration) async throws -> String {
         guard provider.usesChatGPTPlan else { throw Failure.turnClosed }
-        return try await run { body in
-            try await session.send(body, account: account, configuration: .ephemeral)
-        }
+        return try await run(receiveReply: { body in
+            try await session.reply(to: body, account: account, configuration: configuration)
+        })
     }
 
     /// Send only through a completed local tool round. User action is required after any stop.
     public func run(send: @Sendable (Data) async throws -> Data) async throws -> String {
+        let provider = self.provider
+        return try await run(receiveReply: { body in
+            let bytes = try await send(body)
+            try Task.checkCancellation()
+            let payload: Data
+            switch provider {
+            case .responses, .chatGPTPlan: payload = try Self.terminalEvent(in: bytes)
+            case .claude: payload = bytes
+            }
+            return try ModelReply(provider: provider, data: payload)
+        })
+    }
+
+    private func run(receiveReply: @Sendable (Data) async throws -> ModelReply) async throws -> String {
         guard phase == .waiting else { throw Failure.turnClosed }
         interruption = nil
         do {
@@ -209,15 +229,9 @@ public actor ModelTurn {
                 try Task.checkCancellation()
                 let body = try request()
                 phase = .sending
-                let bytes = try await send(body)
-                try Task.checkCancellation()
-                let payload: Data
-                switch provider {
-                case .responses, .chatGPTPlan: payload = try Self.terminalEvent(in: bytes)
-                case .claude: payload = bytes
-                }
+                let reply = try await receiveReply(body)
                 phase = .waiting
-                try await accept(payload)
+                try await accept(reply)
                 if let answer { return answer }
             }
         } catch {
@@ -227,7 +241,7 @@ public actor ModelTurn {
     }
 
     /// The HTTP body uses server-sent events. A finished item alone is not a finished response.
-    private static func terminalEvent(in data: Data) throws -> Data {
+    static func terminalEvent(in data: Data) throws -> Data {
         guard let stream = String(data: data, encoding: .utf8) else { throw Failure.incompleteReply }
         struct Event: Decodable { let type: String }
         var fields: [Substring] = []
@@ -292,7 +306,8 @@ public actor ModelTurn {
         guard phase == .waiting else { throw Failure.turnClosed }
         interruption = nil
         do {
-            try await accept(data)
+            try Task.checkCancellation()
+            try await accept(ModelReply(provider: provider, data: data))
         } catch Failure.invalidCall where phase != .executing {
             throw Failure.invalidCall
         } catch Failure.repeatedCall where phase != .executing {
@@ -303,9 +318,8 @@ public actor ModelTurn {
         }
     }
 
-    private func accept(_ data: Data) async throws {
+    private func accept(_ reply: ModelReply) async throws {
         try Task.checkCancellation()
-        let reply = try ModelReply(provider: provider, data: data)
         let text = reply.text
         let items = reply.items
         let expectsTools: Bool?

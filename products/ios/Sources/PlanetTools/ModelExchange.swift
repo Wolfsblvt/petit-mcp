@@ -5,7 +5,7 @@ import PlanetCore
 public enum ModelRequestError: LocalizedError, Equatable, PlayerFacingError {
     case keyRequired, accessDenied, modelUnavailable, requestTooLarge, busy, offline, refused
     case planSignInRequired, planSignInFailed, planSharingOff, planLimit, planAccessDenied
-    case planTemporarilyUnavailable, planKeychain
+    case planCodeExpired, planPermissionDenied, planTemporarilyUnavailable, planKeychain
 
     public var errorDescription: String? {
         switch self {
@@ -18,7 +18,9 @@ public enum ModelRequestError: LocalizedError, Equatable, PlayerFacingError {
         case .refused: "The provider didn’t accept this request. Check the model and its tool support."
         case .planSignInRequired: "Your ChatGPT sign-in has ended. Sign in again to use your plan."
         case .planSignInFailed: "Couldn’t finish signing in to ChatGPT. Try again."
+        case .planCodeExpired: "That ChatGPT sign-in code no longer works. Try signing in again."
         case .planSharingOff: "ChatGPT plan sharing is off for this app. Enable it in the ChatGPT plan settings to continue."
+        case .planPermissionDenied: "OpenAI refused ChatGPT plan access for this app. Check sharing in the ChatGPT plan settings."
         case .planLimit: "You’ve reached a ChatGPT usage limit. Check your usage in ChatGPT settings."
         case .planAccessDenied: "ChatGPT plan access is unavailable for this account, workspace, or model."
         case .planTemporarilyUnavailable: "ChatGPT plan access is temporarily unavailable. Try again later."
@@ -38,7 +40,9 @@ public enum ModelRequestError: LocalizedError, Equatable, PlayerFacingError {
         case .refused: copy.tools("The provider didn’t accept the request. Try a different model in settings.")
         case .planSignInRequired: copy.tools("Your ChatGPT sign-in has ended. Sign in again to use your plan.")
         case .planSignInFailed: copy.tools("Couldn’t finish signing in to ChatGPT. Try again.")
+        case .planCodeExpired: copy.tools("That ChatGPT sign-in code no longer works. Try signing in again.")
         case .planSharingOff: copy.tools("ChatGPT plan sharing is off for this app. Enable it in the ChatGPT plan settings to continue.")
+        case .planPermissionDenied: copy.tools("OpenAI refused ChatGPT plan access for this app. Check sharing in the ChatGPT plan settings.")
         case .planLimit: copy.tools("You’ve reached a ChatGPT usage limit. Check your usage in ChatGPT settings.")
         case .planAccessDenied: copy.tools("ChatGPT plan access is unavailable for this account, workspace, or model.")
         case .planTemporarilyUnavailable: copy.tools("ChatGPT plan access is temporarily unavailable. Try again later.")
@@ -50,9 +54,8 @@ public enum ModelRequestError: LocalizedError, Equatable, PlayerFacingError {
     static func planError(code: String?) -> Self? {
         switch code {
         case "subscription_sharing_usage_limit_exceeded": .planLimit
-        case "subscription_sharing_user_not_eligible", "subscription_sharing_invalid_user",
-             "chatpass_v2_invalid_authorization_context": .planAccessDenied
-        case "chatpass_v2_scope_not_authorized": .planSharingOff
+        case "subscription_sharing_user_not_eligible", "subscription_sharing_invalid_user": .planAccessDenied
+        case "chatpass_v2_scope_not_authorized", "chatpass_v2_invalid_authorization_context": .planPermissionDenied
         case "subscription_sharing_usage_unavailable", "subscription_sharing_user_unavailable": .planTemporarilyUnavailable
         case "subscription_sharing_route_not_supported", "subscription_sharing_unsupported_capability": .refused
         default: nil
@@ -190,6 +193,7 @@ struct ModelExchange: Sendable {
         }
         guard let response = result.1 as? HTTPURLResponse else { throw ModelRequestError.refused }
         if usesPlan && response.statusCode != 200 {
+            if response.statusCode >= 500 { throw ModelRequestError.planTemporarilyUnavailable }
             struct Envelope: Decodable {
                 struct Problem: Decodable { let code: String? }
                 let error: Problem?
@@ -197,7 +201,6 @@ struct ModelExchange: Sendable {
             let code = (try? JSONDecoder().decode(Envelope.self, from: result.0))?.error?.code
             if let error = ModelRequestError.planError(code: code) { throw error }
             if response.statusCode == 401 || response.statusCode == 403 { throw ModelRequestError.planAccessDenied }
-            if response.statusCode >= 500 { throw ModelRequestError.planTemporarilyUnavailable }
         }
         switch response.statusCode {
         case 200: return result.0

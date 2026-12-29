@@ -117,6 +117,7 @@ jobs:
             exit 1
           fi
           build_settings=()
+          compilation_conditions=()
           required_runtime=''
           if [[ ",$PHONE_TEST," =~ ,testDuo[A-Za-z0-9]+AcrossHinge, ]]; then
             if [[ "$USE_DUO" != "true" ]]; then
@@ -136,7 +137,13 @@ jobs:
               any(.runtimes[]; .isAvailable and .version == $version)' >/dev/null; then
               xcodebuild -downloadPlatform iOS -buildVersion "$required_runtime" -architectureVariant arm64
             fi
-            build_settings+=('SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) JOURNAL_DUO_HINGE')
+            compilation_conditions+=(JOURNAL_DUO_HINGE)
+          fi
+          if [[ ",$PHONE_TEST," == *,testChatGPTPlanSignInWindowHandsOffToLoopback,* ]]; then
+            compilation_conditions+=(DEBUG CHATGPT_PLAN_BROWSER_TEST)
+          fi
+          if (( ${#compilation_conditions[@]} )); then
+            build_settings+=("SWIFT_ACTIVE_COMPILATION_CONDITIONS=\$(inherited) ${compilation_conditions[*]}")
           fi
           test -d "$(xcrun --sdk iphonesimulator --show-sdk-path)/System/Library/Frameworks/FoundationModels.framework"
           if [[ "$USE_DUO" == "true" ]]; then

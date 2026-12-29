@@ -7929,6 +7929,40 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Save"].tap()
     }
 
+    #if DEBUG && CHATGPT_PLAN_BROWSER_TEST && targetEnvironment(simulator)
+    func testChatGPTPlanSignInWindowHandsOffToLoopback() {
+        continueAfterFailure = false
+        let app = quietApp()
+        app.launchArguments += ["-ChatGPTPlanBrowserJourney", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        defer { app.terminate() }
+
+        let start = app.buttons["chatgpt-plan-handoff-start"]
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND enabled == true"), object: start)
+        guard XCTWaiter.wait(for: [ready], timeout: 10) == .completed else {
+            return XCTFail("The simulator did not open the synthetic sign-in screen.")
+        }
+        start.tap()
+
+        // The system can ask for consent to open the authentication sheet on a fresh simulator.
+        let consent = app.alerts.buttons["Continue"].firstMatch
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let systemConsent = springboard.alerts.buttons["Continue"].firstMatch
+        if consent.waitForExistence(timeout: 3) { consent.tap() }
+        else if systemConsent.exists { systemConsent.tap() }
+
+        let status = app.staticTexts["chatgpt-plan-handoff-status"]
+        let finished = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == true AND label != %@", "chatgpt-plan-handoff-ready"), object: status
+        )
+        guard XCTWaiter.wait(for: [finished], timeout: 35) == .completed else {
+            return XCTFail("Apple’s authentication window did not return control to the app.")
+        }
+        XCTAssertEqual(status.label, "chatgpt-plan-handoff-received",
+                       "Apple’s authentication window did not deliver the local redirect.")
+    }
+    #endif
+
     func testContinueAPIPartialAnswerThenRepairAccess() {
         executionTimeAllowance = 300
         continueAfterFailure = false
