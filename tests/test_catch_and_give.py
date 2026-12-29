@@ -296,7 +296,7 @@ class WhatCanICatch(FixtureJournal):
         tonight = await self.call("find_what_to_catch", {"season": "winter", "planet_hour": "tonight", "region": "hexia"})
         self.assertEqual(tonight["creatures"], night["creatures"])
         # What only comes out at night leads the creatures that are around at any hour.
-        self.assertEqual([row["name"] for row in night["creatures"] if "only_at_asked_time" in row], ["Winter Eel"])
+        self.assertEqual([row["name"] for row in night["creatures"] if "only_at_certain_hours" in row], ["Winter Eel"])
         late = await self.call("find_what_to_catch", {"kind": "fish", "season": "winter", "planet_hour": 12})
         self.assertEqual([row["name"] for row in late["creatures"]], ["Frost Trout", "River Minnow", "Odd Carp"])
         snowing = await self.call("find_what_to_catch", {"kind": "insects", "weather": "snow"})

@@ -585,7 +585,7 @@
 "unconfirmed (%@)" = "unbestätigt (%@)";
 "Gone after this season" = "Nach dieser Jahreszeit weg";
 "only in the asked season" = "nur in der gewählten Jahreszeit";
-"only at the asked time" = "nur zur gewählten Uhrzeit";
+"only at certain hours" = "nur zu bestimmten Uhrzeiten";
 "only in the asked weather" = "nur beim gewählten Wetter";
 "you: %@" = "Bei dir: %@";
 "Sell price by stars · %@" = "Verkaufspreise nach Sternen · %@";
@@ -1282,7 +1282,7 @@
 "Highest listed one-star prices first. Unconfirmed windows follow. " = "Sortiert nach dem höchsten veröffentlichten Ein-Stern-Preis. Unbestätigte Fangzeiten stehen weiter unten. ";
 "These are the catalogue's normal sell prices, not a current bid. Today's shop or a visiting buyer may pay differently." = "Der Katalog nennt die üblichen Verkaufspreise. Dein Laden oder ein anderer Käufer kann heute anders zahlen.";
 "only in the asked season %@" = "nur in der gewählten Jahreszeit: %@";
-"only at the asked time %@" = "nur zur gewählten Uhrzeit: %@";
+"only at certain hours %@" = "nur zu bestimmten Uhrzeiten: %@";
 "only in the asked weather %@" = "nur beim gewählten Wetter: %@";
 "style %@" = "Stil: %@";
 "color %@" = "Farbe: %@";

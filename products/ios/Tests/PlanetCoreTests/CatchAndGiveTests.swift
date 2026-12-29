@@ -353,7 +353,7 @@ final class CatchAndGiveTests: XCTestCase {
         XCTAssertEqual(names(night, among: fish), ["Snow Beetle", "Winter Eel", "River Minnow", "Odd Carp"], night)
         let tonight = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"season":"winter","planet_hour":"tonight","region":"hexia"}"#)
         XCTAssertEqual(tonight, night)
-        XCTAssertTrue(tonight.contains("Winter Eel · fish · Sea · listed · only at the asked time"), tonight)
+        XCTAssertTrue(tonight.contains("Winter Eel · fish · Sea · listed · only at certain hours"), tonight)
         let late = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"kind":"fish","season":"winter","planet_hour":12}"#)
         let day = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"kind":"fish","season":"winter","planet_hour":"by day"}"#)
         XCTAssertEqual(day, late)

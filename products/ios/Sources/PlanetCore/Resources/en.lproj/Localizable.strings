@@ -585,7 +585,7 @@
 "unconfirmed (%@)" = "unconfirmed (%@)";
 "Gone after this season" = "Gone after this season";
 "only in the asked season" = "only in the asked season";
-"only at the asked time" = "only at the asked time";
+"only at certain hours" = "only at certain hours";
 "only in the asked weather" = "only in the asked weather";
 "you: %@" = "you: %@";
 "Sell price by stars · %@" = "Sell price by stars · %@";
@@ -1282,7 +1282,7 @@
 "Highest listed one-star prices first. Unconfirmed windows follow. " = "Highest listed one-star prices first. Unconfirmed windows follow. ";
 "These are the catalogue's normal sell prices, not a current bid. Today's shop or a visiting buyer may pay differently." = "These are the catalogue's normal sell prices, not a current bid. Today's shop or a visiting buyer may pay differently.";
 "only in the asked season %@" = "only in the asked season %@";
-"only at the asked time %@" = "only at the asked time %@";
+"only at certain hours %@" = "only at certain hours %@";
 "only in the asked weather %@" = "only in the asked weather %@";
 "style %@" = "style %@";
 "color %@" = "color %@";

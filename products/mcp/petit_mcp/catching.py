@@ -57,7 +57,7 @@ CATCH_AND_GIVE_DESCRIPTION = (
 # Evidence strength of a creature's listed window, best first. A window that is listed beats one that is merely absent.
 FIT_ORDER = {"listed": 0, "open": 1, "unconfirmed": 2}
 # The rarer the chance, the earlier a creature is named: weather passes in hours, a season lasts months.
-SPECIAL = {"only_in_asked_weather": 4, "only_at_asked_time": 2, "only_in_asked_season": 1}
+SPECIAL = {"only_in_asked_weather": 4, "only_at_certain_hours": 2, "only_in_asked_season": 1}
 STATUS_ORDER = {"new_to_you": 0, "unknown": 1, "discovered": 2, "donated": 3}
 
 
@@ -209,7 +209,7 @@ def special_to(rules: list, season: Season | None, hour: int | None, weather: We
 
     return {name: True for name, holds in {
         "only_in_asked_season": season is not None and every(lambda rule: set(_season_names(rule.get("seasons")) or []) == {season}),
-        "only_at_asked_time": hour is not None and every(limited_hours),
+        "only_at_certain_hours": hour is not None and every(limited_hours),
         "only_in_asked_weather": weather is not None and every(
             lambda rule: isinstance(rule.get("weather"), list) and
             all(isinstance(s, str) and s.casefold() == weather for s in rule["weather"]) and bool(rule["weather"])),
@@ -595,7 +595,7 @@ def from_table(rows: list, source: dict, asked: dict, language: str, *, limit: i
         if season is not None:
             result["only_in_asked_season"] = sum("only_in_asked_season" in row for row in found)
         if hour is not None:
-            result["only_at_asked_time"] = sum("only_at_asked_time" in row for row in found)
+            result["only_at_certain_hours"] = sum("only_at_certain_hours" in row for row in found)
     if marks is not None:
         result["you_have"] = dict(Counter(row["you"]["status"] for row in found))
         if unmatched:
@@ -636,7 +636,7 @@ def from_table(rows: list, source: dict, asked: dict, language: str, *, limit: i
 
 
 OPEN_HUNT = 5
-CHANCES = {"only_in_asked_weather": "come out only in this weather", "only_at_asked_time": "come out only at this time",
+CHANCES = {"only_in_asked_weather": "come out only in this weather", "only_at_certain_hours": "come out only at certain hours, and this is one of them",
            "only_in_asked_season": "come out only in this season"}
 
 

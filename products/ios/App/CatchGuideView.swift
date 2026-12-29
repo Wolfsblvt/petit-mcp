@@ -375,7 +375,7 @@ struct CatchGuideView: View {
             }
         }
         if row.onlyInAskedSeason { notes.append(String(localized: "only this season")) }
-        if row.onlyAtAskedTime { notes.append(String(localized: "only at this hour")) }
+        if row.onlyAtAskedTime { notes.append(String(localized: "only at certain hours")) }
         if row.onlyInAskedWeather { notes.append(String(localized: "only in this weather")) }
         return notes.joined(separator: " · ")
     }

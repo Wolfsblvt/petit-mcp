@@ -43189,13 +43189,13 @@
         }
       }
     },
-    "only at this hour": {
+    "only at certain hours": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "nur um diese Uhrzeit"
+            "value": "nur zu bestimmten Uhrzeiten"
           }
         }
       }
