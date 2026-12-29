@@ -419,28 +419,6 @@
         }
       }
     },
-    "No match in the public item list": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kein Treffer in der öffentlichen Gegenstandsliste"
-          }
-        }
-      }
-    },
-    "Item list read on %@.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gegenstandsliste vom %@."
-          }
-        }
-      }
-    },
     "Opening the public item list…": {
       "extractionState": "manual",
       "localizations": {
@@ -5279,17 +5257,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Angebot endet am %@"
-          }
-        }
-      }
-    },
-    "Birthday (month-day)": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geburtstag (Monat-Tag)"
           }
         }
       }
@@ -45072,6 +45039,61 @@
           "stringUnit": {
             "state": "translated",
             "value": "Material: Naturfasern"
+          }
+        }
+      }
+    },
+    "Birthday": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geburtstag"
+          }
+        }
+      }
+    },
+    "No favorite gifts are listed for %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für %@ sind keine Lieblingsgeschenke bekannt"
+          }
+        }
+      }
+    },
+    "The game data lists gift tastes for resident Neighbors, not for this character.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In den Spieldaten stehen Geschenkvorlieben nur für Nachbarn, die auf deinen Planeten ziehen, nicht für diese Figur."
+          }
+        }
+      }
+    },
+    "Nothing in the game seems to be called “%@”": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Spiel heißt offenbar nichts „%@“"
+          }
+        }
+      }
+    },
+    "No item in the public list has that name. Another spelling may still find it. List read on %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In der öffentlichen Gegenstandsliste gibt es keinen Eintrag mit diesem Namen. Vielleicht findest du ihn unter einer anderen Schreibweise. Liste gelesen am %@."
           }
         }
       }

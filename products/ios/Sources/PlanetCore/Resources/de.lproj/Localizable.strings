@@ -2592,3 +2592,9 @@
 "Trading Rack · Screenshot" = "Handelsregal · Screenshot";
 "Settings · Screenshot" = "Einstellungen · Screenshot";
 "Reference · Screenshot" = "Zum Nachschlagen · Screenshot";
+"Galaxy" = "Galaxie";
+"Encounter" = "Begegnung";
+"%@ (in English): %@" = "%1$@ (auf Englisch): %2$@";
+"Part of your planet's staff: no Starsea encounter needed." = "Gehört zum Personal deines Planeten. Eine Begegnung im Sternenmeer ist nicht nötig.";
+"Joins your planet through a Memo that opens once Glenn's Goods is built." = "Zieht über eine Memo auf deinen Planeten. Die Memo erscheint, sobald Glenns Glänzende Güter gebaut ist.";
+"Met at the beginning of the tutorial" = "Begegnung am Anfang des Tutorials";

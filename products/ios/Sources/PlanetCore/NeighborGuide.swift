@@ -137,11 +137,47 @@ public struct NeighborGuide: Sendable {
         let marketIDs: [String: String]?
         var syntheticExample = false
         public var candidates: [Candidate] = []
+        /// The source's English lines. Clue matching and the assistant read these.
         public var profileFacts: [String] = []
+        /// What the source publishes for each line, by its English original, and the language it was read in.
+        struct PublishedFact: Sendable { let label, value: [String: String] }
+        var publishedFacts: [String: PublishedFact] = [:]
+        var language = "eng"
         public var giftSources: [String: String] = [:]
         public var lovedGifts: [Gift] { gifts.filter { $0.reaction == .loved } }
         /// Shopkeepers and other staff have a catalogue page without a gift profile. That differs from tastes nobody has published yet.
         public static let noGiftTastes = "Gift tastes: None in the game data. This character is not one of the residents with gift tastes."
+        public var hasGiftTastes: Bool { !profileFacts.contains(Self.noGiftTastes) }
+
+        /// A profile line in the player's language. The source's rare English-only lines say so.
+        public func shown(_ fact: String, copy: AdviceLanguage = .player) -> String {
+            func own(_ text: String) -> String { Self.translatedHere.contains(text) ? copy.core(text) : text }
+            guard let row = publishedFacts[fact], let english = row.value["eng"] else { return own(fact) }
+            let label = row.label[language] ?? own(row.label["eng"] ?? "")
+            if language != "eng", let value = row.value[language], !value.isEmpty { return "\(label): \(value)" }
+            guard language != "eng", !Self.translatedHere.contains(english) else { return "\(label): \(own(english))" }
+            return copy.core("%@ (in English): %@", label, english)
+        }
+
+        /// Published lines without a translation at the source that this app carries itself.
+        private static let translatedHere: Set = [
+            noGiftTastes, "Galaxy", "Hexia", "Taffeh", "Encounter",
+            "Part of your planet's staff: no Starsea encounter needed.",
+            "Joins your planet through a Memo that opens once Glenn's Goods is built.",
+            "Met at the beginning of the tutorial"
+        ]
+
+        /// The birthday as a day and month, without a year the game doesn't publish.
+        public var birthdayTitle: String? {
+            guard let parts = birthday?.split(separator: "-").compactMap({ Int($0) }), parts.count == 2 else { return birthday }
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = .gmt
+            // A leap year keeps 29 February.
+            guard let date = calendar.date(from: DateComponents(year: 2024, month: parts[0], day: parts[1])) else { return birthday }
+            var style = Date.FormatStyle.dateTime.month(.wide).day().locale(PlayerLanguage.locale)
+            style.timeZone = .gmt
+            return date.formatted(style)
+        }
         public var hints: Hints? {
             syntheticExample ? nil : NeighborGuide.giftHints(for: neighbor.slug)
         }
@@ -285,10 +321,10 @@ public struct NeighborGuide: Sendable {
                 }
                 if !choices.isEmpty { lines.append(reaction.label(copy: copy) + ": " + copy.names(choices)) }
             }
-            if let birthday { lines.append(copy.core("Birthday: %@", birthday)) }
+            if let birthday { lines.append(copy.core("Birthday: %@", birthdayTitle ?? birthday)) }
             if !profileFacts.isEmpty {
                 lines.append(copy.core("Miracle Parade public profile (original wording):"))
-                lines += profileFacts.map { copy.core($0) }
+                lines += profileFacts.map { shown($0, copy: copy) }
             }
             if gifts.isEmpty { lines.append(copy.core("No gift preferences are listed for individual items.")) }
             if namesUnavailable { lines.append(copy.core("Some gift names are unavailable; check the Neighbor’s tastes in game.")) }
@@ -352,6 +388,7 @@ public struct NeighborGuide: Sendable {
         private struct Unlock: Decodable { let value: [String: String]? }
         private struct GiftProfile: Decodable { let value: String? }
         let profileFacts: [String]
+        private let publishedFacts: [String: Visit.PublishedFact]
 
         var preferences: (ids: [String], reactions: [String: Reaction]) {
             var reactions: [String: Reaction] = [:]
@@ -370,14 +407,15 @@ public struct NeighborGuide: Sendable {
             return (ids, reactions)
         }
 
-        func visit(names: [String: String], marketIDs: [String: String]?, candidates: [Candidate] = []) -> Visit {
+        func visit(names: [String: String], marketIDs: [String: String]?, candidates: [Candidate] = [], language: String) -> Visit {
             let (ids, reactions) = preferences
             let gifts = ids.compactMap { id in reactions[id].map { Gift(id: id, title: names[id] ?? id, reaction: $0) } }
             let date = birthday?.value
             return Visit(neighbor: Neighbor(id: id, slug: slug, name: name),
                          birthday: date.map { String(format: "%02d-%02d", $0.month, $0.day) }, gifts: gifts,
                          namesUnavailable: ids.contains { names[$0] == nil }, marketIDs: marketIDs,
-                         candidates: candidates, profileFacts: profileFacts)
+                         candidates: candidates, profileFacts: profileFacts,
+                         publishedFacts: publishedFacts, language: language)
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -395,11 +433,16 @@ public struct NeighborGuide: Sendable {
             dislikedGifts = try fields.decodeIfPresent([Reference].self, forKey: .dislikedGifts)
             birthday = try fields.decodeIfPresent(Birthday.self, forKey: .birthday)
             var facts: [String] = []
+            var published: [String: Visit.PublishedFact] = [:]
             if let galaxy = try? fields.decode(Galaxy.self, forKey: .galaxy), let value = galaxy.value {
-                facts.append("Galaxy: \(value)")
+                let fact = "Galaxy: \(value)"
+                facts.append(fact)
+                published[fact] = .init(label: ["eng": "Galaxy"], value: ["eng": value.capitalized])
             }
             if let unlock = try? fields.decode(Unlock.self, forKey: .unlock), let value = unlock.value?["eng"] {
-                facts.append("Encounter: \(value)")
+                let fact = "Encounter: \(value)"
+                facts.append(fact)
+                published[fact] = .init(label: ["eng": "Encounter"], value: unlock.value ?? [:])
             }
             if let tastes = try? fields.decode(GiftProfile.self, forKey: .giftProfile), tastes.value == "none" { facts.append(Visit.noGiftTastes) }
             let relevant = Set(["role", "also likes", "also dislikes", "bff outfit", "secret recipe",
@@ -408,10 +451,13 @@ public struct NeighborGuide: Sendable {
             for fact in extra {
                 if let label = fact.label?["eng"], relevant.contains(label.lowercased()),
                    let value = fact.value?["eng"], !value.isEmpty {
-                    facts.append("\(label): \(value)")
+                    let line = "\(label): \(value)"
+                    facts.append(line)
+                    published[line] = .init(label: fact.label ?? [:], value: fact.value ?? [:])
                 }
             }
             profileFacts = facts
+            publishedFacts = published
         }
     }
     private struct Entity: Decodable {
@@ -508,7 +554,7 @@ public struct NeighborGuide: Sendable {
         }
         let grades = try await reader.marketIDs(for: Set(ids))
         return Dictionary(uniqueKeysWithValues: matches.map { key, detail in
-            (key, detail.visit(names: titles, marketIDs: grades))
+            (key, detail.visit(names: titles, marketIDs: grades, language: language))
         })
     }
 
@@ -704,7 +750,7 @@ public struct NeighborGuide: Sendable {
         }
         var visit = entry.visit(names: names, marketIDs: try await reader.marketIDs(for: Set(ids)), candidates: candidates.map { id in
             Candidate(id: id, title: names[id] ?? id, reaction: reactions[id], traits: traits[id] ?? [])
-        })
+        }, language: language)
         visit.giftSources = giftSources
         return visit
     }

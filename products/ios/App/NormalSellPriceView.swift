@@ -94,9 +94,9 @@ private struct NormalSellPriceView: View {
                 let choices = matches.items.filter { $0.id != lookup?.item.id }
                 if matches.items.isEmpty && lookup == nil {
                     Section {
-                        GuideAnswer("No match in the public item list") {
+                        GuideAnswer("Nothing in the game seems to be called “\(query.trimmingCharacters(in: .whitespacesAndNewlines))”") {
                             let date = index.readAt.formatted(.dateTime.year().month().day().locale(PlayerLanguage.locale))
-                            Text("Item list read on \(date).")
+                            Text("No item in the public list has that name. Another spelling may still find it. List read on \(date).")
                                 .accessibilityIdentifier("normal-sell-list-date")
                         }
                     }
