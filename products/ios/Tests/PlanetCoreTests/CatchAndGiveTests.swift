@@ -1,4 +1,5 @@
 import Foundation
+import MCP
 @testable import PlanetCore
 @testable import PlanetTools
 import XCTest
@@ -123,6 +124,48 @@ private final class CatchCatalogue: URLProtocol, @unchecked Sendable {
 }
 
 final class CatchAndGiveTests: XCTestCase {
+    func testNowUsesTheServerHourAndSaysWhenCreaturesChange() throws {
+        let europe = PlanetReading.Role(uid: "7", server: "os_euro")
+        func ask(_ instant: String, _ more: [String: Value] = [:], role: PlanetReading.Role?) throws -> CatchGuide.Question {
+            try CatchAndGiveLookup.question(["planet_hour": .string("now")].merging(more) { _, new in new }, role: role,
+                                            at: XCTUnwrap(PlanetReading.instant(instant)))
+        }
+        let day = try ask("2026-12-27T11:15:00Z", role: europe)
+        XCTAssertEqual(day.hour, 12)
+        XCTAssertEqual(day.clock?.line(copy: .tool), "It’s 12:15 on the Europe server. The creatures change at 18:00.")
+        let night = try ask("2026-12-27T23:15:00Z", role: europe)
+        XCTAssertEqual(night.hour, 0)
+        XCTAssertEqual(night.clock?.holdsUntil, PlanetReading.instant("2026-12-28T05:00:00Z"))
+        let evening = try ask("2026-12-27T21:15:00Z", role: europe)
+        XCTAssertEqual(evening.clock?.holdsUntil, PlanetReading.instant("2026-12-28T05:00:00Z"))
+        let change = try ask("2026-12-27T17:59:30Z", role: europe)
+        XCTAssertEqual(change.hour, 18)
+        XCTAssertTrue(try XCTUnwrap(change.clock).line(copy: .tool).contains("change during this hour"))
+        XCTAssertEqual(try ask("2026-12-27T11:15:00Z", ["game_server": .string("america")], role: nil).hour, 6)
+        XCTAssertThrowsError(try ask("2026-12-27T11:15:00Z", role: nil))
+        XCTAssertThrowsError(try ask("2026-12-27T11:15:00Z", ["game_server": .string("moon")], role: europe))
+    }
+
+    func testAListWithoutAnHourStaysWholeAndMarksWhatIsNotOut() throws {
+        let table = try JSONDecoder().decode([CatalogueValue].self, from: Data(#"""
+            [{"kind":"critter","id":"critter.1","category":"fish","name":{"eng":"Day Dace"},"spawn":[{"hours":[[6,18]]}]},
+             {"kind":"critter","id":"critter.2","category":"fish","name":{"eng":"Night Eel"},"spawn":[{"hours":[[18,6]]}]},
+             {"kind":"critter","id":"critter.3","category":"fish","name":{"eng":"Any Minnow"},"spawn":[{}]}]
+            """#.utf8))
+        var question = CatchGuide.Question()
+        func away() -> [String] {
+            CatchGuide.answer(question, table: table, plan: nil, skipOnesIHave: false, limit: 20, offset: 0, notice: nil)
+                .rows.filter { !$0.outNow }.map(\.name)
+        }
+        XCTAssertEqual(away(), [])
+        question.clock = .init(.europe, at: try XCTUnwrap(PlanetReading.instant("2026-12-27T23:15:00Z")))
+        XCTAssertEqual(away(), ["Day Dace"])
+        question.clock = .init(.asia, at: try XCTUnwrap(PlanetReading.instant("2026-12-27T23:15:00Z")))
+        XCTAssertEqual(away(), ["Night Eel"])
+        question.hour = 22
+        XCTAssertEqual(away(), [])
+    }
+
     private let role = PlanetReading.Role(uid: "77", server: "fixture")
 
     override func setUp() {

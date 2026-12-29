@@ -36,6 +36,36 @@ public struct BeforeResetGuide: Sendable {
         }
     }
 
+    /// The hour on one game server, and until when the creatures listed for it stay.
+    ///
+    /// Creatures change at 06:00 and 18:00. The public listing doesn't say which side those two hours belong to.
+    public struct Clock: Hashable, Sendable {
+        private static let changes = [6, 18]
+        public let server: Server
+        public let hour: Int
+        public let now: Date
+        public let holdsUntil: Date
+
+        public init(_ server: Server, at now: Date = .now) {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = server.zone
+            let hour = calendar.component(.hour, from: now)
+            let next = Self.changes.contains(hour) ? hour + 1 : Self.changes.first { hour < $0 } ?? Self.changes[0] + 24
+            self.server = server
+            self.hour = hour
+            self.now = now
+            holdsUntil = calendar.startOfDay(for: now).addingTimeInterval(TimeInterval(next * 3600))
+        }
+
+        public func line(copy: AdviceLanguage) -> String {
+            let time = BeforeResetGuide.formatter("HH:mm", zone: server.zone)
+            let (current, end) = (time.string(from: now), time.string(from: holdsUntil))
+            return Self.changes.contains(hour)
+                ? copy.core("It’s %@ on the %@ server. Creatures change during this hour, so check in game.", current, server.displayName)
+                : copy.core("It’s %@ on the %@ server. The creatures change at %@.", current, server.displayName, end)
+        }
+    }
+
     public struct Action: Sendable {
         public let text: String
         public let deadline: Date?
@@ -181,7 +211,7 @@ public struct BeforeResetGuide: Sendable {
         return hoursToday.first { now < $0 } ?? hoursToday[0].addingTimeInterval(day)
     }
 
-    private static func formatter(_ format: String, zone: TimeZone) -> DateFormatter {
+    fileprivate static func formatter(_ format: String, zone: TimeZone) -> DateFormatter {
         let parser = DateFormatter()
         parser.locale = Locale(identifier: "en_US_POSIX")
         parser.calendar = Calendar(identifier: .gregorian)

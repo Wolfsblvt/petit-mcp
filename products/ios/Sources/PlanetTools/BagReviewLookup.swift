@@ -4,7 +4,7 @@ import PlanetCore
 
 enum BagReviewLookup {
     static let earnings = Tool(name: "plan_earn_dough", title: "How do I earn the most Dough tonight?",
-        description: "What sells best right now? Compare spare stock, catches, gathering and cooking. For furniture use find_crafts_from_my_bag with for_dough. Pass minutes, game conditions, language and said_counts by name for this answer only. Season defaults to the current calendar; use year for all seasons. Use keep_in_bag for extra holds by ID. Keep collection needs. Use missing_dough for a date from saved balances. Give dated prices per item, not an evening total.",
+        description: "What sells best right now? Compare spare stock, catches, gathering and cooking. For furniture use find_crafts_from_my_bag with for_dough. Pass minutes, game conditions, language and said_counts by name for this answer only. planet_hour now is the hour on the planet’s game server, or on game_server. Season defaults to the current calendar; use year for all seasons. Use keep_in_bag for extra holds by ID. Keep collection needs. Use missing_dough for a date from saved balances. Give dated prices per item, not an evening total.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "minutes": ["type": "integer", "minimum": 1, "maximum": 1440],
             "missing_dough": ["type": "integer", "minimum": 0],
@@ -12,7 +12,8 @@ enum BagReviewLookup {
             "keep_in_bag": NeighborGiftRoundLookup.reserveSchema,
             "season": ["type": "string", "enum": ["spring", "summer", "autumn", "winter", "year"]],
             "planet_hour": ["oneOf": [["type": "integer", "minimum": 0, "maximum": 23],
-                                     ["type": "string", "description": "Tonight (22) or by day (12)"]]],
+                                     ["type": "string", "description": "Now, tonight (22) or by day (12)"]]],
+            "game_server": BeforeResetLookup.clockFields["game_server"]!,
             "weather": ["type": "string", "enum": ["rain", "snow", "dry"]],
             "galaxy": CatchAndGiveLookup.galaxyField,
             "region": ["type": "string", "enum": ["hexia", "tafa", "starsea"]]
@@ -20,9 +21,9 @@ enum BagReviewLookup {
 
     static func earn(_ args: [String: Value], reader: CatalogueReader, plan: PlayGoals?,
                      shop: HomeShopReading?, priceTime: Date, readings: [PlanetReading] = [],
-                     copy: AdviceLanguage = .tool) async throws
+                     role: PlanetReading.Role? = nil, copy: AdviceLanguage = .tool) async throws
         -> (text: String, plan: DoughPlan) {
-        let conditions: Set<String> = ["language", "season", "planet_hour", "weather", "region", "galaxy"]
+        let conditions: Set<String> = ["language", "season", "planet_hour", "game_server", "weather", "region", "galaxy"]
         guard args.keys.allSatisfy(conditions.union(["minutes", "said_counts", "keep_in_bag", "missing_dough"]).contains) else {
             throw MCPError.invalidParams("Use game conditions, minutes, counts or reserves.")
         }
@@ -33,7 +34,7 @@ enum BagReviewLookup {
             }
             minutes = count
         }
-        var question = try CatchAndGiveLookup.question(args.filter { conditions.contains($0.key) }, plan: plan, readings: readings)
+        var question = try CatchAndGiveLookup.question(args.filter { conditions.contains($0.key) }, plan: plan, readings: readings, role: role)
         question.bestPaidFirst = true
         if copy.usesLocalizedProse { question.language = GameLanguage.selected.rawValue }
         let said = try args["said_counts"].map(PantryLookup.saidStacks) ?? []
@@ -49,7 +50,8 @@ enum BagReviewLookup {
         }
         let report = try await reader.doughPlan(plan: plan, said: said, keep: keep, question: question,
                                                minutes: minutes, shop: shop, priceTime: priceTime, presentation: copy)
-        return ([outlook, report.text].compactMap { $0 }.joined(separator: "\n\n"), report)
+        let text = [question.clock?.line(copy: copy), outlook, report.text].compactMap { $0 }.joined(separator: "\n\n")
+        return (text, report)
     }
 
     static let tool = Tool(name: "review_bag_space", title: "My bag is full. What can I spare?",

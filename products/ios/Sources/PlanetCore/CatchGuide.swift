@@ -88,6 +88,8 @@ public enum CatchGuide {
         public var region: Region?
         public var season: CreatureGuide.Season?
         public var hour: Int?
+        /// The game clock behind “now”. Without an asked hour it marks what isn't out and leaves the list whole.
+        public var clock: BeforeResetGuide.Clock?
         public var weather: CreatureGuide.Weather?
         public var language = "eng"
         public var bestPaidFirst = false
@@ -206,6 +208,7 @@ public enum CatchGuide {
         public let status: Status?
         public let marks: [Mark]
         var displayClues: [(label: String, value: String)] = []
+        var outNow = true
 
         public func clues(copy: AdviceLanguage) -> [(label: String, value: String)] {
             copy.usesLocalizedProse ? displayClues : clues
@@ -224,6 +227,7 @@ public enum CatchGuide {
             if onlyInAskedSeason { head.append(copy.core("only in the asked season")) }
             if onlyAtAskedTime { head.append(copy.core("only at the asked time")) }
             if onlyInAskedWeather { head.append(copy.core("only in the asked weather")) }
+            if !outNow { head.append(copy.core("not out right now")) }
             if let status { head.append(copy.core("you: %@", status.label(copy: copy))) }
             var lines = [head.joined(separator: " · ")]
             // The list by stars starts with the one-star price.
@@ -474,6 +478,11 @@ public enum CatchGuide {
         var candidates: [CatalogueValue] = []
         var away: [String] = []
         var islets = 0
+        let present = question.hour == nil ? question.clock.map { clock in
+            var present = question
+            present.hour = clock.hour
+            return present
+        } : nil
         for creature in creatures {
             let kind = creature["category"]?.string.flatMap { categoryKind[$0] }
             if let asked = question.kind, kind != asked { continue }
@@ -522,7 +531,8 @@ public enum CatchGuide {
                                  }
                              } ?? false,
                              rarity: rarity(of: creature), status: joined.map { _ in status(evidence) }, marks: evidence,
-                             displayClues: clues(creature, language: question.language, copy: .player)))
+                             displayClues: clues(creature, language: question.language, copy: .player),
+                             outNow: present.map { creatureFit(rules, $0) != nil } ?? true))
         }
         let byKind = Dictionary(grouping: found.compactMap(\.kind), by: { $0 }).mapValues(\.count)
         let byFit = question.hasConditions ? Dictionary(grouping: found.compactMap(\.fit), by: { $0 }).mapValues(\.count) : [:]

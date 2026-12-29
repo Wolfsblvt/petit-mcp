@@ -69,6 +69,7 @@ extension CatchGuide.Answer {
         case nil: nil
         }
         if let fit { details.append(.init(fit)) }
+        if !row.outNow { details.append(.init(String(localized: "Not out right now", bundle: .module))) }
         let windows = row.spawnRules.filter { rule in
             guard let object = rule.object, let window = CatchGuide.ruleFit(object, question) else { return false }
             return row.fit == nil || window.fit == row.fit
