@@ -78,7 +78,7 @@ struct MuseumGuideView: View {
             } else if notice == nil { ProgressView("Opening creature directory…") }
             else { Button("Try again") { attempt += 1 } }
         }
-        .searchable(text: $query, prompt: Text("Creature name or ID"))
+        .searchable(text: $query, prompt: Text("Creature name"))
         .onChange(of: query) { _ in visible = 30 }
         .task(id: [String(attempt), gameNames.code]) {
             notice = nil

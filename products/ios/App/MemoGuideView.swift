@@ -40,7 +40,7 @@ struct MemoGuideView: View {
             }
             Section {
                 TextField("Memo or feature title", text: $query)
-                TextField("Neighbor name or ID", text: $neighbor)
+                TextField("Neighbor name", text: $neighbor)
             } footer: {
                 Text(sample ? String(localized: "Sample stories and unlocks for practice.") :
                      String(localized: "Search by game name or English name on your device. Story clues may include later stages. Check your current objective in game."))

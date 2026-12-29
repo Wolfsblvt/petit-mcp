@@ -231,7 +231,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         if action.targetFrame?.isMainFrame == false || (interactive ? providerPage(action.request.url) : cardPage(action.request.url)) {
             decisionHandler(.allow)
         } else {
-            notice = String(localized: "This sign-in page opens outside HoYoLAB or HoYoverse. Choose another sign-in method on the provider page.")
+            notice = String(localized: "This way to sign in opens a page outside HoYoLAB and HoYoverse. Choose another one on the sign-in page.")
             decisionHandler(.cancel)
         }
     }
@@ -249,7 +249,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         if (error as NSError).code != NSURLErrorCancelled {
-            notice = String(localized: "The provider page couldn’t load. Check your connection and reopen the card.")
+            notice = String(localized: "The card page couldn’t load. Check your connection and open the card again.")
         }
     }
 
@@ -258,7 +258,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        notice = String(localized: "The provider page closed. Reopen the card to read it again.")
+        notice = String(localized: "The card page closed. Open the card again to read it.")
     }
 
     private func cardPage(_ url: URL?) -> Bool {
@@ -1062,7 +1062,7 @@ struct PlanetCardSheet: View {
                     catch CardError.differentPlanet { message = String(localized: "This card shows another planet or region. Open the saved planet shown above to refresh it.") }
                     catch CardError.noCard { message = String(localized: "Open the planet you want to save and wait for its card to finish loading.") }
                     catch CardError.cardChanged { message = String(localized: "The open card changed while reading. Review the planet again.") }
-                    catch { message = String(localized: "The provider didn’t return progress for this card. Check your sign-in and try again.") }
+                    catch { message = String(localized: "The card page didn’t show any progress. Check your sign-in and try again.") }
                 }
             }
             .buttonStyle(.borderedProminent)
