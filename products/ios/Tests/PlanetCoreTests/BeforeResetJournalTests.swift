@@ -1,4 +1,5 @@
 import Foundation
+import MCP
 @testable import PlanetCore
 import PlanetTools
 import XCTest
@@ -45,6 +46,45 @@ private final class ResetJournalCatalogue: URLProtocol, @unchecked Sendable {
 
 final class BeforeResetJournalTests: XCTestCase {
     private let role = PlanetReading.Role(uid: "7", server: "fixture")
+
+    func testSnowDistinguishesUnreportedCountsFromAnExplicitZero() throws {
+        let now = try XCTUnwrap(PlanetReading.instant("2026-12-27T04:50:00Z"))
+        let clock = BeforeResetGuide(now: now, server: .europe, localZone: .gmt, reportedReset: nil)
+        let absent = try JSONDecoder().decode(BeforeResetGuide.SnowReport.self, from: Data("{}".utf8))
+        let zero = try JSONDecoder().decode(BeforeResetGuide.SnowReport.self,
+                                            from: Data(#"{"built_this_game_day":3,"free_placements":0}"#.utf8))
+        XCTAssertEqual(clock.snow(absent, observedAt: nil).detail,
+                       "Snowman builds left today · unknown. Free placement space · unknown.")
+        XCTAssertTrue(clock.snow(zero, observedAt: nil).detail.hasPrefix(
+            "Snowman builds left today · 0. Free placement space · 0."))
+        XCTAssertNil(clock.snow(zero, observedAt: nil).action)
+    }
+
+    func testNativeCardReadKeepsTheMCPResultForTheSameHarvest() async throws {
+        let observed = try XCTUnwrap(PlanetReading.instant("2026-12-27T04:50:00Z"))
+        let shop = HomeShopReading(observedAt: observed, endsAt: observed.addingTimeInterval(3600), bids: [])
+        let local = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(),
+                                                      homeShop: shop, samplePrices: true, displayAdviceCards: true)
+        do {
+            let arguments = #"{"harvest":[{"crop":"unknown-fixture","quantity":2}],"home_only":true}"#
+            let catalogue = try await local.catalogue()
+            let native = try await catalogue.reply("get_home_crop_bids", argumentsJSON: arguments)
+            let wire = try await local.client.callTool(name: "get_home_crop_bids",
+                arguments: ["harvest": [["crop": "unknown-fixture", "quantity": 2]], "home_only": true])
+            let text = wire.content.compactMap { content -> String? in
+                if case .text(let text, _, _) = content { return text }
+                return nil
+            }.joined(separator: "\n")
+            XCTAssertEqual(native.text, text)
+            XCTAssertEqual(native.cards.count, 1)
+            XCTAssertEqual(native.displayCards.count, 1)
+            XCTAssertNil(native.displayCards.first?.figure)
+            await local.close()
+        } catch {
+            await local.close()
+            throw error
+        }
+    }
 
     func testNativeBeforeResetLimitsSnowmenEvenWithOpenSnowyGround() async throws {
         let now = try XCTUnwrap(PlanetReading.instant("2026-12-27T04:50:00Z"))

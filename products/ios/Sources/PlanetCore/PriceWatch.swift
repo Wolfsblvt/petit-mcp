@@ -20,9 +20,9 @@ public struct PriceWatch: Codable, Equatable, Identifiable, Sendable {
         }
     }
 
-    public func evaluate(_ reading: HomeShopReading, at now: Date) -> Result {
+    public func evaluate(_ reading: HomeShopReading, at now: Date, language: AdviceLanguage = .tool) -> Result {
         guard reading.observedAt <= now, let end = reading.endsAt, now < end else {
-            return Result(reached: false, advice: MarketAdvice("Refresh the shop to check this target."))
+            return Result(reached: false, advice: MarketAdvice(language.core("Refresh the shop to check this target.")))
         }
         let homeRows = reading.bids.filter { $0.itemID == itemID }
         let home = homeRows.allSatisfy { $0.unitPrice == homeRows.first?.unitPrice } ? homeRows.first?.unitPrice : nil
@@ -31,12 +31,12 @@ public struct PriceWatch: Codable, Equatable, Identifiable, Sendable {
         let outsideFilter = board?.leavesAwayBidsUnchecked(for: itemID) == true
         let coverage: String
         if outsideFilter {
-            coverage = "\nThe saved board filter leaves away bids unchecked for this grade."
+            coverage = "\n" + language.core("The saved board filter leaves away bids unchecked for this grade.")
         } else if let saved = reading.board, saved.observedAt > now {
-            coverage = "\nCheck the board observation time before comparing buyers."
+            coverage = "\n" + language.core("Check the board observation time before comparing buyers.")
         } else if board == nil {
-            coverage = reading.board == nil ? "\nNo paired buyer board. Check away bids separately."
-                                            : "\nBoard expired. Read it again before comparing buyers."
+            coverage = "\n" + (reading.board == nil ? language.core("No paired buyer board. Check away bids separately.")
+                : language.core("Board expired. Read it again before comparing buyers."))
         } else {
             coverage = ""
         }
@@ -49,21 +49,23 @@ public struct PriceWatch: Codable, Equatable, Identifiable, Sendable {
             price = home
             code = nil
         } else {
-            return Result(reached: false, advice: MarketAdvice("No confirmed bid for this grade in the saved display." + coverage))
+            return Result(reached: false, advice: MarketAdvice(language.core("No confirmed bid for this grade in the saved display.") + coverage))
         }
         let reached = price >= minimum
-        let below = board == nil || outsideFilter ? "Home below target" : "Below target"
-        let status = reached ? "Target met" : below
-        let buyer = code.map { "buyer " + $0 } ?? "home"
-        var text = "\(status) · \(price) Dough per unit · \(buyer)" + coverage
+        let below = board == nil || outsideFilter ? language.core("Home below target") : language.core("Below target")
+        let status = reached ? language.core("Target met") : below
+        let buyer = code.map { language.core("buyer ") + $0 } ?? language.core("home")
+        var text = language.core("%@ · %@ Dough per unit · %@", status, price, buyer) + coverage
         guard reached, let code else { return Result(reached: reached, advice: MarketAdvice(text), price: price) }
         let backup = buyers.dropFirst().first { $0.unitPrice >= minimum && $0.unitPrice > (home ?? -1) }
-        if let backup { text += "\nBackup buyer \(backup.code) · \(backup.unitPrice) Dough per unit" }
+        if let backup {
+            text += "\n" + language.core("Backup buyer %@ · %@ Dough per unit", backup.code, String(backup.unitPrice))
+        }
         if let home {
-            let comparison = home >= minimum ? "also meets target" : "\(minimum - home) below target"
-            text += "\nHome · \(home) Dough per unit · \(comparison)"
+            let comparison = home >= minimum ? language.core("also meets target") : language.core("%@ below target", minimum - home)
+            text += "\n" + language.core("Home · %@ Dough per unit · %@", String(home), comparison)
         } else {
-            text += "\nNo confirmed home bid for this grade."
+            text += "\n" + language.core("No confirmed home bid for this grade.")
         }
         return Result(reached: true, advice: MarketAdvice(text, visitCode: code, backupVisitCode: backup?.code), price: price)
     }
@@ -101,14 +103,15 @@ public struct PriceNoticeSettings: Sendable {
         self.backgroundChecks = backgroundChecks
     }
 
-    public func message(for watch: PriceWatch, in plan: PlayGoals, at now: Date = .now) -> String {
-        guard plan.notifies(watch) else { return "Notifications off for this watch." }
-        guard allowed else { return "Paused. Allow notifications in iOS Settings." }
+    public func message(for watch: PriceWatch, in plan: PlayGoals, at now: Date = .now,
+                        language: AdviceLanguage = .tool) -> String {
+        guard plan.notifies(watch) else { return language.core("Notifications off for this watch.") }
+        guard allowed else { return language.core("Paused. Allow notifications in iOS Settings.") }
         if let end = plan.notifiedPeriod(for: watch), end > now {
-            return "Alert requested for the period ending " + end.formatted() + "."
+            return language.core("Alert requested for the period ending ") + end.formatted() + "."
         }
-        guard liveChecks else { return "On for manual checks. Live price checks are off in Market." }
-        return backgroundChecks ? "On for live and background checks." : "On while using the app. Background checks are off."
+        guard liveChecks else { return language.core("On for manual checks. Live price checks are off in Market.") }
+        return backgroundChecks ? language.core("On for live and background checks.") : language.core("On while using the app. Background checks are off.")
     }
 
     public static let timing = "Once per price period, when a check finds your price. iOS decides when background checks run. A price can come and go unseen."
@@ -151,16 +154,18 @@ extension HomeShopReading {
     }
 
     /// The caller still checks each exact grade against the display before showing this advice.
-    public func watchLead(at now: Date, minutes: Int?, agenda: PlayAgenda, watches: [PriceWatch] = [], names: GameNames = .init()) -> String? {
+    public func watchLead(at now: Date, minutes: Int?, agenda: PlayAgenda, watches: [PriceWatch] = [],
+                          names: GameNames = .init(), language: AdviceLanguage = .tool) -> String? {
         let travel = watches.contains { $0.evaluate(self, at: now).advice.visitCode != nil }
         guard observedAt <= now, let deadline = travel ? comparisonEnd : endsAt, now < deadline else { return nil }
         if let crossing = watchCheckpoints(for: agenda, deadline: deadline).first(where: { now >= $0.start }) {
-            return "Check the bid before “\(names.goal(crossing.goal))”. Based on your estimates, it would expire by the time you finish that goal."
+            let goal = language == .player ? names.playerGoal(crossing.goal) : names.goal(crossing.goal)
+            return language.core("Check the bid before “%@”. Based on your estimates, it would expire by the time you finish that goal.", goal)
         }
         if let start = watchPriorityStart(minutes: minutes, deadline: deadline), now >= start {
-            return "Check the bid first. This price period ends during your visit."
+            return language.core("Check the bid first. This price period ends during your visit.")
         }
-        if agenda.selected.isEmpty { return "Check the bid first. A price target has been met." }
+        if agenda.selected.isEmpty { return language.core("Check the bid first. A price target has been met.") }
         return nil
     }
 
@@ -172,16 +177,22 @@ extension HomeShopReading {
         }
     }
 
-    public func watchReport(_ watches: [PriceWatch], at now: Date, matchesOnly: Bool = false, names: GameNames = .init()) -> String {
+    public func watchReport(_ watches: [PriceWatch], at now: Date, matchesOnly: Bool = false,
+                            names: GameNames = .init(), language: AdviceLanguage = .tool) -> String {
         let lines = watches.compactMap { watch -> String? in
-            let result = watch.evaluate(self, at: now)
+            let result = watch.evaluate(self, at: now, language: language)
             if matchesOnly && !result.reached { return nil }
-            return names.watch(watch) + "\n" + result.advice.text
+            let label = language == .player
+                ? language.core("%@ [%@] · target %@ Dough per unit",
+                                names.playerMarket(watch.itemID, fallback: watch.name), watch.itemID, String(watch.minimum))
+                : names.watch(watch)
+            return label + "\n" + result.advice.text
         }
-        guard !lines.isEmpty else { return matchesOnly ? "" : "No price watches saved on this device." }
-        var report = ["Starmigo home shop · \(observedAt.ISO8601Format()) · \(period(at: now))"]
-        if let endsAt { report.append("Period ends: " + endsAt.ISO8601Format()) }
-        report.append(board?.coverage ?? "Home bids only. No buyer board saved with this display.")
-        return (report + lines + ["Check the bid in game. This shop has no planet ID."]).joined(separator: "\n")
+        guard !lines.isEmpty else { return matchesOnly ? "" : language.core("No price watches saved on this device.") }
+        var report = [language.core("Starmigo home shop · %@ · %@", observedAt.ISO8601Format(), period(at: now, language: language))]
+        if let endsAt { report.append(language.core("Period ends: %@",
+                                                    endsAt.ISO8601Format())) }
+        report.append(board?.coverage(language: language) ?? language.core("Home bids only. No buyer board saved with this display."))
+        return (report + lines + [language.core("Check the bid in game. This shop has no planet ID.")]).joined(separator: "\n")
     }
 }

@@ -44,7 +44,7 @@ struct AnswerCardView: View {
 
     /// Callable off the main actor: a saved page and a copied card use the same dates as the card.
     nonisolated static func readable(_ date: Date) -> String {
-        date.formatted(date: .abbreviated, time: .shortened)
+        date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(PlayerLanguage.locale))
     }
 
     private func shown(_ line: String) -> String { AnswerCard.reading(line, date: Self.readable) }
@@ -74,7 +74,9 @@ struct AnswerCardView: View {
         // The slip is paper in both appearances, like the harvest receipt.
         .environment(\.colorScheme, .light)
         .contextMenu {
-            Button("Copy this card") { UIPasteboard.general.string = card.plainText(date: Self.readable) }
+            let text = card.plainText(date: Self.readable, language: .player)
+            Button("Copy this card") { UIPasteboard.general.string = text }
+            ShareLink(item: text)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("answer-card-" + card.kind.rawValue)
@@ -159,15 +161,16 @@ struct AnswerCardView: View {
             // The figure above and the line below say the same in words.
             .accessibilityHidden(true)
         }
-        if minutes.balance != nil || minutes.untimedNote != nil {
+        let balance = minutes.balance(language: .player)
+        if balance != nil || minutes.untimedNote != nil {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    if let balance = minutes.balance { Text(balance) }
-                    if minutes.balance != nil, minutes.untimedNote != nil { Text("·").accessibilityHidden(true) }
+                    if let balance { Text(balance) }
+                    if balance != nil, minutes.untimedNote != nil { Text("·").accessibilityHidden(true) }
                     untimedLegend(minutes)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    if let balance = minutes.balance { Text(balance) }
+                    if let balance { Text(balance) }
                     untimedLegend(minutes).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -176,7 +179,7 @@ struct AnswerCardView: View {
     }
 
     @ViewBuilder private func untimedLegend(_ minutes: AnswerCard.Minutes) -> some View {
-        if let note = minutes.untimedNote {
+        if let note = minutes.untimedNote(language: .player) {
             Label {
                 Text(note)
             } icon: {
@@ -367,7 +370,7 @@ struct AnswerCardView: View {
                         Circle().strokeBorder(HarvestSlipPalette.ink.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [3, 2.5]))
                     }
                 }
-                .accessibilityLabel(timed ? "Step \(step)" : "Step \(step), no time estimate")
+                .accessibilityLabel(timed ? String(localized: "Step \(step)", locale: PlayerLanguage.locale) : String(localized: "Step \(step), no time estimate", locale: PlayerLanguage.locale))
         } else {
             switch row.mark {
             case .ready:
@@ -389,7 +392,8 @@ struct AnswerCardView: View {
 
     private func detailLine(_ detail: AnswerCard.Detail) -> String {
         guard let counted = detail.counted else { return shown(detail.text) }
-        return shown(detail.text) + " · counted " + counted.formatted(.relative(presentation: .named))
+        let age = counted.formatted(.relative(presentation: .named).locale(PlayerLanguage.locale))
+        return String(localized: "\(shown(detail.text)) · counted \(age)")
     }
 
     private var cautions: some View {
@@ -414,7 +418,7 @@ struct AnswerCardView: View {
         VStack(alignment: .leading, spacing: 2) {
             ForEach(Array(card.evidence.enumerated()), id: \.offset) { _, item in
                 if let date = item.date {
-                    Text("\(item.label) · \(date.formatted(.relative(presentation: .named))) · \(Self.readable(date))")
+                    Text("\(item.label) · \(date.formatted(.relative(presentation: .named).locale(PlayerLanguage.locale))) · \(Self.readable(date))")
                 } else {
                     Text("\(item.label) · date unknown")
                 }
@@ -468,9 +472,9 @@ struct AnswerCardView: View {
     @ViewBuilder private func actionView(_ action: AnswerCard.Action, label: Color) -> some View {
         switch action {
         case .copyBuyerCode(let code):
-            copyButton(code, title: "Copy Star Code", confirmation: "Star Code copied", label: label)
+            copyButton(code, title: String(localized: "Copy Star Code"), confirmation: String(localized: "Star Code copied"), label: label)
         case .copyBackupCode(let code):
-            copyButton(code, title: "Copy backup Star Code", confirmation: "Backup Star Code copied", label: label)
+            copyButton(code, title: String(localized: "Copy backup Star Code"), confirmation: String(localized: "Backup Star Code copied"), label: label)
         case .openMarket:
             NavigationLink { HomeShopView() } label: { Text("Open home crop bids").foregroundStyle(label) }
         case .countBag:

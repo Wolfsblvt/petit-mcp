@@ -64,7 +64,7 @@ enum CookingLookup {
     static let tools = [record, list, forget, plan, quest]
 
     static func run(_ name: String, args: [String: Value], journal: PlayGoalJournal,
-                    scope: PlayGoalScope, recipes: RecipeGuide) async throws -> String {
+                    scope: PlayGoalScope, recipes: RecipeGuide, showTranslation: Bool) async throws -> (text: String, display: String?) {
         guard scope.role != nil else { throw MCPError.invalidParams("Open the planet whose cooking progress you want to use.") }
         switch name {
         case record.name:
@@ -76,21 +76,35 @@ enum CookingLookup {
             }
             do {
                 let accepted = try await journal.recordCooking(report, correct: correct, in: scope)
-                return accepted ? "Saved cooking report \(report.reportID) · \(report.observedAt)." :
-                    "A different report has ID \(report.reportID). Read it first, then use correct after confirmation to replace it."
+                func receipt(copy: AdviceLanguage) -> String {
+                    let date = report.instant.map { copy.usesLocalizedProse ? copy.stamp($0) : report.observedAt } ?? report.observedAt
+                    return accepted ? copy.tools("Saved cooking report %@ · %@.", report.reportID, date) :
+                        copy.tools("A different report has ID %@. Read it first, then use correct after confirmation to replace it.", report.reportID)
+                }
+                return (receipt(copy: .tool), showTranslation ? receipt(copy: .player) : nil)
             } catch let error as CookingReportError { throw MCPError.invalidParams(error.localizedDescription) }
         case list.name:
             guard args.isEmpty else { throw MCPError.invalidParams("Open this planet to list its saved reports.") }
             let reports = try await journal.read(scope).cookingReports.sorted { $0.reportID < $1.reportID }
-            if reports.isEmpty { return "No cooking reports saved for this planet." }
+            if reports.isEmpty {
+                func empty(copy: AdviceLanguage) -> String { copy.tools("No cooking reports saved for this planet.") }
+                return (empty(copy: .tool), showTranslation ? empty(copy: .player) : nil)
+            }
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            return String(decoding: try encoder.encode(reports), as: UTF8.self)
+            let text = String(decoding: try encoder.encode(reports), as: UTF8.self)
+            guard showTranslation else { return (text, nil) }
+            let names = await recipes.displayNames()
+            return (text, reports.map { $0.playerSummary(names: names) }.joined(separator: "\n\n"))
         case forget.name:
             guard args.count == 1, case .string(let id) = args["report_id"], CookingReport.validID(id) else {
                 throw MCPError.invalidParams("Supply the saved cooking report ID.")
             }
-            return try await journal.forgetCooking(id, in: scope) ? "Forgot cooking report \(id)." : "No cooking report has ID \(id)."
+            let removed = try await journal.forgetCooking(id, in: scope)
+            func receipt(copy: AdviceLanguage) -> String {
+                removed ? copy.tools("Forgot cooking report %@.", id) : copy.tools("No cooking report has ID %@.", id)
+            }
+            return (receipt(copy: .tool), showTranslation ? receipt(copy: .player) : nil)
         case plan.name:
             let args = BeforeResetLookup.homeClock(args, role: scope.role)
             guard args.keys.allSatisfy({ ["game_day", "clock", "target_level", "set_aside", "offset",
@@ -120,13 +134,25 @@ enum CookingLookup {
             let page = try await recipes.cookingProgressPage(in: named, gameDay: day, target: target,
                                                            reserving: reserves(args), offset: offset, clock: clock,
                                                            previousGameDayStart: previousDay)
-            guard let next = page.nextOffset else { return noted(page.text, note) }
+            let display: String?
+            if showTranslation {
+                let language = GameLanguage.selected.rawValue
+                let (playerPlan, playerNote) = await recipes.naming(saved, language: language, copy: .player)
+                let playerClock = clock.map { BeforeResetGuide(now: $0.now, server: $0.server, localZone: $0.localZone,
+                    reportedReset: $0.usedReportedReset ? $0.reset : nil, language: .player) }
+                let shown = try? await recipes.cookingProgressPage(in: playerPlan, gameDay: day, target: target,
+                    reserving: reserves(args), offset: offset, clock: playerClock, previousGameDayStart: previousDay,
+                    language: language, copy: .player)
+                try Task.checkCancellation()
+                display = shown.map { noted($0.text, playerNote) }
+            } else { display = nil }
+            guard let next = page.nextOffset else { return (noted(page.text, note), display) }
             var continuation: [String: Value] = ["offset": .int(next)]
             if let dayStart = page.gameDayStart {
                 continuation["previous_game_day_start"] = .string(PlanetReading.exportTimestamp(dayStart))
             }
             let fields = String(decoding: try JSONEncoder().encode(continuation), as: UTF8.self)
-            return noted(page.text, note) + "\n\nFor more recipes, reuse these fields with the same plan inputs.\n" + fields
+            return (noted(page.text, note) + "\n\nFor more recipes, reuse these fields with the same plan inputs.\n" + fields, display)
         case quest.name:
             guard args.keys.allSatisfy({ ["dish_clue", "memo_query", "ingredient_clue", "language", "ingredient_grade", "set_aside", "order_reward_dough", "chef_level"].contains($0) }),
                   let clue = try optionalLabel(args, "dish_clue") else {
@@ -160,7 +186,14 @@ enum CookingLookup {
                                                     ingredients: ingredients, language: CatalogueLanguage.read(args["language"]),
                                                     ingredientGrade: optionalLabel(args, "ingredient_grade"), reward: reward,
                                                     chefLevel: statedLevel, in: named, reserving: reserves(args))
-            return noted(answer, note)
+            guard showTranslation else { return (noted(answer, note), nil) }
+            let language = GameLanguage.selected.rawValue
+            let (playerPlan, playerNote) = await recipes.naming(saved, language: language, copy: .player)
+            let shown = try? await recipes.questDish(clue, memoQuery: optionalLabel(args, "memo_query"),
+                ingredients: ingredients, language: language, ingredientGrade: optionalLabel(args, "ingredient_grade"),
+                reward: reward, chefLevel: statedLevel, in: playerPlan, reserving: reserves(args), copy: .player)
+            try Task.checkCancellation()
+            return (noted(answer, note), shown.map { noted($0, playerNote) })
         default: throw MCPError.invalidParams("Unknown cooking operation.")
         }
     }

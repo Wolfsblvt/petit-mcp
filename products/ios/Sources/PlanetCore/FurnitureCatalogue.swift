@@ -39,6 +39,16 @@ public struct FurniturePrice: Sendable {
         return line
     }
 
+    func presentation(copy: AdviceLanguage) -> String {
+        let amount = self.amount.formatted(.number.locale(PlayerLanguage.locale))
+        var lines = [copy.core("%@ %@ each", amount, unit)]
+        if temporary { lines.append(copy.core("Temporary offer · check in game")) }
+        if let restocks { lines.append(restocks) }
+        if let level, level > 1 { lines.append(copy.core("Shop level %@", level)) }
+        if let limit, limit > 0 { lines.append(copy.core("Up to %@ per purchase", limit)) }
+        return lines.joined(separator: " · ")
+    }
+
     static func read(_ table: CatalogueValue, language: String = "eng") -> [String: [FurniturePrice]] {
         var prices: [String: [FurniturePrice]] = [:]
         for listing in ShopListing.read(table, language: language) {

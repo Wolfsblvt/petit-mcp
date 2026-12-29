@@ -23,7 +23,7 @@ enum DecoratingLookup {
             "pieces": list(60), "have": list(60), "home_rating": ["type": "boolean"]
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func run(_ args: [String: Value], reader: CatalogueReader) async throws -> String {
+    static func run(_ args: [String: Value], reader: CatalogueReader, copy: AdviceLanguage = .tool) async throws -> String {
         guard args.keys.allSatisfy(["language", "feel", "place", "colors", "materials", "kinds", "max_size", "budget",
                                    "set_name", "pieces", "have", "home_rating"].contains) else {
             throw MCPError.invalidParams("Use the decorating fields listed by plan_decorating.")
@@ -44,7 +44,8 @@ enum DecoratingLookup {
             return try array.map { try text($0, field: key) }
         }
         var question = DecoratingGuide.Question()
-        question.language = try CatalogueLanguage.read(args["language"])
+        let requestedLanguage = try CatalogueLanguage.read(args["language"])
+        question.language = copy.usesLocalizedProse ? GameLanguage.selected.rawValue : requestedLanguage
         if let value = args["feel"] { question.feel = try text(value, field: "feel", limit: 2000) }
         if let value = args["set_name"] { question.setName = try text(value, field: "set_name") }
         if let value = args["place"] {
@@ -79,6 +80,6 @@ enum DecoratingLookup {
         guard question.setTraits(colors: colors, materials: materials) else {
             throw MCPError.invalidParams("Use catalogue colours and materials such as brown, wood or natural-fiber.")
         }
-        return try await DecoratingGuide.report(question, using: reader)
+        return try await DecoratingGuide.report(question, using: reader, copy: copy)
     }
 }

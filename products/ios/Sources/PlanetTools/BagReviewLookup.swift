@@ -19,7 +19,8 @@ enum BagReviewLookup {
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func earn(_ args: [String: Value], reader: CatalogueReader, plan: PlayGoals?,
-                     shop: HomeShopReading?, priceTime: Date, readings: [PlanetReading] = []) async throws
+                     shop: HomeShopReading?, priceTime: Date, readings: [PlanetReading] = [],
+                     copy: AdviceLanguage = .tool) async throws
         -> (text: String, plan: DoughPlan) {
         let conditions: Set<String> = ["language", "season", "planet_hour", "weather", "region", "galaxy"]
         guard args.keys.allSatisfy(conditions.union(["minutes", "said_counts", "keep_in_bag", "missing_dough"]).contains) else {
@@ -34,6 +35,7 @@ enum BagReviewLookup {
         }
         var question = try CatchAndGiveLookup.question(args.filter { conditions.contains($0.key) }, plan: plan, readings: readings)
         question.bestPaidFirst = true
+        if copy.usesLocalizedProse { question.language = GameLanguage.selected.rawValue }
         let said = try args["said_counts"].map(PantryLookup.saidStacks) ?? []
         let keep = try NeighborGiftRoundLookup.reserves(args["keep_in_bag"])
         var outlook: String?
@@ -41,10 +43,12 @@ enum BagReviewLookup {
             guard case .int(let amount) = value, amount >= 0 else {
                 throw MCPError.invalidParams("Give a nonnegative whole Dough amount.")
             }
-            outlook = DoughOutlook(counts: plan?.doughCounts ?? [], missing: amount).report
+            let unit = copy.usesLocalizedProse ? GameMoney.name("Dough", language: question.language) : "Dough"
+            outlook = DoughOutlook(counts: plan?.doughCounts ?? [], missing: amount,
+                                  currency: unit, dateLabel: copy.stamp, copy: copy).report
         }
         let report = try await reader.doughPlan(plan: plan, said: said, keep: keep, question: question,
-                                               minutes: minutes, shop: shop, priceTime: priceTime)
+                                               minutes: minutes, shop: shop, priceTime: priceTime, presentation: copy)
         return ([outlook, report.text].compactMap { $0 }.joined(separator: "\n\n"), report)
     }
 

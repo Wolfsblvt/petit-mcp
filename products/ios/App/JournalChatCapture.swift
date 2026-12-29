@@ -102,8 +102,8 @@ struct WriteAlongSwitch: View {
             if failed {
                 Button("Couldn’t check this setting. Try again") { Task { await load() } }
             } else if let writing {
-                Text(writing ? "Sprout can save milestones from pictures you send to this journal."
-                             : "Sprout only saves when you ask.")
+                Text(writing ? String(localized: "Sprout can save milestones from pictures you send to this journal.")
+                             : String(localized: "Sprout only saves when you ask."))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -187,7 +187,7 @@ struct JournalChatCapture: View {
             if let receipt {
                 Text("Saved on this device").font(.footnote).foregroundStyle(.secondary)
                 shortActions {
-                    Button("Open saved page · " + receipt.recordedAt.formatted(date: .omitted, time: .shortened)) {
+                    Button("Open saved page · \(receipt.recordedAt.formatted(date: .omitted, time: .shortened))") {
                         reviewing = true
                     }
                     Button("Undo", role: .destructive) { undo(receipt) }
@@ -235,7 +235,7 @@ struct JournalChatCapture: View {
 
     @ViewBuilder private var actions: some View {
         if selected == nil && catalogue != nil {
-            Button(MemoryBook.requestsMemory(words) ? "Send and save" : sendTitle) {
+            Button(MemoryBook.requestsMemory(words) ? String(localized: "Send and save") : sendTitle) {
                 if MemoryBook.requestsMemory(words) { remember(fromChat: true) }
                 else { send() }
             }.disabled(empty)
@@ -252,7 +252,7 @@ struct JournalChatCapture: View {
         }
         PhotosPicker("Picture", selection: $selected, matching: .images, preferredItemEncoding: .current)
         if (catalogue == nil || !MemoryBook.requestsMemory(words)) && !MemoryBook.declinesMemory(words) {
-            Button(busy ? "Saving…" : "Remember this") { remember() }
+            Button(busy ? String(localized: "Saving…") : String(localized: "Remember this")) { remember() }
                 .disabled(loading || selected != loaded || (empty && photo == nil))
         }
     }

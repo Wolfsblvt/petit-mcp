@@ -15,7 +15,7 @@ struct CropGradePicker: View {
             if let grades {
                 let matches = CropGrade.matches(grades, query: query)
                 if matches.isEmpty {
-                    Text(grades.isEmpty ? "The catalogue has no identifiable harvest grades." : "No crop matches this search.")
+                    Text(grades.isEmpty ? String(localized: "The catalogue has no identifiable harvest grades.") : String(localized: "No crop matches this search."))
                 }
                 ForEach(matches) { grade in
                     Button {

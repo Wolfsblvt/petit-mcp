@@ -3,6 +3,31 @@ import Foundation
 import XCTest
 
 final class GameLanguageTests: XCTestCase {
+    func testAdviceSubstitutesPlayerTextOnceAndKeepsEnglishToolCopy() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".bundle")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let info = ["CFBundleIdentifier": "test.AdviceLanguage", "CFBundlePackageType": "BNDL",
+                    "CFBundleDevelopmentRegion": "en"]
+        let manifest = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+        try manifest.write(to: directory.appendingPathComponent("Info.plist"))
+        let key = "%@ costs %@ Dough"
+        let strings = [key: "%2$@ Moneten für %1$@"]
+        let data = try PropertyListSerialization.data(fromPropertyList: strings, format: .xml, options: 0)
+        try data.write(to: directory.appendingPathComponent("Localizable.strings"))
+        let bundle = try XCTUnwrap(Bundle(path: directory.path))
+        let name = "Teich %@ und 100%"
+        XCTAssertEqual(AdviceLanguage.player.message(key, [name, 0], in: bundle), "0 Moneten für " + name)
+        XCTAssertEqual(AdviceLanguage.tool.message(key, [name, 0], in: bundle), name + " costs 0 Dough")
+    }
+
+    func testPlayerCropLabelsComeFromThePublicCatalogueIndex() throws {
+        let catalogue = try names()
+        XCTAssertEqual(catalogue.playerCropLabel("Moonberry"), "Mondbeere")
+        XCTAssertNotEqual(catalogue.playerCropLabel("Pear"), "Pear")
+        XCTAssertTrue(catalogue.playerCropLabel("Pear").hasPrefix("Pear ("))
+    }
+
     func testFirstSupportedDeviceLanguageAndChineseScript() {
         XCTAssertEqual(GameLanguage.preferred(["nl-NL", "de-AT"]), .deu)
         XCTAssertEqual(GameLanguage.preferred(["zh-Hant-CN"]), .cht)
@@ -159,5 +184,17 @@ final class GameLanguageTests: XCTestCase {
         XCTAssertEqual(plan.collectionNotes, [found])
         XCTAssertEqual(found.note, "After dark")
         XCTAssertEqual(found.portableEntryID, "critter.4")
+    }
+
+    func testPublishedTimesReadNaturallyAndKeepTheServersClock() {
+        let german = Locale(identifier: "de_DE"), english = Locale(identifier: "en_US")
+        let home = PlayerLanguage.publishedTime("2026-12-27T06:00:00", locale: german)
+        XCTAssertTrue(home.hasPrefix("27. Dez. 2026") && home.hasSuffix("06:00"), home)
+        let american = PlayerLanguage.publishedTime("2027-01-03 05:59:59", locale: english)
+        XCTAssertTrue(american.contains("Jan 3, 2027") && american.contains("5:59"), american)
+        XCTAssertEqual(PlayerLanguage.publishedTime("2026-12-28", locale: english), "Dec 28, 2026")
+        for untouched in ["2026-12-27 06:00:00+08:00", "To be announced", "2026-02-30", ""] {
+            XCTAssertEqual(PlayerLanguage.publishedTime(untouched, locale: german), untouched)
+        }
     }
 }

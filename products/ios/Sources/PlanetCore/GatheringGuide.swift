@@ -12,7 +12,17 @@ public struct GatheringGuide: Sendable {
     public let shopping: Shopping?
     public let otherClues: [String]
     public let source: String
-    public let reminder = "Check your bag first. Each line is a gap in the recorded counts. Choose among alternatives for the same slot. Check access and availability in game."
+    public let reminder: String
+    private let copy: AdviceLanguage
+
+    init(stops: [Stop], shopping: Shopping?, otherClues: [String], source: String, copy: AdviceLanguage) {
+        self.stops = stops
+        self.shopping = shopping
+        self.otherClues = otherClues
+        self.source = source
+        self.copy = copy
+        reminder = copy.core("Check your bag first. Each line is a gap in the recorded counts. Choose among alternatives for the same slot. Check access and availability in game.")
+    }
 
     public var report: String {
         var lines = [source, reminder]
@@ -21,7 +31,7 @@ public struct GatheringGuide: Sendable {
             lines.append(stop.name)
             lines += stop.options
         }
-        if !otherClues.isEmpty { lines += ["Other sources and items to check"] + otherClues }
+        if !otherClues.isEmpty { lines += [copy.core("Other sources and items to check")] + otherClues }
         return lines.joined(separator: "\n")
     }
 
@@ -29,11 +39,13 @@ public struct GatheringGuide: Sendable {
     public struct Shopping: Sendable {
         public let lines: [String]
         public let subtotal: Int
-        public var title: String { "Glenn’s Goods · \(subtotal) Dough estimate" }
-        public let reminder = "Only the items listed here are priced. Confirm grades, prices and stock in game."
+        public var title: String { copy.core("Glenn’s Goods · %@ %@ estimate", subtotal, currency) }
+        private let currency: String
+        private let copy: AdviceLanguage
+        public let reminder: String
         fileprivate let included: Set<Int>
 
-        fileprivate init?(gaps: [RecipePacking.Gap], items: [String: PlaceEntry]) {
+        fileprivate init?(gaps: [RecipePacking.Gap], items: [String: PlaceEntry], copy: AdviceLanguage, names: GameNames) {
             var quantities: [String: Int] = [:]
             var included = Set<Int>()
             for (index, gap) in gaps.enumerated() {
@@ -46,6 +58,7 @@ public struct GatheringGuide: Sendable {
                 included.insert(index)
             }
             guard !quantities.isEmpty else { return nil }
+            let currency = GameMoney.name("Dough", language: copy == .player ? names.code : "eng")
             var lines: [String] = []
             var total = 0
             for (id, count) in quantities.sorted(by: { $0.key < $1.key }) {
@@ -54,12 +67,16 @@ public struct GatheringGuide: Sendable {
                 let (sum, sumOverflow) = total.addingReportingOverflow(cost)
                 guard !overflow, !sumOverflow else { return nil }
                 total = sum
-                let unit = count > 1 ? " at \(price) Dough each" : ""
-                lines.append("\(count) × \(item.name?.eng ?? id)\(unit) · \(cost) Dough")
+                let unit = count > 1 ? copy.core(" at %@ %@ each", price, currency) : ""
+                let label = copy == .player ? names.playerName(id, fallback: item.name?.eng ?? id) : item.name?.eng ?? id
+                lines.append(copy.core("%@ × %@%@ · %@ %@", count, label, unit, cost, currency))
             }
             self.lines = lines
             self.subtotal = total
             self.included = included
+            self.copy = copy
+            self.currency = currency
+            reminder = copy.core("Only the items listed here are priced. Confirm grades, prices and stock in game.")
         }
     }
 }
@@ -127,7 +144,8 @@ extension RecipeGuide {
     }
 
     /// Group interchangeable choices by requirement, so two substitutes never count as two needs.
-    public func gathering(for packing: RecipePacking, sample: Bool = false) async throws -> GatheringGuide {
+    public func gathering(for packing: RecipePacking, sample: Bool = false, copy: AdviceLanguage = .tool,
+                          names: GameNames = .init()) async throws -> GatheringGuide {
         let itemIDs = Set(packing.gaps.flatMap { $0.slot.gatheringChoices.map(\.id) }.filter(Self.isGatheringItemID))
         let items: [String: PlaceEntry]
         if sample {
@@ -142,17 +160,19 @@ extension RecipeGuide {
                 items[item.id]?.methods.joined(separator: " · ") ?? ""
             }
             return groups.keys.sorted().map { method in
-                let names = (groups[method] ?? []).map(\.name).joined(separator: " or ")
+                let names = (groups[method] ?? []).map { item in
+                    copy == .player ? names.playerName(item.id, fallback: item.name) : item.name
+                }.joined(separator: copy.core(" or "))
                 return method.isEmpty ? names : names + " (" + method + ")"
-            }.joined(separator: " or ")
+            }.joined(separator: copy.core(" or "))
         }
         var options: [String: [String]] = [:]
         var other: [String] = []
-        let shopping = GatheringGuide.Shopping(gaps: packing.gaps, items: items)
+        let shopping = GatheringGuide.Shopping(gaps: packing.gaps, items: items, copy: copy, names: names)
         for (index, gap) in packing.gaps.enumerated() {
             // A full ingredient group can hold dozens of items. Show the card's own examples and count the rest.
             let more = gap.slot.choices.count - gap.slot.gatheringChoices.count
-            let label = "\(gap.goal) · \(gap.remaining) × \(gap.slot.label)" + (more > 0 ? " (\(more) more items fit)" : "")
+            let label = "\(gap.goal) · \(gap.remaining) × \(gap.slot.label)" + (more > 0 ? copy.core(" (%@ more items fit)", more) : "")
             var byPlace: [String: [RecipeIngredient]] = [:]
             var unplaced: [RecipeIngredient] = []
             for choice in gap.slot.gatheringChoices {
@@ -169,23 +189,24 @@ extension RecipeGuide {
                 other.append(label + " — " + summary(unplaced))
             }
         }
-        let names = try await placeNames(Set(options.keys), sample: sample)
+        let stopNames = try await placeNames(Set(options.keys), sample: sample)
         var stops: [GatheringGuide.Stop] = []
         for (id, lines) in options {
-            stops.append(GatheringGuide.Stop(id: id, name: names[id] ?? id, options: lines))
+            stops.append(GatheringGuide.Stop(id: id, name: stopNames[id] ?? id, options: lines))
         }
         stops.sort { a, b in
             if a.options.count != b.options.count { return a.options.count > b.options.count }
             return a.id < b.id
         }
         return GatheringGuide(stops: stops, shopping: shopping, otherClues: other,
-                              source: sample ? "Sample gathering places" : "Miracle Parade · possible locations")
+                              source: sample ? copy.core("Sample gathering places") : copy.core("Miracle Parade · possible locations"), copy: copy)
     }
 
     /// Compare desired final quantities with one planet's saved ingredient and exact-grade counts.
     /// Keep a count that needs checking distinct from a definite shortage.
     public func gathering(targets: [String: Int], in plan: PlayGoals, sample: Bool = false,
-                          names: [String: String] = [:]) async throws -> String {
+                          names: [String: String] = [:], gameNames: GameNames = .init(),
+                          copy: AdviceLanguage = .tool) async throws -> String {
         let now = Date.now
         let targets = targets.filter { Self.isGatheringItemID($0.key) && $0.value > 0 }
         var savedLinks: [String: Set<String>] = [:]
@@ -236,76 +257,82 @@ extension RecipeGuide {
                 }
             }
         }
-        var lines = [sample ? "Sample gathering trip" : "Gathering trip · saved ingredient counts"]
+        var lines = [sample ? copy.core("Sample gathering trip") : copy.core("Gathering trip · saved ingredient counts")]
         var stops: [String: (needed: [String], check: [String])] = [:]
         let catalogueItems = items
         async let giftariumRead = furnitureOffers(.giftarium, items: catalogueItems)
         async let glennRead = furnitureOffers(.glenn, items: catalogueItems)
         let (giftarium, glenn) = try await (giftariumRead, glennRead)
+        let vouchers = copy == .player ? GameMoney.name("Omni-Voucher", language: gameNames.code) : "Omni-Vouchers"
+        let dough = GameMoney.name("Dough", language: gameNames.code)
         var voucherPieces: [(price: Int, quantity: Int, unchecked: Bool)] = []
         for (id, target) in targets.sorted(by: { $0.key < $1.key }) {
             let item = items[id]
             let count = counts[id]
             let name = item?.name?.eng ?? names[id] ?? count?.name ?? id
-            let label = name == id ? id : "\(name) [\(id)]"
+            let title = copy == .player ? gameNames.playerName(id, fallback: name) : name
+            let label = title == id ? id : "\(title) [\(id)]"
             var shortage: Int?
             if let count {
-                let evidence = "\(count.quantity) counted · \(count.sourceLabel) · \(count.observedAt.ISO8601Format())"
-                if let warning = plan.countWarning(count, ingredientID: id, ingredientName: name, at: now) {
-                    lines.append("\(label) · target \(target) · \(evidence) · \(warning)")
+                let evidence = copy.core("%@ counted · %@ · %@", count.quantity, count.sourceLabel(copy: copy), copy.stamp(count.observedAt))
+                if let warning = plan.countWarning(count, ingredientID: id, ingredientName: name, at: now, copy: copy) {
+                    lines.append(copy.core("%@ · target %@ · %@ · %@", label, target, evidence, warning))
                 } else if needsName.contains(id), name == id {
-                    lines.append("\(label) · target \(target) · \(evidence) · Check the item name against the later gift before using this count.")
+                    lines.append(copy.core("%@ · target %@ · %@ · Check the item name against the later gift before using this count.", label, target, evidence))
                 } else {
                     let short = max(0, target - max(0, count.quantity))
-                    lines.append("\(label) · target \(target) · \(evidence) · \(short == 0 ? "covered by saved count" : "gather \(short)")")
+                    let action = short == 0 ? copy.core("covered by saved count") : copy.core("gather %@", short)
+                    lines.append(copy.core("%@ · target %@ · %@ · %@", label, target, evidence, action))
                     shortage = short
                 }
             } else {
-                lines.append("\(label) · target \(target) · No saved count. Check bag first.")
+                lines.append(copy.core("%@ · target %@ · No saved count. Check bag first.", label, target))
             }
             guard pending.contains(id), shortage != 0 else { continue }
             let methods = item?.methods ?? []
             if !methods.isEmpty { lines.append("  " + methods.joined(separator: " · ")) }
             if let offer = giftarium?[id] {
                 voucherPieces.append((price: offer.unitPrice, quantity: shortage ?? target, unchecked: shortage == nil))
-                lines.append("  Giftarium · \(offer.unitPrice) Omni-Vouchers each")
+                lines.append(copy.core("  Giftarium · %@ %@ each", offer.unitPrice, vouchers))
             }
             if let offer = glenn?[id] {
-                var price = "  Glenn’s Goods · \(offer.unitPrice) Dough each if the offer is open"
-                if let level = offer.level, level > 0 { price += " · Shop level \(level)" }
-                if let limit = offer.limit, limit > 0 { price += " · \(limit) per purchase" }
+                var price = copy.core("  Glenn’s Goods · %@ %@ each if the offer is open", offer.unitPrice, dough)
+                if let level = offer.level, level > 0 { price += copy.core(" · Shop level %@", level) }
+                if let limit = offer.limit, limit > 0 { price += copy.core(" · %@ per purchase", limit) }
                 lines.append(price)
             }
             let locations = Set((item?.locations ?? []).map(\.id)).subtracting([""])
             if locations.isEmpty && methods.isEmpty && !catalogueUnavailable {
-                lines.append("  The catalogue has no recorded acquisition clue for this item.")
+                lines.append(copy.core("  The catalogue has no recorded acquisition clue for this item."))
             }
             for place in locations {
                 if let shortage {
-                    stops[place, default: ([], [])].needed.append("Gather \(shortage) · \(label)")
+                    stops[place, default: ([], [])].needed.append(copy.core("Gather %@ · %@", shortage, label))
                 } else {
-                    stops[place, default: ([], [])].check.append("Check bag first · \(label)")
+                    stops[place, default: ([], [])].check.append(copy.core("Check bag first · %@", label))
                 }
             }
         }
         if !voucherPieces.isEmpty {
-            lines.append("Giftarium prices · \(ReferenceTable.source("neighbor-services").absoluteString)")
+            let source = ReferenceTable.source("neighbor-services").absoluteString
+            lines.append(copy.core("Giftarium prices · %@", source))
         }
         if let total = voucherTotal(voucherPieces) {
-            if total.known > 0 { lines.append("Giftarium · \(total.known) Omni-Vouchers for recorded shortages.") }
+            if total.known > 0 { lines.append(copy.core("Giftarium · %@ %@ for recorded shortages.", total.known, vouchers)) }
             if total.checkedAndUnchecked > total.known {
-                lines.append("Giftarium · \(total.checkedAndUnchecked) Omni-Vouchers if the unchecked pieces are missing.")
+                lines.append(copy.core("Giftarium · %@ %@ if the unchecked pieces are missing.", total.checkedAndUnchecked, vouchers))
             }
         }
         if glenn?.isEmpty == false {
-            lines.append("Glenn’s Goods offers · \(ReferenceTable.source("shops").absoluteString)")
-            lines.append("Check temporary Glenn’s Goods offers in game before finishing a Vignette.")
+            let source = ReferenceTable.source("shops").absoluteString
+            lines.append(copy.core("Glenn’s Goods offers · %@", source))
+            lines.append(copy.core("Check temporary Glenn’s Goods offers in game before finishing a Vignette."))
         }
-        if giftarium == nil || glenn == nil { lines.append("Some published shop prices could not be read.") }
-        if catalogueUnavailable { lines.append("Miracle Parade is unavailable. The saved bag comparison still applies.") }
+        if giftarium == nil || glenn == nil { lines.append(copy.core("Some published shop prices could not be read.")) }
+        if catalogueUnavailable { lines.append(copy.core("Miracle Parade is unavailable. The saved bag comparison still applies.")) }
         if !stops.isEmpty {
             let names = try await placeNames(Set(stops.keys), sample: sample)
-            lines.append(sample ? "Possible sample stops" : "Possible stops · Miracle Parade")
+            lines.append(sample ? copy.core("Possible sample stops") : copy.core("Possible stops · Miracle Parade"))
             for (id, items) in stops.sorted(by: { a, b in
                 if a.value.needed.count != b.value.needed.count { return a.value.needed.count > b.value.needed.count }
                 if a.value.check.count != b.value.check.count { return a.value.check.count > b.value.check.count }
@@ -316,9 +343,9 @@ extension RecipeGuide {
             }
         }
         if !sample && !pending.isEmpty && !catalogueUnavailable {
-            lines.append("Acquisition clues and possible stops from Miracle Parade.")
+            lines.append(copy.core("Acquisition clues and possible stops from Miracle Parade."))
         }
-        lines.append("Check access and availability in game. Counts describe what was saved at the time shown.")
+        lines.append(copy.core("Check access and availability in game. Counts describe what was saved at the time shown."))
         return lines.joined(separator: "\n")
     }
 

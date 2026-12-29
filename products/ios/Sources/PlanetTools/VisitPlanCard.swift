@@ -25,12 +25,13 @@ extension AnswerCard {
 
     /// This visit's steps and times, from the same agenda and advice as the words.
     static func visitPlan(_ advice: LocalPlanetSession.VisitAdvice, agenda: PlayAgenda, budget: Int?,
-                          collection: CollectionVisit?, extras: VisitExtras, names: GameNames) -> AnswerCard {
+                          collection: CollectionVisit?, extras: VisitExtras, names: GameNames,
+                          language: AdviceLanguage = .tool) -> AnswerCard {
         var steps: [Row] = []
         // Each step's minutes, beside its row. A step without them stays nil and is never given a share of the bar.
         var minutes: [Int?] = []
         func add(_ title: String, minutes known: Int? = nil, value: String? = nil, details: [String] = []) {
-            steps.append(Row(title, step: steps.count + 1, value: known.map { "\($0) min" } ?? value,
+            steps.append(Row(title, step: steps.count + 1, value: known.map { language.tools("%@ min", $0) } ?? value,
                              details: details.map { Detail($0) }))
             minutes.append(known)
         }
@@ -39,15 +40,17 @@ extension AnswerCard {
             add(lines.first ?? lead, details: Array(lines.dropFirst()))
         }
         for step in agenda.personalSteps {
-            add(step.title, minutes: step.minutes > 0 ? step.minutes : nil, details: ["You added this step"])
+            add(step.title, minutes: step.minutes > 0 ? step.minutes : nil, details: [language.tools("You added this step")])
         }
         for move in advice.scheduled {
-            add(names.goal(move.goal), minutes: move.goal.minutes, value: "Time unknown",
-                details: ["Your priority \(move.goal.priority) of 5"] + paragraphLines(move.details))
+            let title = language == .player ? names.playerGoal(move.goal) : names.goal(move.goal)
+            add(title, minutes: move.goal.minutes, value: language.tools("Time unknown"),
+                details: [language.tools("Your priority %@ of 5", move.goal.priority)] + paragraphLines(move.details))
         }
         if let collection {
-            add("Open \(collection.category.capitalized) in your Omnidex", value: "Time unknown",
-                details: ["\(collection.collected) of \(collection.total) discoveries"])
+            let name = language == .player ? CollectionVisit.playerCategory(collection.category) : collection.category.capitalized
+            add(language.tools("Open %@ in your Omnidex", name), value: language.tools("Time unknown"),
+                details: [language.tools("%@ of %@ discoveries", collection.collected, collection.total)])
         }
 
         // The picture states the balance beside its bar. Repeating it below would say "0 min left" of a plan that runs over.
@@ -55,34 +58,34 @@ extension AnswerCard {
         var also = advice.followUps.filter { $0 != advice.collectionLine && $0 != pictured }
         let headline: String
         if let first = steps.first {
-            headline = extras.lead.isEmpty ? "First: " + first.title : first.title
+            headline = extras.lead.isEmpty ? language.tools("First: %@", first.title) : first.title
         } else if let first = also.first {
             // With nothing to schedule, the advice itself is the answer.
             headline = first
             also.removeFirst()
         } else {
-            headline = "Nothing is scheduled for this visit."
+            headline = language.tools("Nothing is scheduled for this visit.")
         }
         also += extras.notes
 
         let planned = agenda.personalMinutes + advice.scheduled.compactMap { $0.goal.minutes }.reduce(0, +)
         var figure: String?
-        if let budget { figure = "\(planned) of \(budget) min" }
-        else if planned > 0 { figure = "\(planned) min planned" }
+        if let budget { figure = language.tools("%@ of %@ min", planned, budget) }
+        else if planned > 0 { figure = language.tools("%@ min planned", planned) }
         // How many steps have no time is the picture's to say, in words as well as on the rail.
-        let summary = extras.samplePrices ? ["Sample prices at the time of the reading."] : []
+        let summary = extras.samplePrices ? [language.tools("Sample prices at the time of the reading.")] : []
 
         let notes = also.map { note -> Row in
             let lines = paragraphLines(note)
             return Row(lines.first ?? note, details: lines.dropFirst().map { Detail($0) })
         }
         return AnswerCard(
-            kind: .visitPlan, eyebrow: "This visit", headline: headline, figure: figure,
+            kind: .visitPlan, eyebrow: language.tools("This visit"), headline: headline, figure: figure,
             picture: steps.isEmpty ? nil : Picture.minutes(Minutes(available: budget, steps: minutes)), summary: summary,
-            sections: [.init("Steps", rows: steps), .init("Also", rows: notes)],
+            sections: [.init(language.tools("Steps"), rows: steps), .init(language.tools("Also"), rows: notes)],
             cautions: extras.cautions,
-            evidence: collection.map { [Evidence("Collections · " + $0.source, $0.observedAt)] } ?? [],
-            expires: extras.pricesChange.map { Expiry("Prices change", $0) },
+            evidence: collection.map { [Evidence(language.tools("Collections · ") + $0.source, $0.observedAt)] } ?? [],
+            expires: extras.pricesChange.map { Expiry(language.tools("Prices change"), $0) },
             actions: [.openPlan])
     }
 

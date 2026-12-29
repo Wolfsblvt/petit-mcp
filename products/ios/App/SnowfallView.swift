@@ -79,7 +79,7 @@ struct SnowfallView: View {
                     Button("Try again") { attempt += 1 }
                 } else { ProgressView("Opening Keepsakes…") }
             } header: {
-                GuideHeading(sample ? "Sample Keepsakes" : "Neighbor Keepsakes · Miracle Parade")
+                GuideHeading(sample ? String(localized: "Sample Keepsakes") : String(localized: "Neighbor Keepsakes · Miracle Parade"))
             }
         }
         .scrollDismissesKeyboard(.immediately)
@@ -184,7 +184,7 @@ private struct SnowfallPlan: View {
                         Text(Snowfall.passSales(at: now)).font(.footnote)
                         if pass == false, (Snowfall.start..<Snowfall.end).contains(now) {
                             let free = guide.freeAlternatives(for: reward).map(\.title)
-                            if !free.isEmpty { Text("Free rewards at this stage · " + free.joined(separator: ", ")) }
+                            if !free.isEmpty { Text("Free rewards at this stage · \(free.formatted(.list(type: .and).locale(PlayerLanguage.locale)))") }
                         }
                     }
                 }
@@ -295,7 +295,7 @@ private struct SnowfallPlan: View {
                     Text(source.title).tag(source)
                 }
             }
-            Button(selectedReport == nil ? "Save progress report" : "Update saved report") {
+            Button(selectedReport == nil ? String(localized: "Save progress report") : String(localized: "Update saved report")) {
                 let report = proposedReport
                 let previous = selectedReport
                 Task { await saveReport(report, replacing: previous) }
@@ -368,7 +368,7 @@ private struct SnowfallPlan: View {
         do {
             try await journal.saveSnowfall(report, replacing: previous, in: scope)
             open(report)
-            reportStatus = "Saved to this planet"
+            reportStatus = String(localized: "Saved to this planet")
             try await refreshReports()
         } catch { reportProblem = error.localizedDescription }
     }
@@ -380,7 +380,7 @@ private struct SnowfallPlan: View {
         do {
             _ = try await journal.forgetSnowfall(report, in: scope)
             open(nil)
-            reportStatus = "Report forgotten"
+            reportStatus = String(localized: "Report forgotten")
             try await refreshReports()
         } catch { reportProblem = error.localizedDescription }
     }
@@ -413,7 +413,7 @@ private struct SnowfallPlan: View {
                 }
             }
         } header: {
-            GuideHeading(target == nil ? "Next step" : "Your estimate")
+            GuideHeading(target == nil ? String(localized: "Next step") : String(localized: "Your estimate"))
         } footer: {
             Text("Check your progress in game. Adding a goal saves this estimate as a note.")
         }

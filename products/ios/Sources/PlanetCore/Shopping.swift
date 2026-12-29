@@ -149,6 +149,11 @@ public struct ShopAnswer: Sendable {
         /// A temporary or free introductory offer.
         public let conditional: Bool
         let line: String
+
+        func line(copy: AdviceLanguage, names: GameNames?) -> String {
+            guard copy.usesLocalizedProse else { return line }
+            return "\(names?.playerName(itemID, fallback: name) ?? name) · \(shelf) · \(price.presentation(copy: copy))"
+        }
     }
 
     /// The lowest priced listing in one currency.
@@ -159,7 +164,7 @@ public struct ShopAnswer: Sendable {
         public let conditional: Bool
         public var id: String { currency }
 
-        var line: String { "Cheapest · \(name) · \(amount) \(currency)" + (conditional ? " · temporary" : "") }
+        func line(copy: AdviceLanguage) -> String { copy.core("Cheapest · %@ · %@ %@", name, amount, currency) + (conditional ? copy.core(" · temporary") : "") }
     }
 
     public struct Shelf: Sendable, Identifiable {
@@ -170,8 +175,9 @@ public struct ShopAnswer: Sendable {
         public let currencies: [String]
         public let cheapest: [Lowest]
 
-        var lines: [String] {
-            ["\(shop) [\(id)] · \(listings) \(listings == 1 ? "listing" : "listings") · " + currencies.joined(separator: ", ")] + cheapest.map(\.line)
+        func lines(copy: AdviceLanguage) -> [String] {
+            [listings == 1 ? copy.core("%@ [%@] · 1 listing · %@", shop, id, copy.names(currencies)) :
+                copy.core("%@ [%@] · %@ listings · %@", shop, id, listings, copy.names(currencies))] + cheapest.map { $0.line(copy: copy) }
         }
     }
 
@@ -182,9 +188,9 @@ public struct ShopAnswer: Sendable {
         public let savedAt: Date?
         public let savedSource: String?
 
-        var line: String {
-            guard let savedAt, let savedSource else { return "Your budget · \(amount) \(currency)" }
-            return "Saved on this planet · \(amount) \(currency) · \(savedAt.ISO8601Format()) · \(savedSource). Check the current balance in game."
+        func line(copy: AdviceLanguage) -> String {
+            guard let savedAt, let savedSource else { return copy.core("Your budget · %@ %@", amount, currency) }
+            return copy.core("Saved on this planet · %@ %@ · %@ · %@. Check the current balance in game.", amount, currency, copy.stamp(savedAt), savedSource)
         }
     }
 
@@ -209,17 +215,17 @@ public struct ShopAnswer: Sendable {
         /// The name list could not be read.
         case unchecked
 
-        func text(for item: String) -> String {
+        func text(for item: String, copy: AdviceLanguage) -> String {
             switch self {
-            case .otherShop: return "This shop does not list \(item). Search again without a shop."
+            case .otherShop: return copy.core("This shop does not list %@. Search again without a shop.", item)
             case .unsold(let name, let id):
-                return "\(name) [\(id)] exists, but no published shop lists it. "
-                    + "Look for where it comes from with search_game_guides. If the guides do not say, it is unknown."
-            case .similar(let names): return "No item is called exactly \(item). Is it one of these? " + names.joined(separator: ", ")
+                return copy.core("%@ [%@] exists, but no published shop lists it. ", name, id)
+                    + copy.core("Look for where it comes from with search_game_guides. If the guides do not say, it is unknown.")
+            case .similar(let names): return copy.core("No item is called exactly %@. Is it one of these? %@", item, copy.names(names))
             case .unknownName:
-                return "No published item is called \(item). Say that first, and ask which item the player means. "
-                    + "Do not suggest shops, events or drops for it."
-            case .unchecked: return "No matching public listing. Try a shop or shelf name."
+                return copy.core("No published item is called %@. Say that first, and ask which item the player means. ", item)
+                    + copy.core("Do not suggest shops, events or drops for it.")
+            case .unchecked: return copy.core("No matching public listing. Try a shop or shelf name.")
             }
         }
     }
@@ -262,8 +268,8 @@ public struct ShopAnswer: Sendable {
     /// The Giftarium keeps its prices in a second table, which can fail on its own.
     public internal(set) var giftariumRead = true
 
-    private var sources: String {
-        Self.source + "\n" + (giftariumRead ? "Giftarium · https://miracleparade.com/data/neighbor-services" : Self.giftariumMissing)
+    private func sources(copy: AdviceLanguage) -> String {
+        Self.source + "\n" + (giftariumRead ? "Giftarium · https://miracleparade.com/data/neighbor-services" : copy.core("The Giftarium and its Omni-Voucher prices could not be read. They are missing here, not empty."))
     }
 
     init(_ kind: Kind, budget: Budget? = nil, currencies: [String] = [], matching: Int = 0, cheapest: [Lowest] = [],
@@ -282,46 +288,48 @@ public struct ShopAnswer: Sendable {
         self.shopLevels = shopLevels
     }
 
-    public var text: String {
+    public var text: String { text(copy: .tool) }
+
+    public func text(copy: AdviceLanguage, names: GameNames? = nil) -> String {
         switch kind {
         case .chooseItem(let choices):
-            return "Which item do you mean? " + choices.map(\.label).joined(separator: ", ")
+            return copy.core("Which item do you mean? %@", copy.names(choices.map(\.label)))
         case .chooseCurrency(let currencies):
-            return "Which currency? " + currencies.joined(separator: ", ") + "\n" + sources
+            return copy.core("Which currency? %@", copy.names(currencies)) + "\n" + sources(copy: copy)
         case .noListing:
-            return "No matching public listing. Try a shop or shelf name.\n" + sources
+            return copy.core("No matching public listing. Try a shop or shelf name.\n") + sources(copy: copy)
         case .missingItem(let item, let missing):
-            return missing.text(for: item) + "\n" + sources
+            return missing.text(for: item, copy: copy) + "\n" + sources(copy: copy)
         case .noBalance(let currency):
-            return "No confirmed \(currency) balance for this planet. Give an amount or check the backpack.\n" + sources
+            return copy.core("No confirmed %@ balance for this planet. Give an amount or check the backpack.\n", currency) + sources(copy: copy)
         case .staleBalance(let currency, let date):
-            return "Check the \(currency) count dated \(date) before shopping.\n" + sources
+            return copy.core("Check the %@ count dated %@ before shopping.\n", currency, date) + sources(copy: copy)
         case .shelves(let shelves):
-            var lines = [sources, Self.caution]
+            var lines = [sources(copy: copy), copy.core(Self.caution)]
             if let notice { lines.append(notice) }
-            lines += shelves.flatMap(\.lines)
+            lines += shelves.flatMap { $0.lines(copy: copy) }
             lines += shopLevels
-            lines.append("Use a shelf ID as shop to see its prices.")
+            lines.append(copy.core("Use a shelf ID as shop to see its prices."))
             return lines.joined(separator: "\n")
         case .offers:
-            var lines = [sources, Self.caution]
+            var lines = [sources(copy: copy), copy.core(Self.caution)]
             if let notice { lines.append(notice) }
             if let budget {
-                lines += [budget.line, "Each offer is compared separately."]
-                if matching == 0 { lines.append("No matching offers within that amount.") }
+                lines += [budget.line(copy: copy), copy.core("Each offer is compared separately.")]
+                if matching == 0 { lines.append(copy.core("No matching offers within that amount.")) }
             }
-            lines.append("\(matching) matching offers")
+            lines.append(copy.core("%@ matching offers", matching))
             if !cheapest.isEmpty {
-                lines += cheapest.map(\.line)
-                lines.append("Pass one currency to see what it buys, cheapest first.")
+                lines += cheapest.map { $0.line(copy: copy) }
+                lines.append(copy.core("Pass one currency to see what it buys, cheapest first."))
             }
-            lines += standing.map(\.line)
+            lines += standing.map { $0.line(copy: copy, names: names) }
             if !conditional.isEmpty {
-                lines.append("Temporary or introductory offers · check conditions in game")
-                lines += conditional.map(\.line)
+                lines.append(copy.core("Temporary or introductory offers · check conditions in game"))
+                lines += conditional.map { $0.line(copy: copy, names: names) }
             }
-            if standing.isEmpty && conditional.isEmpty && matching > 0 { lines.append("No further offers.") }
-            if let nextOffset { lines.append("Next offset · \(nextOffset)") }
+            if standing.isEmpty && conditional.isEmpty && matching > 0 { lines.append(copy.core("No further offers.")) }
+            if let nextOffset { lines.append(copy.core("Next offset · %@", nextOffset)) }
             return lines.joined(separator: "\n")
         }
     }

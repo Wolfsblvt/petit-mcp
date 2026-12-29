@@ -64,7 +64,7 @@ struct CropFieldPlanView: View {
                 .buttonStyle(.borderless)
                 if !sample {
                     PhotosPicker(selection: $selection, matching: .images) {
-                        Text(reference == nil ? "Choose a field screenshot" : "Choose another screenshot")
+                        Text(reference == nil ? String(localized: "Choose a field screenshot") : String(localized: "Choose another screenshot"))
                     }
                     if openingPicture { ProgressView("Opening field screenshot…") }
                     if reference != nil {
@@ -107,7 +107,7 @@ struct CropFieldPlanView: View {
                     ForEach(result.lines.indices, id: \.self) { index in
                         let line = result.lines[index]
                         if let url = URL(string: line), url.scheme == "https" {
-                            Link(url.host ?? "Farming reference", destination: url)
+                            Link(url.host ?? String(localized: "Farming reference"), destination: url)
                         } else {
                             Text(line).textSelection(.enabled)
                         }
@@ -187,7 +187,7 @@ struct CropFieldPlanView: View {
             if let opened, reference == nil {
                 Button("Correct \(opened.name)") { Task { await save(replacing: opened) } }
             }
-            Button(opened == nil ? "Save this field" : "Save as a new observation") { Task { await save(replacing: nil) } }
+            Button(opened == nil ? String(localized: "Save this field") : String(localized: "Save as a new observation")) { Task { await save(replacing: nil) } }
             if saving { ProgressView() }
             if let fieldMessage { Text(fieldMessage).font(.footnote) }
         }
@@ -258,7 +258,7 @@ struct CropFieldPlanView: View {
         do {
             let removed = try await journal.forgetCropField(report, in: scope)
             if opened?.id == report.id { startAnotherBed(after: report) }
-            await readSavedFields(message: removed ? "Forgot \(report.name)." : "That report was already removed.")
+            await readSavedFields(message: removed ? String(localized: "Forgot \(report.name).", locale: PlayerLanguage.locale) : String(localized: "That report was already removed."))
         } catch {
             fieldMessage = error.localizedDescription
         }
@@ -352,7 +352,7 @@ struct CropFieldPlanView: View {
             resetResult()
         } catch {
             guard !Task.isCancelled, selection == item else { return }
-            pictureError = "Couldn’t open that screenshot. Choose it again or keep entering the field manually."
+            pictureError = String(localized: "Couldn’t open that screenshot. Choose it again or keep entering the field manually.")
             selection = nil
         }
     }
@@ -467,7 +467,7 @@ struct CropFieldPlanView: View {
         var errorDescription: String? {
             switch self {
             case .crop: "Enter the base crop you want to grow."
-            case .count(let label, let minimum): "Enter a whole number of \(minimum) or more for \(label), or leave it blank."
+            case .count(let label, let minimum): String(localized: "Enter a whole number of \(minimum) or more for \(label), or leave it blank.", locale: PlayerLanguage.locale)
             }
         }
     }
@@ -484,8 +484,8 @@ struct CropFieldPlanView: View {
                 let action: String
                 switch candidate.action {
                 case .sow: action = ready ? "Sow if you have seeds" : "Possible sowing plot"
-                case .keepGrowing: action = "Keep growing"
-                case .harvestThenCheck: action = "Harvest and check"
+                case .keepGrowing: action = String(localized: "Keep growing")
+                case .harvestThenCheck: action = String(localized: "Harvest and check")
                 }
                 actions[candidate.tile, default: []].append(action)
             }

@@ -61,7 +61,7 @@ struct WebCheckInView: View {
                             Text("These readings disagree at the same time. Check which account the file came from.").bold()
                         }
                         Text("Only the check-in will be saved. It has no account or planet ID. Device-plan chat can use it.")
-                        Button(saved == nil && !storageError ? "Save imported check-in" : "Replace saved check-in") {
+                        Button(saved == nil && !storageError ? String(localized: "Save imported check-in") : String(localized: "Replace saved check-in")) {
                             saving = true
                             Task {
                                 defer { saving = false }
@@ -69,7 +69,7 @@ struct WebCheckInView: View {
                                     try await WebCheckInJournal.device.save(incoming)
                                     accept(incoming)
                                     self.incoming = nil
-                                } catch { fileMessage = "Couldn’t save. Your preview is still here." }
+                                } catch { fileMessage = String(localized: "Couldn’t save. Your preview is still here.") }
                             }
                         }
                         Button("Cancel import", role: .cancel) { self.incoming = nil; fileMessage = nil }
@@ -83,10 +83,10 @@ struct WebCheckInView: View {
                 .disabled(loading || saving)
             }
             Section {
-                Button(loading ? "Reading rewards…" : "Read this month’s rewards") {
+                Button(loading ? String(localized: "Reading rewards…") : String(localized: "Read this month’s rewards")) {
                     loading = true
                 }
-                Button(sample ? "Back to my web check-in" : "Explore sample rewards") {
+                Button(sample ? String(localized: "Back to my web check-in") : String(localized: "Explore sample rewards")) {
                     sample.toggle()
                     calendar = sample ? .sample : nil
                     failed = false
@@ -114,13 +114,13 @@ struct WebCheckInView: View {
                             .font(.headline)
                     }
                 } header: {
-                    GuideHeading(sample ? "Sample rewards" : calendar.monthName + " rewards")
+                    GuideHeading(sample ? String(localized: "Sample rewards") : String(localized: "\(calendar.monthName) rewards"))
                 } footer: {
                     Text("Enter a count to try it instead of the saved count. Your entry stays on this screen.")
                 }
                 GuideSection("In claim order") {
                     ForEach(calendar.rewardLines, id: \.self) { Text($0) }
-                    if !sample { Text("Read " + calendar.observedAt.formatted()).font(.footnote) }
+                    if !sample { Text("Read \(calendar.observedAt.formatted())").font(.footnote) }
                 }
             }
             Link("Open official web check-in", destination: WebCheckIn.page)
@@ -179,7 +179,7 @@ struct WebCheckInView: View {
                 incoming = reading
             } catch {
                 if (error as NSError).code != NSUserCancelledError {
-                    fileMessage = "Choose a full readings export with a dated web check-in. Single-planet files leave it out."
+                    fileMessage = String(localized: "Choose a full readings export with a dated web check-in. Single-planet files leave it out.")
                 }
             }
         }
@@ -190,7 +190,7 @@ private struct CheckInSummary: View {
     let reading: WebCheckInReading
 
     var body: some View {
-        Text(reading.checkedIn ? "Checked in at this reading" : "Not checked in at this reading").font(.headline)
+        Text(reading.checkedIn ? String(localized: "Checked in at this reading") : String(localized: "Not checked in at this reading")).font(.headline)
         LabeledContent("Rewards claimed", value: String(reading.daysClaimed))
         LabeledContent("Observed", value: reading.observedAt.formatted())
         if reading.fromFile { Text("Imported from Files").font(.footnote) }
@@ -236,7 +236,7 @@ private struct AccountCheckInSheet: View {
                     HStack {
                         Button("Reopen card") { if let permission { browser.reopenReviewCard(allowed: permission) } }
                         Spacer()
-                        Button(busy ? "Reading…" : "Review check-in") {
+                        Button(busy ? String(localized: "Reading…") : String(localized: "Review check-in")) {
                             busy = true
                             Task {
                                 defer { busy = false }

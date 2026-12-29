@@ -26,20 +26,20 @@ public struct HomeShopReading: Codable, Equatable, Sendable {
     var otherPrices: [HomePrices]?
     var shelves: [ShopShelf]?
 
-    public func price(for bid: Bid, units: Int? = nil) -> String {
-        guard let value = bid.unitPrice else { return "Price unknown" }
+    public func price(for bid: Bid, units: Int? = nil, language: AdviceLanguage = .tool) -> String {
+        guard let value = bid.unitPrice else { return language.core("Price unknown") }
         if let id = bid.itemID, bids.contains(where: { $0.itemID == id && $0.unitPrice != bid.unitPrice }) {
-            return "Conflicting or incomplete bids"
+            return language.core("Conflicting or incomplete bids")
         }
-        let price = "\(value) Dough per unit"
+        let price = language.core("%@ Dough per unit", value)
         guard let units, units > 0 else { return price }
         let (total, overflow) = value.multipliedReportingOverflow(by: units)
-        return overflow ? price + " · total outside supported range" : price + " · \(total) Dough for \(units)"
+        return overflow ? price + language.core(" · total outside supported range") : price + language.core(" · %@ Dough for %@", total, units)
     }
 
-    public func period(at now: Date) -> String {
-        guard observedAt <= now, let endsAt else { return "Price period unknown" }
-        return endsAt <= now ? "Price period ended" : "Within recorded price period"
+    public func period(at now: Date, language: AdviceLanguage = .tool) -> String {
+        guard observedAt <= now, let endsAt else { return language.core("Price period unknown") }
+        return endsAt <= now ? language.core("Price period ended") : language.core("Within recorded price period")
     }
 
     /// Returns a future reminder instant within the price period observed by Starmigo.

@@ -56,11 +56,13 @@ public struct NeighborRound: Sendable {
 
         public var giftNote: String? { giftNote(names: .init()) }
 
-        public func giftNote(names: GameNames) -> String? {
-            if gifts.count > 1 { return "Several open gift goals match this name. Check your plan before packing." }
+        public func giftNote(names: GameNames, copy: AdviceLanguage = .tool) -> String? {
+            if gifts.count > 1 { return copy.core("Several open gift goals match this name. Check your plan before packing.") }
             guard let gift = giftGoal?.giftVisit else { return nil }
-            return visitedToday ? "Open gift goal · \(names.name(gift.giftID, fallback: gift.giftName)). A visit doesn’t confirm delivery."
-                : "Planned gift · \(names.name(gift.giftID, fallback: gift.giftName)) · \(gift.reaction.rawValue)"
+            let item = copy.usesLocalizedProse ? names.playerName(gift.giftID, fallback: gift.giftName)
+                : names.name(gift.giftID, fallback: gift.giftName)
+            return visitedToday ? copy.core("Open gift goal · %@. A visit doesn’t confirm delivery.", item)
+                : copy.core("Planned gift · %@ · %@", item, gift.reaction.label(copy: copy))
         }
     }
 
@@ -79,12 +81,12 @@ public struct NeighborRound: Sendable {
 
     public var advice: String { advice(names: .init()) }
 
-    public func advice(names: GameNames) -> String {
+    public func advice(names: GameNames, copy: AdviceLanguage = .tool) -> String {
         guard let next else {
-            return stops.isEmpty ? "This roster had no displayed Neighbor names." :
-                "You’ve recorded a visit today for every named Neighbor on this card."
+            return stops.isEmpty ? copy.core("This roster had no displayed Neighbor names.") :
+                copy.core("You’ve recorded a visit today for every named Neighbor on this card.")
         }
-        return advice(for: next, names: names)
+        return advice(for: next, names: names, copy: copy)
     }
 
     /// Gift visits already follow the plan’s time budget and skips. Don’t suggest them again as extras.
@@ -94,19 +96,21 @@ public struct NeighborRound: Sendable {
 
     public var additionalVisit: String? { additionalVisit(names: .init()) }
 
-    public func additionalVisit(names: GameNames) -> String? { additionalStop.map { advice(for: $0, names: names) } }
+    public func additionalVisit(names: GameNames, copy: AdviceLanguage = .tool) -> String? {
+        additionalStop.map { advice(for: $0, names: names, copy: copy) }
+    }
 
     /// Only tie a report to the goal when one open gift matches the displayed name.
     public func visitedToday(forGiftGoal id: UUID) -> Bool {
         stops.contains { $0.visitedToday && $0.giftGoal?.id == id }
     }
 
-    private func advice(for next: Stop, names: GameNames) -> String {
-        let reason = next.lastVisit.map { "Your last recorded visit was \($0.dateLabel)." }
-            ?? "Your journal has no visit recorded for them."
-        let favor = card.roster?.favorLevel(for: next.name).map { " Card favor level: \($0)." } ?? ""
-        let requests = next.requestGoals.isEmpty ? "" : " Open requests in your play plan: " + next.requestGoals.map(names.goal).joined(separator: ", ") + "."
-        return "Look for \(names.neighbor(named: next.name)) for a Neighbor visit.\(favor) \(reason)\(requests) Source: \(card.source), \(card.observedAt.ISO8601Format())."
+    private func advice(for next: Stop, names: GameNames, copy: AdviceLanguage) -> String {
+        let reason = next.lastVisit.map { copy.core("Your last recorded visit was %@.", $0.dateLabel) }
+            ?? copy.core("Your journal has no visit recorded for them.")
+        let favor = card.roster?.favorLevel(for: next.name).map { copy.core(" Card favor level: %@.", $0) } ?? ""
+        let requests = next.requestGoals.isEmpty ? "" : copy.core(" Open requests in your play plan: %@.", copy.names(next.requestGoals.map(names.goal)))
+        return copy.core("Look for %@ for a Neighbor visit.%@ %@%@ Source: %@, %@.", (copy.usesLocalizedProse ? names.playerNeighbor(named: next.name) : names.neighbor(named: next.name)), favor, reason, requests, card.source, copy.stamp(card.observedAt))
     }
 
     public init?(card: PlanetReading?, reports: [ReportedVisit], goals: [PlayGoal] = [],

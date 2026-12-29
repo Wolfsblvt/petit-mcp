@@ -38,7 +38,7 @@ enum SproutReminders {
                         "Which reminder? " + choicesText(matches) + "."
                 }
                 try await reminders.cancel(saved)
-                return "I canceled the reminder for \(saved.occasion.subject)."
+                return String(localized: "I canceled the reminder for \(saved.occasion.subject).", locale: PlayerLanguage.locale)
             case .schedule(let target, let kind, let days, let hour, let minute):
                 let choices: [ReminderOccasion]
                 if let kind {
@@ -70,9 +70,9 @@ enum SproutReminders {
                 }
                 let previous = reminders.reminder(for: occasion.key)?.occasion
                 let saved = try await reminders.schedule(occasion, daysBefore: days, hour: hour, minute: minute)
-                let receipt = "I’ll remind you about \(occasion.subject) on \(saved.timeLabel)."
+                let receipt = String(localized: "I’ll remind you about \(occasion.subject) on \(saved.timeLabel).", locale: PlayerLanguage.locale)
                 if let previous, occasion.dateChanged(from: previous) {
-                    return receipt + "\nThe published date moved from \(previous.publishedLabel) to \(occasion.publishedLabel)."
+                    return receipt + String(localized: "\nThe published date moved from \(previous.publishedLabel) to \(occasion.publishedLabel).", locale: PlayerLanguage.locale)
                 }
                 return receipt + "\n" + occasion.sourceTimingLabel + "."
             }
@@ -98,6 +98,7 @@ struct AskSproutRemindersView: View {
         GuideRoom {
             Section {
                 TextField("Ask about a reminder", text: $draft, axis: .vertical)
+                    .accessibilityLabel("Ask about a reminder")
                 Button("Ask Sprout", action: ask).disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             } footer: {
                 if PlayerLanguage.locale.language.languageCode?.identifier == "de" {

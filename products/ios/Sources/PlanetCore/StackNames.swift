@@ -18,7 +18,7 @@ extension CatalogueReader {
     /// The phone reads the whole public list and picks names locally, so the catalogue never learns which items the
     /// player holds. When the list is down, the answer continues with IDs and the note says so. The returned plan is a
     /// copy for answers. It is never saved.
-    public func naming(_ plan: PlayGoals, language: String = "eng") async -> (plan: PlayGoals, note: String?) {
+    public func naming(_ plan: PlayGoals, language: String = "eng", copy: AdviceLanguage = .tool) async -> (plan: PlayGoals, note: String?) {
         let unnamed = plan.unnamedStackIDs
         guard !unnamed.isEmpty else { return (plan, nil) }
         do {
@@ -29,14 +29,17 @@ extension CatalogueReader {
             }
             return (plan.naming(names), nil)
         } catch {
-            return (plan, Task.isCancelled ? nil : Self.unnamedNote)
+            return (plan, Task.isCancelled ? nil : copy.core(Self.unnamedNote))
         }
     }
 }
 
 extension RecipeGuide {
+    /// Resolve labels through this guide’s public reader.
+    public func displayNames() async -> GameNames { await reader.displayNames() }
+
     /// Name a plan's ID-only stacks from the public list before an answer shows them.
-    public func naming(_ plan: PlayGoals, language: String = "eng") async -> (plan: PlayGoals, note: String?) {
-        await reader.naming(plan, language: language)
+    public func naming(_ plan: PlayGoals, language: String = "eng", copy: AdviceLanguage = .tool) async -> (plan: PlayGoals, note: String?) {
+        await reader.naming(plan, language: language, copy: copy)
     }
 }

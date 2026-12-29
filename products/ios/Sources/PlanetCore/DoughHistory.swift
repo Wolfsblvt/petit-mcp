@@ -21,48 +21,49 @@ public struct DoughOutlook: Sendable {
     public let estimatedAt: Date?
 
     public init(counts: [BagCrop], target: Int? = nil, missing: Int? = nil, at now: Date = .now,
-                currency: String = "Dough", dateLabel: (Date) -> String = { $0.ISO8601Format() }) {
+                currency: String = "Dough", dateLabel: (Date) -> String = { $0.ISO8601Format() }, copy: AdviceLanguage = .tool) {
         let day: TimeInterval = 86_400
         let dated = counts.filter { $0.observedAt <= now }.sorted { $0.observedAt > $1.observedAt }
         guard let latest = dated.first else {
             estimatedAt = nil
-            report = "No \(currency) count yet. Save a count from the game."
+            report = copy.core("No %@ count yet. Save a count from the game.", currency)
             return
         }
         let gap = target.map { $0 > latest.quantity ? $0 - latest.quantity : 0 } ?? missing
-        let latestLine = "\(latest.quantity) \(currency) on \(dateLabel(latest.observedAt))."
+        let latestLine = copy.core("%@ %@ on %@.", latest.quantity, currency, dateLabel(latest.observedAt))
         guard let earlier = dated.dropFirst().first(where: { latest.observedAt.timeIntervalSince($0.observedAt) >= day }) else {
             estimatedAt = nil
-            report = latestLine + (gap == 0 ? " The last count covered the target." : "")
-                + " Save two counts at least 24 hours apart to estimate a pace."
+            report = latestLine + (gap == 0 ? copy.core(" The last count covered the target.") : "")
+                + copy.core(" Save two counts at least 24 hours apart to estimate a pace.")
             return
         }
         let days = latest.observedAt.timeIntervalSince(earlier.observedAt) / day
         let change = latest.quantity - earlier.quantity
         let pace = Double(change) / days
         let signedChange = (change > 0 ? "+" : "") + change.formatted()
-        let summary = "\(earlier.quantity) \(currency) on \(dateLabel(earlier.observedAt)) to " + latestLine
-            + " Net change \(signedChange)"
-            + " (\(pace.formatted(.number.precision(.fractionLength(0...2)))) per day), including spending."
+        let paceLabel = copy.usesLocalizedProse
+            ? pace.formatted(.number.precision(.fractionLength(0...2)).locale(PlayerLanguage.locale))
+            : pace.formatted(.number.precision(.fractionLength(0...2)))
+        let summary = copy.core("%@ %@ on %@ to %@ Net change %@ (%@ per day), including spending.", earlier.quantity, currency, dateLabel(earlier.observedAt), latestLine, signedChange, paceLabel)
         if gap == 0 {
             estimatedAt = nil
-            report = summary + " The last count covered the target."
+            report = summary + copy.core(" The last count covered the target.")
         } else if change <= 0 {
             estimatedAt = nil
-            report = summary + (change == 0 ? " The balance was flat." : " The balance fell.") + " There’s no date at this pace."
+            report = summary + (change == 0 ? copy.core(" The balance was flat.") : copy.core(" The balance fell.")) + copy.core(" There’s no date at this pace.")
         } else if let gap {
             let seconds = ceil(Double(gap) * days / Double(change)) * day
             let estimate = latest.observedAt.addingTimeInterval(seconds)
             // The portable timestamp contract ends at year 9999.
             if estimate.timeIntervalSince1970 >= 253_402_300_800 {
                 estimatedAt = nil
-                report = summary + " The estimate is too far ahead to show a date."
+                report = summary + copy.core(" The estimate is too far ahead to show a date.")
             } else if estimate <= now {
                 estimatedAt = nil
-                report = summary + " That pace would have reached the target by now. Count again to check."
+                report = summary + copy.core(" That pace would have reached the target by now. Count again to check.")
             } else {
                 estimatedAt = estimate
-                report = summary + " If that pace continues, about \(dateLabel(estimate)) for the missing \(gap) \(currency)."
+                report = summary + copy.core(" If that pace continues, about %@ for the missing %@ %@.", dateLabel(estimate), gap, currency)
             }
         } else {
             estimatedAt = nil

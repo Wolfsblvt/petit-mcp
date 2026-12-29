@@ -20,10 +20,12 @@ public enum NeighborReportTime: Codable, Hashable, Sendable {
         return .day(date: formatter.string(from: instant), timeZone: zone.identifier)
     }
 
-    public var description: String {
+    public var description: String { label(copy: .tool) }
+
+    public func label(copy: AdviceLanguage) -> String {
         switch self {
-        case .instant(let date): date.ISO8601Format()
-        case .day(let date, let timeZone): "\(date) (\(timeZone), time unknown)"
+        case .instant(let date): copy.stamp(date)
+        case .day(let date, let timeZone): copy.core("%@ (%@, time unknown)", date, timeZone)
         }
     }
 

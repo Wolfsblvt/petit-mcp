@@ -107,7 +107,7 @@ public struct RedeemCodes: Decodable, Sendable {
     }
 
     /// A new player has no other money before the first sale, so these come with every question about earning.
-    public func doughLine(currency: String, at now: Date = .now) -> String? {
+    public func doughLine(currency: String, at now: Date = .now, language: AdviceLanguage = .tool) -> String? {
         let paying = entries(at: now).compactMap { entry -> (code: String, dough: Int)? in
             guard let reward = entry.reward,
                   let paid = reward.range(of: #"\bDough\s*[×x]\s*[\d,]+"#, options: .regularExpression),
@@ -116,8 +116,9 @@ public struct RedeemCodes: Decodable, Sendable {
         }
         guard !paying.isEmpty else { return nil }
         let total = paying.reduce(0) { $0 + $1.dough }
-        return "Codes to try · up to \(total) \(currency) in all · " + paying.map { "\($0.code) \($0.dough)" }.joined(separator: ", ")
-            + " · Community reports. Any of them may have run out or already be used. Redeem in game or at \(Self.official.absoluteString)"
+        let list = language.names(paying.map { "\($0.code) \($0.dough)" })
+        return language.core("Codes to try · up to %@ %@ in all · %@ · Community reports. Any of them may have run out or already be used. Redeem in game or at %@",
+                             String(total), currency, list, Self.official.absoluteString)
     }
 
     /// Exact searches show a source result even after the code closes.

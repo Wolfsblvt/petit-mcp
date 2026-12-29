@@ -286,7 +286,8 @@ private struct APIConversation: View {
                             }
                         }
                     } else {
-                        TextField(includeJournal ? "Ask about this planet" : "Ask about a public guide", text: $draft, axis: .vertical)
+                        TextField(includeJournal ? String(localized: "Ask about this planet") : String(localized: "Ask about a public guide"), text: $draft, axis: .vertical)
+                            .accessibilityLabel(includeJournal ? String(localized: "Ask about this planet") : String(localized: "Ask about a public guide"))
                             .textFieldStyle(.roundedBorder).lineLimit(1...4)
                             .accessibilityIdentifier("api-question")
                         Button("Send to \(provider.rawValue)") { send(catalogue) }
@@ -316,7 +317,8 @@ private struct APIConversation: View {
                                                                priceNoticeSettings: { await PriceWatchAlerts.settings() },
                                                                marketRefresh: marketRefresh,
                                                                cardRefresh: cardRefresh,
-                                                               checkInRefresh: PlanetCardBrowser.checkInAction(in: scope, sample: sample))
+                                                               checkInRefresh: PlanetCardBrowser.checkInAction(in: scope, sample: sample),
+                                                               displayAdviceCards: true)
                 } else {
                     opened = try await LocalPlanetSession.openGuides()
                 }

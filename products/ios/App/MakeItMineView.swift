@@ -185,7 +185,7 @@ struct DecorateView: View {
                                     Text(set.name).font(.headline)
                                     Text("\(set.fitting) of \(set.pieces) pieces fit").font(.subheadline)
                                     if !set.reasons.isEmpty {
-                                        Text("Why · " + set.reasons.joined(separator: " · ")).font(.subheadline)
+                                        Text("Why · \(set.reasons.joined(separator: " · "))").font(.subheadline)
                                     }
                                     Text([set.colors, set.materials, set.sources].filter { !$0.isEmpty }.joined(separator: " · "))
                                         .font(.footnote).foregroundStyle(.secondary)
@@ -193,7 +193,7 @@ struct DecorateView: View {
                                         Text("Missing \(missing) of \(set.fitting) fitting pieces").font(.subheadline)
                                     }
                                     if let costs = set.costs {
-                                        ForEach(costs.lines, id: \.self) { Text($0).font(.footnote) }
+                                        ForEach(costs.lines(copy: .player), id: \.self) { Text($0).font(.footnote) }
                                     }
                                 }
                             }
@@ -212,7 +212,7 @@ struct DecorateView: View {
                             } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     DecorPieceLabel(piece: idea.piece)
-                                    Text("Why · " + idea.reasons.joined(separator: " · ")).font(.footnote)
+                                    Text("Why · \(idea.reasons.joined(separator: " · "))").font(.footnote)
                                 }
                             }
                         }
@@ -233,7 +233,7 @@ struct DecorateView: View {
             failure = nil
             busy = true
             do {
-                let result = try await DecoratingGuide.answer(asked.question(language: gameNames.code), using: .shared)
+                let result = try await DecoratingGuide.answer(asked.question(language: gameNames.code), using: .shared, copy: .player)
                 try Task.checkCancellation()
                 answer = result
                 busy = false
@@ -254,12 +254,12 @@ struct DecorateView: View {
         typing = false
         let amount = amountDraft.trimmingCharacters(in: .whitespaces)
         guard amount.isEmpty || (Int(amount).map { (1...1_000_000_000).contains($0) } ?? false) else {
-            hint = "Use a whole budget of 1 or more."
+            hint = String(localized: "Use a whole budget of 1 or more.")
             return
         }
         let size = draft.size.trimmingCharacters(in: .whitespaces)
         guard size.isEmpty || DecoratingGuide.Size(text: size) != nil else {
-            hint = "Give a width and depth such as 2x3."
+            hint = String(localized: "Give a width and depth such as 2x3.")
             return
         }
         hint = nil
@@ -334,11 +334,11 @@ struct DecorLookView: View {
                     }
                     Section {
                         Text("Missing \(look.missing) of \(look.fitting) fitting pieces").font(.headline)
-                        if !look.reasons.isEmpty { Text("Why · " + look.reasons.joined(separator: " · ")) }
-                        if let costs = look.costs { ForEach(costs.lines, id: \.self) { Text($0) } }
+                        if !look.reasons.isEmpty { Text("Why · \(look.reasons.joined(separator: " · "))") }
+                        if let costs = look.costs { ForEach(costs.lines(copy: .player), id: \.self) { Text($0) } }
                         ForEach(look.craftingMaterials, id: \.self) { Text($0) }
                         if !look.outside.isEmpty {
-                            Text("Owned outside this look · " + look.outside.joined(separator: ", ")).font(.footnote)
+                            Text("Owned outside this look · \(look.outside.formatted(.list(type: .and).locale(PlayerLanguage.locale)))").font(.footnote)
                         }
                         ForEach(look.questions, id: \.self) { Text($0) }
                     }
@@ -380,7 +380,7 @@ struct DecorLookView: View {
                 var question = ask.question(language: gameNames.code)
                 question.setName = set.id
                 question.have = have.sorted()
-                let result = try await DecoratingGuide.answer(question, using: .shared)
+                let result = try await DecoratingGuide.answer(question, using: .shared, copy: .player)
                 try Task.checkCancellation()
                 answer = result
             } catch {
@@ -426,7 +426,7 @@ struct FurnitureFinderView: View {
                 let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !text.isEmpty {
                     let found = names.filter { $0.matches(text) }
-                    GuideSection(found.isEmpty ? "No matching pieces" : found.count > 25 ? "First 25 of \(found.count) pieces" : "Matching pieces",
+                    GuideSection(found.isEmpty ? String(localized: "No matching pieces") : found.count > 25 ? String(localized: "First 25 of \(found.count) pieces", locale: PlayerLanguage.locale) : String(localized: "Matching pieces"),
                                  figures: found.count > 25) {
                         ForEach(found.prefix(25)) { piece in
                             NavigationLink {
@@ -502,7 +502,10 @@ struct FurniturePriceView: View {
                     ForEach(temporary.indices, id: \.self) { ListedPriceRow(price: temporary[$0], quantity: plan.quantity) }
                     if let each = plan.giftariumPrice {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Giftarium · \(each.formatted()) Omni-Vouchers" + (plan.quantity > 1 ? " each" : ""))
+                            let price = each.formatted(.number.locale(PlayerLanguage.locale))
+                            Text(plan.quantity > 1
+                                 ? String(localized: "Giftarium · \(price) Omni-Vouchers each")
+                                 : String(localized: "Giftarium · \(price) Omni-Vouchers"))
                             let total = each.multipliedReportingOverflow(by: plan.quantity)
                             if plan.quantity > 1, !total.overflow {
                                 Text("\(total.partialValue.formatted()) Omni-Vouchers for \(plan.quantity)").font(.subheadline)
@@ -510,7 +513,7 @@ struct FurniturePriceView: View {
                         }
                     }
                     if !plan.unreadOffers.isEmpty {
-                        Text("Published prices could not be read for " + plan.unreadOffers.joined(separator: " and ") + ".")
+                        Text("Published prices could not be read for \(plan.unreadOffers.joined(separator: " and ")).")
                     }
                 }
                 GuideSection("Crafting") {
@@ -567,7 +570,7 @@ struct FurniturePriceView: View {
                 try Task.checkCancellation()
                 if case .found(let found) = result { plan = found } else {
                     plan = nil
-                    message = "The furniture list no longer has this piece. Go back and choose it again."
+                    message = String(localized: "The furniture list no longer has this piece. Go back and choose it again.")
                 }
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }

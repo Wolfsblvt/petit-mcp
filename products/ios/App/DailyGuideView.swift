@@ -177,8 +177,8 @@ struct DailyGuideView: View {
                         if screenshot != nil && !showAllTasks {
                             Text("No matching screenshot text. Browse all tasks or add one by name.")
                         } else {
-                            Text(sharedOnly ? "No shared objectives found. Try another word or turn off the filter."
-                                 : "No matching tasks. Try a shorter title or choose All boards.")
+                            Text(sharedOnly ? String(localized: "No shared objectives found. Try another word or turn off the filter.")
+                                 : String(localized: "No matching tasks. Try a shorter title or choose All boards."))
                         }
                     }
                     ForEach(matches) { item in
@@ -186,18 +186,20 @@ struct DailyGuideView: View {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(item.action).font(.headline)
                             Text(item.details).foregroundStyle(.secondary)
-                            Button(selected ? "Remove from this visit" : "Add to this visit") {
+                            Button(selected ? String(localized: "Remove from this visit") : String(localized: "Add to this visit")) {
                                 addedSummary = nil
                                 if selected { openIDs.removeAll { $0 == item.id } }
                                 else { openIDs.append(item.id) }
                             }
                             .buttonStyle(.borderless)
                             .disabled(saving)
-                            .accessibilityLabel((selected ? "Remove " : "Add ") + item.label)
+                            .accessibilityLabel(selected
+                                ? String(localized: "Remove \(item.label)")
+                                : String(localized: "Add \(item.label)"))
                         }
                     }
                 } header: {
-                    GuideHeading(sample ? "Sample tasks" : "Miracle Parade · English")
+                    GuideHeading(sample ? String(localized: "Sample tasks") : String(localized: "Miracle Parade · English"))
                 } footer: {
                     Text("Check the active season and rewards in game. First Bazaar milestones are one-time rewards.")
                 }
@@ -212,7 +214,7 @@ struct DailyGuideView: View {
         .searchable(text: $query, prompt: "Task, objective or set")
         .task(id: [String(attempt), gameNames.code]) {
             do { checklist = try await journal.read(scope).checklist }
-            catch { saveError = "Couldn’t open the saved checklist." }
+            catch { saveError = String(localized: "Couldn’t open the saved checklist.") }
             // Task IDs come from the English board, including when rewards change language.
             if sample && guide != nil { return }
             failure = nil
@@ -271,19 +273,19 @@ struct DailyGuideView: View {
             let selection = DailyGuide.Checklist(guide: guide, openIDs: openIDs, observation: screenshot?.observation)
             if selection.entries != checklist?.entries || checklist.map({ !Calendar.current.isDateInToday($0.savedAt) }) == true {
                 if let checklist {
-                    Button(screenshot == nil ? "Add to saved checklist" : "Save confirmed tasks") {
+                    Button(screenshot == nil ? String(localized: "Add to saved checklist") : String(localized: "Save confirmed tasks")) {
                         let now = Date.now
                         let next = checklist.addingMissing(from: guide, openIDs: openIDs, observation: screenshot?.observation,
                                                            confirmingOlderMatches: screenshot != nil, at: now)
                         if next == checklist {
                             openIDs.removeAll()
-                            addedSummary = "No changes. Use Saved checklist to check a matching counter directly."
+                            addedSummary = String(localized: "No changes. Use Saved checklist to check a matching counter directly.")
                             return
                         }
                         let added = next.entries.count - checklist.entries.count
                         let rechecked = zip(checklist.entries, next.entries).filter { $0.0 != $0.1 }.count
                         var messages: [String] = []
-                        if added > 0 { messages.append(added == 1 ? "Added one new task." : "Added \(added) new tasks.") }
+                        if added > 0 { messages.append(String(localized: "Added \(added) new tasks.", locale: PlayerLanguage.locale)) }
                         if rechecked > 0 { messages.append("Confirmed open: \(rechecked).") }
                         if rechecked == 0 { messages.append("Earlier checkmarks kept.") }
                         let summary = messages.joined(separator: " ")
@@ -291,12 +293,12 @@ struct DailyGuideView: View {
                     }
                     .disabled(saving)
                     Text(screenshot == nil
-                         ? "Keeps earlier tasks and checkmarks from \(checklist.savedAt.formatted()). Matching counters stay as saved."
-                         : "Adds new tasks. A newer dated screenshot can confirm a matching earlier counter.")
+                         ? String(localized: "Keeps earlier tasks and checkmarks from \(checklist.savedAt.formatted()). Matching counters stay as saved.", locale: PlayerLanguage.locale)
+                         : String(localized: "Adds new tasks. A newer dated screenshot can confirm a matching earlier counter."))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 if checklist == nil || screenshot == nil {
-                    Button(checklist == nil ? "Save checklist" : "Replace saved checklist") {
+                    Button(checklist == nil ? String(localized: "Save checklist") : String(localized: "Replace saved checklist")) {
                         if checklist != nil { replacing = true }
                         else { save(selection) }
                     }
@@ -333,7 +335,7 @@ struct DailyGuideView: View {
                     addedSummary = summary
                 } else { addedSummary = nil }
             } catch {
-                saveError = "Couldn’t save this checklist. Reopen Daily tasks to check the current plan."
+                saveError = String(localized: "Couldn’t save this checklist. Reopen Daily tasks to check the current plan.")
             }
         }
     }
@@ -452,7 +454,7 @@ private struct TaskByNameForm: View {
             } catch let error as DailyGuide.Checklist.ReportError {
                 failure = error.localizedDescription
             } catch {
-                failure = "Couldn’t add this task. Reopen the checklist to see your latest changes."
+                failure = String(localized: "Couldn’t add this task. Reopen the checklist to see your latest changes.")
             }
         }
     }
@@ -478,7 +480,7 @@ struct ChecklistMove: View {
                     Button("Mark done · \(entry.label)") { change(entry, done: true) }
                 }
             } else {
-                Text(checklist.advice() ?? "All selected tasks are checked off.")
+                Text(checklist.advice() ?? String(localized: "All selected tasks are checked off."))
             }
             if let entry = lastChecked, checklist.completed.contains(entry.id), checklist.entries.contains(entry) {
                 Button("Undo · \(entry.label)") { change(entry, done: false) }
@@ -540,7 +542,7 @@ struct SavedChecklistView: View {
         let checked = checklist.entries.filter { checklist.completed.contains($0.id) && !checklist.needsRecheck($0, at: now) }
         GuidePage(.daily, title: "Saved checklist") {
             Section {
-                Text(checklist.advice(at: now) ?? "All selected tasks are checked off.").font(.headline)
+                Text(checklist.advice(at: now) ?? String(localized: "All selected tasks are checked off.")).font(.headline)
                 Text("Saved \(checklist.savedAt.formatted())").foregroundStyle(.secondary)
                 if let notice = checklist.offlineNotice { Text(notice).font(.footnote) }
                 if scope.role != nil {
@@ -597,12 +599,12 @@ struct SavedChecklistView: View {
             if recheck {
                 let reported = checklist.lastReported(entry).formatted(
                     Date.FormatStyle(date: .numeric, time: .shortened).locale(PlayerLanguage.locale))
-                Text(done ? "Previously checked off · \(reported)" : "Previously open · \(reported)")
+                Text(done ? String(localized: "Previously checked off · \(reported)", locale: PlayerLanguage.locale) : String(localized: "Previously open · \(reported)", locale: PlayerLanguage.locale))
                     .font(.footnote).foregroundStyle(.secondary)
                 Text(entry.action).foregroundStyle(.secondary)
                 HStack {
-                    checkButton("Confirm open", entry: entry, done: false)
-                    checkButton("Mark done", entry: entry, done: true)
+                    checkButton(String(localized: "Confirm open"), entry: entry, done: false)
+                    checkButton(String(localized: "Mark done"), entry: entry, done: true)
                 }
             } else {
                 if done { Text(entry.action).foregroundStyle(.secondary) }
@@ -610,7 +612,7 @@ struct SavedChecklistView: View {
                     Text("Confirmed \(checklist.lastReported(entry).formatted())")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                checkButton(done ? "Reopen" : "Mark done", entry: entry, done: !done)
+                checkButton(done ? String(localized: "Reopen") : String(localized: "Mark done"), entry: entry, done: !done)
             }
         }
         .swipeActions(allowsFullSwipe: false) {
@@ -621,7 +623,7 @@ struct SavedChecklistView: View {
     private func checkButton(_ title: String, entry: DailyGuide.Entry, done: Bool) -> some View {
         Button(title) { apply(checklist.changing(entry.id, done: done)) }
             .buttonStyle(.borderless)
-            .accessibilityLabel(title + " " + entry.label)
+            .accessibilityLabel("\(title) \(entry.label)")
     }
 
     private func apply(_ next: DailyGuide.Checklist?) {
@@ -866,7 +868,7 @@ struct BeforeResetView: View {
             result = Result(options: current.options, answer: answer, checkedAt: .now)
         } catch {
             guard !Task.isCancelled, check?.id == current.id else { return }
-            problem = "Couldn’t check the plan. Try again with the same details. " + error.localizedDescription
+            problem = String(localized: "Couldn’t check the plan. Try again with the same details. \(error.localizedDescription)")
         }
     }
 
@@ -876,7 +878,8 @@ struct BeforeResetView: View {
         let readings = sample ? [] : try await DeviceJournal.savedReadings(in: scope)
         let session = try await LocalPlanetSession.open(in: scope, readings: readings, goals: journal, homeShop: shop,
                                                        samplePrices: sample, shopJournal: sample ? nil : .appDisplay,
-                                                       priceNoticeSettings: { await PriceWatchAlerts.settings() })
+                                                       priceNoticeSettings: { await PriceWatchAlerts.settings() },
+                                                       resetAdviceLanguage: .player)
         do {
             let catalogue = try await session.catalogue()
             let answer = try await catalogue.reply("plan_before_reset", argumentsJSON: arguments)

@@ -156,7 +156,7 @@ struct HomeScreenPlanView: View {
             .background(Color(red: 0.10, green: 0.12, blue: 0.29), in: RoundedRectangle(cornerRadius: 16))
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("On the Lock Screen: \(update.preview?.steps.first?.title ?? "no step yet")")
+            .accessibilityLabel("On the Lock Screen: \(update.preview?.steps.first?.title ?? String(localized: "no step yet"))")
             .accessibilityIdentifier("lock-screen-plan-preview")
     }
 

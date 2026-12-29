@@ -10,6 +10,13 @@ public enum CollectionFocus: String, Codable, CaseIterable, Sendable {
         case .leastComplete: "Least explored"
         }
     }
+
+    public var playerTitle: String {
+        switch self {
+        case .nearestFinish: AdviceLanguage.player.core("Closest to finishing")
+        case .leastComplete: AdviceLanguage.player.core("Least explored")
+        }
+    }
 }
 
 /// All categories come from one dated observation of the selected planet.

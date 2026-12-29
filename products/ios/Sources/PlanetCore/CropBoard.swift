@@ -16,10 +16,12 @@ public struct CropBoard: Codable, Equatable, Sendable {
     public internal(set) var endsAt: Date?
     public internal(set) var filterItemID: String? = nil
 
-    public var coverage: String {
-        "Displayed crop board · \(rowsSeen) listings · " + observedAt.ISO8601Format()
-            + (endsAt.map { " · Board ends " + $0.ISO8601Format() } ?? "")
-            + (filterItemID.map { " · Requested item filter \($0)" } ?? "")
+    public var coverage: String { coverage(language: .tool) }
+
+    func coverage(language: AdviceLanguage) -> String {
+        language.core("Displayed crop board · %@ listings · ", rowsSeen) + observedAt.ISO8601Format()
+            + (endsAt.map { language.core(" · Board ends ") + $0.ISO8601Format() } ?? "")
+            + (filterItemID.map { language.core(" · Requested item filter %@", $0) } ?? "")
     }
 
     func leavesAwayBidsUnchecked(for itemID: String) -> Bool {
@@ -64,32 +66,32 @@ extension HomeShopReading {
         boardAdvice(for: bid, units: units, at: now)?.text
     }
 
-    public func boardAdvice(for bid: Bid, units: Int?, at now: Date) -> MarketAdvice? {
+    public func boardAdvice(for bid: Bid, units: Int?, at now: Date, language: AdviceLanguage = .tool) -> MarketAdvice? {
         guard let board else { return nil }
         guard observedAt <= now, board.observedAt <= now, let comparisonEnd, now < comparisonEnd else {
-            return MarketAdvice("Refresh the shop and board before choosing where to sell.")
+            return MarketAdvice(language.core("Refresh the shop and board before choosing where to sell."))
         }
-        guard let itemID = bid.itemID, !itemID.isEmpty else { return MarketAdvice("Crop ID unknown. Cannot match a buyer.") }
+        guard let itemID = bid.itemID, !itemID.isEmpty else { return MarketAdvice(language.core("Crop ID unknown. Cannot match a buyer.")) }
         if board.leavesAwayBidsUnchecked(for: itemID) {
-            return MarketAdvice("The saved board filter leaves away bids unchecked for this grade.")
+            return MarketAdvice(language.core("The saved board filter leaves away bids unchecked for this grade."))
         }
         let (ranked, conflicts) = board.rankedOffers(itemID: itemID)
-        let caution = conflicts == 0 ? "" : " Buyers with conflicting or incomplete bids: \(conflicts)."
-        guard let best = ranked.first else { return MarketAdvice("No confirmed visit bid for this crop on the displayed board." + caution) }
+        let caution = conflicts == 0 ? "" : language.core(" Buyers with conflicting or incomplete bids: %@.", conflicts)
+        guard let best = ranked.first else { return MarketAdvice(language.core("No confirmed visit bid for this crop on the displayed board.") + caution) }
         let home = bids.filter { $0.itemID == itemID }.allSatisfy { $0.unitPrice == bid.unitPrice } ? bid.unitPrice : nil
         if let home, home >= best.unitPrice {
-            return MarketAdvice("Sell at home. The highest confirmed visit bid was \(best.unitPrice) Dough per unit." + caution)
+            return MarketAdvice(language.core("Sell at home. The highest confirmed visit bid was %@ Dough per unit.", best.unitPrice) + caution)
         }
-        var result = "Check buyer \(best.code) · \(best.unitPrice) Dough per unit"
+        var result = language.core("Check buyer %@ · %@ Dough per unit", best.code, best.unitPrice)
         if let units, units > 0 {
             let (total, overflow) = best.unitPrice.multipliedReportingOverflow(by: units)
-            if !overflow { result += " · \(total) Dough for \(units)" }
+            if !overflow { result += language.core(" · %@ Dough for %@", total, units) }
             if let home {
                 let (gain, overflow) = (best.unitPrice - home).multipliedReportingOverflow(by: units)
-                if !overflow { result += " · \(gain) more than home" }
+                if !overflow { result += language.core(" · %@ more than home", gain) }
             }
         }
-        if home == nil { result += " · home comparison unavailable" }
+        if home == nil { result += language.core(" · home comparison unavailable") }
         return MarketAdvice(result + "." + caution, visitCode: best.code)
     }
 }

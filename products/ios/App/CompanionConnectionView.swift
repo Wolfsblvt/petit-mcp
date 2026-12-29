@@ -35,13 +35,13 @@ struct CompanionConnectionView: View {
                         if let id = workspace.workspaceID {
                             LabeledContent("Your workspace ID") { Text(id).textSelection(.enabled) }
                         }
-                        Text(workspace.canSavePages ? "This connection can save journal pages." : "This connection can read journal pages.")
+                        Text(workspace.canSavePages ? String(localized: "This connection can save journal pages.") : String(localized: "This connection can read journal pages."))
                             .font(.footnote)
                     }
                     if task != nil { ProgressView("Checking the companion…") }
                     if let message { Text(message).font(.footnote) }
                     if #available(iOS 17.4, *), let callback = Self.callback {
-                        Button(savedAddress.isEmpty ? "Connect" : "Check connection") { connect(callback: callback) }
+                        Button(savedAddress.isEmpty ? String(localized: "Connect") : String(localized: "Check connection")) { connect(callback: callback) }
                             .disabled(address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     } else {
                         Text("This build needs a configured sign-in callback and iOS 17.4 or later to connect.")

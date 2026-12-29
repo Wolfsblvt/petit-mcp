@@ -14,6 +14,7 @@ CATALOGUES = (
     'Widget/Localizable.xcstrings', 'SharedViews/WidgetPlan.xcstrings',
 )
 PACKAGES = ('PlanetCore', 'PlanetTools')
+NAMED_PARAMETER = re.compile(r'\$\{[A-Za-z_]\w*\}')
 PLACEHOLDER = re.compile(
     r"%(?:%|(?:(?P<position>[1-9]\d*)\$)?[-+#0']*\d*(?:\.\d+)?"
     r'(?P<kind>(?:hh|ll|[hljztL])?[diouxXfFeEgGaAcCsSpn]|@))'
@@ -23,15 +24,110 @@ SWIFT_STATIC_COPY = re.compile(
     r'(?<![\w.])(?:Text|Label|Toggle|Picker|Button|Menu|GroupBox|Section|TextField|SecureField|Link|NavigationLink'
     r'|ProgressView|ShareLink|LabeledContent|ContentUnavailableView|Summary|IntentDescription'
     r'|GuideHeading|GuideLinkLabel|GuideCondition|GuideSection|GuideAnswer'
-    r'|DatePicker|Stepper|SharePreview|DisplayRepresentation)\s*\(\s*(?:title:\s*)?'
+    r'|DatePicker|Stepper|SharePreview|DisplayRepresentation|DisclosureGroup)\s*\(\s*(?:title:\s*)?'
     r'|\bGuide(?:Reading)?Page\(\.\w+,\s*title:\s*'
     r'|@Parameter\(\s*title:\s*'
     r'|\.(?:alert|confirmationDialog|navigationTitle|accessibilityLabel|accessibilityHint|help'
-    r'|configurationDisplayName|description|needsValueError)\s*\(\s*'
-    r'|\bString\(localized:\s*|\bLocalizedStringResource\s*=\s*'
+    r'|accessibilityValue|configurationDisplayName|description|needsValueError)\s*\(\s*'
+    r'|\bString\(localized:\s*|\bLocalizedString(?:Resource|Key)\s*=\s*'
     r'|\b(?:requestValueDialog|shortTitle|dialog):\s*'
 )
-SWIFT_STATIC_LITERAL = re.compile(r'"((?:[^"\\]|\\.)*)"(?!\s*[+?])(?=\s*[,)}{;]|\s*$)')
+SWIFT_BRANCH_CALL = re.compile(
+    r'(?:\b(?:Text|Button|Label|Menu|GuideHeading|GuideSection|ProgressView|NavigationLink)'
+    r'|\.(?:accessibilityLabel|accessibilityHint|accessibilityValue|navigationTitle|confirmationDialog))\('
+)
+SWIFT_EXPRESSION_START = re.compile(r'(?<!\?)\?(?![?.])|(?<!\?)\?\?|(?<!:):(?!:)')
+
+
+def swift_literal(line: str, start: int, intent_metadata: bool = False) -> tuple[str, int, bool] | None:
+    """Read an ordinary double-quoted Swift literal, replacing each interpolation with a slot."""
+    if not line.startswith('"', start) or line.startswith('"""', start):
+        return None
+    result = []
+    interpolated = False
+    index = start + 1
+    while index < len(line):
+        char = line[index]
+        if char == '"':
+            return ''.join(result), index + 1, interpolated
+        if line.startswith('\\(', index):
+            end = swift_expression_end(line, index + 2, ')')
+            if end == len(line):
+                return None
+            argument = line[index + 2:end]
+            if intent_metadata and argument == '.applicationName':
+                result.append('${applicationName}')
+            elif intent_metadata and (parameter := re.fullmatch(r'\\\.\$(\w+)', argument)):
+                result.append('${' + parameter[1] + '}')
+            else:
+                interpolated = True
+                result.append('\0')
+            index = end + 1
+            continue
+        if char == '\\':
+            escape = re.match(r'\\u\{([a-fA-F0-9]+)\}|\\(.)', line[index:])
+            if escape is None:
+                return None
+            if escape[1]:
+                result.append(chr(int(escape[1], 16)))
+            else:
+                result.append({'n': '\n', 't': '\t', 'r': '\r', '0': '\0'}.get(escape[2], escape[2]))
+            index += len(escape[0])
+            continue
+        result.append(char)
+        index += 1
+    return None
+
+
+def swift_expression_end(line: str, start: int, stops: str) -> int:
+    """Find a delimiter at the expression's own nesting level."""
+    pairs = {'(': ')', '[': ']', '{': '}'}
+    stack = []
+    index = start
+    while index < len(line):
+        char = line[index]
+        if char == '"' and (literal := swift_literal(line, index)):
+            index = literal[1]
+            continue
+        if not stack and char in stops:
+            break
+        if char in pairs:
+            stack.append(pairs[char])
+        elif stack and char == stack[-1]:
+            stack.pop()
+        index += 1
+    return index
+
+
+def template_key(key: str) -> str:
+    """Match the visible template and slot count. Xcode supplies the interpolation types."""
+    return PLACEHOLDER.sub(lambda match: '\0' if match['kind'] else '%%', key)
+
+
+def first_argument_branches(line: str):
+    """Find literal operands of a single-line choice passed directly to a screen control."""
+    for call in SWIFT_BRANCH_CALL.finditer(line):
+        end = swift_expression_end(line, call.end(), ',)')
+        argument = line[call.end():end]
+        index = 0
+        while index < len(argument):
+            if argument[index] == '"' and (literal := swift_literal(argument, index)):
+                index = literal[1]
+                continue
+            if argument[index] in '([{':
+                close = {'(': ')', '[': ']', '{': '}'}[argument[index]]
+                index = swift_expression_end(argument, index + 1, close) + 1
+                continue
+            if branch := SWIFT_EXPRESSION_START.match(argument, index):
+                start = branch.end()
+                while start < len(argument) and argument[start].isspace():
+                    start += 1
+                if literal := swift_literal(argument, start):
+                    if re.match(r'\s*(?:[:?]|$)', argument[literal[1]:]):
+                        yield literal
+                    index = literal[1]
+                    continue
+            index += 1
 
 
 def signature(text: str) -> Counter[tuple[int, str]]:
@@ -53,6 +149,8 @@ def signature(text: str) -> Counter[tuple[int, str]]:
 
 
 def compatible(source: str, translated: str) -> str | None:
+    if Counter(NAMED_PARAMETER.findall(source)) != Counter(NAMED_PARAMETER.findall(translated)):
+        return 'keep all named parameters (for example ${applicationName})'
     try:
         if signature(source) != signature(translated):
             return f'keep the argument indexes and types from {source!r} (use %1$@, %2$lld to reorder)'
@@ -72,14 +170,18 @@ def check_catalogue(path: Path, language: str) -> tuple[int, list[str]]:
         target = localizations.get(language, {})
         source = localizations.get('en', {})
         source_plural = source.get('variations', {}).get('plural')
-        if source_plural is not None:
-            variants = target.get('variations', {}).get('plural', {})
+        variants = target.get('variations', {}).get('plural', {})
+        if source_plural is not None or variants:
+            # Xcode can keep one source phrase and vary only the translated forms.
+            source_value = source.get('stringUnit', {}).get('value', key)
             required = ('one', 'other') if language == 'de' else ('other',)
             for category in required:
                 if category not in variants:
                     errors.append(f'{key!r}: add the {language} {category!r} plural.')
             for category, variant in variants.items():
-                original = source_plural.get(category, source_plural['other'])['stringUnit']['value']
+                original = source_value
+                if source_plural is not None:
+                    original = source_plural.get(category, source_plural['other'])['stringUnit']['value']
                 check_unit(errors, f'{key!r} ({category})', language, original, variant.get('stringUnit', {}))
         else:
             original = source.get('stringUnit', {}).get('value', key)
@@ -124,11 +226,12 @@ def check_package(path: Path, language: str) -> tuple[int, list[str]]:
 
 
 def check_static_copy() -> tuple[int, list[str]]:
-    """Find simple source literals before Xcode runs. The Xcode export owns compiler extraction."""
+    """Check common source spellings before Xcode runs. The export owns compiler extraction."""
     catalogues = {
         IOS / name: json.loads((IOS / name).read_text(encoding='utf-8'))['strings']
         for name in CATALOGUES
     }
+    templates = {table: {template_key(key) for key in entries} for table, entries in catalogues.items()}
     app = IOS / 'App/Localizable.xcstrings'
     widget = IOS / 'Widget/Localizable.xcstrings'
     sources = [
@@ -145,19 +248,61 @@ def check_static_copy() -> tuple[int, list[str]]:
         for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
             if line.lstrip().startswith('//'):
                 continue
+            literals = list(first_argument_branches(line))
             for entrypoint in SWIFT_STATIC_COPY.finditer(line):
-                literal = SWIFT_STATIC_LITERAL.match(line, entrypoint.end())
-                if literal is None or '\\(' in literal[1] or not re.search(r'[a-zA-Z]', literal[1]):
+                summary = entrypoint[0].lstrip().startswith('Summary')
+                if literal := swift_literal(line, entrypoint.end(), summary):
+                    key, end, _ = literal
+                    remaining = line[end:].lstrip()
+                    if remaining.startswith('+') and re.search(r'[a-zA-Z]', key):
+                        errors.append(
+                            f'{path.relative_to(IOS)}:{number}: put this composed screen text in a whole '
+                            'localizable template, with the changing values as arguments.'
+                        )
+                    elif not remaining or remaining[0] in ',)}{;':
+                        literals.append(literal)
+            for key, _, interpolated in literals:
+                if not re.search(r'[a-zA-Z]', key):
                     continue
-                key = json.loads('"' + literal[1] + '"')
                 count += 1
                 for table in tables:
-                    if key not in catalogues[table]:
+                    candidates = templates[table] if interpolated else catalogues[table]
+                    if key not in candidates:
+                        display_key = key.replace('\0', '{argument}')
                         errors.append(
-                            f'{path.relative_to(IOS)}:{number}: {key!r}: add the English key and translation '
+                            f'{path.relative_to(IOS)}:{number}: {display_key!r}: add the English key and translation '
                             f'to {table.relative_to(IOS)}, or use a verbatim initializer for an identifier.'
                         )
     return count, errors
+
+
+def check_shortcut_phrases(path: Path, language: str) -> tuple[int, list[str]]:
+    """Read App Shortcuts utterances and validate the iOS 16-compatible phrase table."""
+    app_source = (path / 'PlanetCompanionApp.swift').read_text(encoding='utf-8')
+    expected = {}
+    for array in re.finditer(r'\bphrases:\s*\[([^\]]*)\]', app_source):
+        cursor = array.start(1)
+        while (start := app_source.find('"', cursor, array.end(1))) != -1:
+            literal = swift_literal(app_source, start, intent_metadata=True)
+            if literal is None or literal[2]:
+                raise ValueError('Use a literal App Shortcut phrase with named parameters.')
+            key, cursor, _ = literal
+            expected[key] = app_source.count('\n', 0, start) + 1
+    if not expected:
+        raise ValueError('No App Shortcut phrases were found in PlanetCompanionApp.swift.')
+    table_path = path / f'{language}.lproj/AppShortcuts.strings'
+    translated = read_strings(table_path)
+    errors = []
+    for key, line in expected.items():
+        target = translated.get(key, '')
+        location = f'App/PlanetCompanionApp.swift:{line}'
+        if not target.strip():
+            errors.append(f'{location}: {key!r}: add the phrase to {table_path.relative_to(IOS)}.')
+        elif problem := compatible(key, target):
+            errors.append(f'{location}: {key!r}: {problem}.')
+    for key in translated.keys() - expected.keys():
+        errors.append(f'{table_path.relative_to(IOS)}: {key!r}: remove the phrase or restore its Swift source.')
+    return len(expected), errors
 
 
 def check_xliff(path: Path, language: str) -> tuple[int, list[str]]:
@@ -198,7 +343,7 @@ def main() -> int:
     failed = False
     inputs = [(IOS / path, check_catalogue) for path in CATALOGUES] + [
         (IOS / 'Sources' / target / 'Resources', check_package) for target in PACKAGES
-    ]
+    ] + [(IOS / 'App', check_shortcut_phrases)]
     for path, check in inputs:
         label = path.relative_to(IOS)
         try:
@@ -218,7 +363,7 @@ def main() -> int:
             for error in errors:
                 print(error)
         else:
-            print(f'{count} simple Swift source literals checked against their catalogues.')
+            print(f'{count} Swift source literals and templates checked against their catalogues.')
     if args.xliff:
         try:
             count, errors = check_xliff(args.xliff, args.language)

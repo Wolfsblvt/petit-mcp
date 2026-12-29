@@ -49,11 +49,24 @@ public struct CollectionNote: Codable, Equatable, Identifiable, Sendable {
 
     public var description: String { description(names: .init()) }
 
-    public func description(names: GameNames) -> String {
+    public func description(names: GameNames, copy: AdviceLanguage = .tool) -> String {
         let detail = note.isEmpty ? "" : "\n" + note
-        let capture = screenshotCapturedAt.map { " · Screenshot captured " + $0.ISO8601Format() } ?? ""
+        let capture = screenshotCapturedAt.map { copy.core(" · Screenshot captured %@", copy.stamp($0)) } ?? ""
         let identity = catalogueID.map { " [\($0)]" } ?? ""
-        return "\(names.note(self)) · \(category.rawValue.capitalized) · \(state.rawValue) · \(reportedAt.ISO8601Format())" + identity + capture + detail
+        let title = copy.usesLocalizedProse && linkedID != nil ? names.playerName(linkedID, fallback: name) : names.note(self)
+        let group: String
+        if copy.usesLocalizedProse {
+            group = switch category {
+            case .creatures: copy.core("Creatures")
+            case .plants: copy.core("Plants")
+            case .dishes: copy.core("Dishes")
+            case .furniture: copy.core("Furniture")
+            case .clothing: copy.core("Clothing")
+            case .miscellaneous: copy.core("Miscellaneous")
+            }
+        } else { group = category.rawValue.capitalized }
+        let status = state == .wanted ? copy.core("wanted") : copy.core("discovered")
+        return "\(title) · \(group) · \(status) · \(copy.stamp(reportedAt))" + identity + capture + detail
     }
 
     public var wantedAdvice: String { wantedAdvice(names: .init()) }
@@ -127,6 +140,8 @@ extension PlayGoals {
     /// recorded at the same instant are contradictory evidence.
     public enum RecipeKnowledge: String, Sendable {
         case learned, locked, conflicting, wanted, unrecorded, pending
+
+        func label(copy: AdviceLanguage) -> String { copy.core(rawValue) }
     }
 
     public static func recipeKnowledge(_ observation: RecipeBookEntry?, legacy: CollectionNote?, at now: Date = .now) -> RecipeKnowledge {
@@ -147,7 +162,7 @@ extension PlayGoals {
     }
 
     /// Keep a later mark visible even when the learned-only list omits the dish.
-    public func recipeTimeWarning(at now: Date) -> String? {
+    public func recipeTimeWarning(at now: Date, copy: AdviceLanguage = .tool) -> String? {
         let marks = recipeBookEntries.compactMap { entry -> String? in
             guard let date = entry.instant, date > now else { return nil }
             return "\(entry.name) · \(entry.observedAt)"
@@ -158,7 +173,7 @@ extension PlayGoals {
             return "\(note.name) · \(PlanetReading.exportTimestamp(date))"
         }
         guard !marks.isEmpty || !notes.isEmpty else { return nil }
-        return "Check recipe observations dated after this plan: " + (marks + notes).joined(separator: ", ") + "."
+        return copy.core("Check recipe observations dated after this plan: %@.", copy.names(marks + notes))
     }
 
     /// Keep the player's clue on the phone and apply it before ranking stops and later catch windows.

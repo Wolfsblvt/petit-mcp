@@ -34,7 +34,13 @@ public struct MuseumDonation: Codable, Equatable, Identifiable, Sendable {
 
     public var report: String { report(names: .init()) }
 
-    public func report(names: GameNames) -> String {
+    public func report(names: GameNames, copy: AdviceLanguage = .tool) -> String {
+        if copy.usesLocalizedProse {
+            let item = names.playerName(creatureID, fallback: name)
+            let status = mark == .donated ? copy.core("Donated") : copy.core("Not donated")
+            let origin = source == .screenshot ? copy.core("Screenshot") : copy.core("Player report")
+            return "\(item) [\(creatureID)] · \(status) · \(origin) · \(instant.map(copy.stamp) ?? observedAt)"
+        }
         "\(names.name(creatureID, fallback: name)) [\(creatureID)] · \(mark == .donated ? "Donated" : "Not donated") · \(source.rawValue) · \(observedAt)"
     }
 }

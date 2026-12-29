@@ -161,7 +161,8 @@ enum CropBagTools {
 
     /// What the bag can spare and where to sell it, with the comparison as a card when one could be made.
     static func saleAnswer(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope, shop: HomeShopReading?,
-                           reader: CatalogueReader, sampleDate: Date?) async throws -> (text: String, cards: [AnswerCard]) {
+                           reader: CatalogueReader, sampleDate: Date?, displayCards: Bool = false) async throws
+        -> (text: String, cards: [AnswerCard], displayCards: [AnswerCard]) {
         guard Set(arguments.keys).isSubset(of: ["keep", "reserve_visit", "available_minutes", "skip_goal_ids",
                                                 "visit_estimates", "first_goal_id", "target_dough", "reserve_goal_ids",
                                                 "home_only", "skip_buyer_codes", "include_weeks"]),
@@ -178,15 +179,22 @@ enum CropBagTools {
         let extra = try reservations(arguments["reserve_goal_ids"], in: plan)
         let first = try LocalPlanetSession.firstGoal(arguments["first_goal_id"], in: plan)
         let prefix = sampleDate == nil ? "" : "Sample prices at the time of the reading.\n"
-        let advice = plan.bagSaleAdvice(using: shop, keep: keep, reserveVisit: reserve,
-                                        availableMinutes: minutes, skipping: skipped, firstGoalID: first,
-                                        reserveGoalIDs: extra, at: sampleDate ?? .now, targetDough: target,
-                                        travel: try travel(arguments), names: await reader.displayNames())
+        let names = await reader.displayNames()
+        let travel = try travel(arguments)
+        let now = sampleDate ?? Date.now
+        func estimate(_ language: AdviceLanguage) -> MarketAdvice {
+            plan.bagSaleAdvice(using: shop, keep: keep, reserveVisit: reserve, availableMinutes: minutes,
+                               skipping: skipped, firstGoalID: first, reserveGoalIDs: extra, at: now,
+                               targetDough: target, travel: travel, names: names, language: language)
+        }
+        let advice = estimate(.tool)
         let cards = [advice.card(samplePrices: sampleDate != nil)].compactMap { $0 }
+        let shown = displayCards && !cards.isEmpty
+            ? [estimate(.player).card(samplePrices: sampleDate != nil, language: .player)].compactMap { $0 } : []
         let sale = prefix + advice.text
-        guard includeWeeks, sampleDate == nil else { return (sale, cards) }
+        guard includeWeeks, sampleDate == nil else { return (sale, cards, shown) }
         let crops = plan.cropBag.filter { $0.quantity > 0 }.map(\.label)
-        return (sale + (try await ShoppingLookup.saleWeeks(crops, reader: reader, role: scope.role)), cards)
+        return (sale + (try await ShoppingLookup.saleWeeks(crops, reader: reader, role: scope.role)), cards, shown)
     }
 
     static func report(_ operation: String, arguments: [String: Value], journal: PlayGoalJournal,

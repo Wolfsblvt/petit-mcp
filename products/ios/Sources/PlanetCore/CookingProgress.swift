@@ -3,21 +3,25 @@ import Foundation
 struct CookingMilestone: Sendable {
     let level: Int
     let title, requirement, unlocks: String?
+    var displayFacts: [String]? = nil
 
-    var line: String {
-        ([("Chef Level \(level)" + (title.map { " · " + $0 } ?? ""))] + [requirement, unlocks].compactMap { $0 })
-            .joined(separator: " · ")
+    var line: String { line(copy: .tool) }
+
+    func line(copy: AdviceLanguage) -> String {
+        let facts = copy == .player ? displayFacts ?? [title, requirement, unlocks].compactMap { $0 }
+            : [title, requirement, unlocks].compactMap { $0 }
+        return ([copy.core("Chef Level %@", level)] + facts).joined(separator: " · ")
     }
 
-    func reportedGap(learned: Int?, proficient: Int?) -> String? {
+    func reportedGap(learned: Int?, proficient: Int?, copy: AdviceLanguage) -> String? {
         guard let requirement else { return nil }
         if let match = requirement.prefixMatch(of: #/([0-9]+) dishes discovered/#),
            let required = Int(match.1), let learned {
-            return "\(max(0, required - learned)) more discoveries from the reported total."
+            return copy.core("%@ more discoveries from the reported total.", max(0, required - learned))
         }
         if let match = requirement.prefixMatch(of: #/([0-9]+) dishes at Proficient/#),
            let required = Int(match.1), let proficient {
-            return "\(max(0, required - proficient)) more Proficient dishes from the reported total."
+            return copy.core("%@ more Proficient dishes from the reported total.", max(0, required - proficient))
         }
         return nil
     }
@@ -42,10 +46,12 @@ struct CookingReadings {
         historical = dated.filter { !isCurrent($0) }
     }
 
-    var timeWarning: String? {
+    var timeWarning: String? { timeWarning(copy: .tool) }
+
+    func timeWarning(copy: AdviceLanguage) -> String? {
         guard !future.isEmpty else { return nil }
         let reports = future.map { "\($0.report.reportID) · \($0.report.observedAt)" }
-        return "Check cooking reports dated after this plan: " + reports.joined(separator: ", ") + "."
+        return copy.core("Check cooking reports dated after this plan: %@.", copy.names(reports))
     }
 
     struct Fact<Value: Equatable> {
@@ -53,10 +59,16 @@ struct CookingReadings {
         let date: Date
         let IDs: [String]
 
-        func line(_ label: String) -> String {
-            let stamp = PlanetReading.exportTimestamp(date)
-            let reading = value.map { String(describing: $0) } ?? "conflicting reports"
-            return "\(label): \(reading) · \(stamp) [\(IDs.joined(separator: ", "))]"
+        func line(_ label: String, copy: AdviceLanguage = .tool) -> String {
+            let stamp = copy.usesLocalizedProse ? copy.stamp(date) : PlanetReading.exportTimestamp(date)
+            let reading = value.map { value in
+                if let basis = value as? CookingReport.XPBasis { return copy.core(basis.rawValue) }
+                guard copy.usesLocalizedProse else { return String(describing: value) }
+                if Value.self == Bool.self, let flag = value as? Bool { return flag ? copy.core("yes") : copy.core("no") }
+                if let status = value as? CookwareStatus { return status.label(copy: copy) }
+                return String(describing: value)
+            } ?? copy.core("conflicting reports")
+            return "\(copy.core(label)): \(reading) · \(stamp) [\(copy.names(IDs))]"
         }
     }
 
@@ -70,7 +82,18 @@ struct CookingReadings {
                     date: latest.date, IDs: sameTime.map(\.id).sorted())
     }
 
-    enum CookwareStatus: Equatable { case available, locked, conflicting, pending }
+    enum CookwareStatus: Equatable {
+        case available, locked, conflicting, pending
+
+        func label(copy: AdviceLanguage) -> String {
+            switch self {
+            case .available: copy.core("available")
+            case .locked: copy.core("locked")
+            case .conflicting: copy.core("conflicting")
+            case .pending: copy.core("pending")
+            }
+        }
+    }
 
     /// An omitted appliance in a partial report supplies no new evidence about it.
     var cookware: [String: Fact<CookwareStatus>] {
@@ -100,10 +123,10 @@ struct CookingReadings {
         return facts
     }
 
-    static func cookwareCheck(for station: String?, in evidence: [String: Fact<CookwareStatus>]) -> String? {
+    static func cookwareCheck(for station: String?, in evidence: [String: Fact<CookwareStatus>], copy: AdviceLanguage = .tool) -> String? {
         guard let station, let fact = evidence[station.lowercased()], fact.value != .available else { return nil }
-        let action = fact.value == .locked ? "Unlock the \(station) before cooking." : "Check the \(station) in game before cooking."
-        return action + " " + fact.line("Cookware")
+        let action = fact.value == .locked ? copy.core("Unlock the %@ before cooking.", station) : copy.core("Check the %@ in game before cooking.", station)
+        return action + " " + fact.line("Cookware", copy: copy)
     }
 
     func tier(_ id: String, thresholds: [Int: Int]) -> Int? {
@@ -146,24 +169,24 @@ struct CookingReadings {
         return .today(remaining.value)
     }
 
-    var summary: [String] {
+    func summary(copy: AdviceLanguage) -> [String] {
         let level = fact { $0.chefLevel }
         let xp = fact { $0.chefXP }
         let target = fact { $0.chefXPTarget }
         var lines = [
-            timeWarning,
-            level?.line("Chef Level"), xp?.line("Displayed Chef XP"), target?.line("Displayed XP target"),
-            fact { $0.chefXPBasis?.rawValue }?.line("XP basis"),
-            fact { $0.learnedTotal }?.line("Recipes learned"),
-            fact { $0.cookedTotal }?.line("Dishes cooked"),
-            fact { $0.proficientTotal }?.line("Reported proficient dishes"),
-            fact { $0.cookware?.joined(separator: ", ") }?.line("Reported cookware"),
-            fact { $0.lockedCookware?.joined(separator: ", ") }?.line("Reported locked cookware"),
-            fact { $0.milestoneNotes }?.line("Promotion note"),
-            fact(true) { $0.repeatXPCapReached }?.line("Repeat Chef XP cap today")
+            timeWarning(copy: copy),
+            level?.line("Chef Level", copy: copy), xp?.line("Displayed Chef XP", copy: copy), target?.line("Displayed XP target", copy: copy),
+            fact { $0.chefXPBasis }?.line("XP basis", copy: copy),
+            fact { $0.learnedTotal }?.line("Recipes learned", copy: copy),
+            fact { $0.cookedTotal }?.line("Dishes cooked", copy: copy),
+            fact { $0.proficientTotal }?.line("Reported proficient dishes", copy: copy),
+            fact { $0.cookware?.joined(separator: ", ") }?.line("Reported cookware", copy: copy),
+            fact { $0.lockedCookware?.joined(separator: ", ") }?.line("Reported locked cookware", copy: copy),
+            fact { $0.milestoneNotes }?.line("Promotion note", copy: copy),
+            fact(true) { $0.repeatXPCapReached }?.line("Repeat Chef XP cap today", copy: copy)
         ].compactMap { $0 }
         if let level, [xp, target].compactMap({ $0 }).contains(where: { $0.date < level.date }) {
-            lines.append("The XP bar was read before the latest level report. Check the current bar and target before estimating progress.")
+            lines.append(copy.core("The XP bar was read before the latest level report. Check the current bar and target before estimating progress."))
         }
         return lines
     }
@@ -194,30 +217,32 @@ extension RecipeGuide {
     /// Restart a clock-based shortlist if its previous page was calculated before reset.
     public func cookingProgressPage(in plan: PlayGoals, gameDay: String?, target: Int, reserving: [String: Int],
                                     offset: Int = 0, clock: BeforeResetGuide? = nil,
-                                    previousGameDayStart: Date? = nil, language: String = "eng") async throws -> CookingProgressPage {
+                                    previousGameDayStart: Date? = nil, language: String = "eng",
+                                    copy: AdviceLanguage = .tool) async throws -> CookingProgressPage {
         let now = clock?.now ?? Date.now
-        let (plan, warning) = plan.planningBag(at: now)
+        let names = copy == .player ? await reader.displayNames(GameLanguage(rawValue: language) ?? .eng) : GameNames()
+        let (plan, warning) = plan.planningBag(at: now, copy: copy)
         let dayStart = clock?.gameDayStart
         let gameDayChanged = offset > 0 && dayStart != nil && previousGameDayStart.map { $0 != dayStart } == true
         let pageOffset = gameDayChanged ? 0 : offset
         let readings = CookingReadings(plan.cookingReports, gameDay: gameDay, clock: clock, at: now)
         let level = readings.fact { $0.chefLevel }?.value
         let ids = Set(readings.dated.flatMap { ($0.report.dishes ?? [:]).keys })
-        var headings = ["Chef progression to Level \(target)"]
+        var headings = [copy.core("Chef progression to Level %@", target)]
         if let warning { headings.append(warning) }
-        if let warning = plan.recipeTimeWarning(at: now) { headings.append(warning) }
-        if gameDayChanged { headings.append("A new game day started. Showing the first group of recipes again.") }
+        if let warning = plan.recipeTimeWarning(at: now, copy: copy) { headings.append(warning) }
+        if gameDayChanged { headings.append(copy.core("A new game day started. Showing the first group of recipes again.")) }
         if let clock, let start = dayStart, let reset = clock.reset {
-            let basis = clock.usedReportedReset ? "reported reset" : "published server schedule"
-            headings.append("Game day started \(clock.local(start)) · \(basis).")
-            headings.append("Next game reset · \(clock.local(reset))")
+            let basis = clock.usedReportedReset ? copy.core("reported reset") : copy.core("published server schedule")
+            headings.append(copy.core("Game day started %@ · %@.", clock.local(start), basis))
+            headings.append(copy.core("Next game reset · %@", clock.local(reset)))
             if let words = clock.inWords { headings.append(words) }
             if !clock.usedReportedReset { headings.append(BeforeResetGuide.resetSource) }
         } else {
-            headings.append("Game day: " + (gameDay ?? "unconfirmed"))
+            headings.append(copy.core("Game day: %@", gameDay ?? copy.core("unconfirmed")))
         }
-        var lines = headings + readings.summary
-        if level == nil { lines.append("Confirm the current Chef Level to check discovery unlocks.") }
+        var lines = headings + readings.summary(copy: copy)
+        if level == nil { lines.append(copy.core("Confirm the current Chef Level to check discovery unlocks.")) }
         let historical = readings.historical.filter { row in
             let report = row.report
             return report.repeatXPCapReached != nil || (report.dishes ?? [:]).values.contains {
@@ -225,32 +250,31 @@ extension RecipeGuide {
             }
         }.max { ($0.date, $0.report.reportID) < ($1.date, $1.report.reportID) }?.report
         if let report = historical {
-            let rule = clock == nil ? "Only a confirmed matching game day affects this plan." : "Only captures in the current reset window affect this plan."
-            lines.append("Historical cap/counter readings exist [\(report.reportID), \(report.observedAt)]. \(rule) Open list_cooking_reports to see all readings.")
+            let rule = clock == nil ? copy.core("Only a confirmed matching game day affects this plan.") : copy.core("Only captures in the current reset window affect this plan.")
+            lines.append(copy.core("Historical cap/counter readings exist [%@, %@]. %@ Open list_cooking_reports to see all readings.", report.reportID, report.observedAt, rule))
         }
         if !reserving.isEmpty {
-            lines.append("Set aside in both rotations: " + reserving.sorted { $0.key < $1.key }
-                .map { "\($0.value) × \(plan.stackLabel($0.key))" }.joined(separator: ", "))
-            lines += plan.reserveChecks(reserving, at: now)
+            lines.append("Set aside in both rotations: \(copy.names(reserving.sorted { $0.key < $1.key }.map { "\($0.value) × \(plan.stackLabel($0.key))" }))")
+            lines += plan.reserveChecks(reserving, at: now, copy: copy)
         }
-        lines.append("Per-dish proficiency and repeat Chef XP have separate limits. Published XP and cap amounts disagree. Follow the in-game counters, XP target and game clock.")
+        lines.append(copy.core("Per-dish proficiency and repeat Chef XP have separate limits. Published XP and cap amounts disagree. Follow the in-game counters, XP target and game clock."))
         guard let guide = try? await dishGuide(language: language) else {
             try Task.checkCancellation()
-            lines.append("Cooking reference unavailable. The saved readings above remain available. Try the catalogue again for milestones, exact requirements and rotations.")
+            lines.append(copy.core("Cooking reference unavailable. The saved readings above remain available. Try the catalogue again for milestones, exact requirements and rotations."))
             return CookingProgressPage(text: lines.joined(separator: "\n"), nextOffset: nil, gameDayStart: dayStart)
         }
         let qualifying = ids.filter { (readings.tier($0, thresholds: guide.tierThresholds) ?? 0) >= 3 }
-        lines.append("Observed Tier 3 or higher: \(qualifying.count). Unreported dishes may add to that count.")
+        lines.append(copy.core("Observed Tier 3 or higher: %@. Unreported dishes may add to that count.", qualifying.count))
         let milestones = guide.milestones.filter { $0.level > (level ?? 0) && $0.level <= target }
-        if milestones.isEmpty, (level ?? 0) < target { lines.append("No matching milestones are listed in the public table.") }
-        if let level, level >= target { lines.append("The reported level already reaches this target.") }
+        if milestones.isEmpty, (level ?? 0) < target { lines.append(copy.core("No matching milestones are listed in the public table.")) }
+        if let level, level >= target { lines.append(copy.core("The reported level already reaches this target.")) }
         let learnedTotal = readings.fact { $0.learnedTotal }?.value
         let proficientTotal = readings.fact { $0.proficientTotal }?.value
         for milestone in milestones {
-            lines.append(milestone.line)
-            if let gap = milestone.reportedGap(learned: learnedTotal, proficient: proficientTotal) { lines.append("  " + gap) }
+            lines.append(milestone.line(copy: copy))
+            if let gap = milestone.reportedGap(learned: learnedTotal, proficient: proficientTotal, copy: copy) { lines.append("  " + gap) }
         }
-        lines.append("Cooking reference: https://miracleparade.com/data/cooking")
+        lines.append(copy.core("Cooking reference: https://miracleparade.com/data/cooking"))
         let cookware = readings.cookware
         func needsCookwareCheck(_ station: String?) -> Bool {
             station.flatMap { cookware[$0.lowercased()] }.map { $0.value != .available } ?? false
@@ -262,7 +286,7 @@ extension RecipeGuide {
             return unlockAt > level
         }
         if !future.isEmpty {
-            lines.append("After leveling: " + future.prefix(5).map { "\($0.title) (\($0.dish.conditions))" }.joined(separator: ", "))
+            lines.append("After leveling: \(copy.names(future.prefix(5).map { "\($0.title) (\($0.dish.conditions(copy: copy)))" }))")
         }
 
         let discoveryLeads = try await pantryLeads(in: plan, reserving: reserving, dishes: discoveries.map(\.dish))
@@ -293,10 +317,10 @@ extension RecipeGuide {
 
         var candidates: [CookingCandidate] = []
         for (dish, known) in selected {
-            let name = dish.name ?? dish.id
+            let name = copy == .player ? names.playerName(dish.id, fallback: dish.name ?? dish.id) : dish.name ?? dish.id
             guard let slug = dish.slug, let detail = try? await recipe(slug, language: language), detail.id == dish.id else {
                 try Task.checkCancellation()
-                lines.append("\(name): exact recipe details unavailable. Check \(dish.conditions).")
+                lines.append(copy.core("%@: exact recipe details unavailable. Check %@.", name, dish.conditions(copy: copy)))
                 continue
             }
             let limit = readings.dailyLimit(dish.id)
@@ -312,57 +336,58 @@ extension RecipeGuide {
                                blocked.contains(dish.id)) { next = .unlock }
             else { next = .today }
             let saved = SavedRecipe(detail)
-            let packing = RecipePacking.cooking([(saved, 1)], in: plan, reserving: reserving)
+            let packing = RecipePacking.cooking([(saved, 1)], in: plan, reserving: reserving, names: names, copy: copy)
             let candidate = CookingCandidate(recipe: saved, known: known, next: next, remaining: known ? remaining : nil,
                                              covered: packing.covered)
             candidates.append(candidate)
-            lines.append("\(name) [\(dish.id)] · \(candidate.label) · \(dish.conditions)" +
-                         (packing.covered ? " · recorded stock covers one after reserves" : " · check pantry or ingredient requirements"))
+            lines.append("\(name) [\(dish.id)] · \(candidate.label(copy: copy)) · \(dish.conditions(copy: copy))" +
+                         (packing.covered ? copy.core(" · recorded stock covers one after reserves") : copy.core(" · check pantry or ingredient requirements")))
             if let station, let evidence = cookware[station.lowercased()] {
-                lines.append("  " + evidence.line("Cookware · \(station)"))
+                lines.append("  " + evidence.line(copy.core("Cookware · %@", station), copy: copy))
             }
             if case .conflicting(let ids) = limit {
-                lines.append("  Check the dish in game before cooking. Reports disagree: " + ids.joined(separator: ", "))
+                lines.append(copy.core("  Check the dish in game before cooking. Reports disagree: %@", copy.names(ids)))
             }
             if next == .reset {
                 var again = ""
-                if let clock, let reset = clock.reset { again = " The next reset is \(clock.local(reset))." }
-                lines.append("  Reported at its daily cap. Cook it after the reset that follows that report." + again)
+                if let clock, let reset = clock.reset { again = copy.core(" The next reset is %@.", clock.local(reset)) }
+                lines.append(copy.core("  Reported at its daily cap. Cook it after the reset that follows that report.") + again)
             }
             if known, next == .today {
-                if let remaining { lines.append("  \(remaining) proficiency cooks reported remaining for this game day.") }
-                else { lines.append("  Today's remaining proficiency capacity is unknown. Check after each cook.") }
+                if let remaining { lines.append(copy.core("  %@ proficiency cooks reported remaining for this game day.", remaining)) }
+                else { lines.append(copy.core("  Today's remaining proficiency capacity is unknown. Check after each cook.")) }
             }
             if next == .today, packing.canLookUpStops { lines.append("  " + packing.nextAction) }
-            if let teacher = detail.neighborTeacher { lines.append("  Recipe teacher: " + teacher) }
-            else if let source = detail.sourceText ?? detail.sourceType { lines.append("  Listed recipe source: " + source) }
+            if let teacher = detail.neighborTeacher { lines.append(copy.core("  Recipe teacher: %@", teacher)) }
+            else if let source = detail.sourceText ?? detail.sourceType { lines.append(copy.core("  Listed recipe source: %@", source)) }
             if !dish.secretTeachers.isEmpty {
-                lines.append("  Secret recipe teacher: " + dish.secretTeachers.joined(separator: ", ") + " · Check the Neighbor event in game.")
+                lines.append(copy.core("  Secret recipe teacher: %@ · Check the Neighbor event in game.", copy.names(dish.secretTeachers)))
             }
-            if let memo = detail.cookwareMemo { lines.append("  Cookware Memo: " + memo) }
-            if let tier = readings.tier(dish.id, thresholds: guide.tierThresholds) { lines.append("  Observed proficiency tier: \(tier)") }
-            if let progress = readings.fact(false, { $0.dishes?[dish.id]?.proficiencyPercent }) { lines.append("  " + progress.line("Proficiency %")) }
-            lines += saved.instructions.dropFirst().map { "  " + $0 }
+            if let memo = detail.cookwareMemo { lines.append(copy.core("  Cookware Memo: %@", memo)) }
+            if let tier = readings.tier(dish.id, thresholds: guide.tierThresholds) { lines.append(copy.core("  Observed proficiency tier: %@", tier)) }
+            if let progress = readings.fact(false, { $0.dishes?[dish.id]?.proficiencyPercent }) { lines.append("  " + progress.line("Proficiency %", copy: copy)) }
+            lines += saved.instructions(copy: copy, names: names).dropFirst().map { "  " + $0 }
         }
-        if selected.isEmpty { lines.append("No recipe candidates on this page. Confirm learned cards separately from cooking progress.") }
+        if selected.isEmpty { lines.append(copy.core("No recipe candidates on this page. Confirm learned cards separately from cooking progress.")) }
         let nextOffset = pageOffset < max(proficiencyDishes.count, discoveryDishes.count) - pageSize ? pageOffset + pageSize : nil
-        if let nextOffset { lines.append("More recipe candidates at offset \(nextOffset).") }
+        if let nextOffset { lines.append(copy.core("More recipe candidates at offset %@.", nextOffset)) }
         let eligible = candidates.filter { $0.next == .today && $0.covered }.sorted {
             ($0.cost, $0.recipe.slug) < ($1.cost, $1.recipe.slug)
         }
-        lines += ["", "Proficiency first", Self.cookingRotation(eligible.filter(\.known) + eligible.filter { !$0.known }, plan, reserving),
-                  "", "Discovery first", Self.cookingRotation(eligible.filter { !$0.known } + eligible.filter(\.known), plan, reserving),
-                  "These are alternatives using the same pantry. Try one cook at a time when the cap is unknown. Use plan_gathering_trip for missing exact ingredients. No counts or recipe marks changed."]
+        lines += ["", copy.core("Proficiency first"), Self.cookingRotation(eligible.filter(\.known) + eligible.filter { !$0.known }, plan, reserving, names: names, copy: copy),
+                  "", copy.core("Discovery first"), Self.cookingRotation(eligible.filter { !$0.known } + eligible.filter(\.known), plan, reserving, names: names, copy: copy),
+                  copy.core("These are alternatives using the same pantry. Try one cook at a time when the cap is unknown. Use plan_gathering_trip for missing exact ingredients. No counts or recipe marks changed.")]
         return CookingProgressPage(text: lines.joined(separator: "\n"), nextOffset: nextOffset, gameDayStart: dayStart)
     }
 
-    private static func cookingRotation(_ candidates: [CookingCandidate], _ plan: PlayGoals, _ reserves: [String: Int]) -> String {
+    private static func cookingRotation(_ candidates: [CookingCandidate], _ plan: PlayGoals, _ reserves: [String: Int],
+                                        names: GameNames, copy: AdviceLanguage) -> String {
         var chosen: [(recipe: SavedRecipe, crafts: Int)] = []
         var capacities: [Int] = []
         var packing: RecipePacking?
         for row in candidates {
             let next = chosen + [(row.recipe, 1)]
-            let packed = RecipePacking.cooking(next, in: plan, reserving: reserves)
+            let packed = RecipePacking.cooking(next, in: plan, reserving: reserves, names: names, copy: copy)
             guard packed.covered else { continue }
             chosen = next
             capacities.append(row.remaining ?? 1)
@@ -377,7 +402,7 @@ extension RecipeGuide {
                 let middle = low + gap / 2 + gap % 2
                 var next = chosen
                 next[index].crafts = middle
-                let packed = RecipePacking.cooking(next, in: plan, reserving: reserves)
+                let packed = RecipePacking.cooking(next, in: plan, reserving: reserves, names: names, copy: copy)
                 if packed.covered {
                     low = middle
                     packing = packed
@@ -387,8 +412,10 @@ extension RecipeGuide {
             }
             chosen[index].crafts = low
         }
-        guard let packing else { return "No cook in this shortlist is covered by the dated, unreserved counts and known requirements." }
-        let actions = chosen.map { "\($0.crafts) × \($0.recipe.title)" }.joined(separator: ", ")
+        guard let packing else { return copy.core("No cook in this shortlist is covered by the dated, unreserved counts and known requirements.") }
+        let actions = copy.names(chosen.map { row in
+            "\(row.crafts) × \(copy == .player ? names.playerRecipe(row.recipe) : row.recipe.title)"
+        })
         return actions + "\n" + packing.report
     }
 }
@@ -408,13 +435,13 @@ private struct CookingCandidate {
         } ?? Int.max
     }
 
-    var label: String {
+    func label(copy: AdviceLanguage) -> String {
         switch next {
-        case .today: known ? "raise proficiency today" : "discovery candidate today"
-        case .reset: "wait for the in-game reset before progressing this dish"
-        case .checkLimit: "check today's conflicting limit reports"
-        case .unlock: "check the unlock or cookware first"
-        case .optional: "already observed at Tier 3 or higher"
+        case .today: known ? copy.core("raise proficiency today") : copy.core("discovery candidate today")
+        case .reset: copy.core("wait for the in-game reset before progressing this dish")
+        case .checkLimit: copy.core("check today's conflicting limit reports")
+        case .unlock: copy.core("check the unlock or cookware first")
+        case .optional: copy.core("already observed at Tier 3 or higher")
         }
     }
 }

@@ -5,10 +5,35 @@ extension CollectionSearch {
     var summary: String {
         var parts: [String] = []
         if !query.isEmpty { parts.append("“\(query)”") }
-        if let state { parts.append(state.rawValue.capitalized) }
-        if let category { parts.append(category.rawValue.capitalized) }
-        if let after { parts.append("After \(after.formatted())") }
+        if let state { parts.append(state.displayTitle) }
+        if let category { parts.append(category.displayTitle) }
+        if let after {
+            let date = after.formatted(.dateTime.locale(PlayerLanguage.locale))
+            parts.append(String(localized: "After \(date)"))
+        }
         return parts.joined(separator: " · ")
+    }
+}
+
+extension CollectionNote.Category {
+    var displayTitle: String {
+        switch self {
+        case .creatures: String(localized: "Creatures")
+        case .plants: String(localized: "Plants")
+        case .dishes: String(localized: "Dishes")
+        case .furniture: String(localized: "Furniture")
+        case .clothing: String(localized: "Clothing")
+        case .miscellaneous: String(localized: "Miscellaneous")
+        }
+    }
+}
+
+extension CollectionNote.State {
+    var displayTitle: String {
+        switch self {
+        case .wanted: String(localized: "Wanted")
+        case .discovered: String(localized: "Discovered")
+        }
     }
 }
 
@@ -115,7 +140,7 @@ struct CollectionNotesView: View {
                 let group = category ?? search.category
                 if group == nil || group == .creatures {
                     let clue = search.query.trimmingCharacters(in: .whitespacesAndNewlines)
-                    NavigationLink(clue.isEmpty ? "Plan a creature outing" : "Plan an outing with this clue") {
+                    NavigationLink(clue.isEmpty ? String(localized: "Plan a creature outing") : String(localized: "Plan an outing with this clue")) {
                         CreatureOutingView(journal: journal, scope: scope, sample: sample, clue: clue)
                     }
                 }
@@ -140,7 +165,7 @@ struct CollectionNotesView: View {
                 ForEach(CollectionNote.State.allCases, id: \.self) { state in
                     let group = shown.filter { $0.state == state }
                     if !group.isEmpty {
-                        GuideSection("\(state.rawValue.capitalized) · \(group.count)", figures: true) {
+                        GuideSection("\(state.displayTitle) · \(group.count)", figures: true) {
                             ForEach(group) { entry in
                                 Button {
                                     if let chooseDiscovery, entry.state == .discovered {
@@ -153,7 +178,7 @@ struct CollectionNotesView: View {
                                     VStack(alignment: .leading, spacing: 5) {
                                         Text(gameNames.note(entry)).font(.headline)
                                         if !entry.note.isEmpty { Text(entry.note).foregroundStyle(.primary) }
-                                        Text("\(entry.category.rawValue.capitalized) · \(entry.reportedAt.formatted())")
+                                        Text("\(entry.category.displayTitle) · \(entry.reportedAt.formatted(.dateTime.locale(PlayerLanguage.locale)))")
                                             .font(.footnote).foregroundStyle(.secondary)
                                     }
                                 }
@@ -164,8 +189,9 @@ struct CollectionNotesView: View {
                 }
             }
         }
-        .navigationTitle(chooseDiscovery != nil ? "Choose a discovery"
-                         : category.map { "My notes · " + $0.rawValue.capitalized } ?? "Collection notes")
+        .navigationTitle(chooseDiscovery != nil ? String(localized: "Choose a discovery")
+                         : category.map { String(localized: "My notes · \($0.displayTitle)") }
+                         ?? String(localized: "Collection notes"))
         .toolbar { if !sample { ScreenshotButton(scope: scope) } }
         .searchable(text: $search.query, prompt: "Name, category or clue")
         .task { await reload() }
@@ -195,7 +221,7 @@ private struct CollectionChoices: View {
     var body: some View {
         Picker("Category", selection: $category) {
             ForEach(CollectionNote.Category.allCases, id: \.self) { choice in
-                Text(choice.rawValue.capitalized).tag(choice)
+                Text(choice.displayTitle).tag(choice)
             }
         }.disabled(fixedCategory)
             .accessibilityIdentifier("page-category")
@@ -243,14 +269,15 @@ private struct CollectionPageEditor: View {
                     let page = CollectionPage(text: text, category: category, entries: entries)
                     if !page.existing.isEmpty {
                         Section("Already saved · unchanged") {
-                            ForEach(page.existing) { entry in Text(gameNames.note(entry) + " · " + entry.state.rawValue) }
+                            ForEach(page.existing) { entry in Text(gameNames.note(entry) + " · " + entry.state.displayTitle) }
                         }
                     }
                     if !page.names.isEmpty {
                         Section {
                             ForEach(page.names, id: \.self) { name in Text(name) }
-                            Button("Save \(page.names.count) as \(state.rawValue)") { save(page) }
-                        } header: { Text("New \(category.rawValue)") } footer: {
+                            Button(state == .wanted ? String(localized: "Save \(page.names.count) as wanted", locale: PlayerLanguage.locale)
+                                   : String(localized: "Save \(page.names.count) as discovered", locale: PlayerLanguage.locale)) { save(page) }
+                        } header: { Text("New \(category.displayTitle)") } footer: {
                             Text("Repeated names count once. Your Planet Card totals stay the same.")
                         }
                     }
@@ -279,7 +306,7 @@ private struct CollectionPageEditor: View {
             error = nil
         } catch {
             entries = nil
-            self.error = "Couldn’t check your saved notes. Your draft is still here."
+            self.error = String(localized: "Couldn’t check your saved notes. Your draft is still here.")
         }
     }
 
@@ -292,8 +319,8 @@ private struct CollectionPageEditor: View {
                 dismiss()
             } catch PlayGoalJournal.InputError.invalidCollectionNote {
                 await reload()
-                if entries != nil { error = "Nothing saved. A name was added elsewhere. Review the updated list." }
-            } catch { self.error = "Couldn’t save these names. Check your draft and try again." }
+                if entries != nil { error = String(localized: "Nothing saved. A name was added elsewhere. Review the updated list.") }
+            } catch { self.error = String(localized: "Couldn’t save these names. Check your draft and try again.") }
         }
     }
 }
@@ -325,6 +352,7 @@ private struct CollectionNoteEditor: View {
                     }
                     CollectionChoices(category: $category, state: $state, fixedCategory: existing != nil || fixedCategory != nil)
                     TextField("Clue or location", text: $note, axis: .vertical)
+                        .accessibilityLabel("Clue or location")
                 }
                 if let error { Text(error) }
                 if let existing {
@@ -335,7 +363,7 @@ private struct CollectionNoteEditor: View {
                         }
                 }
             }
-            .navigationTitle(existing == nil ? "New entry" : "Collection entry")
+            .navigationTitle(existing == nil ? String(localized: "New entry") : String(localized: "Collection entry"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -370,8 +398,8 @@ private struct CollectionNoteEditor: View {
                 }
                 dismiss()
             } catch PlayGoalJournal.InputError.invalidCollectionNote {
-                error = "An entry with this name already exists or changed. Reopen it from the list to edit it."
-            } catch { self.error = "Couldn’t save this change. Try again." }
+                error = String(localized: "An entry with this name already exists or changed. Reopen it from the list to edit it.")
+            } catch { self.error = String(localized: "Couldn’t save this change. Try again.") }
         }
     }
 }

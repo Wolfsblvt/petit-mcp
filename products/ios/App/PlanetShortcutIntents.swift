@@ -49,17 +49,32 @@ struct CatchNowIntent: AppIntent {
         question.useHome(HomeGalaxy(plan: plan, readings: selection.readings, at: now))
         let route = PlanetShortcutRoute(page: .catches, scope: selection.scope, hour: hour)
         let text: String
+        let presentation: String
         if let saved = try? await CatchGuide.savedAnswer(question, plan: plan, limit: 3) {
             let rows = saved.answer.rows.map { row in row.place.map { "\(row.name) at \($0)" } ?? row.name }
             let matches = rows.isEmpty ? "No catches listed for this hour." : "You might find " + rows.joined(separator: ", ") + "."
             let season = saved.answer.question.season == nil ? " Season unconfirmed." : ""
             let area = question.region == nil ? " Galaxy unconfirmed." : ""
             text = matches + " Saved guide\(PlanetShortcut.dated(saved.referenceDate)). Using your phone’s hour.\(season)\(area) Check conditions in game."
+            let names = saved.answer.rows.map { row in
+                row.place.map { String(localized: "\(row.name) at \($0)") } ?? row.name
+            }
+            let list = names.formatted(.list(type: .and).locale(PlayerLanguage.locale))
+            let result = names.isEmpty ? String(localized: "No catches listed for this hour.")
+                : String(localized: "You might find \(list).")
+            let date = PlanetShortcut.shownDate(saved.referenceDate)
+            let source = String(localized: "Saved guide · \(date). Using your phone’s hour.")
+            var lines = [result, source]
+            if saved.answer.question.season == nil { lines.append(String(localized: "Season unconfirmed.")) }
+            if question.region == nil { lines.append(String(localized: "Galaxy unconfirmed.")) }
+            lines.append(String(localized: "Check conditions in game."))
+            presentation = lines.joined(separator: " ")
         } else {
             text = "No saved creature guide is available yet. Open the catch guide to read it."
+            presentation = String(localized: "No saved creature guide is available yet. Open the catch guide to read it.")
         }
         try PlanetShortcut.requireUnlocked()
-        return try PlanetShortcut.reply(text, opening: route)
+        return try PlanetShortcut.reply(text, presentation: presentation, opening: route)
     }
 }
 
@@ -90,6 +105,7 @@ struct NextNeighborVisitIntent: AppIntent {
         let round = try await NeighborGuide.saved.planGiftRound(card: roster, in: plan, recipes: .saved,
             since: clock.gameDayStart, at: now, language: language)
         let text: String
+        let presentation: String
         if let stop = round.stops.first {
             let name = stop.visit?.neighbor.title(in: language) ?? stop.name
             let next = "Try visiting \(name)."
@@ -98,16 +114,32 @@ struct NextNeighborVisitIntent: AppIntent {
             let evidence = " Roster\(PlanetShortcut.dated(roster?.observedAt))."
             let bag = observed.map { " Oldest bag count\(PlanetShortcut.dated($0))." } ?? ""
             text = next + gift + evidence + bag + " Check today’s gifts in game."
+            let rosterDate = PlanetShortcut.shownDate(roster?.observedAt)
+            let nextStop = String(localized: "Try visiting \(name).")
+            let giftHint = stop.suggestedGiftName.map { String(localized: "You could bring \($0).") }
+                ?? String(localized: "I couldn’t confirm a gift from the saved bag.")
+            var lines = [nextStop, giftHint, String(localized: "Roster · \(rosterDate).")]
+            if let observed {
+                let date = PlanetShortcut.shownDate(observed)
+                lines.append(String(localized: "Oldest bag count · \(date)."))
+            }
+            lines.append(String(localized: "Check today’s gifts in game."))
+            presentation = lines.joined(separator: " ")
         } else if let idea = round.firstBagIdea {
             text = "If \(idea.neighbor) is on your planet, you could bring \(idea.item). Saved bag count"
                 + PlanetShortcut.dated(idea.countedAt) + ". Check in game first."
+            let date = PlanetShortcut.shownDate(idea.countedAt)
+            presentation = String(localized: "If \(idea.neighbor) is on your planet, you could bring \(idea.item). Saved bag count · \(date). Check in game first.")
         } else if roster != nil {
             text = "No next stop in the saved gift round. Roster\(PlanetShortcut.dated(roster?.observedAt)). Check who’s around in game."
+            let date = PlanetShortcut.shownDate(roster?.observedAt)
+            presentation = String(localized: "No next stop in the saved gift round. Roster · \(date). Check who’s around in game.")
         } else {
             text = "No saved roster or confirmed gift idea for this plan. Open the gift round to check your bag or name a Neighbor."
+            presentation = String(localized: "No saved roster or confirmed gift idea for this plan. Open the gift round to check your bag or name a Neighbor.")
         }
         try PlanetShortcut.requireUnlocked()
-        return try PlanetShortcut.reply(text, opening: .init(page: .neighbors, scope: selection.scope))
+        return try PlanetShortcut.reply(text, presentation: presentation, opening: .init(page: .neighbors, scope: selection.scope))
     }
 }
 
@@ -127,15 +159,20 @@ struct SavedCropPriceIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog & ShowsSnippetView {
         try PlanetShortcut.requireUnlocked()
         let text: String
+        let presentation: String
         if let reading = try await HomeShopJournal.appDisplay.read(), reading.observedAt <= .now {
             let names = await PlanetShortcut.savedNames()
-            text = reading.savedPrice(crop: crop, names: names)
-                + " Saved Starmigo reading\(PlanetShortcut.dated(reading.observedAt)). \(reading.period(at: .now))."
+            let price = reading.savedPrice(crop: crop, names: names)
+            let period = reading.period(at: .now)
+            text = price + " Saved Starmigo reading\(PlanetShortcut.dated(reading.observedAt)). \(period)."
+            let date = PlanetShortcut.shownDate(reading.observedAt)
+            presentation = String(localized: "\(price) Saved Starmigo reading · \(date). \(period).")
         } else {
             text = "No saved home prices are available. Open Market to check Starmigo."
+            presentation = String(localized: "No saved home prices are available. Open Market to check Starmigo.")
         }
         try PlanetShortcut.requireUnlocked()
-        return try PlanetShortcut.reply(text, opening: .init(page: .market))
+        return try PlanetShortcut.reply(text, presentation: presentation, opening: .init(page: .market))
     }
 }
 
@@ -213,7 +250,9 @@ struct FinishSavedGoalIntent: AppIntent {
         guard matches.count == 1, let match = matches.first else {
             let text = matches.isEmpty ? "No saved goal has that exact title."
                 : "More than one goal has that title. Specify a planet or choose the goal in the app."
-            return try PlanetShortcut.reply(text, opening: .init(page: .goals))
+            let presentation = matches.isEmpty ? String(localized: "No saved goal has that exact title.")
+                : String(localized: "More than one goal has that title. Specify a planet or choose the goal in the app.")
+            return try PlanetShortcut.reply(text, presentation: presentation, opening: .init(page: .goals))
         }
         try PlanetShortcut.requireUnlocked()
         _ = try await journal.change(.finish, title: title, id: match.goal.id, in: match.scope, names: names)
@@ -222,7 +261,11 @@ struct FinishSavedGoalIntent: AppIntent {
             : "Just marked done in your saved play plan."
         let next = match.goal.completed ? " Open the goal to reopen it."
             : " Open the goal to keep this moment or reopen it."
-        return try PlanetShortcut.reply(receipt + next,
+        let date = PlanetShortcut.shownDate(match.goal.finishDate)
+        let presentation = match.goal.completed
+            ? String(localized: "Already marked done · \(date). Open the goal to reopen it.")
+            : String(localized: "Just marked done in your saved play plan. Open the goal to keep this moment or reopen it.")
+        return try PlanetShortcut.reply(receipt + next, presentation: presentation,
             opening: .init(page: .goals, scope: match.scope, itemID: match.goal.id,
                            offerFinishedMoment: match.goal.completed ? nil : true))
     }
@@ -269,6 +312,7 @@ enum PlanetShortcut {
         var scope: PlayGoalScope = .personal
         var readings: [PlanetReading] = []
         var label: String?
+        var legacyLabel: String?
     }
 
     enum Problem: LocalizedError {
@@ -297,6 +341,12 @@ enum PlanetShortcut {
         date.map { " from " + $0.formatted(date: .abbreviated, time: .shortened) } ?? ", date unknown"
     }
 
+    /// The displayed receipt uses the player's locale. Workflow outputs still use dated(_:).
+    static func shownDate(_ date: Date?) -> String {
+        let style = Date.FormatStyle(date: .abbreviated, time: .shortened).locale(PlayerLanguage.locale)
+        return date?.formatted(style) ?? String(localized: "Date unknown")
+    }
+
     static func savedNames() async -> GameNames {
         let language = GameLanguage.selected
         return await CatalogueReader.shared.savedNames(language) ?? GameNames(language: language)
@@ -311,8 +361,9 @@ enum PlanetShortcut {
             for role in try await journal.roles() {
                 let readings = try await journal.readings(for: role)
                 let planet = FirstMoveView.Planet(origin: origin, role: role)
+                let name = readings.first?.planetName
                 saved.append(.init(scope: PlayGoalScope(journalID: id, role: role), readings: readings,
-                                   label: planet.displayTitle(named: readings.first?.planetName)))
+                                   label: planet.displayTitle(named: name), legacyLabel: planet.legacyShortcutLabel(named: name)))
             }
         }
         return saved
@@ -320,7 +371,9 @@ enum PlanetShortcut {
 
     static func select(_ planet: String?, personalByDefault: Bool = false) async throws -> Selection {
         let label = trim(planet)
-        if label.caseInsensitiveCompare("Personal") == .orderedSame || (personalByDefault && label.isEmpty) { return .init() }
+        if label.caseInsensitiveCompare("Personal") == .orderedSame
+            || label.caseInsensitiveCompare(String(localized: "Personal")) == .orderedSame
+            || (personalByDefault && label.isEmpty) { return .init() }
         let saved = try await planets()
         if label.isEmpty {
             guard saved.count <= 1 else { throw Problem.choosePlanet }
@@ -328,6 +381,7 @@ enum PlanetShortcut {
         }
         let matches = saved.filter { choice in
             choice.label?.caseInsensitiveCompare(label) == .orderedSame ||
+                choice.legacyLabel?.caseInsensitiveCompare(label) == .orderedSame ||
                 choice.readings.first?.planetName?.caseInsensitiveCompare(label) == .orderedSame
         }
         guard matches.count <= 1 else { throw Problem.choosePlanet }
@@ -339,7 +393,7 @@ enum PlanetShortcut {
         -> some IntentResult & ReturnsValue<String> & ProvidesDialog & ShowsSnippetView {
         let path = try JSONEncoder().encode(route).base64EncodedString()
         // An intent returned with opensIntent runs by itself, which would take the player out of the game.
-        let shown = presentation ?? text
+        let shown = PlayerLanguage.identifier.hasPrefix("en") ? text : presentation ?? text
         return .result(value: text, dialog: "\(shown)", view: PlanetShortcutAnswer(text: shown, routeData: path))
     }
 }

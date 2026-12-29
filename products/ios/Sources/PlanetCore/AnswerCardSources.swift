@@ -2,26 +2,26 @@ import Foundation
 
 extension MarketAdvice {
     /// Where to sell, as a card. Nil when no comparison was made, so the words alone carry the reason.
-    public func card(samplePrices: Bool = false) -> AnswerCard? {
+    public func card(samplePrices: Bool = false, language: AdviceLanguage = .tool) -> AnswerCard? {
         guard let sale = pricedSale else { return nil }
         let rows = sale.lines.map { line -> AnswerCard.Row in
             var details: [AnswerCard.Detail] = []
             if let price = line.unitPrice, let destination = line.destination {
                 // The comparison names the player's own shop "home" and every other destination by its Star Code.
-                details.append(.init(destination == "home" ? "At home · \(price) Dough each" : "Buyer \(destination) · \(price) Dough each"))
+                details.append(.init(destination == "home" ? language.core("At home · %@ Dough each", price) : language.core("Buyer %@ · %@ Dough each", destination, price)))
             }
             let count = line.marketID.flatMap { counts[$0] }
             if let count {
-                let kept = count.kept > 0 ? " · keeping \(count.kept)" : ""
-                details.append(.init("\(count.counted) in the bag\(kept)", counted: count.observedAt))
-                if count.needsRecount { details.append(.init("Recount before selling. A recipe or gift may have used some.")) }
+                let kept = count.kept > 0 ? language.core(" · keeping %@", count.kept) : ""
+                details.append(.init(language.core("%@ in the bag%@", count.counted, kept), counted: count.observedAt))
+                if count.needsRecount { details.append(.init(language.core("Recount before selling. A recipe or gift may have used some."))) }
             }
             // A priced stack is covered only while its count still stands.
             return .init(line.stack, mark: line.proceeds == nil || count?.needsRecount == true ? .check : .ready,
-                         value: line.proceeds.map { "\($0) Dough" } ?? "No confirmed bid", details: details)
+                         value: line.proceeds.map { language.core("%@ Dough", $0) } ?? language.core("No confirmed bid"), details: details)
         }
         let recounts = sale.lines.filter { line in line.marketID.flatMap { counts[$0] }?.needsRecount == true }.count
-        let choice = sale.routes.map { $0.choice(boardRead: sale.boardTime != nil, recounts: recounts) }
+        let choice = sale.routes.map { $0.choice(boardRead: sale.boardTime != nil, recounts: recounts, language: language) }
         var compared: [AnswerCard.Row] = []
         // Without a target this sentence is the home total and the gain, which the two destinations already show.
         if let comparison = sale.comparison, choice == nil || sale.routes?.target != nil { compared.append(.init(comparison)) }
@@ -29,24 +29,26 @@ extension MarketAdvice {
             compared.append(AnswerCard.Row(option.summary,
                                            details: option.details.split(separator: "\n").map { AnswerCard.Detail(String($0)) }))
         }
-        var evidence = [AnswerCard.Evidence("Home shop read", sale.homeTime)]
+        var evidence = [AnswerCard.Evidence(language.core("Home shop read"), sale.homeTime)]
         if let board = sale.boardTime {
-            evidence.append(.init("Crop board read · \(sale.listings) \(sale.listings == 1 ? "listing" : "listings")", board))
+            let label = sale.listings == 1 ? language.core("Crop board read · 1 listing")
+                : language.core("Crop board read · %@ listings", String(sale.listings))
+            evidence.append(.init(label, board))
         }
-        if let oldest = counts.values.map(\.observedAt).min() { evidence.append(.init("Oldest bag count", oldest)) }
+        if let oldest = counts.values.map(\.observedAt).min() { evidence.append(.init(language.core(copy.core("Oldest bag count")), oldest)) }
         var actions: [AnswerCard.Action] = []
         if let code = sale.buyer { actions.append(.copyBuyerCode(code)) }
         if let code = sale.backupBuyer?.buyer { actions.append(.copyBackupCode(code)) }
         actions.append(.openMarket)
         let warnings = sale.warning.map { $0.split(separator: "\n").map(String.init) } ?? []
         return AnswerCard(
-            kind: .sale, eyebrow: "Where to sell", headline: sale.headline, figure: sale.total,
+            kind: .sale, eyebrow: language.core("Where to sell"), headline: sale.headline, figure: sale.total,
             picture: choice.map { AnswerCard.Picture.choice($0) },
-            summary: samplePrices ? ["Sample prices at the time of the reading."] : [],
-            sections: [AnswerCard.Section("What to sell", rows: rows), AnswerCard.Section("Compared with", rows: compared)],
+            summary: samplePrices ? [language.core("Sample prices at the time of the reading.")] : [],
+            sections: [AnswerCard.Section(language.core("What to sell"), rows: rows), AnswerCard.Section(language.core("Compared with"), rows: compared)],
             cautions: cautions + warnings, evidence: evidence,
             // A sample reading is a fixed moment. Its prices neither run out nor stay current.
-            expires: samplePrices ? nil : AnswerCard.Expiry(sale.boardTime == nil ? "Home bid ends" : "Buyer comparison ends", sale.endsAt),
+            expires: samplePrices ? nil : AnswerCard.Expiry(sale.boardTime == nil ? language.core("Home bid ends") : language.core("Buyer comparison ends"), sale.endsAt),
             actions: actions)
     }
 }
@@ -60,77 +62,77 @@ extension HarvestBreakdown.Routes {
     /// - Parameters:
     ///   - boardRead: Whether a crop board took part in the comparison.
     ///   - recounts: Priced stacks whose count a later recipe or gift may have changed.
-    func choice(boardRead: Bool, recounts: Int) -> AnswerCard.Choice {
-        func stacks(_ count: Int) -> String { count == 1 ? "1 stack" : "\(count) stacks" }
-        func units(_ count: Int) -> String { count == 1 ? "1 unit" : "\(count) units" }
+    func choice(boardRead: Bool, recounts: Int, language: AdviceLanguage = .tool) -> AnswerCard.Choice {
+        func stacks(_ count: Int) -> String { count == 1 ? language.core("1 stack") : language.core("%@ stacks", count) }
+        func units(_ count: Int) -> String { count == 1 ? language.core("1 unit") : language.core("%@ units", count) }
         // Toward a target only enough is sold, and a stack without a home bid stays unsold. Neither is "everything".
         func homeTitle(_ route: HarvestBreakdown.Route) -> String {
-            target == nil && route.unpriced == 0 ? "Everything at home" : "At home"
+            target == nil && route.unpriced == 0 ? language.core("Everything at home") : language.core("At home")
         }
         func progress(_ route: HarvestBreakdown.Route) -> String? {
             guard let target else { return nil }
-            return route.dough >= target ? units(route.units) + " sold" : "\(target - route.dough) Dough short of \(target)"
+            return route.dough >= target ? units(route.units) + language.core(" sold") : language.core("%@ Dough short of %@", target - route.dough, target)
         }
 
         var notes: [String] = []
         let title: String
         if let buyer = chosen.buyer {
-            title = chosen.atHome > 0 ? "Split · home and \(buyer)" : "Buyer \(buyer)"
-            notes.append(stacks(chosen.away) + " with the buyer")
-            if chosen.atHome > 0 { notes.append(stacks(chosen.atHome) + " at home") }
+            title = chosen.atHome > 0 ? language.core("Split · home and %@", buyer) : language.core("Buyer %@", buyer)
+            notes.append(stacks(chosen.away) + language.core(" with the buyer"))
+            if chosen.atHome > 0 { notes.append(stacks(chosen.atHome) + language.core(" at home")) }
         } else {
             title = homeTitle(chosen)
-            notes.append("No trip")
+            notes.append(language.core("No trip"))
         }
         if let progress = progress(chosen) { notes.append(progress) }
-        if chosen.unpriced > 0 { notes.append("Known subtotal · " + stacks(chosen.unpriced) + " without a bid") }
-        var first = AnswerCard.Choice.Option(title, amount: "\(chosen.dough) Dough", notes: notes)
-        let doubts = recounts > 0
-            ? [(recounts == 1 ? "1 stack needs" : "\(recounts) stacks need") + " a recount. These totals assume the old count."]
-            : []
+        if chosen.unpriced > 0 { notes.append(language.core("Known subtotal · ") + stacks(chosen.unpriced) + language.core(" without a bid")) }
+        var first = AnswerCard.Choice.Option(title, amount: language.core("%@ Dough", chosen.dough), notes: notes)
+        let doubts = if recounts == 0 { [String]() }
+            else if recounts == 1 { [language.core("1 stack needs a recount. These totals assume the old count.")] }
+            else { [language.core("%@ stacks need a recount. These totals assume the old count.", String(recounts))] }
 
         if let home {
             var other = AnswerCard.Choice.Option(homeTitle(home))
             if home.atHome == 0 {
-                other.amount = "No home bid"
+                other.amount = language.core("No home bid")
             } else {
-                other.amount = "\(home.dough) Dough"
+                other.amount = language.core("%@ Dough", home.dough)
                 if let target {
                     if home.dough < target {
-                        other.notes.append("\(target - home.dough) Dough short of \(target)")
+                        other.notes.append(language.core("%@ Dough short of %@", target - home.dough, target))
                     } else {
                         let more = home.units - chosen.units
-                        other.notes.append(units(home.units) + " sold" + (more > 0 && chosen.dough >= target ? " · \(more) more" : ""))
+                        other.notes.append(units(home.units) + language.core(" sold") + (more > 0 && chosen.dough >= target ? language.core(" · %@ more", more) : ""))
                     }
                 } else if home.unpriced == chosen.unpriced {
                     // With the same stacks priced on both sides, the difference is the whole comparison.
-                    other.notes.append(chosen.dough > home.dough ? "\(chosen.dough - home.dough) Dough less" : "Same Dough")
+                    other.notes.append(chosen.dough > home.dough ? language.core("%@ Dough less", chosen.dough - home.dough) : language.core("Same Dough"))
                 }
-                if home.unpriced > 0 { other.notes.append(stacks(home.unpriced) + " without a home bid") }
+                if home.unpriced > 0 { other.notes.append(stacks(home.unpriced) + language.core(" without a home bid")) }
             }
-            other.notes.append("No trip")
+            other.notes.append(language.core("No trip"))
             if let target, chosen.dough >= target {
-                first.badge = home.dough >= target ? "Fewest units" : "Reaches \(target) Dough"
+                first.badge = home.dough >= target ? language.core("Fewest units") : language.core("Reaches %@ Dough", target)
             } else {
-                first.badge = "Most Dough"
+                first.badge = language.core("Most Dough")
             }
             return .init([first, other], doubts: doubts)
         }
         guard buyers > 0 else {
-            first.notes.append(boardRead ? "No buyer on the crop board bids on these stacks" : "Home bids only · no buyers compared")
+            first.notes.append(boardRead ? language.core("No buyer on the crop board bids on these stacks") : language.core("Home bids only · no buyers compared"))
             return .init([first], doubts: doubts)
         }
         // Home was chosen over every buyer, so a trip adds nothing. Say that instead of repeating the amount.
         let reason: String
         if let target {
-            reason = chosen.dough >= target ? "No buyer compared reaches \(target) Dough with fewer units"
-                : "No buyer compared raises more toward \(target) Dough"
+            reason = chosen.dough >= target ? language.core("No buyer compared reaches %@ Dough with fewer units", target)
+                : language.core("No buyer compared raises more toward %@ Dough", target)
         } else {
-            reason = buyers == 1 ? "The 1 buyer compared pays no more for these stacks"
-                : "None of the \(buyers) buyers compared pays more for these stacks"
+            reason = buyers == 1 ? language.core("The 1 buyer compared pays no more for these stacks")
+                : language.core("None of the %@ buyers compared pays more for these stacks", buyers)
         }
-        first.badge = "No trip needed"
-        return .init([first, .init("With a buyer", amount: "No gain", notes: [reason])], doubts: doubts)
+        first.badge = language.core("No trip needed")
+        return .init([first, .init(language.core("With a buyer"), amount: language.core("No gain"), notes: [reason])], doubts: doubts)
     }
 }
 
@@ -143,47 +145,50 @@ extension AnswerCard {
     ///   - notes: What the operation said about this check, such as a preview that saves nothing.
     ///   - savedGoal: The saved goal this recipe was read from, for the goal's own bag page.
     public static func recipe(_ recipe: SavedRecipe, packing: RecipePacking? = nil, largestBatch: Int? = nil,
-                              notes: [String] = [], savedGoal: UUID? = nil) -> AnswerCard {
-        var summary = [recipe.station.map { "Cooked in: " + $0 }, recipe.quality.map { "Quality: " + $0 }].compactMap { $0 }
+                              notes: [String] = [], savedGoal: UUID? = nil, names: GameNames = .init(),
+                              copy: AdviceLanguage = .tool) -> AnswerCard {
+        var summary = [recipe.station.map { copy.core("Cooked in: %@", $0) }, recipe.quality.map { copy.core("Quality: %@", $0) }].compactMap { $0 }
         summary += notes
         var evidence: [Evidence] = []
-        if savedGoal != nil { evidence.append(.init("Recipe saved on this device", recipe.savedAt)) }
-        else if recipe.source != nil { evidence.append(.init("Miracle Parade recipe catalogue", nil)) }
+        if savedGoal != nil { evidence.append(.init(copy.core("Recipe saved on this device"), recipe.savedAt)) }
+        else if recipe.source != nil { evidence.append(.init(copy.core("Miracle Parade recipe catalogue"), nil)) }
         var actions = [Action.openRecipes]
         if let savedGoal { actions.insert(.checkGoalBag(savedGoal), at: 0) }
         guard let packing, let checklist = packing.checklist else {
-            var cautions = recipe.ingredients.isEmpty ? ["No ingredient list was supplied."] : []
+            var cautions = recipe.ingredients.isEmpty ? [copy.core("No ingredient list was supplied.")] : []
             // A check that could not run says why. The list above it is still the recipe.
             if let packing { cautions.append(packing.nextAction) }
-            return AnswerCard(kind: .recipe, eyebrow: recipe.isMaterialCraft ? "Crafting recipe" : "Recipe", headline: recipe.title,
-                              summary: summary, sections: [Section("Ingredients", rows: recipe.ingredients.map { Row($0) })],
+            return AnswerCard(kind: .recipe, eyebrow: recipe.isMaterialCraft ? copy.core("Crafting recipe") : copy.core("Recipe"), headline: copy == .player ? names.playerRecipe(recipe) : recipe.title,
+                              summary: summary, sections: [Section(copy.core("Ingredients"), rows: (copy == .player ? names.playerIngredients(recipe, copy: copy) : recipe.ingredients).map { Row($0) })],
                               cautions: cautions, evidence: evidence, actions: actions)
         }
         let sections = checklist.groups.map { group -> Section in
-            Section(checklist.groups.count > 1 ? group.label : "Ingredients", rows: group.slots.map { slot -> Row in
-                guard let needed = slot.needed else { return Row(slot.label, mark: .check, value: "Check in game") }
+            Section(checklist.groups.count > 1 ? group.label : copy.core("Ingredients"), rows: group.slots.map { slot -> Row in
+                guard let needed = slot.needed else { return Row(slot.label, mark: .check, value: copy.core("Check in game")) }
                 var details = slot.stacks.map { stack -> Detail in
-                    Detail("Keep \(stack.kept) × \(stack.title) · \(stack.counted) counted · \(stack.source)", counted: stack.observedAt)
+                    Detail(copy.core("Keep %@ × %@ · %@ counted · %@", stack.kept, stack.title, stack.counted, stack.source), counted: stack.observedAt)
                 }
                 if slot.missing > 0 {
                     details.append(.init(checklist.hasUncheckedOptions
-                        ? "Look for \(slot.missing) more. Some alternatives are uncounted or unlisted."
-                        : "Still need \(slot.missing)."))
+                        ? copy.core("Look for %@ more. Some alternatives are uncounted or unlisted.", slot.missing)
+                        : copy.core("Still need %@.", slot.missing)))
                 }
                 let mark: Mark = slot.missing == 0 ? .ready : checklist.hasUncheckedOptions ? .check : .short
-                return Row(slot.label, mark: mark, value: "\(slot.allocated) of \(needed)", details: details)
+                return Row(slot.label, mark: mark, value: copy.core("%@ of %@", slot.allocated, needed), details: details)
             })
         }
-        if let oldest = checklist.oldestCount { evidence.insert(.init("Oldest count used", oldest), at: 0) }
-        return AnswerCard(kind: .recipe, eyebrow: "Bag check", headline: checklist.headline,
-                          figure: largestBatch.flatMap { $0 > 0 ? "Enough for \($0)" : nil }, summary: summary, sections: sections,
+        if let oldest = checklist.oldestCount { evidence.insert(.init(copy.core("Oldest count used"), oldest), at: 0) }
+        return AnswerCard(kind: .recipe, eyebrow: copy.core("Bag check"), headline: checklist.headline,
+                          figure: largestBatch.flatMap { $0 > 0 ? copy.core("Enough for %@", $0) : nil }, summary: summary, sections: sections,
                           cautions: checklist.cautions, evidence: evidence, actions: actions)
     }
 }
 
 extension NeighborGuide.GiftRoundPlan {
     /// Who gets what and what to pack. Nil until at least one stop is named.
-    public var card: AnswerCard? {
+    public var card: AnswerCard? { card(copy: .tool) }
+
+    public func card(copy: AdviceLanguage) -> AnswerCard? {
         guard !stops.isEmpty || !needsGiftCheck.isEmpty else { return nil }
         func row(_ stop: Stop) -> AnswerCard.Row {
             var details = [AnswerCard.Detail(stop.step.line, counted: stop.step.countedAt)]
@@ -196,21 +201,21 @@ extension NeighborGuide.GiftRoundPlan {
         let open = stops.count + needsGiftCheck.count - packed - cooked
         let ready = packed + cooked
         let headline = switch ready {
-        case 0: "No gift is confirmed yet"
-        case 1: "1 gift is ready to bring"
-        default: "\(ready) gifts are ready to bring"
+        case 0: copy.core("No gift is confirmed yet")
+        case 1: copy.core("1 gift is ready to bring")
+        default: copy.core("%@ gifts are ready to bring", ready)
         }
-        let tally = [packed > 0 ? "\(packed) from the bag" : nil, cooked > 0 ? "\(cooked) to cook" : nil,
-                     open > 0 ? "\(open) to check" : nil].compactMap { $0 }.joined(separator: " · ")
-        var evidence = [AnswerCard.Evidence(standing.rosterSource.map { "Roster · " + $0 } ?? "Roster", standing.rosterReadAt)]
-        if let since = standing.giftsCheckedSince { evidence.append(.init("Gift reports checked since", since)) }
-        if let oldest = standing.oldestCount { evidence.append(.init("Oldest bag count", oldest)) }
+        let tally = [packed > 0 ? copy.core("%@ from the bag", packed) : nil, cooked > 0 ? copy.core("%@ to cook", cooked) : nil,
+                     open > 0 ? copy.core("%@ to check", open) : nil].compactMap { $0 }.joined(separator: " · ")
+        var evidence = [AnswerCard.Evidence(standing.rosterSource.map { copy.core("Roster · %@", $0) } ?? copy.core("Roster"), standing.rosterReadAt)]
+        if let since = standing.giftsCheckedSince { evidence.append(.init(copy.core("Gift reports checked since"), since)) }
+        if let oldest = standing.oldestCount { evidence.append(.init(copy.core("Oldest bag count"), oldest)) }
         return AnswerCard(
-            kind: .giftRound, eyebrow: "Gift round", headline: headline, summary: [tally],
-            sections: [AnswerCard.Section("Pack from the bag", rows: standing.pack.map { AnswerCard.Row($0) }),
-                       AnswerCard.Section("Stops", rows: stops.map(row)),
-                       AnswerCard.Section("Check these reports first", rows: needsGiftCheck.map(row)),
-                       AnswerCard.Section("Already given this round", rows: standing.alreadyGiven.map { AnswerCard.Row($0) })],
+            kind: .giftRound, eyebrow: copy.core("Gift round"), headline: headline, summary: [tally],
+            sections: [AnswerCard.Section(copy.core("Pack from the bag"), rows: standing.pack.map { AnswerCard.Row($0) }),
+                       AnswerCard.Section(copy.core("Stops"), rows: stops.map(row)),
+                       AnswerCard.Section(copy.core("Check these reports first"), rows: needsGiftCheck.map(row)),
+                       AnswerCard.Section(copy.core("Already given this round"), rows: standing.alreadyGiven.map { AnswerCard.Row($0) })],
             cautions: standing.cautions, evidence: evidence, actions: [.openGifts, .countBag])
     }
 }

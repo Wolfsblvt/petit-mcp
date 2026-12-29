@@ -34,7 +34,7 @@ struct NeighborChatsView: View {
                 GuideSection("Game reset") {
                     if let reset = clock.reset {
                         LabeledContent("Next reset", value: reset.formatted(date: .abbreviated, time: .shortened))
-                        Text(clock.usedReportedReset ? "From your game clock" : "Published \(server?.displayName ?? "") server schedule")
+                        Text(clock.usedReportedReset ? String(localized: "From your game clock") : String(localized: "Published \(server?.displayName ?? "") server schedule", locale: PlayerLanguage.locale))
                             .font(.footnote).foregroundStyle(.secondary)
                     } else { Text("Choose your server or enter the next reset shown in game.") }
                     Picker("Server", selection: $server) {
@@ -56,8 +56,9 @@ struct NeighborChatsView: View {
                         Text("\(card.source) · \(card.observedAt.formatted())").font(.footnote).foregroundStyle(.secondary)
                         if let coverage = card.roster?.coverage, !coverage.isEmpty { Text(coverage).font(.footnote) }
                     }
-                    DisclosureGroup(card?.roster == nil ? "Enter Neighbor names" : "Choose specific Neighbors") {
-                        TextField("One name per line", text: $typedNames, axis: .vertical).lineLimit(2...5)
+                    DisclosureGroup(card?.roster == nil ? String(localized: "Enter Neighbor names") : String(localized: "Choose specific Neighbors")) {
+                        TextField("One name per line", text: $typedNames, axis: .vertical)
+                            .accessibilityLabel("One name per line").lineLimit(2...5)
                         if !namesValid { Text("Use up to 100 names, with up to 300 characters per name.").font(.footnote) }
                     }
                     Button("Record a chat", action: { selection = Selection(name: "") }).disabled(plan == nil)
@@ -75,7 +76,7 @@ struct NeighborChatsView: View {
                     if !plan.neighborChats.isEmpty {
                         GuideSection("Chat history") {
                             ForEach(plan.neighborChats.reversed()) { report in
-                                Button(report.summary) { selection = Selection(name: report.name, previous: report) }
+                                Button(report.summary(copy: .player)) { selection = Selection(name: report.name, previous: report) }
                             }
                         }
                     }
@@ -102,9 +103,9 @@ struct NeighborChatsView: View {
             ForEach(stops) { stop in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(stop.name).font(.headline)
-                    Text(stop.status.label)
+                    Text(stop.status.label(copy: .player))
                     if let latest = stop.latest {
-                        Text("\(latest.timing.description) · \(latest.sourceLabel)")
+                        Text("\(latest.timing.label(copy: .player)) · \(latest.sourceLabel(copy: .player))")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     if stop.status != .recorded {
@@ -173,7 +174,7 @@ private struct NeighborChatEditor: View {
                                displayedComponents: dateOnly ? .date : [.date, .hourAndMinute])
                         .environment(\.timeZone, zone)
                     if dateOnly { Text("Calendar time zone · \(zone.identifier)").font(.footnote) }
-                    Button(previous == nil ? "Save chat report" : "Update chat report") {
+                    Button(previous == nil ? String(localized: "Save chat report") : String(localized: "Update chat report")) {
                         Task { await save() }
                     }.disabled(!validName)
                 }

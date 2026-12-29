@@ -1577,12 +1577,18 @@ final class JournalNavigationTests: XCTestCase {
            phoneAlmanac.waitForExistence(timeout: 5) {
             let guide = phoneAlmanac.buttons[name]
             _ = guide.waitForExistence(timeout: 5)
-            for _ in 0..<3 where !guide.isHittable { phoneAlmanac.swipeUp() }
-            XCTAssertTrue(guide.isHittable, app.debugDescription)
+            scrollIntoView(guide, of: phoneAlmanac, in: app)
             guide.tap()
         } else {
             openJournalRow(name, in: app)
         }
+    }
+
+    /// Look down the list and then back up in small steps. A full swipe can pass a short row.
+    private func scrollIntoView(_ row: XCUIElement, of list: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<8 where !canTap(row, in: app) { list.swipeUp(velocity: .slow) }
+        for _ in 0..<16 where !canTap(row, in: app) { list.swipeDown(velocity: .slow) }
+        XCTAssertTrue(canTap(row, in: app), app.debugDescription)
     }
 
     func testWideOrbitKeepsPlanetVisibleAcrossRooms() throws {
@@ -2990,7 +2996,7 @@ final class JournalNavigationTests: XCTestCase {
         let completed = app.switches["Completed"].firstMatch
         for _ in 0..<4 where !completed.isHittable { app.swipeUp() }
         XCTAssertTrue(completed.isHittable, app.debugDescription)
-        completed.tap()
+        changeSwitch(completed, to: "1")
         openJournalSheetRow("Save", in: app)
         let offer = app.buttons["keep-finished-moment"].firstMatch
         XCTAssertTrue(offer.waitForExistence(timeout: 8), app.debugDescription)
@@ -7691,11 +7697,22 @@ final class JournalNavigationTests: XCTestCase {
     ///
     /// Run this on a narrow iPhone, the Duo and an iPad. Each picture is attached as “Room · name · appearance”.
     /// The journal's pages are the app's sample pages, the goal is invented and the bids are the bundled sample shop.
-    @MainActor func testPhotographBookRoomsByDay() { photographBookRooms("light", .light) }
+    @MainActor func testPhotographBookRoomsByDay() throws { try photographBookRooms("light", .light) }
 
-    @MainActor func testPhotographBookRoomsAtNight() { photographBookRooms("dark", .dark) }
+    @MainActor func testPhotographBookRoomsAtNight() throws { try photographBookRooms("dark", .dark) }
 
-    @MainActor private func photographBookRooms(_ label: String, _ appearance: XCUIDevice.Appearance) {
+    /// 0 is a black screen and 1 a white one.
+    @MainActor private func averageBrightness(_ screenshot: XCUIScreenshot) throws -> Double {
+        let side = 32
+        let image = try XCTUnwrap(screenshot.image.cgImage)
+        let context = try XCTUnwrap(CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side,
+                                              space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+        let grays = UnsafeRawBufferPointer(start: try XCTUnwrap(context.data), count: side * side)
+        return grays.reduce(0) { $0 + Double($1) } / Double(grays.count) / 255
+    }
+
+    @MainActor private func photographBookRooms(_ label: String, _ appearance: XCUIDevice.Appearance) throws {
         continueAfterFailure = false
         executionTimeAllowance = 420
         addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
@@ -7757,6 +7774,12 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(title.waitForNonExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(labelled("Plant the pear trees").waitForExistence(timeout: 10), app.debugDescription)
         photograph("Play plan")
+        // Paper by day and the night sky in the dark. A picture under the wrong name would settle nothing.
+        let brightness = try averageBrightness(XCUIScreen.main.screenshot())
+        if appearance == .dark && brightness > 0.5 {
+            throw XCTSkip("The simulator stayed light. Start the workflow with dark_phone to see the rooms at night.")
+        }
+        XCTAssertEqual(brightness > 0.5, appearance == .light, "The play plan is \(brightness) bright on a \(label) phone.")
         goBack(in: app)
 
         let market = app.buttons["Market"].firstMatch
@@ -8401,35 +8424,40 @@ final class JournalNavigationTests: XCTestCase {
         search.tap()
         search.typeText("Blue")
         app.buttons["Look for Blue fin"].tap()
-        XCTAssertTrue(app.staticTexts["Sample Bend"].waitForExistence(timeout: 5), app.debugDescription)
+        // The stops sit below the search and the conditions, out of sight on a phone until the page moves.
+        let page = app.collectionViews.firstMatch
+        let stop = app.staticTexts["Sample Bend"]
+        scrollIntoView(stop, of: page, in: app)
         photographGuidePage("Creature outing")
-        XCTAssertTrue(app.staticTexts["Listed here · Blue fin"].exists)
-        XCTAssertTrue(app.staticTexts["Open the sample river route"].exists)
+        scrollIntoView(app.staticTexts["Listed here · Blue fin"], of: page, in: app)
+        scrollIntoView(app.staticTexts["Open the sample river route"], of: page, in: app)
         XCTAssertFalse(app.staticTexts["Sample Grove"].exists)
         let filter = app.textFields["Wanted creature or clue"]
-        guard filter.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        scrollIntoView(filter, of: page, in: app)
         filter.tap()
         filter.typeText("beetle")
         XCTAssertTrue(app.staticTexts["No wanted creatures match this search."].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Sample Bend"].exists)
         app.buttons["Show all wanted creatures"].tap()
-        XCTAssertTrue(app.staticTexts["Sample Bend"].waitForExistence(timeout: 5))
+        scrollIntoView(stop, of: page, in: app)
         let location = app.descendants(matching: .any).matching(identifier: "outing-location").firstMatch
+        scrollIntoView(location, of: page, in: app)
         location.tap()
         app.buttons["Hexia"].tap()
         XCTAssertTrue(app.staticTexts["Sample Bend"].waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Hexia"].waitForExistence(timeout: 5))
         location.tap()
         app.buttons["Any"].tap()
-        XCTAssertTrue(app.staticTexts["Sample Bend"].waitForExistence(timeout: 5))
+        scrollIntoView(stop, of: page, in: app)
         let caught = app.buttons["Caught Blue fin"]
-        for _ in 0..<3 where !caught.isHittable { app.collectionViews.firstMatch.swipeUp() }
+        scrollIntoView(caught, of: page, in: app)
         caught.tap()
         let undo = app.buttons["Undo catch"]
         guard undo.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         XCTAssertFalse(app.staticTexts["Sample Bend"].exists)
         undo.tap()
-        XCTAssertTrue(app.staticTexts["Sample Bend"].waitForExistence(timeout: 10))
+        XCTAssertTrue(undo.waitForNonExistence(timeout: 10))
+        scrollIntoView(stop, of: page, in: app)
         goBack(in: app)
         XCTAssertTrue(app.buttons["collection-wanted-creatures/blue fin"].waitForExistence(timeout: 5))
     }

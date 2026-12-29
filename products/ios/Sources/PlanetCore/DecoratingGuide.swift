@@ -96,15 +96,17 @@ public struct DecoratingGuide: Sendable {
         public let coverage: Coverage?
 
         /// The totals and budget coverage as sentences, shared by the screen and Sprout.
-        public var lines: [String] {
-            var lines = totals.map { "Standing shop total · \($0.amount) \($0.currency)" }
-            if !unpriced.isEmpty { lines.append("Without a standing shop price · " + unpriced.joined(separator: ", ")) }
+        public var lines: [String] { lines(copy: .tool) }
+
+        public func lines(copy: AdviceLanguage) -> [String] {
+            var lines = totals.map { copy.core("Standing shop total · %@ %@", $0.amount, $0.currency) }
+            if !unpriced.isEmpty { lines.append(copy.core("Without a standing shop price · %@", copy.names(unpriced))) }
             guard let coverage else { return lines }
             let unit = coverage.unit
-            lines.append("Budget covers \(coverage.covered.count) of \(coverage.pieces) · \(coverage.spent) \(unit) spent · \(coverage.left) \(unit) left")
-            if !coverage.covered.isEmpty { lines.append("Cheapest first · " + coverage.covered.joined(separator: ", ")) }
-            if !coverage.beyond.isEmpty { lines.append("Beyond budget · " + coverage.beyond.joined(separator: ", ")) }
-            if !coverage.unpriced.isEmpty { lines.append("No standing price in \(unit) · " + coverage.unpriced.joined(separator: ", ")) }
+            lines.append(copy.core("Budget covers %@ of %@ · %@ %@ spent · %@ %@ left", coverage.covered.count, coverage.pieces, coverage.spent, unit, coverage.left, unit))
+            if !coverage.covered.isEmpty { lines.append(copy.core("Cheapest first · %@", copy.names(coverage.covered))) }
+            if !coverage.beyond.isEmpty { lines.append(copy.core("Beyond budget · %@", copy.names(coverage.beyond))) }
+            if !coverage.unpriced.isEmpty { lines.append(copy.core("No standing price in %@ · %@", unit, copy.names(coverage.unpriced))) }
             return lines
         }
     }
@@ -121,12 +123,12 @@ public struct DecoratingGuide: Sendable {
         public let missing: Int?
         public let costs: Costs?
 
-        var lines: [String] {
-            var lines = ["Set · \(name) · \(fitting) of \(pieces) pieces fit",
-                         "Why I suggest it · " + reasons.joined(separator: " · "),
-                         "Catalogue · " + colors + " · " + materials + " · " + sources]
-            if let missing { lines.append("Missing · \(missing) of \(fitting) fitting pieces") }
-            return lines + (costs?.lines ?? [])
+        func lines(copy: AdviceLanguage) -> [String] {
+            var lines = [copy.core("Set · %@ · %@ of %@ pieces fit", name, fitting, pieces),
+                         copy.core("Why I suggest it · %@", reasons.joined(separator: " · ")),
+                         copy.core("Catalogue · %@ · %@ · %@", colors, materials, sources)]
+            if let missing { lines.append(copy.core("Missing · %@ of %@ fitting pieces", missing, fitting)) }
+            return lines + (costs?.lines(copy: copy) ?? [])
         }
     }
 
@@ -135,7 +137,7 @@ public struct DecoratingGuide: Sendable {
         public let reasons: [String]
         public var id: String { piece.id }
 
-        var lines: [String] { ["Why I suggest it · " + reasons.joined(separator: " · ")] + piece.lines }
+        func lines(copy: AdviceLanguage) -> [String] { [copy.core("Why I suggest it · %@", reasons.joined(separator: " · "))] + piece.lines }
     }
 
     /// An opened set or the pieces the player chose, checked against what they said they own.
@@ -151,10 +153,10 @@ public struct DecoratingGuide: Sendable {
                 }
             }
 
-            var lines: [String] {
+            func lines(copy: AdviceLanguage) -> [String] {
                 switch self {
-                case .leftOut(_, let name, let reason): return ["Left out · \(name) · \(reason)"]
-                case .piece(let piece, let have): return [have ? "Have" : "Missing"] + piece.lines
+                case .leftOut(_, let name, let reason): return [copy.core("Left out · %@ · %@", name, reason)]
+                case .piece(let piece, let have): return [have ? copy.core("Have") : copy.core("Missing")] + piece.lines
                 }
             }
         }
@@ -170,18 +172,18 @@ public struct DecoratingGuide: Sendable {
         public let costs: Costs?
         public let craftingMaterials: [String]
 
-        var lines: [String] {
+        func lines(copy: AdviceLanguage) -> [String] {
             var lines: [String] = []
             if let set {
-                lines.append("Set · \(set) · \(setPieces) pieces")
-                if !reasons.isEmpty { lines.append("Why I suggest it · " + reasons.joined(separator: " · ")) }
+                lines.append(copy.core("Set · %@ · %@ pieces", set, setPieces))
+                if !reasons.isEmpty { lines.append(copy.core("Why I suggest it · %@", reasons.joined(separator: " · "))) }
             }
             lines += questions
             guard !entries.isEmpty else { return lines }
-            lines += entries.flatMap(\.lines)
-            if !outside.isEmpty { lines.append("Owned outside this look · " + outside.joined(separator: ", ")) }
-            lines.append("Missing · \(missing) of \(fitting) fitting pieces")
-            return lines + (costs?.lines ?? []) + craftingMaterials
+            lines += entries.flatMap { $0.lines(copy: copy) }
+            if !outside.isEmpty { lines.append(copy.core("Owned outside this look · %@", copy.names(outside))) }
+            lines.append(copy.core("Missing · %@ of %@ fitting pieces", missing, fitting))
+            return lines + (costs?.lines(copy: copy) ?? []) + craftingMaterials
         }
     }
 
@@ -204,14 +206,16 @@ public struct DecoratingGuide: Sendable {
         public let rating: [String]
         let hint: String?
 
-        public var text: String {
+        public var text: String { text(copy: .tool) }
+
+        public func text(copy: AdviceLanguage) -> String {
             var lines = asked + warnings
             if let notice { lines.append(notice) }
-            if let look { lines += look.lines } else { lines += sets.flatMap(\.lines) + ideas.flatMap(\.lines) }
+            if let look { lines += look.lines(copy: copy) } else { lines += sets.flatMap { $0.lines(copy: copy) } + ideas.flatMap { $0.lines(copy: copy) } }
             if let question { lines.append(question) }
             lines += rating
             if let hint { lines.append(hint) }
-            return (lines + [Self.caveat, Self.source]).joined(separator: "\n")
+            return (lines + [copy.core(Self.caveat), Self.source]).joined(separator: "\n")
         }
     }
 
@@ -237,12 +241,12 @@ public struct DecoratingGuide: Sendable {
     private let materials: CraftGuide.Materials?
 
     /// Compare one question with the whole public furniture and shop tables on this device.
-    public static func report(_ question: Question, using reader: CatalogueReader) async throws -> String {
-        try await answer(question, using: reader).text
+    public static func report(_ question: Question, using reader: CatalogueReader, copy: AdviceLanguage = .tool) async throws -> String {
+        try await answer(question, using: reader, copy: copy).text(copy: copy)
     }
 
     /// The same comparison as rows, for the decorating screen.
-    public static func answer(_ question: Question, using reader: CatalogueReader) async throws -> Answer {
+    public static func answer(_ question: Question, using reader: CatalogueReader, copy: AdviceLanguage = .tool) async throws -> Answer {
         let table = try await reader.furnitureTable(language: question.language)
         let rating = question.homeRating ? try await reader.furnitureReference("home-rating") : nil
         let upgrades = question.homeRating ? try await reader.furnitureReference("upgrades", language: question.language) : nil
@@ -252,11 +256,15 @@ public struct DecoratingGuide: Sendable {
         var named: [(word: String, pieces: Set<String>)] = []
         var asked: [String] = []
         var warnings: [String] = []
-        if !question.feel.isEmpty { asked.append("Your words · " + question.feel) }
-        if let place = question.place { asked.append("For the " + place) }
-        if let limit = question.maxSize { asked.append("Up to \(limit.label) either way round") }
+        if !question.feel.isEmpty { asked.append(copy.core("Your words · %@", question.feel)) }
+        if let place = question.place {
+            if copy.usesLocalizedProse {
+                asked.append(place == "room" ? copy.core("For the room") : copy.core("For the garden"))
+            } else { asked.append("For the " + place) }
+        }
+        if let limit = question.maxSize { asked.append(copy.core("Up to %@ either way round", limit.label)) }
         if let budget = question.budget {
-            asked.append("Budget · \(budget.amount) \(GameMoney.name(budget.currency, language: question.language))")
+            asked.append(copy.core("Budget · %@ %@", budget.amount, GameMoney.name(budget.currency, language: question.language)))
         }
         for kind in question.kinds {
             let matching = ItemKind.pieces(kind, in: pieces)
@@ -266,8 +274,8 @@ public struct DecoratingGuide: Sendable {
                 named.append((kind, matching))
             }
         }
-        if !table.pricesAvailable { warnings.append("Couldn’t read the shop table. Prices and budget coverage are unknown.") }
-        if question.homeRating, rating == nil { warnings.append("Couldn’t read the Home Rating table.") }
+        if !table.pricesAvailable { warnings.append(copy.core("Couldn’t read the shop table. Prices and budget coverage are unknown.")) }
+        if question.homeRating, rating == nil { warnings.append(copy.core("Couldn’t read the Home Rating table.")) }
         let owned = resolve(question.have, in: pieces, warnings: &warnings)
         let isLook = question.setName != nil || !question.pieces.isEmpty
         var materials: CraftGuide.Materials?

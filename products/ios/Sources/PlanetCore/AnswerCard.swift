@@ -103,17 +103,22 @@ public struct AnswerCard: Codable, Hashable, Sendable {
         public var untimed: Int { steps.filter { $0 == nil }.count }
 
         /// Time left in the visit, or how far the timed steps run past it. Nil without a budget.
-        public var balance: String? {
+        public var balance: String? { balance(language: .tool) }
+
+        public func balance(language: AdviceLanguage) -> String? {
             guard let available else { return nil }
-            return planned > available ? "\(planned - available) min over" : "\(available - planned) min free"
+            return planned > available ? language.core("%@ min over", planned - available)
+                : language.core("%@ min free", available - planned)
         }
 
         /// Says in words what the bar leaves out.
-        public var untimedNote: String? {
+        public var untimedNote: String? { untimedNote(language: .tool) }
+
+        public func untimedNote(language: AdviceLanguage) -> String? {
             switch untimed {
             case 0: nil
-            case 1: "1 step has no time estimate"
-            default: "\(untimed) steps have no time estimate"
+            case 1: language.core("1 step has no time estimate")
+            default: language.core("%@ steps have no time estimate", untimed)
             }
         }
     }
@@ -152,10 +157,12 @@ public struct AnswerCard: Codable, Hashable, Sendable {
         case choice(Choice)
 
         /// The picture in words, for copying, a saved journal page and anyone who cannot see it.
-        public var lines: [String] {
+        public var lines: [String] { lines(language: .tool) }
+
+        func lines(language: AdviceLanguage) -> [String] {
             switch self {
             case .minutes(let minutes):
-                return [minutes.balance, minutes.untimedNote].compactMap { $0 }
+                return [minutes.balance(language: language), minutes.untimedNote(language: language)].compactMap { $0 }
             case .choice(let choice):
                 return choice.options.map { option in
                     ([option.title, option.amount].compactMap { $0 } + option.notes + [option.badge].compactMap { $0 })
@@ -224,10 +231,11 @@ public struct AnswerCard: Codable, Hashable, Sendable {
     }
 
     /// The card in words, for copying, VoiceOver summaries and a saved journal page.
-    public func plainText(date: (Date) -> String = { $0.ISO8601Format() }, at now: Date = .now) -> String {
+    public func plainText(date: (Date) -> String = { $0.ISO8601Format() }, at now: Date = .now,
+                          language: AdviceLanguage = .tool) -> String {
         var lines = [headline]
         if let figure { lines.append(figure) }
-        if let picture { lines += picture.lines }
+        if let picture { lines += picture.lines(language: language) }
         lines += summary
         for section in sections {
             if let heading = section.heading { lines.append(heading + ":") }

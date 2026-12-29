@@ -25,7 +25,7 @@ private struct RewardFirstMove: View {
         .task(id: plan) {
             advice = nil
             let result = await LocalPlanetSession.rewardAdvice(scope: scope, readings: readings, plan: plan,
-                                                               sample: sample, packing: packing)
+                                                               sample: sample, packing: packing, playerFacing: true)
             if !Task.isCancelled { advice = result }
         }
         .id(packing.map(\.id))
@@ -202,8 +202,15 @@ struct FirstMoveView: View {
         let role: PlanetReading.Role
 
         var title: String {
+            let source = origin == .planetCard ? String(localized: "Planet Card") : String(localized: "Files")
+            return String(localized: "Planet \(role.uid) · \(role.server) · \(source)")
+        }
+
+        /// Older Shortcuts can still pass a label copied before the planet picker was localized.
+        func legacyShortcutLabel(named name: String?) -> String {
             let source = origin == .planetCard ? "Planet Card" : "Files"
-            return "Planet \(role.uid) · \(role.server) · \(source)"
+            let label = "Planet \(role.uid) · \(role.server) · \(source)"
+            return name.map { "\($0) · \(label)" } ?? label
         }
 
         func displayTitle(named name: String?) -> String {
@@ -509,7 +516,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 } else if saved.scope == .personal, let agenda, let shop,
                    saved.plan.watches.contains(where: { $0.evaluate(shop, at: now).reached }),
                    let reason = shop.watchLead(at: now, minutes: Int(draft.minutes) ?? saved.plan.minutes,
-                                               agenda: agenda, watches: saved.plan.watches, names: gameNames) {
+                                               agenda: agenda, watches: saved.plan.watches, names: gameNames, language: .player) {
                     Text("A price target is ready").font(.system(.title2, design: .rounded, weight: .bold))
                     Text(reason).font(.subheadline)
                     NavigationLink { HomeShopView() } label: { OrbitHomeAction(title: String(localized: "Check bids"), prominent: true) }
@@ -567,7 +574,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         if saved.scope == .personal, let agenda, let shop,
            saved.plan.watches.contains(where: { $0.evaluate(shop, at: now).reached }),
            shop.watchLead(at: now, minutes: Int(draft.minutes) ?? saved.plan.minutes,
-                          agenda: agenda, watches: saved.plan.watches, names: gameNames) != nil {
+                          agenda: agenda, watches: saved.plan.watches, names: gameNames, language: .player) != nil {
             return false
         }
         if agenda?.selected.first != nil { return false }
@@ -596,7 +603,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
             }
         } label: {
             HStack {
-                Text(draft.notFarming ? "and I am" : "and I feel like").font(.system(.headline, design: .rounded))
+                Text(draft.notFarming ? String(localized: "and I am") : String(localized: "and I feel like")).font(.system(.headline, design: .rounded))
                 Text(draft.outingMood?.title ?? (draft.notFarming ? String(localized: "not farming") : String(localized: "making a plan")))
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(OrbitPalette.honeyInk)
@@ -627,11 +634,11 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                                     .accessibilityHidden(true)
                                 Text(playerTitle(goal))
                                 Spacer()
-                                Text(excluded ? "Left out" : "Available").font(.caption.weight(.semibold))
+                                Text(excluded ? String(localized: "Left out") : String(localized: "Available")).font(.caption.weight(.semibold))
                             }
                         }
                         .buttonStyle(VisitTextButtonStyle())
-                        .accessibilityLabel(excluded ? "Bring back \(playerTitle(goal))" : "Leave out \(playerTitle(goal))")
+                        .accessibilityLabel(excluded ? String(localized: "Bring back \(playerTitle(goal))", locale: PlayerLanguage.locale) : String(localized: "Leave out \(playerTitle(goal))", locale: PlayerLanguage.locale))
                         .accessibilityAddTraits(excluded ? .isSelected : [])
                     }
                 }
@@ -724,7 +731,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     @ViewBuilder private func priceTargets(_ saved: Visit, at now: Date, lead: String?) -> some View {
         if saved.scope == .personal, let shop, let end = shop.endsAt {
             let hits = saved.plan.watches.compactMap { watch -> (PriceWatch, MarketAdvice)? in
-                let result = watch.evaluate(shop, at: now)
+                let result = watch.evaluate(shop, at: now, language: .player)
                 return result.reached ? (watch, result.advice) : nil
             }
             if !hits.isEmpty {
@@ -735,8 +742,8 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                         MarketAdviceView(advice: advice)
                     }
                     let travel = hits.contains { $0.1.visitCode != nil }
-                    Text("Period ends " + (travel ? shop.comparisonEnd ?? end : end).formatted()).font(.subheadline)
-                    Text("Shop observed " + shop.observedAt.formatted()).font(.footnote)
+                    Text("Period ends \((travel ? shop.comparisonEnd ?? end : end).formatted())").font(.subheadline)
+                    Text("Shop observed \(shop.observedAt.formatted())").font(.footnote)
                     Text("Check the bid in game. This shop has no planet ID.").font(.footnote)
                 }
             }
@@ -745,7 +752,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
 
     @ViewBuilder private func marketReading(at now: Date) -> some View {
         if let saved, showsMarket(for: saved) {
-            Section(shop == nil ? "Not known yet · Market" : "Market for this visit") {
+            Section(shop == nil ? String(localized: "Not known yet · Market") : String(localized: "Market for this visit")) {
                 if let shop {
                     LabeledContent("Observed", value: shop.observedAt.formatted())
                     Text(shop.period(at: now)).font(.footnote).foregroundStyle(.secondary)
@@ -763,7 +770,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 } else {
-                    Text(shopFailed ? "Couldn’t open the saved shop display." : "No home bids saved on this device.")
+                    Text(shopFailed ? String(localized: "Couldn’t open the saved shop display.") : String(localized: "No home bids saved on this device."))
                         .font(.footnote).foregroundStyle(.secondary)
                     if inBook {
                         Text("Open Starmigo to read home prices and the current buyer board.")
@@ -805,7 +812,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
               (cards.first?.observedAt ?? .distantPast) >= (current.readings.first?.observedAt ?? .distantPast) else { return }
         saved = Visit(scope: scope, readings: cards,
                       progress: OmnidexProgress(for: role, in: cards), plan: current.plan)
-        cardCheckMessage = "Planet Card updated for this visit."
+        cardCheckMessage = String(localized: "Planet Card updated for this visit.")
         cardsChanged?(cards)
     }
 
@@ -818,7 +825,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
             case .checking: checkingCard = true
             case .finished: checkingCard = false
             case .failed:
-                cardCheckMessage = "Couldn’t update this planet. You can reopen its card to check the sign-in."
+                cardCheckMessage = String(localized: "Couldn’t update this planet. You can reopen its card to check the sign-in.")
             }
         }
     }
@@ -863,7 +870,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
             }
             .buttonStyle(VisitTextButtonStyle())
             .accessibilityIdentifier("today-first-goal-choice")
-            .accessibilityValue(choosingFirst ? "Expanded" : "Collapsed")
+            .accessibilityValue(choosingFirst ? String(localized: "Expanded") : String(localized: "Collapsed"))
             .accessibilityHint("Reorders goals for this visit only. Your saved priorities stay the same.")
             .disabled(updating)
             if choosingFirst {
@@ -874,8 +881,8 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     }
                 }
                 ForEach(open) { goal in
-                    let label = playerTitle(goal) + (goal.minutes.map { " · \($0) min" } ?? "")
-                    let preview = visit.firstChoicePreview(goal.id, in: agenda, names: gameNames)
+                    let label = playerTitle(goal) + (goal.minutes.map { String(localized: " · \($0) min", locale: PlayerLanguage.locale) } ?? "")
+                    let preview = visit.firstChoicePreview(goal.id, in: agenda, names: gameNames, language: .player)
                     Button {
                         draft.firstGoalID = goal.id
                         unavailableChoice = false
@@ -892,7 +899,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     .disabled(draft.allSkipped.contains(goal.id))
                 }
             }
-            if let choice = LocalPlanetSession.firstChoiceAdvice(draft.firstGoalID, in: agenda, interactive: true, names: gameNames) {
+            if let choice = LocalPlanetSession.firstChoiceAdvice(draft.firstGoalID, in: agenda, interactive: true, names: gameNames, language: .player) {
                 Text(choice.text).font(.footnote).textSelection(.enabled)
                 if let goal = choice.deferred {
                     savedClue(for: goal, scope: scope)
@@ -911,7 +918,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     }
 
     @ViewBuilder private func resumeBookmark(in visit: PlayGoals, agenda: PlayAgenda, scope: PlayGoalScope) -> some View {
-        if let offer = visit.bookmarkOffer(in: agenda, preferring: draft.firstGoalID, names: gameNames) {
+        if let offer = visit.bookmarkOffer(in: agenda, preferring: draft.firstGoalID, names: gameNames, language: .player) {
             Button {
                 if offer.needsTime {
                     duration = ""
@@ -944,7 +951,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     @ViewBuilder private func collectionChoice(in saved: Visit) -> some View {
         let usual = saved.plan.collectionFocus ?? .nearestFinish
         if draft.focus != nil {
-            Button("Use usual focus · " + usual.title) { draft.focus = nil }
+            Button("Use usual focus · \(usual.title)") { draft.focus = nil }
                 .disabled(updating)
         } else if let other = saved.progress?.alternative(to: usual) {
             Button("Try \(other.focus.title.lowercased()) · \(other.visit.category.capitalized)") {
@@ -959,11 +966,11 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         let held = draft.reserveGoalIDs.contains(goal.id)
         Button("Skip goal for now") { draft.skipped.insert(goal.id) }
             .accessibilityValue(playerTitle(goal))
-            .accessibilityHint(held ? "Keeps the supplies you set aside." : "Frees its time and automatic packing for this visit.")
+            .accessibilityHint(held ? String(localized: "Keeps the supplies you set aside.") : String(localized: "Frees its time and automatic packing for this visit."))
             .tint(inBook ? OrbitPalette.paper : nil)
             .disabled(updating)
         if onPlanet, !held, goal.recipe != nil || goal.giftVisit != nil {
-            Button(goal.giftVisit == nil ? "Skip and keep ingredients" : "Skip and keep gift") {
+            Button(goal.giftVisit == nil ? String(localized: "Skip and keep ingredients") : String(localized: "Skip and keep gift")) {
                 draft.reserveGoalIDs.insert(goal.id)
                 draft.skipped.insert(goal.id)
             }
@@ -1007,7 +1014,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     }
                     if !choosingFirst { resumeBookmark(in: visit, agenda: agenda, scope: saved.scope) }
                     let lead = shop?.watchLead(at: now, minutes: Int(draft.minutes) ?? saved.plan.minutes,
-                                               agenda: agenda, watches: saved.plan.watches, names: gameNames)
+                                               agenda: agenda, watches: saved.plan.watches, names: gameNames, language: .player)
                     if let lead { priceTargets(saved, at: now, lead: lead) }
                     let focus = draft.focus ?? saved.plan.collectionFocus ?? .nearestFinish
                     let suggestion = saved.progress?.unfinished(focus).first
@@ -1054,7 +1061,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                                     .disabled(updating)
                                 }
                                 if index == 0 {
-                                    Button(goal.bookmark == nil ? "Leave a bookmark" : "Update bookmark") {
+                                    Button(goal.bookmark == nil ? String(localized: "Leave a bookmark") : String(localized: "Update bookmark")) {
                                         editing = saved.plan.goals.first { $0.id == goal.id }
                                     }
                                     .disabled(updating)
@@ -1403,7 +1410,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
             let limit = choice.resume ? (minutes ?? 1440) : 1440
             let entered = Int(duration) ?? 0
             TextField("Minutes for this goal", text: $duration).keyboardType(.numberPad)
-            Button(choice.resume ? "Try first" : "Try estimate") {
+            Button(choice.resume ? String(localized: "Try first") : String(localized: "Try estimate")) {
                 draft.estimates[choice.goal.id] = Int(duration)
                 if choice.resume { draft.firstGoalID = choice.goal.id }
             }
@@ -1614,7 +1621,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                         if let shop {
                             freshness(label: "Shop", source: "Starmigo", observed: shop.observedAt, now: now)
                         } else {
-                            Text(shopFailed ? "○ Shop unavailable" : "○ Shop unknown")
+                            Text(shopFailed ? String(localized: "○ Shop unavailable") : String(localized: "○ Shop unknown"))
                         }
                     }
                     let counts = saved.plan.cropBag + saved.plan.ingredientBag
@@ -1693,7 +1700,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                                         .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.borderless)
-                                .accessibilityLabel(done ? "Undo completion of \(step.title)" : "Complete \(step.title)")
+                                .accessibilityLabel(done ? String(localized: "Undo completion of \(step.title)", locale: PlayerLanguage.locale) : String(localized: "Complete \(step.title)", locale: PlayerLanguage.locale))
                             }
                             Text(step.title).strikethrough(done)
                         }
@@ -1729,7 +1736,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     Button("Add your own") { openPersonalEditor(PersonalVisitStep(), inline: inline) }
                         .buttonStyle(VisitOutlineButtonStyle())
                     if !saved.plan.personalSteps.isEmpty {
-                        Button(draft.changingSteps ? "Done changing own steps" : (compactVisit ? "Change your own steps" : "Change the plan")) {
+                        Button(draft.changingSteps ? String(localized: "Done changing own steps") : (compactVisit ? String(localized: "Change your own steps") : String(localized: "Change the plan"))) {
                             draft.changingSteps.toggle()
                         }
                     }
@@ -1789,7 +1796,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text("Open \(reading.category.capitalized) in your Omnidex")
+                Text("Open \(CollectionVisit.playerCategory(reading.category)) in your Omnidex")
                     .font(leading ? .title3.weight(.semibold) : .headline)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("today-collection-action")
@@ -1804,7 +1811,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 Text("\(reading.source) · Read \(reading.observedAt.formatted(date: .abbreviated, time: .shortened))")
                     .font(.footnote).foregroundStyle(.secondary)
                     .accessibilityIdentifier("today-collection-source")
-                Text("\(focus.title) · Time needed is unknown")
+                Text("\(focus.playerTitle) · Time needed is unknown")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
@@ -1887,7 +1894,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         let doughID = visit.plan.dough?.itemID
         if visit.scope.role != nil {
             let counts = visit.plan.cropBag + visit.plan.ingredientBag.filter { $0.itemID != doughID }
-            Section(counts.isEmpty ? "Not known yet · Backpack" : "Backpack") {
+            Section(counts.isEmpty ? String(localized: "Not known yet · Backpack") : String(localized: "Backpack")) {
                 if counts.isEmpty {
                     Text("No backpack counts saved for this planet.")
                     Text("A Planet Card does not list what you own. A backpack screenshot can give this visit a starting count.")
@@ -1956,7 +1963,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
         } header: {
-            Text(hasOpenTasks ? "Still open today" : "Your checklist")
+            Text(hasOpenTasks ? String(localized: "Still open today") : String(localized: "Your checklist"))
                 .font(.headline)
                 .foregroundStyle(.white)
         }
@@ -2072,7 +2079,7 @@ private struct PersonalStepEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(existing ? "Change your step" : "Something of your own")
+            Text(existing ? String(localized: "Change your step") : String(localized: "Something of your own"))
                 .font(.subheadline.weight(.bold))
             Text("A step you choose. It stays in the plan and the rest is fitted around it.")
                 .font(.caption).foregroundStyle(.secondary)

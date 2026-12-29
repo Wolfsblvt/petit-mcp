@@ -12,7 +12,10 @@ public enum OneIngredientAway: Sendable {
     case guidance(String)
     case matches([Group], ChefLevelEvidence?)
 
-    public static let coverage = "A food you haven’t counted may already fill the gap. Check grades, cookware and unlocks in game. Each dish uses the bag separately."
+    /// Explain what the comparison can infer from dated counts.
+    public static func coverage(copy: AdviceLanguage) -> String { copy.core(copy.core("A food you haven’t counted may already fill the gap. Check grades, cookware and unlocks in game. Each dish uses the bag separately.")) }
+
+    public static let coverage = OneIngredientAway.coverage(copy: .tool)
 }
 
 extension RecipeGuide {
@@ -21,27 +24,27 @@ extension RecipeGuide {
                                   ingredient: CookingIngredient? = nil, mealEffect: String? = nil,
                                   dishType: String? = nil, learnedOnly: Bool = false,
                                   language: String = "eng", at now: Date = .now,
-                                  groupRecipes: Set<String>? = nil) async throws -> OneIngredientAway {
+                                  groupRecipes: Set<String>? = nil, copy: AdviceLanguage = .tool) async throws -> OneIngredientAway {
         let counts = plan.planningBag(at: now).plan.latestCatalogueStacks.compactMapValues { stack in
             stack.quantity > 0 ? stack.quantity : nil
         }.filter { id, _ in
             IngredientTables.Table.allCases.contains { id.hasPrefix($0.rawValue + ".") }
         }
         guard !counts.isEmpty else {
-            return .guidance("Record a positive count for a cooking ingredient in your Bag, then compare dishes.")
+            return .guidance(copy.core("Record a positive count for a cooking ingredient in your Bag, then compare dishes."))
         }
 
         async let publicMenu = dishGuide(language: language, requireRecipeIndex: true)
         async let publicFoods = oneAwayFoods(counts: counts, language: language)
         let (menu, foods) = try await (publicMenu, publicFoods)
-        if let choices = menu.effectChoices(for: mealEffect) { return .guidance(choices) }
+        if let choices = menu.effectChoices(for: mealEffect, copy: copy) { return .guidance(choices) }
         let evidence = plan.chefLevelEvidence(stated: chefLevel, at: now)
         let wanted = Set(plan.collectionNotes.filter { $0.category == .dishes && $0.state == .wanted }.compactMap(\.catalogueID))
         var dishes = menu.matching(chefLevel: chefLevel, cookware: cookware, ingredient: ingredient,
                                    mealEffect: mealEffect, dishType: dishType, groupRecipes: groupRecipes)
         if learnedOnly {
             let learned = Set(menu.learned(in: plan, at: now).map(\.id))
-            guard !learned.isEmpty else { return .guidance("Save learned recipe-book marks for this planet, or compare all recipes.") }
+            guard !learned.isEmpty else { return .guidance(copy.core("Save learned recipe-book marks for this planet, or compare all recipes.")) }
             dishes.removeAll { !learned.contains($0.id) }
         }
         func sortKey(_ dish: DishGuide.Dish) -> (Int, Int, Int, String, String) {

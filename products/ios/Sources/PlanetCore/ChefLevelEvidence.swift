@@ -23,34 +23,39 @@ public struct ChefLevelEvidence: Sendable {
         return Self(level: saved, source: .savedReport(ids: fact.IDs, at: fact.date))
     }
 
-    public var line: String {
-        let shown = level.map(String.init) ?? "unknown"
+    public var line: String { line(copy: .tool) }
+
+    /// Show which Chef Level was used and when it was reported.
+    public func line(copy: AdviceLanguage) -> String {
+        let shown = level.map(String.init) ?? copy.core("unknown")
         switch source {
         case .stated:
-            return "Chef Level \(shown) · the level you gave."
+            return copy.core("Chef Level %@ · the level you gave.", shown)
         case .savedReport(let ids, let date):
-            return "Chef Level \(shown) · from your saved cooking report [\(ids.joined(separator: ", "))] · "
-                + PlanetReading.exportTimestamp(date) + ". You may have levelled up since. Give a newer level to filter by it."
+            return copy.core("Chef Level %@ · from your saved cooking report [%@] · %@. You may have levelled up since. Give a newer level to filter by it.", shown, copy.names(ids), stamp(date, copy: copy))
         case .conflicting(let ids, let date):
-            return "Saved cooking reports from the same moment [\(ids.joined(separator: ", "))] · "
-                + PlanetReading.exportTimestamp(date) + " give different Chef Levels. Check the level in game."
+            return copy.core("Saved cooking reports from the same moment [%@] · %@ give different Chef Levels. Check the level in game.", copy.names(ids), stamp(date, copy: copy))
         }
     }
 
+    private func stamp(_ date: Date, copy: AdviceLanguage) -> String {
+        copy.usesLocalizedProse ? copy.stamp(date) : PlanetReading.exportTimestamp(date)
+    }
+
     /// A saved level marks each listed dish. A level the player gave already filtered the list.
-    public func mark(required: Int?) -> String? {
+    public func mark(required: Int?, copy: AdviceLanguage = .tool) -> String? {
         guard case .savedReport = source else { return nil }
-        return check(required: required)
+        return check(required: required, copy: copy)
     }
 
     /// How a dish's listed level compares with this one. Nothing to say when either is unknown.
-    public func check(required: Int?) -> String? {
+    public func check(required: Int?, copy: AdviceLanguage = .tool) -> String? {
         guard let required, let level else { return nil }
         let basis: String
-        if case .stated = source { basis = "the level you gave" } else { basis = "your saved Chef Level" }
-        if level >= required { return "Chef Level \(required) reached at \(basis) \(level)" }
+        if case .stated = source { basis = copy.core("the level you gave") } else { basis = copy.core("your saved Chef Level") }
+        if level >= required { return copy.core("Chef Level %@ reached at %@ %@", required, basis, level) }
         let gap = required - level
-        return "\(gap) \(gap == 1 ? "level" : "levels") above \(basis) \(level)"
+        return gap == 1 ? copy.core("1 level above %@ %@", basis, level) : copy.core("%@ levels above %@ %@", gap, basis, level)
     }
 }
 

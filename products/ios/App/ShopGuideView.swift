@@ -14,6 +14,16 @@ struct ShopGuideView: View {
         case anything = "Anything", furniture = "Furniture", clothing = "Clothing", outfits = "Outfits", seeds = "Seeds"
 
         var kind: String? { self == .anything ? nil : rawValue.lowercased() }
+
+        var title: String {
+            switch self {
+            case .anything: String(localized: "Anything")
+            case .furniture: String(localized: "Furniture")
+            case .clothing: String(localized: "Clothing")
+            case .outfits: String(localized: "Outfits")
+            case .seeds: String(localized: "Seeds")
+            }
+        }
     }
 
     /// What the player asked for. Typed fields join it when they are submitted.
@@ -52,13 +62,13 @@ struct ShopGuideView: View {
     private var run: Run { Run(asked: asked, language: gameNames.code, attempt: attempt) }
 
     var body: some View {
-        GuidePage(.shopping, title: shelf?.shop ?? "Where do I buy it?") {
+        GuidePage(.shopping, title: shelf?.shop ?? String(localized: "Where do I buy it?")) {
             Section {
                 TextField("Item name", text: $itemDraft)
                     .submitLabel(.search).focused($typing).onSubmit(apply)
                     .accessibilityIdentifier("shop-item")
                 Picker("Kind", selection: $asked.goods) {
-                    ForEach(Goods.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    ForEach(Goods.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 if !currencies.isEmpty {
                     Picker("Pay with", selection: $asked.currency) {
@@ -81,10 +91,10 @@ struct ShopGuideView: View {
                     .buttonStyle(GuideMainButtonStyle())
                     .accessibilityIdentifier("shop-apply")
                 if asked != Asked() {
-                    Button(shelf == nil ? "Show every shop" : "Show the whole shelf", action: clear)
+                    Button(shelf == nil ? String(localized: "Show every shop") : String(localized: "Show the whole shelf"), action: clear)
                 }
             } header: {
-                GuideHeading(shelf == nil ? "What are you looking for?" : "On this shelf")
+                GuideHeading(shelf == nil ? String(localized: "What are you looking for?") : String(localized: "On this shelf"))
             } footer: {
                 Text("Names are matched on this device against the public shop table. An amount is compared with each offer on its own.")
             }
@@ -143,9 +153,13 @@ struct ShopGuideView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(shelf.shop).font(.headline)
-                            Text("\(shelf.listings) \(shelf.listings == 1 ? "listing" : "listings") · " + shelf.currencies.joined(separator: ", ")).font(.subheadline)
+                            let currencies = shelf.currencies.formatted(.list(type: .and).locale(PlayerLanguage.locale))
+                            Text("\(shelf.listings) listings · \(currencies)").font(.subheadline)
                             ForEach(shelf.cheapest) { lowest in
-                                Text("From \(lowest.amount.formatted()) \(lowest.currency) · \(lowest.name)" + (lowest.conditional ? " · temporary" : ""))
+                                let amount = lowest.amount.formatted(.number.locale(PlayerLanguage.locale))
+                                Text(lowest.conditional
+                                     ? String(localized: "From \(amount) \(lowest.currency) · \(lowest.name) · temporary")
+                                     : String(localized: "From \(amount) \(lowest.currency) · \(lowest.name)"))
                                     .font(.footnote).foregroundStyle(.secondary)
                             }
                         }
@@ -198,7 +212,10 @@ struct ShopGuideView: View {
                     }
                 }
                 ForEach(head.cheapest) { lowest in
-                    Text("Cheapest in \(lowest.currency) · \(lowest.name) · \(lowest.amount.formatted())" + (lowest.conditional ? " · temporary" : ""))
+                    let amount = lowest.amount.formatted(.number.locale(PlayerLanguage.locale))
+                    Text(lowest.conditional
+                         ? String(localized: "Cheapest in \(lowest.currency) · \(lowest.name) · \(amount) · temporary")
+                         : String(localized: "Cheapest in \(lowest.currency) · \(lowest.name) · \(amount)"))
                         .font(.subheadline)
                 }
                 if !head.cheapest.isEmpty {
@@ -218,7 +235,7 @@ struct ShopGuideView: View {
                 }
             }
             if nextOffset != nil {
-                Button(loadingMore ? "Reading more…" : "Show more offers", action: more)
+                Button(loadingMore ? String(localized: "Reading more…") : String(localized: "Show more offers"), action: more)
                     .disabled(loadingMore)
                     .accessibilityIdentifier("shop-more")
             }
@@ -254,8 +271,8 @@ struct ShopGuideView: View {
     }
 
     private func matching(_ head: ShopAnswer) -> String {
-        if head.budget != nil && head.matching == 0 { return "No matching offers within that amount" }
-        return head.matching == 1 ? "1 matching offer" : "\(head.matching) matching offers"
+        if head.budget != nil && head.matching == 0 { return String(localized: "No matching offers within that amount") }
+        return String(localized: "\(head.matching) matching offers", locale: PlayerLanguage.locale)
     }
 
     private func read(_ asked: Asked, offset: Int) async throws -> ShopAnswer {
@@ -271,7 +288,7 @@ struct ShopGuideView: View {
         typing = false
         let amount = amountDraft.trimmingCharacters(in: .whitespaces)
         guard amount.isEmpty || (Int(amount).map { (0...1_000_000_000).contains($0) } ?? false) else {
-            hint = "Use a whole amount of zero or more."
+            hint = String(localized: "Use a whole amount of zero or more.")
             return
         }
         hint = nil

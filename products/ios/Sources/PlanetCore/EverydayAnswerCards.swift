@@ -2,7 +2,7 @@ import Foundation
 
 extension CatchGuide.Answer {
     /// Collection status comes from individual journal marks. Public catch conditions are separate evidence.
-    public func card(offset: Int, sample: Bool) -> AnswerCard? {
+    public func card(offset: Int, sample: Bool, names: GameNames? = nil) -> AnswerCard? {
         // The same-spot operation returns a route report, with a different shape from the catch list.
         guard spotReport == nil else { return nil }
         let eyebrow = String(localized: "What can I catch?", bundle: .module)
@@ -34,9 +34,9 @@ extension CatchGuide.Answer {
             ? String(localized: "No catches on this page", bundle: .module)
             : String(localized: "Catches for these conditions", bundle: .module)
         let sections: [AnswerCard.Section] = [
-            .init(String(localized: "Still needed", bundle: .module), rows: needed.map(catchCardRow)),
-            .init(String(localized: "No saved mark", bundle: .module), rows: unmarked.map(catchCardRow)),
-            .init(String(localized: "Already discovered or donated", bundle: .module), rows: owned.map(catchCardRow)),
+            .init(String(localized: "Still needed", bundle: .module), rows: needed.map { catchCardRow($0, names: names) }),
+            .init(String(localized: "No saved mark", bundle: .module), rows: unmarked.map { catchCardRow($0, names: names) }),
+            .init(String(localized: "Already discovered or donated", bundle: .module), rows: owned.map { catchCardRow($0, names: names) }),
         ]
         return AnswerCard(kind: .catchNow, eyebrow: eyebrow, headline: headline, summary: cardConditions,
                           sections: sections, cautions: cautions, evidence: evidence,
@@ -60,7 +60,7 @@ extension CatchGuide.Answer {
                 season, time, question.weather?.cardLabel].compactMap { $0 }
     }
 
-    private func catchCardRow(_ row: CatchGuide.Row) -> AnswerCard.Row {
+    private func catchCardRow(_ row: CatchGuide.Row, names: GameNames?) -> AnswerCard.Row {
         var details = [row.place].compactMap { $0 }.map { AnswerCard.Detail($0) }
         let fit: String? = switch row.fit {
         case .listed: String(localized: "Matches a listed window", bundle: .module)
@@ -100,7 +100,7 @@ extension CatchGuide.Answer {
             value = String(localized: "No saved mark", bundle: .module)
             mark = .check
         }
-        return .init(row.name, mark: mark, value: value, details: details)
+        return .init(names?.playerName(row.id, fallback: row.name) ?? row.name, mark: mark, value: value, details: details)
     }
 }
 
@@ -127,7 +127,7 @@ extension CreatureGuide.Weather {
 
 extension ShopAnswer {
     /// Budget fits apply to individual published offers. The catalogue does not establish current stock.
-    public func card(offset: Int) -> AnswerCard {
+    public func card(offset: Int, names: GameNames? = nil) -> AnswerCard {
         let eyebrow = String(localized: "Where do I buy it?", bundle: .module)
         let actions: [AnswerCard.Action] = [.openShopGuide]
         var cautions = [String(localized: "Check stock, unlocks and purchase limits in game.", bundle: .module)]
@@ -152,9 +152,9 @@ extension ShopAnswer {
                 headline = String(localized: "Published shop prices", bundle: .module)
             }
             sections = [
-                .init(String(localized: "Regular listings", bundle: .module), rows: standing.prefix(5).map(offerRow)),
+                .init(String(localized: "Regular listings", bundle: .module), rows: standing.prefix(5).map { offerRow($0, names: names) }),
                 .init(String(localized: "Temporary or introductory offers", bundle: .module),
-                      rows: conditional.prefix(3).map(offerRow)),
+                      rows: conditional.prefix(3).map { offerRow($0, names: names) }),
             ]
         case .shelves(let shelves):
             headline = String(localized: "Published shelves", bundle: .module)
@@ -207,7 +207,7 @@ extension ShopAnswer {
                           sections: sections, cautions: cautions, evidence: evidence, actions: actions)
     }
 
-    private func offerRow(_ offer: Offer) -> AnswerCard.Row {
+    private func offerRow(_ offer: Offer, names: GameNames?) -> AnswerCard.Row {
         let price = offer.price
         let amount = price.amount.formatted(.number.locale(PlayerLanguage.locale))
         var details = [AnswerCard.Detail(price.shop)]
@@ -224,7 +224,7 @@ extension ShopAnswer {
             let number = limit.formatted(.number.locale(PlayerLanguage.locale))
             details.append(.init(String(localized: "Limit per purchase · \(number)", bundle: .module)))
         }
-        return .init(offer.name, mark: offer.conditional ? .check : .plain,
+        return .init(names?.playerName(offer.itemID, fallback: offer.name) ?? offer.name, mark: offer.conditional ? .check : .plain,
                      value: "\(amount) \(price.unit)", details: details)
     }
 }

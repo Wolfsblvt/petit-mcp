@@ -135,7 +135,7 @@ enum CatchAndGiveLookup {
     }
 
     static func catchReport(_ arguments: [String: Value], plan: PlayGoals?, hasPlanet: Bool, reader: CatalogueReader,
-                            sample: Bool, readings: [PlanetReading] = []) async throws -> (text: String, card: AnswerCard?) {
+                            sample: Bool, readings: [PlanetReading] = [], display: Bool = false) async throws -> (text: String, card: AnswerCard?, displayText: String?, displayCard: AnswerCard?) {
         let asked = try question(arguments, plan: plan, readings: readings)
         guard case .bool(let skip) = arguments["skip_ones_i_have"] ?? .bool(false),
               case .int(let limit) = arguments["limit"] ?? .int(CatchGuide.pageSize), (1...50).contains(limit),
@@ -143,9 +143,13 @@ enum CatchAndGiveLookup {
             throw MCPError.invalidParams("Use true or false for skip_ones_i_have, a limit from 1 to 50 and a nonnegative offset.")
         }
         let resolved = await asked.resolvingSeason(using: reader, sample: sample)
+        let displayNames = display && !sample ? await reader.displayNames() : nil
         let answer = try await CatchGuide.answer(resolved, using: reader, sample: sample, plan: hasPlanet ? plan : nil,
-                                                 skipOnesIHave: skip, limit: limit, offset: offset)
-        return (answer.text, answer.card(offset: offset, sample: sample))
+                                                 skipOnesIHave: skip, limit: limit, offset: offset,
+                                                 displayNames: display ? displayNames ?? GameNames() : nil)
+        return (answer.text, answer.card(offset: offset, sample: sample),
+                display ? answer.text(copy: .player, names: displayNames) : nil,
+                display ? answer.card(offset: offset, sample: sample, names: displayNames) : nil)
     }
 
     static func giftReport(_ arguments: [String: Value], role: PlanetReading.Role?, plan: PlayGoals, card: PlanetReading?,

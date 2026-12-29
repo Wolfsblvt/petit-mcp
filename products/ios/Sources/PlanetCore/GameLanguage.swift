@@ -124,6 +124,21 @@ public struct GameNames: Codable, Sendable {
         playerName(id.flatMap { marketIDs[$0] }, fallback: fallback)
     }
 
+    /// Resolve a published crop label only when the catalogue supplies an unambiguous exact match.
+    public func playerCropLabel(_ label: String) -> String {
+        guard language != .eng else { return label }
+        let matches = entries.filter { id, entry in
+            id.hasPrefix("crop.") && (entry.english == label || entry.display == label)
+        }
+        return playerName(matches.count == 1 ? matches.first?.key : nil, fallback: label)
+    }
+
+    /// Preserve player labels and mark catalogue names whose selected spelling is unknown.
+    public func playerStack(_ stack: BagCrop) -> String {
+        if stack.isPersonalItem { return stack.label }
+        return playerName(stack.catalogueItemID ?? marketIDs[stack.itemID], fallback: stack.label)
+    }
+
     public func bid(_ bid: HomeShopReading.Bid) -> String {
         market(bid.itemID, fallback: bid.label)
     }
@@ -165,6 +180,22 @@ public struct GameNames: Codable, Sendable {
         }
     }
 
+    /// Format confirmed ingredient names and mark fallback names without rewriting the saved recipe.
+    func playerIngredients(_ recipe: SavedRecipe, copy: AdviceLanguage) -> [String] {
+        guard copy.usesLocalizedProse || language != .eng else { return recipe.ingredients }
+        guard let slots = recipe.requirements, slots.count == recipe.ingredients.count else { return recipe.ingredients }
+        return zip(slots, recipe.ingredients).map { slot, original in
+            let title = slot.choices.first.map { item in
+                slot.label == item.name || slot.label == item.id ? playerName(item.id, fallback: slot.label) : slot.label
+            } ?? slot.label
+            let quantity = slot.quantity.map { "\($0) × " } ?? ""
+            let examples = slot.choices.prefix(slot.examples ?? slot.choices.count)
+            guard original.contains(" — options: "), !examples.isEmpty else { return quantity + title }
+            return copy.core("%@%@ — options: %@", quantity, title,
+                             copy.names(examples.map { playerName($0.id, fallback: $0.name) }))
+        }
+    }
+
     public func neighbor(_ visit: SavedGiftVisit) -> String {
         name(slugs["neighbor/" + visit.neighborSlug], fallback: visit.neighborName)
     }
@@ -172,6 +203,18 @@ public struct GameNames: Codable, Sendable {
     /// Planet Cards list residents by name. Someone the catalogue does not know keeps the Card's spelling.
     public func neighbor(named name: String) -> String {
         neighbors[ReportedVisit.nameKey(name)] ?? name
+    }
+
+    /// A roster name can be reported in either language. Localize only an unambiguous catalogue match.
+    func playerNeighbor(named name: String) -> String {
+        guard language != .eng else { return neighbor(named: name) }
+        let key = ReportedVisit.nameKey(name)
+        let matches = slugs.filter { slug, id in
+            guard slug.hasPrefix("neighbor/"), let entry = entries[id] else { return false }
+            return [entry.english, entry.display].compactMap { $0 }.contains { ReportedVisit.nameKey($0) == key }
+        }
+        let ids = Set(matches.values)
+        return playerName(ids.count == 1 ? ids.first : nil, fallback: name)
     }
 
     /// Only the generated title follows the catalogue. A renamed goal is player prose.
@@ -204,7 +247,18 @@ public struct GameNames: Codable, Sendable {
         return goal.title
     }
 
-    private func playerName(_ id: String?, fallback: String) -> String {
+    /// A recipe title from the selected game catalogue, with an explicit fallback.
+    public func playerRecipe(_ recipe: SavedRecipe) -> String {
+        playerName(recipe.recipeID ?? slugs["recipe/" + recipe.slug], fallback: recipe.title)
+    }
+
+    /// Name a recipe search result whose locator is a public slug.
+    public func playerRecipe(slug: String, fallback: String) -> String {
+        playerName(slugs["recipe/" + slug], fallback: fallback)
+    }
+
+    /// Show a catalogue label with its selected-language evidence.
+    public func playerName(_ id: String?, fallback: String) -> String {
         let entry = id.flatMap { entries[$0] }
         let label = entry?.display ?? fallback
         guard language != .eng, entry?.confirmedLanguage != language else { return label }
@@ -215,6 +269,13 @@ public struct GameNames: Codable, Sendable {
     public func packingNote(_ gift: SavedGiftVisit) -> String {
         let item = name(gift.giftID, fallback: gift.giftName)
         return "Bring \(item) to \(neighbor(gift)). Catalogue reaction: \(gift.reaction.rawValue)."
+    }
+
+    public func playerPackingNote(_ gift: SavedGiftVisit) -> String {
+        let copy = AdviceLanguage.player
+        let item = playerName(gift.giftID, fallback: gift.giftName)
+        let neighbor = playerName(slugs["neighbor/" + gift.neighborSlug], fallback: gift.neighborName)
+        return copy.core("Bring %@ to %@. Catalogue reaction: %@.", item, neighbor, gift.reaction.label(copy: copy))
     }
 
     public func matches(_ id: String?, query: String) -> Bool {

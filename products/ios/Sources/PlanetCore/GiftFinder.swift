@@ -316,7 +316,7 @@ public enum GiftFinder {
 
     /// Without a roster, show alternatives from the uncommitted bag. A liking says nothing about residence.
     static func bagIdeas(in plan: PlayGoals, reserving reserves: [String: Int], using reader: CatalogueReader,
-                         language: String, limit: Int) async throws
+                         language: String, limit: Int, copy: AdviceLanguage = .tool) async throws
         -> (lines: [String], first: NeighborGuide.GiftRoundPlan.BagIdea?) {
         let spare = plan.latestCatalogueStacks.filter { id, stack in stack.quantity > (reserves[id] ?? 0) }
         guard !spare.isEmpty else { return ([], nil) }
@@ -329,9 +329,9 @@ public enum GiftFinder {
                 guard let stack = spare[gift.giftID], gift.reaction == .loved || gift.reaction == .liked,
                       !plan.needsRecount(stack, ingredientID: gift.giftID, ingredientName: gift.giftName) else { return nil }
                 let count = stack.quantity - (reserves[gift.giftID] ?? 0)
-                return "\(gift.giftName) · \(count) spare of \(stack.quantity) counted \(stack.observedAt.ISO8601Format()) · \(gift.neighborName) · \(gift.reaction.rawValue) on saved visit \(gift.savedAt.ISO8601Format())"
+                return copy.core("%@ · %@ spare of %@ counted %@ · %@ · %@ on saved visit %@", gift.giftName, count, stack.quantity, copy.stamp(stack.observedAt), gift.neighborName, gift.reaction.label(copy: copy), copy.stamp(gift.savedAt))
             }
-            return (["Couldn’t check public gift preferences. Recheck the bag and the Neighbor’s likes in game."]
+            return ([copy.core("Couldn’t check public gift preferences. Recheck the bag and the Neighbor’s likes in game.")]
                     + Array(saved.prefix(min(6, limit))), nil)
         }
         let (items, incomplete) = try await publicRows(for: Set(spare.keys), using: reader, language: language)
@@ -357,20 +357,20 @@ public enum GiftFinder {
             }
             guard !loved.isEmpty || !liked.isEmpty || !clues.isEmpty else { continue }
             let quantity = stack.quantity - (reserves[id] ?? 0)
-            var parts = ["\(name) · \(quantity) spare of \(stack.quantity) counted \(stack.observedAt.ISO8601Format())"]
-            if !loved.isEmpty { parts.append("Loved by " + loved.sorted().joined(separator: ", ")) }
-            if !liked.isEmpty { parts.append("Liked by " + liked.sorted().joined(separator: ", ")) }
-            if !clues.isEmpty { parts.append("Liked trait · " + clues.sorted().joined(separator: ", ")) }
+            var parts = [copy.core("%@ · %@ spare of %@ counted %@", name, quantity, stack.quantity, copy.stamp(stack.observedAt))]
+            if !loved.isEmpty { parts.append(copy.core("Loved by %@", copy.names(loved.sorted()))) }
+            if !liked.isEmpty { parts.append(copy.core("Liked by %@", copy.names(liked.sorted()))) }
+            if !clues.isEmpty { parts.append(copy.core("Liked trait · %@", copy.names(clues.sorted()))) }
             let first = (loved.sorted().first ?? liked.sorted().first).map {
                 NeighborGuide.GiftRoundPlan.BagIdea(item: name, neighbor: $0, countedAt: stack.observedAt)
             }
             ideas.append((loved.count, liked.count + clues.count, parts.joined(separator: " · "), first))
         }
         ideas.sort { (-$0.loved, -$0.liked, $0.line) < (-$1.loved, -$1.liked, $1.line) }
-        var lines = ["Miracle Parade · possible gifts from your bag. These are alternatives. Residence is unknown."]
-        if incomplete { lines.append("Some item tables were unavailable. Check for other traits before gifting.") }
-        if !recounts.isEmpty { lines.append("Recount before gifting: " + recounts.sorted().joined(separator: ", ")) }
-        if ideas.isEmpty { lines.append("No matching likes found for the spare counts.") }
+        var lines = [copy.core("Miracle Parade · possible gifts from your bag. These are alternatives. Residence is unknown.")]
+        if incomplete { lines.append(copy.core("Some item tables were unavailable. Check for other traits before gifting.")) }
+        if !recounts.isEmpty { lines.append(copy.core("Recount before gifting: %@", copy.names(recounts.sorted()))) }
+        if ideas.isEmpty { lines.append(copy.core("No matching likes found for the spare counts.")) }
         lines += ideas.prefix(min(6, limit)).map(\.line)
         return (lines, ideas.prefix(min(6, limit)).compactMap(\.first).first)
     }

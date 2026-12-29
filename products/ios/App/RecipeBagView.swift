@@ -40,7 +40,7 @@ struct RecipeBagPreview: View {
         GuidePage(.cooking, title: "Check before saving") {
             if let plan {
                 let preview = plan.previewRecipe(recipe, crafts: crafts, replacing: replacing,
-                                                 includeVisit: includeVisit, extraIDs: extraIDs, names: gameNames)
+                                                 includeVisit: includeVisit, extraIDs: extraIDs, names: gameNames, copy: .player)
                 let packing = preview.packing
                 Section {
                     Stepper("Crafts · \(crafts)", value: $crafts, in: 1...Int.max)
@@ -52,7 +52,7 @@ struct RecipeBagPreview: View {
                                           explanation: "Choose goals for this check. Temporary choices on other screens stay there.")
                     }
                     if !preview.included.isEmpty {
-                        Text("One each · " + preview.included.map(gameNames.goal).joined(separator: ", ")).font(.footnote)
+                        Text("One each · \(preview.included.map(gameNames.playerGoal).formatted(.list(type: .and).locale(PlayerLanguage.locale)))").font(.footnote)
                     }
                 } header: {
                     GuideHeading(gameNames.recipe(recipe))
@@ -128,7 +128,7 @@ struct RecipeBagView: View {
 
     private var packingList: some View {
         GuidePage(.cooking, title: primary?.recipe.map(gameNames.recipe)
-                  ?? primary?.giftVisit.map { gameNames.name($0.giftID, fallback: $0.giftName) } ?? "Packing") {
+                  ?? primary?.giftVisit.map { gameNames.name($0.giftID, fallback: $0.giftName) } ?? String(localized: "Packing")) {
             if let plan, let primary {
                 let recipe = primary.recipe
                 let others = plan.goals.filter { $0.id != goalID && $0.recipe != nil && $0.isOpen }
@@ -138,15 +138,15 @@ struct RecipeBagView: View {
                 let orders: [(UUID, Int)] = (recipe == nil ? [] : [(goalID, Int(crafts) ?? 0)])
                     + selected.map { ($0.id, Int(extras[$0.id] ?? "") ?? 0) }
                 let visits = (primary.giftVisit == nil ? [] : [goalID]) + bringing.map(\.id)
-                let packing = plan.packRecipes(orders, giftGoals: visits, names: gameNames)
-                GuideSection(recipe.map { $0.isMaterialCraft ? "Crafting plan" : "Cooking plan" } ?? "Gift plan") {
+                let packing = plan.packRecipes(orders, giftGoals: visits, names: gameNames, copy: .player)
+                GuideSection(recipe.map { $0.isMaterialCraft ? String(localized: "Crafting plan") : String(localized: "Cooking plan") } ?? String(localized: "Gift plan")) {
                     if let gift = primary.giftVisit {
                         let item = gameNames.name(gift.giftID, fallback: gift.giftName)
-                        Text("Bring \(item) to \(gameNames.neighbor(gift)). Catalogue reaction: \(gift.reaction.rawValue).")
+                        Text("Bring \(item) to \(gameNames.neighbor(gift)). Catalogue reaction: \(gift.reaction.reviewTitle).")
                     }
                     if recipe != nil { craftCount("Crafts", text: $crafts, prompt: "Quantity") }
                     if !gifts.isEmpty {
-                        DisclosureGroup(bringing.isEmpty ? "Pack gifts too" : "Also bringing · \(bringing.count)") {
+                        DisclosureGroup(bringing.isEmpty ? String(localized: "Pack gifts too") : String(localized: "Also bringing · \(bringing.count)", locale: PlayerLanguage.locale)) {
                             ForEach(gifts) { goal in
                                 if let gift = goal.giftVisit {
                                     Toggle(gameNames.name(gift.giftID, fallback: gift.giftName) + " for " + gameNames.neighbor(gift),
@@ -158,9 +158,9 @@ struct RecipeBagView: View {
                         }
                     }
                     if !others.isEmpty {
-                        DisclosureGroup(selected.isEmpty ? "Make other recipes too" : "Also making · \(selected.count)") {
+                        DisclosureGroup(selected.isEmpty ? String(localized: "Make other recipes too") : String(localized: "Also making · \(selected.count)", locale: PlayerLanguage.locale)) {
                             ForEach(others) { goal in
-                                craftCount(gameNames.goal(goal), text: Binding(get: { extras[goal.id] ?? "" },
+                                craftCount(gameNames.playerGoal(goal), text: Binding(get: { extras[goal.id] ?? "" },
                                                                      set: { extras[goal.id] = $0 }), prompt: "Skip")
                             }
                             Text("Enter how many crafts to make for each open goal. Clear a field to leave it out. These choices last for this visit.")
@@ -188,7 +188,7 @@ struct RecipeBagView: View {
                         let dates = [Date.now] + (shop?.priceChanges() ?? [])
                         TimelineView(.explicit(dates.sorted())) { context in
                             let at = sample ? (shop?.board?.observedAt ?? shop?.observedAt ?? context.date) : context.date
-                            MarketAdviceView(advice: packing.saleAdvice(in: plan, using: shop, at: at))
+                            MarketAdviceView(advice: packing.saleAdvice(in: plan, using: shop, at: at, language: .player))
                         }
                     } else { Text(packing.report).textSelection(.enabled) }
                     if packing.canLookUpStops {
@@ -206,7 +206,7 @@ struct RecipeBagView: View {
                                 do {
                                     shop = try await HomeShopReading.forJournal(sample: sample)
                                     showSale = true
-                                } catch { self.error = "Couldn’t open the shop reading." }
+                                } catch { self.error = String(localized: "Couldn’t open the shop reading.") }
                             }
                         }
                     }
@@ -221,13 +221,13 @@ struct RecipeBagView: View {
                             edit = item
                         } label: {
                             VStack(alignment: .leading) {
-                                LabeledContent(gameNames.name(item.id, fallback: item.name), value: record.map { String($0.quantity) } ?? "Uncounted")
+                                LabeledContent(gameNames.name(item.id, fallback: item.name), value: record.map { String($0.quantity) } ?? String(localized: "Uncounted"))
                                 Text(item.id).font(.caption).foregroundStyle(.secondary)
                                 if let record {
                                     if plan.needsRecount(record, ingredientID: item.id, ingredientName: item.name) {
                                         Text("You may have used some for a recipe or gift. Tap to check the count.").font(.footnote)
                                     }
-                                    Text("\(record.sourceLabel) · \(record.observedAt.formatted())")
+                                    Text("\(record.sourceLabel(copy: .player)) · \(record.observedAt.formatted())")
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                             }
@@ -236,8 +236,8 @@ struct RecipeBagView: View {
                     }
                 }
             } else if plan != nil {
-                Text(expectedTargets.isEmpty ? "Reopen the plan to choose a current goal."
-                     : "A goal or its packing list changed. Go back and open the current plan to check what to bring.")
+                Text(expectedTargets.isEmpty ? String(localized: "Reopen the plan to choose a current goal.")
+                     : String(localized: "A goal or its packing list changed. Go back and open the current plan to check what to bring."))
             } else if error == nil { ProgressView("Opening bag…") }
             if let error { Text(error) }
         }
@@ -250,7 +250,7 @@ struct RecipeBagView: View {
                 ScreenshotButton(scope: scope, changed: {
                     Task {
                         do { applyCounts(try await journal.read(scope)) }
-                        catch { self.error = "Couldn’t reload this bag." }
+                        catch { self.error = String(localized: "Couldn’t reload this bag.") }
                     }
                 })
             }
@@ -269,7 +269,7 @@ struct RecipeBagView: View {
                     extras = Dictionary(uniqueKeysWithValues: include.map { ($0, batch($0)) })
                 }
                 plan = loaded
-            } catch { self.error = "Couldn’t open the bag for this planet." }
+            } catch { self.error = String(localized: "Couldn’t open the bag for this planet.") }
         }
         .sheet(item: $edit) { item in
             IngredientCountSheet(name: gameNames.name(item.id, fallback: item.name), record: item.record, sample: sample) { quantity, takenAt in
@@ -375,17 +375,18 @@ struct IngredientCountSheet: View {
                 try await save(count, count == nil ? nil : screenshotTakenAt)
                 dismiss()
             } catch PlayGoalJournal.InputError.changedPlan {
-                error = "This count changed elsewhere. Cancel and check the new count."
+                error = String(localized: "This count changed elsewhere. Cancel and check the new count.")
             } catch PlayGoalJournal.InputError.supersededCount {
-                error = "There’s a newer count or a manual count at this time. Check the image time or use a current manual count."
+                error = String(localized: "There’s a newer count or a manual count at this time. Check the image time or use a current manual count.")
             } catch PlayGoalJournal.InputError.missingGradeTable {
-                error = "Open the recipe or gift online and save it again to refresh its market grade."
-            } catch { self.error = "Couldn’t update the count." }
+                error = String(localized: "Open the recipe or gift online and save it again to refresh its market grade.")
+            } catch { self.error = String(localized: "Couldn’t update the count.") }
         }
     }
 }
 
 private struct GatheringStopsView: View {
+    @Environment(\.gameNames) private var gameNames
     let packing: RecipePacking
     let sample: Bool
     @State private var guide: GatheringGuide?
@@ -426,9 +427,9 @@ private struct GatheringStopsView: View {
         }
         .task(id: attempt) {
             error = nil
-            do { guide = try await RecipeGuide.shared.gathering(for: packing, sample: sample) }
+            do { guide = try await RecipeGuide.shared.gathering(for: packing, sample: sample, copy: .player, names: gameNames) }
             catch let failure as CatalogueReader.Failure { error = failure.localizedDescription }
-            catch { self.error = "Couldn’t load gathering stops. Your packing list is still available." }
+            catch { self.error = String(localized: "Couldn’t load gathering stops. Your packing list is still available.") }
         }
     }
 }

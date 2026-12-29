@@ -78,7 +78,7 @@ struct OutfitPlanView: View {
                                 Toggle(isOn: owning(piece.id)) { pieceLabel(piece) }
                             }
                         }
-                        ForEach(look.summary, id: \.self) { Text($0) }
+                        ForEach(look.summary(copy: .player), id: \.self) { Text($0) }
                     } header: {
                         GuideHeading(look.published ? look.name + " · published set" : look.name)
                     }
@@ -107,7 +107,7 @@ struct OutfitPlanView: View {
                 if let amount = asked.amount { question.budget = (amount, asked.currency) }
                 // The wardrobe joins the answer on this device. Only whole public tables are requested.
                 let plan = asked.saved && scope.role != nil ? try await journal.read(scope) : nil
-                let result = try await OutfitGuide.answer(question, using: .shared, plan: plan)
+                let result = try await OutfitGuide.answer(question, using: .shared, plan: plan, copy: .player)
                 try Task.checkCancellation()
                 answer = result
                 busy = false
@@ -126,7 +126,7 @@ struct OutfitPlanView: View {
             Text(piece.slot.replacingOccurrences(of: "-", with: " ").capitalized + " · " + (piece.owned ? "owned" : "missing"))
                 .font(.subheadline)
             if !piece.evidence.isEmpty { Text(piece.evidence.withPlainDates).font(.footnote).foregroundStyle(.secondary) }
-            if let pairing = piece.pairing { Text("Why · " + pairing).font(.subheadline) }
+            if let pairing = piece.pairing { Text("Why · \(pairing)").font(.subheadline) }
             if !piece.traits.isEmpty {
                 Text(piece.traits.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary)
             }
@@ -153,7 +153,7 @@ struct OutfitPlanView: View {
         typing = false
         let amount = amountDraft.trimmingCharacters(in: .whitespaces)
         guard amount.isEmpty || (Int(amount).map { (0...1_000_000_000).contains($0) } ?? false) else {
-            hint = "Use a whole budget of zero or more."
+            hint = String(localized: "Use a whole budget of zero or more.")
             return
         }
         draft.feel = draft.feel.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -162,7 +162,7 @@ struct OutfitPlanView: View {
         draft.amount = Int(amount)
         if draft.amount != nil && draft.currency.isEmpty { draft.currency = GameMoney.name("Dough", language: gameNames.code) }
         guard !draft.feel.isEmpty || !draft.wearing.isEmpty || draft.amount != nil || draft.saved else {
-            hint = "Give a style, a colour, a starting piece or a budget."
+            hint = String(localized: "Give a style, a colour, a starting piece or a budget.")
             return
         }
         hint = nil
@@ -237,7 +237,7 @@ struct BagCraftsView: View {
                         TextField("Material", text: $count.name).focused($typing)
                         TextField("Count", text: $count.quantity)
                             .keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(maxWidth: 96)
-                            .accessibilityLabel(count.name.isEmpty ? "Count" : "Count of \(count.name)").focused($typing)
+                            .accessibilityLabel(count.name.isEmpty ? String(localized: "Count") : String(localized: "Count of \(count.name)", locale: PlayerLanguage.locale)).focused($typing)
                     }
                 }
                 .onDelete { counts.remove(atOffsets: $0) }
@@ -290,7 +290,7 @@ struct BagCraftsView: View {
                         GuideSection("To check · \(head.toCheckCount)", figures: true) { ForEach(toCheck) { design($0) } }
                     }
                     if nextOffset != nil {
-                        Button(loadingMore ? "Reading more…" : "Show more designs", action: more)
+                        Button(loadingMore ? String(localized: "Reading more…") : String(localized: "Show more designs"), action: more)
                             .disabled(loadingMore)
                             .accessibilityIdentifier("craft-more")
                     }
@@ -331,8 +331,8 @@ struct BagCraftsView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(row.name).font(.headline)
             let place = row.place == "either" ? "Room or garden" : row.place.capitalized
-            Text(place + (row.outputPerCraft.map { " · \($0) per craft" } ?? "")).font(.subheadline)
-            Text("Inspo Card · " + (row.unlocks.isEmpty ? "unlock unknown" : row.unlocks.joined(separator: " · ")))
+            Text(place + (row.outputPerCraft.map { String(localized: " · \($0) per craft", locale: PlayerLanguage.locale) } ?? "")).font(.subheadline)
+            Text("Inspo Card · \((row.unlocks.isEmpty ? String(localized: "unlock unknown") : row.unlocks.joined(separator: " · ")))")
                 .font(.footnote).foregroundStyle(.secondary)
             if row.complete {
                 ForEach(row.materials) { material in
@@ -342,12 +342,12 @@ struct BagCraftsView: View {
                             Text(material.evidence.withPlainDates).font(.footnote).foregroundStyle(.secondary)
                         }
                         if let places = material.whereToFind {
-                            Text("Where · " + (places.isEmpty ? "unknown" : places.joined(separator: ", ")))
+                            Text("Where · \((places.isEmpty ? String(localized: "unknown") : places.joined(separator: ", ")))")
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
                     }
                 }
-                Text(row.maximum.map { "These counts cover \($0.formatted()) crafts" } ?? "Crafts stay open until every count is known")
+                Text(row.maximum.map { String(localized: "These counts cover \($0.formatted()) crafts", locale: PlayerLanguage.locale) } ?? String(localized: "Crafts stay open until every count is known"))
                     .font(.subheadline)
             } else {
                 Text("Incomplete recipe · check the card in game.")
@@ -356,13 +356,13 @@ struct BagCraftsView: View {
     }
 
     private func needs(_ material: CraftGuide.MaterialRow) -> String {
-        var line = "\(material.name) · need \(material.need.formatted())"
+        var line = String(localized: "\(material.name) · need \(material.need.formatted())", locale: PlayerLanguage.locale)
         if let have = material.have, let missing = material.missing {
-            line += " · have \(have.formatted())" + (missing > 0 ? " · missing \(missing.formatted())" : "")
+            line += String(localized: " · have \(have.formatted())", locale: PlayerLanguage.locale) + (missing > 0 ? String(localized: " · missing \(missing.formatted())", locale: PlayerLanguage.locale) : "")
         } else {
-            line += " · count open"
+            line += String(localized: " · count open")
             if let amount = material.ifConfirmed, let crafts = material.ifConfirmedCrafts {
-                line += " · \(amount.formatted()) would cover \(crafts.formatted()) crafts if it is this material"
+                line += String(localized: " · \(amount.formatted()) would cover \(crafts.formatted()) crafts if it is this material", locale: PlayerLanguage.locale)
             }
         }
         return line
@@ -390,7 +390,7 @@ struct BagCraftsView: View {
             let quantity = count.quantity.trimmingCharacters(in: .whitespaces)
             guard !name.isEmpty else { continue }
             guard quantity.isEmpty || (Int(quantity).map { (0...1_000_000_000).contains($0) } ?? false) else {
-                hint = "Use a whole count of zero or more for \(name), or leave it empty."
+                hint = String(localized: "Use a whole count of zero or more for \(name), or leave it empty.", locale: PlayerLanguage.locale)
                 return
             }
             said.append(Said(name: name, quantity: Int(quantity)))
@@ -398,7 +398,7 @@ struct BagCraftsView: View {
         draft.item = draft.item.trimmingCharacters(in: .whitespacesAndNewlines)
         draft.said = said
         guard draft.saved || !said.isEmpty || !draft.item.isEmpty else {
-            hint = "Add a material you have, or name a piece."
+            hint = String(localized: "Add a material you have, or name a piece.")
             return
         }
         hint = nil

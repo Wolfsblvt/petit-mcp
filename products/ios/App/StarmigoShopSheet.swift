@@ -319,24 +319,24 @@ import WebKit
                 saved = updated
                 nextRequest = .distantPast
                 let unavailable = (updated.unavailableBoards ?? []).map(\.title)
-                result = "Saved a fresh Starmigo display at \(updated.observedAt.ISO8601Format()). " + updated.period(at: .now)
+                result = String(localized: "Saved a fresh Starmigo display at \(updated.observedAt.ISO8601Format()). ", locale: PlayerLanguage.locale) + updated.period(at: .now)
                     + (unavailable.isEmpty ? "" : ". Unavailable: " + unavailable.joined(separator: ", "))
                     + ". Read current saved bids or seed listings for the updated results."
             } else {
-                result = "The display or live-check permission changed during refresh. Read the latest saved display."
+                result = String(localized: "The display or live-check permission changed during refresh. Read the latest saved display.")
             }
         } catch is CancellationError {
             // A foreground interruption or interactive review should not delay the next eligible check.
             nextRequest = .distantPast
-            result = "The live check was interrupted. Your saved display is still available."
+            result = String(localized: "The live check was interrupted. Your saved display is still available.")
         } catch StarmigoShop.Failure.signIn {
             requiresReview = true
             retireLiveChecks(for: grant)
-            result = "Live check needs sign-in. Review a new Starmigo display before enabling live checks again. Your saved display is still available."
+            result = String(localized: "Live check needs sign-in. Review a new Starmigo display before enabling live checks again. Your saved display is still available.")
         } catch StarmigoShop.Failure.wrongPage {
-            result = "The shop couldn’t open directly. Open Starmigo to check your session."
+            result = String(localized: "The shop couldn’t open directly. Open Starmigo to check your session.")
         } catch {
-            result = "Couldn’t read current prices. The saved display is still available."
+            result = String(localized: "Couldn’t read current prices. The saved display is still available.")
         }
         if !Task.isCancelled, nextRequest != .distantPast { message = result }
         checking = false
@@ -497,8 +497,8 @@ struct SeedListings: View {
         Text("\(board.rowsSeen) rows in one display · \(board.observedAt.formatted())").font(.footnote)
         if let end = board.endsAt { LabeledContent("Board refresh", value: end.formatted()) }
         TimelineView(.explicit([Date.now, board.observedAt, board.endsAt].compactMap { $0 }.sorted())) { context in
-            Text(board.inPeriod(at: context.date) ? "Check stock in game before traveling." :
-                 "Historical listings. Read the seed board again before traveling.").font(.footnote)
+            Text(board.inPeriod(at: context.date) ? String(localized: "Check stock in game before traveling.") :
+                 String(localized: "Historical listings. Read the seed board again before traveling.")).font(.footnote)
         }
         if rows.isEmpty { Text("No matching seed codes in this display.") }
         ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
@@ -578,7 +578,7 @@ struct StarmigoShopSheet: View {
                                 ForEach(unavailable, id: \.self) { board in Text(board.title + " didn’t return a reading.") }
                                 Text("Save the readings shown here or try the shop and boards together again before choosing a trip.")
                                     .font(.footnote).foregroundStyle(.secondary)
-                                Button(busy ? "Reading…" : "Read this display again") { review() }.disabled(busy)
+                                Button(busy ? String(localized: "Reading…") : String(localized: "Read this display again")) { review() }.disabled(busy)
                             }
                         }
                         ForEach(reviewed.shelfChanges(since: nil, names: gameNames)) { shelf in
@@ -610,7 +610,7 @@ struct StarmigoShopSheet: View {
                             } header: {
                                 Text("Buyer listings to save (\(board.offers.count))")
                             } footer: {
-                                if let end = board.endsAt { Text("Board ends " + end.formatted()) }
+                                if let end = board.endsAt { Text("Board ends \(end.formatted())") }
                                 Text("Observed \(board.observedAt.formatted()). Conflicting or incomplete bids stay in the display and are excluded from sale estimates.")
                             }
                         }
@@ -660,7 +660,7 @@ struct StarmigoShopSheet: View {
                         HStack {
                             Button("Reopen shop") { browser.openShop() }
                             Spacer()
-                            Button(busy ? "Reading…" : "Review crop bids") { review() }
+                            Button(busy ? String(localized: "Reading…") : String(localized: "Review crop bids")) { review() }
                                 .buttonStyle(.borderedProminent)
                         }.padding(.horizontal).disabled(busy)
                     }

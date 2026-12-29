@@ -424,7 +424,7 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
             planet
             if integratedSky && currentToday {
                 TimelineView(.everyMinute) { clock in
-                    Text("now · \(clock.date, format: .dateTime.hour().minute())")
+                    Text("now · \(clock.date.formatted(.dateTime.hour().minute().locale(PlayerLanguage.locale)))")
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 12).padding(.vertical, 5)
                         .background(.black.opacity(0.20), in: Capsule())
@@ -578,16 +578,16 @@ private struct OrbitMarketRing: View {
                 let offset = max(dragMinutes, accessibleMinutes)
                 let preview = now.addingTimeInterval(offset * 60)
                 let time = deadline.formatted(date: .omitted, time: .shortened)
-                let detail = offset == 0 ? "Home bids end at \(time)"
-                    : preview >= deadline ? "Saved home bids would have ended"
-                    : "Home bids are due to end at \(time)"
+                let detail = offset == 0 ? String(localized: "Home bids end at \(time)", locale: PlayerLanguage.locale)
+                    : preview >= deadline ? String(localized: "Saved home bids would have ended")
+                    : String(localized: "Home bids are due to end at \(time)", locale: PlayerLanguage.locale)
                 ZStack(alignment: .bottom) {
                     VStack(spacing: 2) {
                         if offset > 0 {
                             Text("Looking ahead · \(preview.formatted(date: .omitted, time: .shortened))")
                                 .font(.caption.weight(.semibold))
                         }
-                        Text(offset == 0 ? "Starmigo · " + detail : detail).font(.caption2)
+                        Text(offset == 0 ? String(localized: "Starmigo · \(detail)") : detail).font(.caption2)
                     }
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 12).padding(.vertical, 6)
@@ -615,7 +615,7 @@ private struct OrbitMarketRing: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Starmigo home bid deadline")
         .accessibilityIdentifier("orbit-market-deadline")
-        .accessibilityValue(offset == 0 ? detail : "Looking ahead \(Int(offset)) minutes. \(detail)")
+        .accessibilityValue(offset == 0 ? detail : String(localized: "Looking ahead \(Int(offset)) minutes. \(detail)", locale: PlayerLanguage.locale))
         .accessibilityHint("Open Market to check the saved bids.")
         .accessibilityAdjustableAction { direction in
             switch direction {
