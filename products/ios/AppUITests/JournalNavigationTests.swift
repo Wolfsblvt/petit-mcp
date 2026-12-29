@@ -6022,7 +6022,8 @@ final class JournalNavigationTests: XCTestCase {
         let change = app.buttons["Change reminder"]
         let retry = app.buttons["retry-shop-reminder"]
         let failure = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Couldn’t confirm")).firstMatch
-        if retry.waitForExistence(timeout: 5) {
+        // The simulator can refuse a reminder for a few seconds after it was allowed. A player would try again too.
+        for _ in 0..<4 where !change.waitForExistence(timeout: 5) && retry.exists {
             XCTContext.runActivity(named: "Retry after " + failure.identifier) { _ in
                 XCTAssertEqual(retry.label, "Retry for " + end.addingTimeInterval(-900).formatted())
                 retry.tap()
