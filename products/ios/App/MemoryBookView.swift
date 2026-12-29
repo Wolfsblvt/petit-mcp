@@ -2155,18 +2155,24 @@ struct WriteMemoryPage: View {
                         Text("Draft on this device · Excluded from Sprout and journal exports").font(.footnote)
                             .accessibilityIdentifier("memory-draft-saved")
                     }
-                    Button(saving ? String(localized: "Saving…") : String(localized: "Save page")) { save() }
-                        .disabled(reading || !selection.isEmpty ||
-                                  (words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pictures.isEmpty && agentNote.isEmpty))
                 }
                 .navigationTitle(goalMoment != nil ? String(localized: "Keep this moment")
                                  : recordingOutcome ? String(localized: "How it turned out")
                                  : resumedDraft ? String(localized: "Resume page") : String(localized: "New page"))
                 .toolbar {
-                    Button(ready && hasContent ? String(localized: "Keep draft") : String(localized: "Close")) {
-                        if ready && (hasContent || checkpoint != nil) { save(finish: false) }
-                        else { closeEditor() }
-                    }.disabled(saving || reading || (ready && !selection.isEmpty))
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(ready && hasContent ? String(localized: "Keep draft") : String(localized: "Close")) {
+                            if ready && (hasContent || checkpoint != nil) { save(finish: false) }
+                            else { closeEditor() }
+                        }.disabled(saving || reading || (ready && !selection.isEmpty))
+                    }
+                    // Stays in reach while the keyboard covers the end of the form.
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(saving ? String(localized: "Saving…") : String(localized: "Save")) { save() }
+                            .accessibilityLabel(saving ? String(localized: "Saving…") : String(localized: "Save page"))
+                            .disabled(!ready || saving || reading || !selection.isEmpty ||
+                                      (words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pictures.isEmpty && agentNote.isEmpty))
+                    }
                 }
                 .disabled(saving || !ready)
                 .interactiveDismissDisabled(saving || (ready && (hasContent || checkpoint != nil)))
