@@ -1,4 +1,53 @@
 {
+  "eng": {
+    "topics": [
+      {
+        "aliases": ["plant a tree", "plant trees", "planting trees", "grow trees", "trees grow", "tree grow", "sapling", "saplings"],
+        "english": "Life Guide: How do I leave enough room for trees to grow?",
+        "chapter": true
+      },
+      {
+        "aliases": ["axe", "chop", "chopping", "cut trees", "cut down trees", "cut a tree", "cut down a tree", "wood", "ore", "ores", "mine", "mining", "stone", "stones", "pickaxe"],
+        "english": "Life Guide: How do I use the Mattock?",
+        "chapter": true
+      },
+      {
+        "aliases": ["bug", "bugs", "insect", "insects", "butterfly", "butterflies"],
+        "english": "Life Guide: How do I catch insects?",
+        "chapter": true
+      },
+      {
+        "aliases": ["shell", "shells", "clam", "clams"],
+        "english": "Life Guide: How do I go beachcombing?",
+        "chapter": true
+      },
+      {
+        "aliases": ["tired", "exhausted", "stamina", "energy", "out of strength"],
+        "english": "Life Guide: How do I recover Strength?",
+        "chapter": true
+      },
+      {
+        "aliases": ["climb", "climbing", "jump", "swim", "cross the river", "cross a river"],
+        "english": "Life Guide: How do I traverse different terrain?",
+        "chapter": true
+      },
+      {
+        "aliases": ["fertilizer", "fertiliser", "fertilizers", "fertilisers", "compost", "composter"],
+        "english": "Farming: How to Grow Plump, Strange, Dreamcrown and Radiant Crown Crops: Fertilizers and the Composter",
+        "chapter": true
+      },
+      {
+        "aliases": ["sell crops", "sell my crops", "sell a crop", "sell vegetables", "sell my vegetables", "sell my harvest"],
+        "english": "Life Guide: About Today's Greenmarket",
+        "chapter": true
+      },
+      {
+        "aliases": ["craft furniture", "crafting furniture", "make furniture", "workbench"],
+        "english": "Life Guide: How do I use an Inspo Card?",
+        "chapter": true
+      }
+    ]
+  },
   "deu": {
     "examples": ["Wie angle ich?", "Insekten fangen", "Wie koche ich?"],
     "topics": [
@@ -131,8 +180,9 @@
       },
       {
         "aliases": ["kraft", "ausdauer", "energie", "müde", "erschöpft", "kraftbalken"],
-        "query": "Lebensguide: Über Kraft",
-        "english": "stamina food"
+        "query": "Lebensguide: Wie man Kraft wiederherstellt",
+        "english": "Life Guide: How do I recover Strength?",
+        "chapter": true
       },
       {
         "aliases": ["springen", "springe", "klettern", "klettere", "klippe", "klippen", "über den fluss", "fluss überqueren", "schwimmen"],

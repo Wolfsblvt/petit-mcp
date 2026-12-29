@@ -224,6 +224,10 @@ final class OfflineGuideTests: XCTestCase {
                          "Wie komme ich über den Fluss?", "tägliche Aufgaben"] {
             XCTAssertNotNil(GameGuideSearch(everyday, language: .deu), everyday)
         }
+        // English only adds everyday words to its ordinary search, so it has no topic list to offer.
+        XCTAssertEqual(GameGuideSearch("How do I chop trees?", language: .eng), GameGuideSearch("wood", language: .eng))
+        XCTAssertNil(GameGuideSearch("fishing", language: .eng))
+        XCTAssertNil(GameGuideSearch.examples(for: .eng))
         let examples = try XCTUnwrap(GameGuideSearch.examples(for: .deu))
         XCTAssertFalse(examples.isEmpty)
         for example in examples {

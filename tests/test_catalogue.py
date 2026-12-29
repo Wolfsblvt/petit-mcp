@@ -397,6 +397,27 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
                          [(english, "eng"), ("Probefisch", None)])
         self.assertEqual([passage["title"] for passage in await ask("Regenbogenbrücke", published)], ["Probefisch"])
 
+    async def test_everyday_words_find_the_chapter_that_never_uses_them(self):
+        def row(title, path):
+            return {"title": title, "path": path, "text": "A sample passage."}
+        chapters = {"eng": "Life Guide: How do I use the Mattock?", "deu": "Lebensguide: Wie man Kraft wiederherstellt"}
+        other = row("Sample studio", "/guides/sample-studio#wood")
+
+        async def fetch(path, **params):
+            title = chapters[params["lang"]]
+            return {"status": "ok", "data": {"chunks": [row(title, "/guides/life-guide")] if params["q"] == title else [other]}}
+        for language, question in (("eng", "How do I chop trees?"), ("deu", "Ich bin müde")):
+            with self.subTest(question), patch.object(catalogue, "fetch", side_effect=fetch):
+                found = await catalogue.search_guides(question, 4, language)
+                self.assertEqual([passage["title"] for passage in found["passages"]], [chapters[language], other["title"]])
+
+    async def test_a_gallery_filter_is_a_page_of_the_guide_site(self):
+        rows = [{"title": "Vegetables", "path": path, "text": "A sample passage."}
+                for path in ("/gallery?class=vegetables", "/gallery?next=//other.example", "/gallery?class=a&b=c")]
+        with patch.object(catalogue, "fetch", return_value={"status": "ok", "data": {"chunks": rows}}):
+            found = await catalogue.search_guides("sample", 4, "eng")
+        self.assertEqual([passage["url"] for passage in found["passages"]], [catalogue.SOURCE + "/gallery?class=vegetables"])
+
     async def test_a_search_that_already_found_a_guide_or_lost_the_second_one_keeps_its_answer(self):
         guide, fish = ({"title": "Sample", "path": path, "text": "A sample passage."} for path in ("/guides/sample", "/gallery/sample"))
         with patch.object(catalogue, "fetch", return_value={"status": "ok", "data": {"chunks": [guide]}}) as lookup:
