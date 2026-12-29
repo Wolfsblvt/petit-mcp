@@ -3014,8 +3014,10 @@ final class JournalNavigationTests: XCTestCase {
         let privacy = app.switches["Just for you"].firstMatch
         for _ in 0..<4 where !privacy.isHittable { app.swipeUp() }
         XCTAssertTrue(privacy.isHittable, app.debugDescription)
-        privacy.tap()
+        changeSwitch(privacy, to: "1")
         openJournalSheetRow("Save page", in: app)
+        // The goal appears above the page's own fields once it has been looked up.
+        _ = app.buttons["open-page-goal"].firstMatch.waitForExistence(timeout: 8)
         openJournalSheetRow("open-page-goal", in: app)
         XCTAssertTrue(titleField.waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertEqual(titleField.value as? String, title)

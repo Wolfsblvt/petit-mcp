@@ -2514,36 +2514,33 @@ struct JournalPageGoalAction: View {
 
 private struct PageGoalLinks: View {
     @Environment(\.gameNames) private var gameNames
-    let scope: PlayGoalScope
-    let pageID: UUID
-    @State private var goals: [SavedGoalMatch] = []
+    let goals: [SavedGoalMatch]
 
     var body: some View {
-        Group {
-            if !goals.isEmpty {
-                GuideSection("Play goals for this page") {
-                    ForEach(goals) { match in
-                        NavigationLink(gameNames.goal(match.goal)) {
-                            PlayPlanView(journal: .device, scope: match.scope, requestedGoalID: match.goal.id)
-                        }
-                        .accessibilityIdentifier("open-page-goal")
+        if !goals.isEmpty {
+            GuideSection("Play goals for this page") {
+                ForEach(goals) { match in
+                    NavigationLink(gameNames.goal(match.goal)) {
+                        PlayPlanView(journal: .device, scope: match.scope, requestedGoalID: match.goal.id)
                     }
+                    .accessibilityIdentifier("open-page-goal")
                 }
             }
         }
-        .task(id: pageID) {
-            let candidates = (try? await PlayGoalJournal.device.goalsReferencingJournalPage(pageID)) ?? []
-            var matches: [SavedGoalMatch] = []
-            for candidate in candidates {
-                if candidate.scope == scope {
-                    matches.append(candidate)
-                } else if let moved = try? await MemoryBook.device.linkedPage(pageID, from: candidate.scope, forAssistant: false),
-                          moved.scope == scope {
-                    matches.append(candidate)
-                }
+    }
+
+    static func goals(for pageID: UUID, in scope: PlayGoalScope) async -> [SavedGoalMatch] {
+        let candidates = (try? await PlayGoalJournal.device.goalsReferencingJournalPage(pageID)) ?? []
+        var matches: [SavedGoalMatch] = []
+        for candidate in candidates {
+            if candidate.scope == scope {
+                matches.append(candidate)
+            } else if let moved = try? await MemoryBook.device.linkedPage(pageID, from: candidate.scope, forAssistant: false),
+                      moved.scope == scope {
+                matches.append(candidate)
             }
-            if !Task.isCancelled { goals = matches }
         }
+        return matches
     }
 }
 
@@ -2581,6 +2578,7 @@ struct ReviewMemoryPage: View {
     @State private var observationProblem: String?
     @State private var recordingOutcome = false
     @State private var goalMoment: GoalMoment?
+    @State private var linkedGoals: [SavedGoalMatch] = []
     @AppStorage("companion-mcp-address") private var companionAddress = ""
 
     private var currentPage: MemoryPage { annotatedPage ?? page }
@@ -2631,7 +2629,7 @@ struct ReviewMemoryPage: View {
             }
             if canStartGoal { goalSection }
             if canOpenLinkedGoals {
-                PageGoalLinks(scope: scope, pageID: page.id).disabled(hasChanges)
+                PageGoalLinks(goals: linkedGoals).disabled(hasChanges)
             }
             if page.isIdea {
                 GuideSection("How it turned out") {
@@ -2771,6 +2769,7 @@ struct ReviewMemoryPage: View {
         .task {
             do { places = Array(Set(try await MemoryBook.device.pages(in: scope).compactMap(\.place))).sorted() }
             catch { places = [] }
+            if canOpenLinkedGoals { linkedGoals = await PageGoalLinks.goals(for: page.id, in: scope) }
         }
         .onDisappear { observationTask?.cancel() }
         .confirmationDialog("Delete this page and its pictures from the journal?", isPresented: $deleting, titleVisibility: .visible) {
