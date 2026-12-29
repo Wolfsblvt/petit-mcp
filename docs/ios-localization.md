@@ -23,6 +23,15 @@ Open `artifacts/ios-localization/fr/`. Paths inside it mirror those in `products
 
 In the draft’s PlanetCore `<tag>.lproj/Language.json`, keep the cardinal categories and give Sprout any local address instruction. Use `null` for neutral address or for a language that will use the Reminders screen without its own typed phrases. See [Sprout’s wording and reminder phrases](#sprouts-wording-and-reminder-phrases) for the corresponding copy. Add verified game terminology to the glossary when it matters.
 
+The draft’s PlanetCore `game-guide-topics.json` holds the words Ask and the **Game guides** search recognize. Write them from how players talk, since a translated English list misses most questions. The checker names every topic and question that still needs words. A language the game itself doesn’t offer has no such file and falls back to the English words.
+
+- Give each topic a short `title` and the `aliases` people search for. `query` is the guide’s own title in that language. Remove it when the guide is only published in English.
+- A rule lists groups of words, and a question needs one word from each group. `word*` matches a beginning, `*word` an ending. `without` rules a question out. Prefer two or three groups over one broad word, because a wrong answer is worse than the choice Ask offers when it is unsure.
+- `fillers` are words that may stand anywhere in a phrase, such as “actually”. `nextQuestion` starts a second question in the same sentence. `plurals` maps the ending of an item’s name to the endings players type.
+- Set `unsegmented` to `true` for a language written without spaces.
+
+Then check the words with questions they were not written for. [Words for a question field](player-tests.md#words-for-a-question-field) describes the test.
+
 `project.patch` previews the Xcode region and the iOS 16 App Shortcuts file reference. The draft stays outside every bundle, so the app and iOS continue to offer only their bundled languages.
 
 When the offline report is clear and the wording has been reviewed, enable the draft in the checkout where you will qualify it:

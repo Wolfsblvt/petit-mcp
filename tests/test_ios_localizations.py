@@ -1,6 +1,8 @@
 """Regression cases for the offline iOS localization check."""
 
+import contextlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import plistlib
@@ -121,6 +123,36 @@ Summary("Save \(\.$note) in my journal")
                 f"{key!r}: add the pl 'many' plural.",
                 f"{key!r} (other): keep argument indexes and types, using %1$lld for the count.",
             ])
+
+    def test_open_sample_names_do_not_make_the_prepared_plurals_look_wrong(self):
+        project = (localizations.IOS / localizations.PROJECT).read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as directory:
+            draft = Path(directory) / "fr"
+            localizations.prepare_language("fr", ["one", "many", "other"], project, draft)
+            report = io.StringIO()
+            with contextlib.redirect_stdout(report):
+                self.assertFalse(localizations.check_language("fr", draft))
+            self.assertIn("sampleNames needs a name for", report.getvalue())
+            self.assertNotIn("remove the unexpected", report.getvalue())
+
+    def test_a_new_language_brings_its_own_question_words(self):
+        project = (localizations.IOS / localizations.PROJECT).read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as directory:
+            draft = Path(directory) / "fr"
+            localizations.prepare_language("fr", ["one", "many", "other"], project, draft)
+            path = draft / localizations.QUESTION_WORDS
+            _, errors = localizations.check_question_words(path, "fr")
+            self.assertIn("fra: Life Guide: How do I fish?: title is empty.", errors)
+            self.assertIn("fra: question “birthdays”: each part of a rule needs at least one word.", errors)
+            self.assertIn("fra: Ask needs seasons.", errors)
+
+            # A complete block passes, and leaving out one question is reported by name.
+            words = localizations.read_json(localizations.IOS / localizations.QUESTION_WORDS)["deu"]
+            path.write_text(localizations.compact_json({"fra": words}), encoding="utf-8")
+            self.assertEqual(localizations.check_question_words(path, "fr")[1], [])
+            words["ask"]["rules"] = [rule for rule in words["ask"]["rules"] if rule["intent"] != "house"]
+            path.write_text(localizations.compact_json({"fra": words}), encoding="utf-8")
+            self.assertEqual(localizations.check_question_words(path, "fr")[1], ["fra: no words for the question “house”."])
 
     def test_game_terms_check_each_plural_and_allow_a_scoped_exception(self):
         relative = "App/Localizable.xcstrings"
