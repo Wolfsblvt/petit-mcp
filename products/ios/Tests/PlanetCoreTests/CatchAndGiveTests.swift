@@ -556,6 +556,12 @@ final class CatchAndGiveTests: XCTestCase {
                        ["dish:grilled-dish", "ingredient:contains-fruit", "ingredient:contains-tomato"])
         XCTAssertEqual(try tags(#"{"id":"recipe.2","kind":"recipe","extra":[{"label":{"eng":"Ingredients"},"value":{"eng":"Milk + Wheat + Strawberry"}}]}"#), [])
         XCTAssertEqual(try tags(#"{"id":"critter.1","kind":"critter","category":"fish"}"#), ["creature:aquatic-creature"])
+        let combined = try JSONDecoder().decode(CatalogueValue.self, from: Data(
+            #"{"countsAs":[{"key":"red-fruit","name":{"eng":"Red Fruit","deu":"Rotes Obst"}}]}"#.utf8))
+        let traits = GiftFinder.itemTags(combined, language: "deu")
+        XCTAssertEqual(traits.map(\.tag), ["color:red", "plant:red-fruit"])
+        XCTAssertTrue(traits.allSatisfy { $0.via == "counts as Red Fruit" })
+        XCTAssertTrue(traits.allSatisfy { $0.displayEvidence.contains("Rotes Obst") })
     }
 
     // MARK: Finding them from the player's words

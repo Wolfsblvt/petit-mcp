@@ -147,7 +147,7 @@ enum CookingLookup {
             let page = try await recipes.cookingProgressPage(in: named, gameDay: day, target: target,
                                                            reserving: reserves(args), offset: offset, clock: clock,
                                                            previousGameDayStart: previousDay)
-            let display: String?
+            var display: String?
             if showTranslation {
                 let language = GameLanguage.selected.rawValue
                 let (playerPlan, playerNote) = await recipes.naming(saved, language: language, copy: .player)
@@ -157,7 +157,10 @@ enum CookingLookup {
                     reserving: reserves(args), offset: offset, clock: playerClock, previousGameDayStart: previousDay,
                     language: language, copy: .player)
                 try Task.checkCancellation()
-                display = shown.map { noted($0.text, playerNote) }
+                display = shown.map { result in
+                    let next = result.nextOffset == nil ? "" : "\n\n" + AdviceLanguage.player.tools("Ask Sprout for more recipes with these choices.")
+                    return noted(result.text, playerNote) + next
+                }
             } else { display = nil }
             guard let next = page.nextOffset else { return (noted(page.text, note), display) }
             var continuation: [String: Value] = ["offset": .int(next)]

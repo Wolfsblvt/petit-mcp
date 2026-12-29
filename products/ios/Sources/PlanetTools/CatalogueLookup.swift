@@ -324,7 +324,8 @@ enum CatalogueLookup {
         return lines.joined(separator: "\n\n")
     }
 
-    static func referenceReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
+    static func referenceReport(_ arguments: [String: Value], reader: CatalogueReader, showPlayer: Bool) async throws
+        -> (text: String, display: String?) {
         guard arguments.keys.allSatisfy(["table", "query", "section", "limit", "offset"].contains),
               case .string(let query) = arguments["query"] ?? .string(""), query.count <= 160,
               case .int(let limit) = arguments["limit"] ?? .int(10), (1...40).contains(limit),
@@ -333,6 +334,8 @@ enum CatalogueLookup {
         }
         let rows: [String]
         var lines: [String]
+        var shown: [String]
+        let copy = AdviceLanguage.player
         if let tableValue = arguments["table"] {
             guard case .string(let key) = tableValue, ReferenceTable.validKey(key) else {
                 throw MCPError.invalidParams("Choose a returned public table key.")
@@ -345,15 +348,19 @@ enum CatalogueLookup {
             let table = try await reader.referenceTable(key)
             lines = ["Miracle Parade · \(table.name) · \(ReferenceTable.source(key).absoluteString)", table.detail,
                      "Sections: \(table.sectionIDs.joined(separator: ", "))"]
+            shown = [copy.tools("Miracle Parade · Published table “%@”", table.name), ReferenceTable.source(key).absoluteString]
+            if !table.detail.isEmpty { shown.append(copy.tools("Published description: “%@”", table.detail)) }
             rows = table.matches(query: query, section: section).map { "\($0.section) · \($0.report)" }
         } else {
             guard arguments["section"] == nil else { throw MCPError.invalidParams("Choose a table before a section.") }
             let index = try await reader.referenceTables()
             let tables = ReferenceTable.filter(index, query: query)
             lines = ["Miracle Parade · public reference table index"]
+            shown = [copy.tools("Miracle Parade · Public reference tables")]
             if tables.isEmpty {
                 lines.append("No table has these words in its title or description. Their rows were not searched. Choose the likeliest table and search again: "
                              + index.map(\.key).joined(separator: ", "))
+                shown.append(copy.tools("No table title or description matches. Ask Sprout to search a specific table."))
             }
             rows = tables.map { "\($0.key) · \($0.name) · \($0.detail) · \($0.source.absoluteString)" }
         }
@@ -361,7 +368,15 @@ enum CatalogueLookup {
         lines.append(contentsOf: rows.dropFirst(offset).prefix(limit))
         if offset < rows.count && rows.count - offset > limit { lines.append("More matches: offset \(offset + limit)") }
         lines.append("Published reference facts only. Current personal progress, unlocks, stock and availability require player evidence. If a dated in-game screenshot disagrees, explain the discrepancy and use the visible screenshot requirement for that player's plan.")
-        return lines.joined(separator: "\n")
+        if showPlayer {
+            shown.append(copy.tools("Matching entries: %@", copy.number(rows.count)))
+            shown += rows.dropFirst(offset).prefix(limit).map { copy.tools("Published entry: “%@”", $0) }
+            if offset < rows.count && rows.count - offset > limit {
+                shown.append(copy.tools("Ask Sprout for more matches in this table."))
+            }
+            shown.append(copy.tools("These are published reference entries. Check your progress, unlocks and supplies in the game."))
+        }
+        return (lines.joined(separator: "\n"), showPlayer ? shown.joined(separator: "\n") : nil)
     }
 
     static func newsReport(_ arguments: [String: Value], reader: CatalogueReader,
@@ -730,7 +745,7 @@ enum CatalogueLookup {
         }
         let result = try await reader.itemUses(itemID, relation: relation)
         return PlayerPassage.answer(showPlayer: showPlayer) { copy in
-            var lines = [copy.tools("Miracle Parade · public uses of %@", itemID)]
+            var lines = [copy.isTool ? "Miracle Parade · public uses of \(itemID)" : copy.tools("Miracle Parade · public uses")]
             for group in result.groups {
                 let relation = if copy.isTool { group.relation } else {
                     switch group.relation {
@@ -748,7 +763,7 @@ enum CatalogueLookup {
                         lead = result.cookingLabels.contains(entry.id) ? copy.tools(" · ingredient label only") : copy.tools(" · catalogue cooking link")
                     }
                     let slug = copy.isTool ? entry.slug.map { " · slug \($0)" } ?? "" : ""
-                    lines.append(copy.tools("%@ · catalogue ID %@", entry.title, entry.id) + slug + lead)
+                    lines.append((copy.isTool ? "\(entry.title) · catalogue ID \(entry.id)" : entry.title) + slug + lead)
                 }
                 if offset < group.entities.count && group.entities.count - offset > limit {
                     lines.append(copy.isTool ? "More \(group.relation): offset \(offset + limit)"

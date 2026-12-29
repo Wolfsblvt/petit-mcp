@@ -15,6 +15,12 @@ public enum GiftFinder {
         public let tag: String?
         public let itemIs: String?
 
+        private func evidence(_ copy: AdviceLanguage) -> String {
+            copy == .player ? (displayEvidence ?? itemIs ?? "") : (itemIs ?? "")
+        }
+
+        fileprivate let displayEvidence: String?
+
         var exact: Bool { [.listedLoved, .listedLiked, .listedDisliked].contains(basis) }
         var positive: Bool { [.listedLoved, .listedLiked, .likedTrait].contains(basis) }
 
@@ -25,8 +31,8 @@ public enum GiftFinder {
             case .listedLoved: copy.core("Exact gift listing · loved")
             case .listedLiked: copy.core("Exact gift listing · liked")
             case .listedDisliked: copy.core("Exact gift listing · disliked")
-            case .likedTrait: copy.core("Liked trait · %@ · item %@", GiftFinder.label(tag ?? ""), itemIs ?? "")
-            case .dislikedTrait: copy.core("Disliked trait · %@ · item %@", GiftFinder.label(tag ?? ""), itemIs ?? "")
+            case .likedTrait: copy.core("Liked trait · %@ · item %@", GiftFinder.label(tag ?? "", copy: copy), evidence(copy))
+            case .dislikedTrait: copy.core("Disliked trait · %@ · item %@", GiftFinder.label(tag ?? "", copy: copy), evidence(copy))
             }
         }
     }
@@ -57,9 +63,12 @@ public enum GiftFinder {
             return head
         }
 
-        var text: String {
-            let head = [name, reaction.rawValue] + details
-            return ([head.joined(separator: " · ")] + reasons.map { "  " + $0.text }).joined(separator: "\n")
+        var text: String { text(copy: .tool) }
+
+        func text(copy: AdviceLanguage) -> String {
+            let reaction = copy == .tool ? self.reaction.rawValue : copy.core("gift reaction: " + self.reaction.rawValue)
+            let head = [name, reaction] + details(copy: copy)
+            return ([head.joined(separator: " · ")] + reasons.map { "  " + $0.text(copy: copy) }).joined(separator: "\n")
         }
 
         var order: (Int, Int, String) {
@@ -76,7 +85,8 @@ public enum GiftFinder {
 
     static let closeNames = 6
     private static let colorGroup = #"^([a-z]+)-(?:fruit|vegetable)$"#
-    private static let fruitSlots: Set = ["fruit", "red fruit", "yellow fruit", "green fruit", "blue fruit"]
+    private static let colorFruitSlots: Set<String> = ["red fruit", "yellow fruit", "green fruit", "blue fruit"]
+    private static let fruitSlots = colorFruitSlots.union(["fruit"])
     private static let seafoodSlots: Set = ["seafood", "crab", "lobster", "sea urchin", "shellfish", "shrimp"]
     private static let creatureTags = ["fish": "creature:aquatic-creature", "critter": "creature:shore-dweller"]
     public static let neighborSource = URL(string: "https://api.miracleparade.com/v1/neighbor?langs=eng")!
@@ -100,8 +110,11 @@ public enum GiftFinder {
         return forms
     }
 
-    static func label(_ tag: String) -> String {
-        (tag.split(separator: ":", maxSplits: 1).last.map(String.init) ?? tag).replacingOccurrences(of: "-", with: " ")
+    static func label(_ tag: String, copy: AdviceLanguage = .tool) -> String {
+        let label = (tag.split(separator: ":", maxSplits: 1).last.map(String.init) ?? tag).replacingOccurrences(of: "-", with: " ")
+        guard copy.usesLocalizedProse else { return label }
+        let translated = copy.core(label)
+        return translated == label ? copy.core("Catalogue trait “%@”", label) : translated
     }
 
     /// Find one public item from the player's words by comparing them on the device with the public name index.
@@ -152,22 +165,33 @@ public enum GiftFinder {
     }
 
     /// The published traits an item can be compared on, each with where it came from. Anything else is not compared.
-    static func itemTags(_ row: CatalogueValue) -> [(tag: String, via: String)] {
-        var tags: [(tag: String, via: String)] = []
-        func add(_ tag: String, _ via: String) {
-            if !tags.contains(where: { $0.tag == tag }) { tags.append((tag, via)) }
+    struct ItemTrait {
+        let tag: String
+        let via: String
+        let displayEvidence: String
+    }
+
+    static func itemTags(_ row: CatalogueValue, language: String = "eng") -> [ItemTrait] {
+        let copy = AdviceLanguage.player
+        var tags: [ItemTrait] = []
+        func add(_ tag: String, _ via: String, _ display: String) {
+            if !tags.contains(where: { $0.tag == tag }) {
+                tags.append(ItemTrait(tag: tag, via: via, displayEvidence: display))
+            }
         }
         for field in ["colors", "materials", "styles", "subType", "leafType"] {
-            for tag in listed(row[field]) { add(tag, "listed in the catalogue") }
+            for tag in listed(row[field]) { add(tag, "listed in the catalogue", copy.core("listed in the catalogue")) }
         }
         for group in row["countsAs"]?.array ?? [] {
             guard let key = group["key"]?.string else { continue }
             let name = group["name"]?.english ?? key
+            let displayName = group["name"]?.localized(language) ?? label("plant:" + key, copy: copy)
+            let groupEvidence = copy.core("counts as “%@”", displayName)
             if let range = key.range(of: colorGroup, options: .regularExpression), range == key.startIndex..<key.endIndex,
                let color = key.split(separator: "-").first {
-                add("color:" + color, "counts as " + name)
+                add("color:" + color, "counts as " + name, groupEvidence)
             }
-            add("plant:" + key, "counts as " + name)
+            add("plant:" + key, "counts as " + name, groupEvidence)
         }
         var facts: [String: String] = [:]
         for extra in row["extra"]?.array ?? [] {
@@ -175,20 +199,24 @@ public enum GiftFinder {
         }
         if let dish = facts["Dish type"], !dish.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             let kind = (dish.split(separator: "·").first.map(String.init) ?? dish).trimmingCharacters(in: .whitespaces)
-            add("dish:" + kind.lowercased().replacingOccurrences(of: " ", with: "-"), "is a " + kind.lowercased())
+            let tag = "dish:" + kind.lowercased().replacingOccurrences(of: " ", with: "-")
+            add(tag, "is a " + kind.lowercased(), copy.core("belongs to this dish type: %@", label(tag, copy: copy)))
         }
         if let ingredients = facts["Ingredients"] {
-            for (tag, via) in dishIngredientTags(ingredients) { add(tag, via) }
+            for trait in dishIngredientTags(ingredients) {
+                add(trait.tag, trait.via, trait.displayEvidence)
+            }
         }
         if row["kind"]?.string == "critter", let category = row["category"]?.string, let tag = creatureTags[category] {
-            add(tag, "its kind of creature")
+            add(tag, "its kind of creature", copy.core("from its creature group"))
         }
         return tags
     }
 
     /// Whole-class slots only. A named fruit or "Fruit / Flower" stays unmatched, as in the Neighbor visit planner.
-    static func dishIngredientTags(_ ingredients: String) -> [(String, String)] {
-        var tags: [(String, String)] = []
+    static func dishIngredientTags(_ ingredients: String) -> [ItemTrait] {
+        let copy = AdviceLanguage.player
+        var tags: [ItemTrait] = []
         for slot in ingredients.split(separator: "+") {
             let label = RecipeGuide.catalogueNameKey(String(slot))
                 .replacingOccurrences(of: #" \((common|uncommon|rare|stellar)\)$"#, with: "", options: .regularExpression)
@@ -196,7 +224,14 @@ public enum GiftFinder {
                 else if seafoodSlots.contains(label) { "ingredient:contains-seafood" }
                 else if label == "tomato" { "ingredient:contains-tomato" }
                 else { nil }
-            if let tag, !tags.contains(where: { $0.0 == tag }) { tags.append((tag, "needs a \(label) slot")) }
+            if let tag, !tags.contains(where: { $0.tag == tag }) {
+                let evidence = if colorFruitSlots.contains(label) {
+                    copy.core("recipe calls for this fruit group: %@", Self.label("plant:" + label.replacingOccurrences(of: " ", with: "-"), copy: copy))
+                } else {
+                    copy.core("recipe calls for this ingredient: %@", Self.label("ingredient:" + label, copy: copy))
+                }
+                tags.append(ItemTrait(tag: tag, via: "needs a \(label) slot", displayEvidence: evidence))
+            }
         }
         return tags
     }
@@ -234,17 +269,19 @@ public enum GiftFinder {
         }
 
         /// One Neighbor's listed reaction to the item, separating an exact gift listing from a liked or disliked trait.
-        func reaction(to itemID: String, tags itemTags: [(tag: String, via: String)]) -> (Reaction, [Reason]) {
+        func reaction(to itemID: String, tags itemTags: [ItemTrait]) -> (Reaction, [Reason]) {
             let listed = listings?[itemID] ?? []
             var reasons: [Reason] = []
             let exact: [(String, Reason.Basis)] = [("loved", .listedLoved), ("liked", .listedLiked), ("disliked", .listedDisliked)]
             for (kind, basis) in exact where listed.contains(kind) {
-                reasons.append(Reason(basis: basis, tag: nil, itemIs: nil))
+                reasons.append(Reason(basis: basis, tag: nil, itemIs: nil, displayEvidence: nil))
             }
             let traits: [(String, Reason.Basis)] = [("likedTags", .likedTrait), ("dislikedTags", .dislikedTrait)]
             for (field, basis) in traits {
                 for tag in tags(field) {
-                    if let match = itemTags.first(where: { $0.tag == tag }) { reasons.append(Reason(basis: basis, tag: tag, itemIs: match.via)) }
+                    if let match = itemTags.first(where: { $0.tag == tag }) {
+                        reasons.append(Reason(basis: basis, tag: tag, itemIs: match.via, displayEvidence: match.displayEvidence))
+                    }
                 }
             }
             let positive = reasons.contains(where: \.positive)
@@ -433,17 +470,24 @@ public enum GiftFinder {
         public let outcome: Outcome
         public let notice: String?
 
-        public var text: String {
+        public var text: String { text(copy: .tool) }
+
+        public func text(copy: AdviceLanguage) -> String {
             switch outcome {
             case .choose(let options):
+                if copy == .player {
+                    return ([copy.core("Which item do you mean? Choose one of these names.")] + options.map(\.name)).joined(separator: "\n")
+                }
                 return (["Which item do you mean? Ask the player, then pass its catalogue ID as item."] + options.map(\.line)
                         + ["Miracle Parade search index"]).joined(separator: "\n")
             case .notFound:
-                return "No item in the public catalogue has that name. Try the item's name as it appears in the game, or its catalogue ID."
+                return copy == .player
+                    ? copy.core("I couldn’t find that item in the public catalogue. Try the name shown in the game.")
+                    : "No item in the public catalogue has that name. Try the item's name as it appears in the game, or its catalogue ID."
             case .missing(let id):
-                return "Miracle Parade no longer lists \(id). Try the item's name as it appears in the game."
+                return copy.core("Miracle Parade no longer lists %@. Try the item's name as it appears in the game.", id)
             case .matches(let result):
-                return result.text
+                return result.text(copy: copy)
             }
         }
     }
@@ -460,22 +504,28 @@ public enum GiftFinder {
         public let noReaction, noPreferences: [String]
         let sample: Bool
 
-        var text: String {
-            var lines = ["Who would like \(itemName) [\(id)]" + (kind.map { " · " + $0 } ?? ""), traits]
+        var text: String { text(copy: .tool) }
+
+        func text(copy: AdviceLanguage) -> String {
+            let title = copy == .player ? copy.core("Who would like %@?", itemName)
+                : "Who would like \(itemName) [\(id)]" + (kind.map { " · " + $0 } ?? "")
+            var lines = [title, traits]
             if let rosterHeading { lines.append(rosterHeading) }
-            lines += local.map(\.text)
+            lines += local.map { $0.text(copy: copy) }
             lines += rosterNotes
             if needsClock {
-                lines.append("Give the game server or the next reset in clock to see which gifts are already reported today.")
+                lines.append(copy == .player
+                    ? copy.core("Tell Sprout your game server or when the next reset is to check today’s reported gifts.")
+                    : "Give the game server or the next reset in clock to see which gifts are already reported today.")
             }
-            lines.append(rosterHeading == nil ? "Neighbors" : "Other Neighbors")
-            lines += others.isEmpty ? ["No other Neighbor has a listed reaction to this item."] : others.map(\.text)
-            if !noReaction.isEmpty { lines.append("No listed reaction · " + noReaction.joined(separator: ", ")) }
-            if !noPreferences.isEmpty { lines.append("No gift preferences published · " + noPreferences.joined(separator: ", ")) }
+            lines.append(copy.core(rosterHeading == nil ? "Neighbors" : "Other Neighbors"))
+            lines += others.isEmpty ? [copy.core("No other Neighbor has a listed reaction to this item.")] : others.map { $0.text(copy: copy) }
+            if !noReaction.isEmpty { lines.append(copy.core("No listed reaction · %@", copy.names(noReaction))) }
+            if !noPreferences.isEmpty { lines.append(copy.core("No gift preferences published · %@", copy.names(noPreferences))) }
             if sample {
-                lines.append("Sample planet · fictional gift preferences")
+                lines.append(copy.core("Sample planet · fictional gift preferences"))
             } else {
-                lines.append(GiftFinder.coverage)
+                lines.append(GiftFinder.coverage(copy: copy))
                 lines.append("Miracle Parade · " + GiftFinder.neighborSource.absoluteString)
             }
             return lines.joined(separator: "\n")
@@ -489,9 +539,15 @@ public enum GiftFinder {
     /// Match locally against whole public tables. Only the page needs the age of an offline copy.
     public static func lookup(_ text: String, using reader: CatalogueReader, planet: Planet?, language: String = "eng",
                               copy: AdviceLanguage = .tool) async throws -> Answer {
+        try await lookupReplies(text, using: reader, planet: planet, language: language, copies: [copy])[0]
+    }
+
+    /// The app and model use the same item, roster and preference read.
+    public static func lookupReplies(_ text: String, using reader: CatalogueReader, planet: Planet?,
+                                     language: String, copies: [AdviceLanguage]) async throws -> [Answer] {
         let (table, neighborsDate) = try await neighborTable(using: reader, language: language)
         let (resolution, indexDate) = try await resolveItem(text, using: reader, language: language)
-        func result(_ outcome: Answer.Outcome, itemDate: Date? = nil) -> Answer {
+        func result(_ outcome: Answer.Outcome, itemDate: Date? = nil, copy: AdviceLanguage) -> Answer {
             let dates = [neighborsDate, indexDate, itemDate]
             let notice = dates.compactMap { $0 }.min().map {
                 copy.core("Gift guide · Saved reference from %@. Check preferences in game.", copy.stamp($0))
@@ -501,12 +557,15 @@ public enum GiftFinder {
         let id: String
         switch resolution {
         case .item(let found): id = found
-        case .choose(let options): return result(.choose(options))
-        case .notFound: return result(.notFound)
+        case .choose(let options): return copies.map { result(.choose(options), copy: $0) }
+        case .notFound: return copies.map { result(.notFound, copy: $0) }
         }
         let (item, itemDate) = try await itemRow(id, using: reader, language: language)
-        guard let item else { return result(.missing(id), itemDate: itemDate) }
-        return result(.matches(compare(item, id: id, table: table, planet: planet, language: language, copy: copy)), itemDate: itemDate)
+        guard let item else { return copies.map { result(.missing(id), itemDate: itemDate, copy: $0) } }
+        return copies.map { copy in
+            result(.matches(compare(item, id: id, table: table, planet: planet, language: language, copy: copy)),
+                   itemDate: itemDate, copy: copy)
+        }
     }
 
     /// The practice calendar already contains the two fictional Neighbors' exact gift lists.
@@ -540,10 +599,13 @@ public enum GiftFinder {
 
     private static func compare(_ row: CatalogueValue, id: String, table: [Neighbor], planet: Planet?,
                                 language: String, sample: Bool = false, copy: AdviceLanguage = .tool) -> Matches {
-        let tags = itemTags(row)
+        let tags = itemTags(row, language: language)
         let itemName = row["name"]?.localized(language) ?? id
         let traits = tags.isEmpty ? copy.core("No published traits to compare. Only exact gift listings apply.")
-            : copy.core("Traits compared · %@", copy.names(tags.map { "\(label($0.tag)) (\($0.via))" }))
+            : copy.core("Traits compared · %@", copy.names(tags.map { trait in
+                let evidence = copy == .player ? trait.displayEvidence : trait.via
+                return "\(label(trait.tag, copy: copy)) (\(evidence))"
+            }))
 
         let roster = planet?.card.flatMap { $0.observedAt <= (planet?.now ?? .now) ? $0.roster : nil }
         var here: [String: (name: String, favor: Int?)] = [:]

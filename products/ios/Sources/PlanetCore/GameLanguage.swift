@@ -255,6 +255,13 @@ public struct GameNames: Codable, Sendable {
             let name = playerName(slugs["neighbor/" + visit.neighborSlug], fallback: visit.neighborName)
             return String(localized: "Visit \(name)", bundle: .module)
         }
+        if goal.moveIn != nil, goal.title == "Plan a move-in" {
+            return AdviceLanguage.player.core("Plan a move-in")
+        }
+        if let sighting = goal.sighting, goal.title == "Revisit a sighting · " + CreatureGuide.habitatTitle(sighting.habitat) {
+            let habitat = CreatureGuide.habitatTitle(sighting.habitat, copy: .player)
+            return AdviceLanguage.player.core("Revisit a sighting · %@", habitat)
+        }
         return goal.title
     }
 

@@ -155,7 +155,7 @@ public struct MoveIn: Sendable {
 
         public var details: String { details(copy: .tool) }
 
-        func details(copy: AdviceLanguage) -> String {
+        public func details(copy: AdviceLanguage) -> String {
             var lines = [residence]
             if let goal, let wish = goal.moveIn {
                 lines.append(copy.core("Goal saved %@ · %@", copy.stamp(wish.savedAt), goal.title))
@@ -180,7 +180,7 @@ public struct MoveIn: Sendable {
             let standing = seen ? copy.core("Seen on Card") : gap.map { $0 == 0 ? copy.core("Bond 3 reached") : copy.core("%@ Bond to go", $0) } ?? copy.core("Bond unknown")
             let facts: [String?] = [standing, bond?.report(copy: copy), goal == nil ? nil : copy.core("Saved wish"), galaxy,
                                     letter ? copy.core("PuffPost letter") : nil, benefits.first]
-            return "\(name) [\(id)] · " + facts.compactMap { $0 }.joined(separator: " · ")
+            return (copy.isTool ? "\(name) [\(id)] · " : name + " · ") + facts.compactMap { $0 }.joined(separator: " · ")
         }
 
         func matches(_ text: String) -> Bool { aliases.contains(RecipeGuide.catalogueNameKey(text)) }
@@ -202,8 +202,8 @@ public struct MoveIn: Sendable {
         return matches.count == 1 ? matches.first : nil
     }
 
-    public func suggestion(favorite: String? = nil, perk: String? = nil) -> String {
-        advice(favorite: favorite, perk: perk, copy: .tool).text
+    public func suggestion(favorite: String? = nil, perk: String? = nil, copy: AdviceLanguage = .tool) -> String {
+        advice(favorite: favorite, perk: perk, copy: copy).text
     }
 
     /// The Neighbors behind a suggestion come along, so a report can explain just those in full.
@@ -256,7 +256,7 @@ public struct MoveIn: Sendable {
             let (text, picks) = advice(favorite: favorite, perk: perk, copy: copy)
             let explained = picks.prefix(3)
             lines.append(text)
-            lines += explained.map { "\($0.name) [\($0.id)]\n" + $0.details(copy: copy) }
+            lines += explained.map { (copy.isTool ? "\($0.name) [\($0.id)]\n" : $0.name + "\n") + $0.details(copy: copy) }
             let others = candidates.filter { other in
                 !explained.contains { $0.id == other.id } && (other.seen || map == nil || other.galaxy == nil || other.galaxy == map)
             }

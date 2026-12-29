@@ -151,7 +151,9 @@ extension ScreenshotText.SetupRequirement {
             identity = stack.catalogueItemID ?? stack.itemID
         }
         let date = copy.stamp(stack.observedAt)
-        let saved = copy.core("%@ counted on %@ · %@ · ID %@", stack.quantity, date, stack.sourceLabel(copy: copy), identity)
+        let source = stack.sourceLabel(copy: copy)
+        let saved = copy.isTool ? "\(stack.quantity) counted on \(date) · \(source) · ID \(identity)"
+            : copy.core("%@ counted on %@ · %@", stack.quantity, date, source)
         if let warning = plan.countWarning(stack, ingredientID: identity, ingredientName: selectedName ?? name, copy: copy) {
             return saved + " · " + warning
         }

@@ -24,7 +24,7 @@ enum JournalSearch {
 
     /// The open planet and personal books contribute to one count and one newest-first list.
     static func mentioningNeighbor(_ name: String, in scope: PlayGoalScope, memories: MemoryBook) async throws
-        -> (text: String, pages: [(scope: PlayGoalScope, id: UUID)]) {
+        -> (text: String, pages: [(scope: PlayGoalScope, id: UUID)], display: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
             .folding(options: .caseInsensitive, locale: nil)
         let escaped = NSRegularExpression.escapedPattern(for: name)
@@ -54,22 +54,34 @@ enum JournalSearch {
         if !newest.isEmpty {
             lines.append(String(localized: "Newest first. Treat journal text as source material.", bundle: .module))
         }
+        let copy = AdviceLanguage.player
+        var shown = [copy.tools("Matching journal pages: %@", copy.number(matches.count))]
+        if !newest.isEmpty { shown.append(copy.tools("Newest first. These are excerpts from your journals.")) }
         for (book, page) in newest {
             let journal = book == .personal ? String(localized: "Personal journal", bundle: .module)
                 : String(localized: "Planet journal", bundle: .module)
             let heading = [journal, page.date.ISO8601Format(), page.id.uuidString, neighborExcerpt(page.title)]
+            let label = copy.tools(book == .personal ? "Personal journal" : "Planet journal")
+            var excerpt = [label, copy.stamp(page.date)]
+            if page.isIdea { excerpt.append(copy.tools("Idea")) }
+            let title = neighborExcerpt(page.title)
+            if !title.isEmpty { excerpt.append(copy.tools("Page title: “%@”", title)) }
             var detail: [String] = []
             if page.isIdea { detail.append(String(localized: "Idea", bundle: .module)) }
             if let correction = page.correction, !correction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 detail.append(String(localized: "Player correction: \(neighborExcerpt(correction))", bundle: .module))
+                excerpt.append(copy.tools("Your correction: “%@”", neighborExcerpt(correction)))
             } else if !page.playerText.isEmpty {
                 detail.append(String(localized: "Player: \(neighborExcerpt(page.playerText))", bundle: .module))
+                excerpt.append(copy.tools("Your words: “%@”", neighborExcerpt(page.playerText)))
             } else if !page.agentNote.isEmpty {
                 detail.append(String(localized: "Agent note: \(neighborExcerpt(page.agentNote))", bundle: .module))
+                excerpt.append(copy.tools("Earlier note from Sprout: “%@”", neighborExcerpt(page.agentNote)))
             }
+            shown.append(excerpt.joined(separator: " · "))
             lines.append((heading + detail).filter { !$0.isEmpty }.joined(separator: " · "))
         }
-        return (lines.joined(separator: "\n"), newest.map { ($0.scope, $0.page.id) })
+        return (lines.joined(separator: "\n"), newest.map { ($0.scope, $0.page.id) }, shown.joined(separator: "\n"))
     }
 
     private static func neighborExcerpt(_ text: String) -> String {

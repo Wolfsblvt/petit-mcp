@@ -211,7 +211,7 @@ extension PlayGoals {
             notes.append(excluded)
             cautions.append(excluded)
             for goal in omitted {
-                let crops = cropBag.filter { goal.canUseCrop($0.itemID) }.map { "\(names.stack($0)) [\($0.itemID)]" }
+                let crops = cropBag.filter { goal.canUseCrop($0.itemID) }.map { language.isTool ? "\(names.stack($0)) [\($0.itemID)]" : names.playerStack($0) }
                 let options = crops.isEmpty ? "" : language.core(" · Can use ") + crops.joined(separator: ", ")
                 notes.append(language.core("Not packed · ") + names.goal(goal) + options)
             }

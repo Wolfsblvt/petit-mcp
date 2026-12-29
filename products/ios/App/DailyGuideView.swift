@@ -258,7 +258,7 @@ struct DailyGuideView: View {
         return Section {
             ForEach(activities) { activity in
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(activity.action).font(.headline)
+                    Text(activity.tasks.first.map { guide.playerAction($0, gameLanguage: gameNames.language) } ?? activity.action).font(.headline)
                     ForEach(activity.tasks) { item in
                         let title = AdviceLanguage.player.usesLocalizedProse
                             ? guide.playerTitle(item, gameLanguage: gameNames.language) : item.title
@@ -476,24 +476,40 @@ struct ChecklistMove: View {
     let sample: Bool
     let updated: (PlayGoals) -> Void
     @State private var lastChecked: DailyGuide.Entry?
+    @State private var catalogue: DailyGuide?
+    private var gameLanguage: GameLanguage { .selected }
+
+    private func title(_ entry: DailyGuide.Entry) -> String {
+        catalogue?.playerTitle(entry, gameLanguage: gameLanguage)
+            ?? DailyGuide.unconfirmedTaskLabel(entry.title, gameLanguage: gameLanguage)
+    }
+
+    private func action(_ entry: DailyGuide.Entry) -> String {
+        catalogue?.playerAction(entry, gameLanguage: gameLanguage)
+            ?? DailyGuide.unconfirmedTaskLabel(entry.action, gameLanguage: gameLanguage)
+    }
+
     @State private var saving = false
     @State private var failed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let activity = checklist.currentOpen().first {
-                Text(activity.action).font(.headline)
+                Text(activity.tasks.first.map(action) ?? activity.action).font(.headline)
                 Text("Check each counter in game. Your time budget stays the same.").font(.footnote)
                 ForEach(activity.tasks) { entry in
-                    Button("Mark done · \(entry.label(copy: .player))") { change(entry, done: true) }
+                    Button("Mark done · \(entry.label(copy: .player, title: title(entry)))") { change(entry, done: true) }
                 }
             } else {
-                Text(checklist.advice(language: AdviceLanguage.player.usesLocalizedProse ? .player : .tool)
+                Text(checklist.advice(language: .player, catalogue: catalogue, gameLanguage: gameLanguage)
                      ?? String(localized: "All selected tasks are checked off."))
             }
             if let entry = lastChecked, checklist.completed.contains(entry.id), checklist.entries.contains(entry) {
-                Button("Undo · \(entry.label(copy: .player))") { change(entry, done: false) }
+                Button("Undo · \(entry.label(copy: .player, title: title(entry)))") { change(entry, done: false) }
             }
+        }
+        .task(id: gameLanguage) {
+            catalogue = try? await DailyGuide.displayCatalogue(gameLanguage: gameLanguage)
         }
         .buttonStyle(.borderless)
         .disabled(saving)
@@ -540,6 +556,19 @@ struct SavedChecklistView: View {
     var sample = false
     var updated: (PlayGoals) -> Void = { _ in }
     @Environment(\.dismiss) private var dismiss
+    @State private var catalogue: DailyGuide?
+    private var gameLanguage: GameLanguage { .selected }
+
+    private func title(_ entry: DailyGuide.Entry) -> String {
+        catalogue?.playerTitle(entry, gameLanguage: gameLanguage)
+            ?? DailyGuide.unconfirmedTaskLabel(entry.title, gameLanguage: gameLanguage)
+    }
+
+    private func action(_ entry: DailyGuide.Entry) -> String {
+        catalogue?.playerAction(entry, gameLanguage: gameLanguage)
+            ?? DailyGuide.unconfirmedTaskLabel(entry.action, gameLanguage: gameLanguage)
+    }
+
     @State private var saving = false
     @State private var clearing = false
     @State private var failed = false
@@ -551,7 +580,7 @@ struct SavedChecklistView: View {
         let checked = checklist.entries.filter { checklist.completed.contains($0.id) && !checklist.needsRecheck($0, at: now) }
         GuidePage(.daily, title: "Saved checklist") {
             Section {
-                Text(checklist.advice(at: now, language: AdviceLanguage.player.usesLocalizedProse ? .player : .tool)
+                Text(checklist.advice(at: now, language: .player, catalogue: catalogue, gameLanguage: gameLanguage)
                      ?? String(localized: "All selected tasks are checked off.")).font(.headline)
                 Text("Saved \(checklist.savedAt.formatted())").foregroundStyle(.secondary)
                 if let notice = checklist.offlineNotice(copy: .player) { Text(notice).font(.footnote) }
@@ -567,7 +596,7 @@ struct SavedChecklistView: View {
                 Text("Check your boards after a reset. These checkmarks only change this plan.")
             }
             ForEach(current) { activity in
-                GuideSection(activity.action) {
+                GuideSection(activity.tasks.first.map(action) ?? activity.action) {
                     ForEach(activity.tasks) { entry in row(entry, done: false) }
                 }
             }
@@ -596,6 +625,9 @@ struct SavedChecklistView: View {
             }
                 .disabled(saving)
         }
+        .task(id: gameLanguage) {
+            catalogue = try? await DailyGuide.displayCatalogue(gameLanguage: gameLanguage)
+        }
         .alert("Couldn’t update these tasks", isPresented: $failed) {
             Button("Back to plan") { dismiss() }
         } message: { Text("Reopen the checklist to see the latest saved selection.") }
@@ -603,21 +635,21 @@ struct SavedChecklistView: View {
 
     private func row(_ entry: DailyGuide.Entry, done: Bool, recheck: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(entry.label(copy: .player))
-            if !entry.note.isEmpty { Text(entry.note).font(.footnote).foregroundStyle(.secondary) }
-            if !entry.prizes.isEmpty { Text(entry.prizes).font(.footnote).foregroundStyle(.secondary) }
+            Text(entry.label(copy: .player, title: title(entry)))
+            if !entry.note.isEmpty { Text("Saved board note: “\(entry.note)”").font(.footnote).foregroundStyle(.secondary) }
+            if !entry.prizes.isEmpty { Text("Saved board rewards: “\(entry.prizes)”").font(.footnote).foregroundStyle(.secondary) }
             if recheck {
                 let reported = checklist.lastReported(entry).formatted(
                     Date.FormatStyle(date: .numeric, time: .shortened).locale(PlayerLanguage.locale))
                 Text(done ? String(localized: "Previously checked off · \(reported)", locale: PlayerLanguage.locale) : String(localized: "Previously open · \(reported)", locale: PlayerLanguage.locale))
                     .font(.footnote).foregroundStyle(.secondary)
-                Text(entry.action).foregroundStyle(.secondary)
+                Text(action(entry)).foregroundStyle(.secondary)
                 HStack {
                     checkButton(String(localized: "Confirm open"), entry: entry, done: false)
                     checkButton(String(localized: "Mark done"), entry: entry, done: true)
                 }
             } else {
-                if done { Text(entry.action).foregroundStyle(.secondary) }
+                if done { Text(action(entry)).foregroundStyle(.secondary) }
                 if checklist.lastReported(entry) != checklist.savedAt {
                     Text("Confirmed \(checklist.lastReported(entry).formatted())")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -633,7 +665,7 @@ struct SavedChecklistView: View {
     private func checkButton(_ title: String, entry: DailyGuide.Entry, done: Bool) -> some View {
         Button(title) { apply(checklist.changing(entry.id, done: done)) }
             .buttonStyle(.borderless)
-            .accessibilityLabel("\(title) \(entry.label(copy: .player))")
+            .accessibilityLabel("\(title) \(entry.label(copy: .player, title: self.title(entry)))")
     }
 
     private func apply(_ next: DailyGuide.Checklist?) {

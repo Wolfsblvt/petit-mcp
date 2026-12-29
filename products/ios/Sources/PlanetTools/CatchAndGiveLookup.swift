@@ -190,13 +190,16 @@ enum CatchAndGiveLookup {
     }
 
     static func giftReport(_ arguments: [String: Value], role: PlanetReading.Role?, plan: PlayGoals, card: PlanetReading?,
-                           reader: CatalogueReader, now: Date = .now) async throws -> String {
+                           reader: CatalogueReader, now: Date = .now, showPlayer: Bool = false) async throws
+        -> (text: String, display: String?) {
         guard arguments.keys.allSatisfy(["item", "clock", "language"].contains),
               case .string(let item) = arguments["item"], !item.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw MCPError.invalidParams("Name one item as it appears in the game, or give its catalogue ID.")
         }
         var cutoff: Date?
         var preface: [String] = []
+        var shown: [String] = []
+        let copy = AdviceLanguage.player
         if let value = arguments["clock"] {
             guard case .object(let fields) = value else { throw MCPError.invalidParams("Give the game server or the next reset in clock.") }
             let clock = try BeforeResetLookup.clockPlan(fields, at: now)
@@ -205,11 +208,19 @@ enum CatchAndGiveLookup {
             }
             cutoff = start
             preface.append("Game day started \(clock.local(start)) · \(clock.usedReportedReset ? "reported reset" : "published server schedule").")
+            let basis = copy.tools(clock.usedReportedReset ? "reported reset" : "published server schedule")
+            shown.append(copy.tools("Game day started %@ · %@.", copy.stamp(start), basis))
         }
         let planet = role.map { _ in GiftFinder.Planet(card: card, plan: plan, giftCutoff: cutoff, now: now) }
-        if role == nil, cutoff != nil { preface.append("Gift reports belong to a planet. Open one to check today's gifts.") }
-        let answer = try await GiftFinder.answer(item, using: reader, planet: planet,
-                                                 language: CatalogueLanguage.read(arguments["language"]))
-        return (preface + [answer]).joined(separator: "\n")
+        if role == nil, cutoff != nil {
+            let message = "Gift reports belong to a planet. Open one to check today's gifts."
+            preface.append(message)
+            shown.append(copy.tools(message))
+        }
+        let copies: [AdviceLanguage] = showPlayer ? [.tool, .player] : [.tool]
+        let answers = try await GiftFinder.lookupReplies(item, using: reader, planet: planet,
+            language: CatalogueLanguage.read(arguments["language"]), copies: copies)
+        return ((preface + [answers[0].text]).joined(separator: "\n"),
+                showPlayer ? (shown + [answers[1].text(copy: copy)]).joined(separator: "\n") : nil)
     }
 }

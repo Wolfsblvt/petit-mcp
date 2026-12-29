@@ -113,7 +113,8 @@ enum PlayGoalTools {
         return (confirmation(copy: .tool), showTranslation ? confirmation(copy: .player) : nil)
     }
 
-    static func addCounter(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws
+    static func addCounter(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope,
+                         catalogue: DailyGuide? = nil, gameLanguage: GameLanguage = .selected) async throws
         -> (text: String, display: String) {
         var fields = arguments
         let screenshot = fields.removeValue(forKey: "screenshot")
@@ -124,19 +125,23 @@ enum PlayGoalTools {
                                                 observation: DailyLookup.screenshotObservation(screenshot))
             try await journal.saveChecklist(next, replacing: plan.checklist, in: scope)
             let copy = AdviceLanguage.player
+            let entry = next.entries.last { $0.board == board && $0.title == title }
+            let shown = entry.flatMap { catalogue?.playerTitle($0, gameLanguage: gameLanguage) }
+                ?? DailyGuide.unconfirmedTaskLabel(title, gameLanguage: gameLanguage)
             return ("Added to this plan. Nothing changed in game.\n" + next.report,
-                    copy.tools("Added %@ to this plan. You can remove it from the checklist in Daily tasks.", title)
-                        + "\n" + next.playerReport())
+                    copy.tools("Added %@ to this plan. You can remove it from the checklist in Daily tasks.", shown)
+                        + "\n" + next.playerReport(catalogue: catalogue, gameLanguage: gameLanguage))
         } catch DailyGuide.Checklist.ReportError.duplicate {
             return ("A matching task is already on this checklist. Check its set number. Checkmarks unchanged.\n" + (plan.checklist?.report ?? ""),
                     AdviceLanguage.player.tools("A matching task is already on your checklist. Check its set number. Your checkmarks are unchanged.")
-                        + "\n" + (plan.checklist?.playerReport() ?? ""))
+                        + "\n" + (plan.checklist?.playerReport(catalogue: catalogue, gameLanguage: gameLanguage) ?? ""))
         } catch PlayGoalJournal.InputError.changedChecklist {
             throw MCPError.invalidParams("The checklist changed. Read list_saved_tasks again before updating it.")
         }
     }
 
-    static func setCheckmark(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws
+    static func setCheckmark(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope,
+                         catalogue: DailyGuide? = nil, gameLanguage: GameLanguage = .selected) async throws
         -> (text: String, display: String) {
         guard arguments.keys.allSatisfy({ ["task_id", "done", "confirmed_at"].contains($0) }),
               case .string(let id) = arguments["task_id"],
@@ -166,11 +171,13 @@ enum PlayGoalTools {
         }
         let state = done ? "checked off" : "open"
         let copy = AdviceLanguage.player
+        let title = catalogue?.playerTitle(entry, gameLanguage: gameLanguage)
+            ?? DailyGuide.unconfirmedTaskLabel(entry.title, gameLanguage: gameLanguage)
         let display = copy.tools(done
             ? "%@ is checked off in your plan. Ask me to reopen it."
-            : "%@ is open in your plan. Ask me to check it off.", entry.label(copy: copy))
+            : "%@ is open in your plan. Ask me to check it off.", entry.label(copy: copy, title: title))
         return ("\(entry.label) is \(state) in your plan. Nothing changed in game.\n" + next.report,
-                display + "\n" + next.playerReport())
+                display + "\n" + next.playerReport(catalogue: catalogue, gameLanguage: gameLanguage))
     }
 
     static func listGoals(_ arguments: [String: Value], plan: PlayGoals, onPlanet: Bool,
@@ -233,11 +240,12 @@ enum PlayGoalTools {
         let open = plan.goals.filter { $0.isOpen }
         guard !open.isEmpty else { return copy.tools("No matching goals in this plan. Try fewer words.") }
         let shown = open.prefix(12).map { goal in
-            "\(copy == .player ? names.playerGoal(goal) : names.goal(goal)) · ID \(goal.id.uuidString)"
+            copy.isTool ? "\(names.goal(goal)) · ID \(goal.id.uuidString)" : names.playerGoal(goal)
         }.joined(separator: "\n")
         let rest = open.count > 12 ? copy.tools("\n%@ more are open.", open.count - 12) : ""
-        return copy.tools("No matching goals in this plan. Open under other words:\n%@%@\n", shown, rest)
-            + copy.tools("Use one only when it plainly means the same in another language or as a nickname, and say which. Otherwise ask.")
+        let found = copy.tools("No matching goals in this plan. Open under other words:\n%@%@\n", shown, rest)
+        guard copy.isTool else { return found.trimmingCharacters(in: .newlines) }
+        return found + "Use one only when it plainly means the same in another language or as a nickname, and say which. Otherwise ask."
     }
 
     private static func packingNote(_ goal: PlayGoal, plan: PlayGoals, onPlanet: Bool, names: GameNames, copy: AdviceLanguage) -> String {
@@ -280,7 +288,7 @@ enum PlayGoalTools {
             let title = copy == .player ? names.playerRecipe(recipe) : names.recipe(recipe)
             return copy.tools(" · saved recipe: %@%@", title, batch)
         } ?? ""
-        let gift = goal.giftVisit.map { "\n\(names.packingNote($0)) Gift item ID \($0.giftID). Saved \($0.savedAt.ISO8601Format()) from \($0.source?.absoluteString ?? "Sample planet")" } ?? ""
+        let gift = goal.giftVisit.map { copy == .player ? "\n" + names.playerPackingNote($0) : "\n\(names.packingNote($0)) Gift item ID \($0.giftID). Saved \($0.savedAt.ISO8601Format()) from \($0.source?.absoluteString ?? "Sample planet")" } ?? ""
         let reports = goal.sightingReports.map { copy.tools("\nSeparate sighting (saved %@): %@", copy.stamp($0.savedAt), $0.sighting.clues) }
         let identification = goal.identifiedCreature.map { copy.tools("\nPlayer's identification: %@", $0) } ?? ""
         let story = goal.storyEntries.map { entry in
@@ -291,7 +299,9 @@ enum PlayGoalTools {
             }
         }
         let title = copy == .player ? names.playerGoal(goal) : names.goal(goal)
-        let summary = copy.tools("%@ · %@ · priority %@/5 · %@ · ID %@", title, status, goal.priority, estimate, goal.id.uuidString)
+        let summary = copy.isTool
+            ? "\(title) · \(status) · priority \(goal.priority)/5 · \(estimate) · ID \(goal.id.uuidString)"
+            : copy.tools("%@ · %@ · priority %@/5 · %@", title, status, goal.priority, estimate)
         let setup = goal.setup.map { "\n" + $0.report(copy: copy, names: names) } ?? ""
         return [summary, dish, gift, setup, playerNotes(goal, interactive: copy.usesLocalizedProse, language: copy), reports.joined(), story.joined(), identification].joined()
     }
