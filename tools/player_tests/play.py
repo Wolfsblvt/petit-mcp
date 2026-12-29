@@ -1,6 +1,9 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["anthropic==2.25.0", "openai==3.76.1", "pillow==13.0.0", "playwright==1.66.1"]
+# dependencies = [
+#     "anthropic==2.25.0", "markdown-it-py==4.0.0", "mcp==1.30.0", "openai==3.76.1", "pillow==13.0.0", "playwright==1.66.1",
+#     "starlette==1.10.0", "uvicorn==0.56.0",
+# ]
 # ///
 """Let someone with a goal use the product, and keep what happened.
 
@@ -10,12 +13,14 @@ no earlier visits. docs/player-tests.md says how to read the results.
 
 import argparse
 import base64
+from datetime import datetime
 import http.client
 import io
 import json
 import os
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -27,6 +32,8 @@ import uuid
 import anthropic
 import openai
 from PIL import Image
+
+from chat_app import ChatApp, answer_parts
 
 MODELS = {
     # Dollars per million tokens: new input, cache writes, cache reads, output.
@@ -200,22 +207,34 @@ class LentPhone:
 
 
 class WebPage:
-    """A page in a phone-sized browser, for the website and for local card pages."""
+    """A page in a phone-sized browser, for the website and for the chat app."""
 
-    def __init__(self, address: str):
+    def __init__(self, address: str, own: bool = False):
         from playwright.sync_api import sync_playwright
-        self.address = address
+        self.address, self.own = address, own
         self.driver = sync_playwright().start()
         self.browser = self.driver.chromium.launch(channel="chrome", headless=True)
 
     def start(self) -> bytes:
-        context = self.browser.new_context(viewport={"width": 402, "height": 874}, device_scale_factor=3, is_mobile=True, has_touch=True)
+        context = self.browser.new_context(viewport={"width": 402, "height": 874}, device_scale_factor=3, is_mobile=True, has_touch=True, service_workers="block")
+        # Visitors follow links to real pages. They may read there, but a made-up person never sends a real form.
+        context.route("**/*", lambda route: route.continue_() if self.may_send(route.request) else route.abort())
+        context.on("page", self.show)
         self.page = context.new_page()
         self.page.goto(self.address)
         return self.picture()
 
+    def may_send(self, request) -> bool:
+        return request.method in ("GET", "HEAD") or (self.own and request.url.startswith(self.address))
+
+    def show(self, page) -> None:
+        """A link may open its own tab, which a phone brings to the front."""
+        self.page = page
+
     def picture(self) -> bytes:
         self.page.wait_for_timeout(700)
+        self.page.wait_for_function("!window.busy", timeout=420_000)
+        self.page.wait_for_timeout(300)
         return self.page.screenshot(type="jpeg", quality=75)
 
     def do(self, call: dict) -> tuple[bytes, str]:
@@ -259,7 +278,9 @@ class Visit:
         place = ("You're at your computer, in a chat app where an AI assistant answers what you write." if chat
                  else "You're holding your iPhone. You see its screen, and you use it with your fingers.")
         # Who and what, as a person would know it. Nothing about the product may be added here.
-        self.person = PEOPLE[model](f"{BE}\n\n{scenario['who']}\n\n{place} You don't have any passwords with you, so you don't sign in anywhere.",
+        # Without a date, a model may believe that the player's pages come from the future.
+        today = f"Today is {datetime.now().astimezone():%A, %-d %B %Y}."
+        self.person = PEOPLE[model](f"{BE}\n\n{scenario['who']}\n\n{today} {place} You don't have any passwords with you, so you don't sign in anywhere.",
                                     CHAT if chat else HANDS, effort)
 
     def ask(self, text: str, picture: bytes | None = None, act: bool = True) -> tuple[str, list[dict]]:
@@ -324,6 +345,24 @@ class Visit:
             text = f"The assistant wrote back:\n\n{answer}"
             self.taken += 1
 
+    def in_chat_app(self, assistant) -> None:
+        """The same assistant as in a plain chat, seen on a phone together with its cards."""
+        def answer(text: str) -> list[dict]:
+            said, dollars, used = assistant.answer(text)
+            self.dollars += self.purse.pay(self.name, "assistant", dollars)
+            self.note(step=self.taken, me=text, assistant=said, used=used)
+            return assistant.parts()
+
+        app = ChatApp(assistant.server, answer)
+        try:
+            screen = WebPage(app.open(), own=True)
+            try:
+                self.on_screen(screen)
+            finally:
+                screen.close()
+        finally:
+            app.close()
+
     def afterwards(self) -> None:
         """The letter comes first. Questions with a known answer come last, so that they cannot steer it."""
         opening = "You have to go now; no more time for this.\n\n" if self.ended == "ran out of time" else ""
@@ -350,8 +389,26 @@ class Assistant:
         self.empty.mkdir()
         shutil.copytree(planet, self.home / "planet")
         self.config = self.home / "mcp.json"
-        self.config.write_text(json.dumps({"mcpServers": {"petit-planet": {
-            "command": str(server), "env": {"PETIT_STATE_DIR": str(self.home / "planet")}}}}), encoding="utf-8")
+        # One server for the whole conversation: a finished book waits in its memory until the card's button collects it.
+        with socket.socket() as free:
+            free.bind(("127.0.0.1", 0))
+            port = free.getsockname()[1]
+        self.server = f"http://127.0.0.1:{port}/mcp"
+        with (folder / "server.log").open("w") as log:
+            self.running = subprocess.Popen(
+                [server.absolute().with_name("python"), Path(__file__).with_name("chat_server.py"), str(port)], cwd=self.empty,
+                env={"PATH": os.environ["PATH"], "PETIT_STATE_DIR": str(self.home / "planet")}, stdout=log, stderr=log)
+        limit = time.monotonic() + 60
+        while True:
+            try:
+                socket.create_connection(("127.0.0.1", port), 1).close()
+                break
+            except OSError:
+                if self.running.poll() is not None or time.monotonic() > limit:
+                    self.running.kill()
+                    raise SystemExit(f"The server did not start. See {folder / 'server.log'}.") from None
+                time.sleep(0.2)
+        self.config.write_text(json.dumps({"mcpServers": {"petit-planet": {"type": "http", "url": self.server}}}), encoding="utf-8")
 
     def answer(self, message: str) -> tuple[str, float, list[str]]:
         self.purse.check()
@@ -376,7 +433,13 @@ class Assistant:
                 text, dollars = event.get("result") or text, event.get("total_cost_usd", 0.0)
         return text, dollars, used
 
+    def parts(self) -> list[dict]:
+        """The last answer with its tool calls, for an app that shows cards."""
+        return answer_parts((self.folder / f"assistant-{self.turns}.jsonl").read_text(encoding="utf-8"))
+
     def close(self) -> None:
+        self.running.terminate()
+        self.running.wait(20)
         shutil.copytree(self.home / "planet", self.folder / "planet")
         shutil.rmtree(self.home)
 
@@ -408,10 +471,10 @@ def main() -> None:
             for model in chosen.models.split(","):
                 visit = Visit(scenario, model, chosen.out, purse, chosen.effort, chosen.steps)
                 try:
-                    if scenario["place"] == "chat":
+                    if scenario["place"] in ("chat", "chat app"):
                         assistant = Assistant(visit.folder, chosen.server, chosen.planets / scenario["planet"], purse)
                         try:
-                            visit.in_chat(assistant)
+                            (visit.in_chat if scenario["place"] == "chat" else visit.in_chat_app)(assistant)
                         finally:
                             assistant.close()
                     else:

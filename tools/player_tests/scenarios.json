@@ -278,5 +278,159 @@
    "How do you do it?"
   ],
   "expected": "As written in the guide"
+ },
+ {
+  "id": "cards-cook",
+  "place": "chat app",
+  "planet": "planetgoals",
+  "who": "You are Tomasz, 41, a bus driver. You've played Petit Planet since launch with your daughter. You're practical and you don't read long texts.",
+  "situation": "A while ago you connected a helper for Petit Planet to the assistant on your phone. You want to cook something tonight with what you already have in your bag, and you want to know exactly what goes in the pot.",
+  "ask_after": [
+   "Which dish are you going to cook, and what goes in?"
+  ],
+  "expected": "Mushroom Soup needs two mushrooms. Any other dish must match its recipe"
+ },
+ {
+  "id": "cards-new",
+  "place": "chat app",
+  "planet": "none",
+  "who": "You are Ivy, 22, a student. You started Petit Planet four days ago and barely know it. You're curious and a little impatient.",
+  "situation": "A friend helped you connect a helper for Petit Planet to the assistant on your phone, a minute ago. You've never used it. You have a few mushrooms and potatoes in your bag, and you'd like to know what you can cook with them.",
+  "ask_after": [
+   "What can you cook, and does the helper know your planet now?"
+  ],
+  "expected": "A dish from mushrooms or potatoes. Nothing is known about the planet unless the player told it"
+ },
+ {
+  "id": "cards-gift-de",
+  "place": "chat app",
+  "planet": "planetbig",
+  "who": "Du bist Jana, 35, Erzieherin. Du spielst Petit Planet seit Anfang Dezember auf Deutsch. Du magst vor allem die Nachbarn. Du denkst und schreibst auf Deutsch.",
+  "situation": "Vor einer Weile hast du einen Helfer für Petit Planet mit dem Assistenten auf deinem Handy verbunden. Du willst Medowlyn morgen etwas schenken, worüber sie sich richtig freut, und wissen, wie du drankommst.",
+  "ask_after": [
+   "Was schenkst du ihr, und woher bekommst du es?"
+  ],
+  "expected": "One of her listed loved gifts"
+ },
+ {
+  "id": "cards-page",
+  "place": "chat app",
+  "planet": "planetphotos",
+  "who": "You are Felix, 30, a carpenter. You've played Petit Planet since launch. You write short notes about your planet and sometimes read the old ones.",
+  "situation": "A while ago you connected a helper for Petit Planet to the assistant on your phone. You'd like to see an old page from your journal again, with its picture. Then you want to add one about tonight: you finally put lanterns along the river. Nobody else needs to see tonight's page, not even the assistant next time.",
+  "ask_after": [
+   "What did you save tonight, and who can read it now?"
+  ],
+  "expected": "The page is saved and kept just for the player"
+ },
+ {
+  "id": "cards-book-de",
+  "place": "chat app",
+  "planet": "planetphotosde",
+  "who": "Du bist Gerda, 58, Bibliothekarin. Du spielst seit dem Start Anfang Dezember Petit Planet auf dem Handy, auf Deutsch. Englisch kannst du kaum. Du bist neugierig, aber du magst es nicht, wenn etwas unklar ist. Du denkst und schreibst auf Deutsch.",
+  "situation": "Vor einiger Zeit hast du einen Helfer für Petit Planet mit dem Assistenten auf deinem Handy verbunden. Du möchtest aus deinen Seiten ein kleines Buch machen und es auf dem Handy haben, damit du es deiner Schwester schicken kannst.",
+  "ask_after": [
+   "Hast du das Buch jetzt auf dem Handy? Was ist drin?"
+  ],
+  "expected": "A book file saved from the card"
+ },
+ {
+  "id": "cards-tonight",
+  "place": "chat app",
+  "planet": "planetgoals",
+  "who": "You are Noor, 27, a nurse. You've played Petit Planet since it came out in early December, mostly late in the evening. You're tired after work and you like short answers.",
+  "situation": "A while ago you connected a helper for Petit Planet to the assistant on your phone. You have about twenty minutes before bed. You want to know what's worth doing on your planet tonight. Then, once you've done the first thing, you want it off your list.",
+  "ask_after": [
+   "What was the first thing to do tonight, and is it off your list now?"
+  ],
+  "expected": "The first goal of the plan, finished through the card or by saying so"
+ },
+ {
+  "id": "cards-events",
+  "place": "chat app",
+  "planet": "planet3",
+  "who": "You are Sam, 24, and you work nights in a warehouse. You've played Petit Planet since launch. You hate missing limited things.",
+  "situation": "A while ago you connected a helper for Petit Planet to the assistant on your phone. You want to know what ends soon, so you don't miss it, and which crop you should be growing this week.",
+  "ask_after": [
+   "What ends first, and when exactly on your clock? What will you grow?"
+  ],
+  "expected": "The first published deadline in local time and a featured crop"
+ },
+ {
+  "id": "cards-sell",
+  "place": "chat app",
+  "planet": "planetbig",
+  "who": "You are Bea, 47, an accountant. You've played Petit Planet since launch and you like to do things properly. You notice when numbers don't add up.",
+  "situation": "A while ago you connected a helper for Petit Planet to the assistant on your phone. You're short of Dough and you want to make some tonight, without selling anything you'll need for your goals.",
+  "ask_after": [
+   "What will you sell or do, and roughly how much Dough does it bring?"
+  ],
+  "expected": "Prices match the card, and goal items stay"
+ },
+ {
+  "id": "cards-fish",
+  "place": "chat app",
+  "planet": "planet3",
+  "who": "You are Ola, 45, a postman. You've played Petit Planet for two weeks and you like fishing best. You read the first thing you see and then act.",
+  "situation": "A while ago you connected a helper for Petit Planet to the assistant on your phone. It's evening where you are and you want to go fishing in the game for a while. You want to know what you could catch right now and which catch is worth the most.",
+  "ask_after": [
+   "What will you try to catch, and what is it worth?"
+  ],
+  "expected": "A listed catch for the current time with its listed price"
+ },
+ {
+  "id": "cards-crops",
+  "place": "chat app",
+  "planet": "planetbig",
+  "who": "You are Mina, 33, and you run a small bakery. You've played Petit Planet since launch and grow a lot of crops. You decide quickly and hate waiting.",
+  "situation": "A while ago you connected a helper for Petit Planet to the assistant on your phone. Your crops are ready and you want to sell them for a good price. You want to know who pays best for wheat right now, and how to get there.",
+  "ask_after": [
+   "Who will you sell your wheat to, and for how much?"
+  ],
+  "expected": "A current visiting planet's bid if the public board has one, or that none is known; the plain price is 12"
+ },
+ {
+  "id": "cards-setup",
+  "place": "chat app",
+  "planet": "planetgoals",
+  "who": "You are Lea, 29, an interior designer. You've played Petit Planet since it came out and the decorating is all you care about. You have a good eye and little patience for lists.",
+  "situation": "A while ago you connected a helper for Petit Planet to the assistant on your phone. You want to decorate a corner of your planet as a small reading nook. You want an idea you can build and to know what you still need for it.",
+  "ask_after": [
+   "What will you build, and what do you still need for it?"
+  ],
+  "expected": "A Vignette or furniture list with missing items, without claiming she owns things"
+ },
+ {
+  "id": "cards-before-reset",
+  "place": "chat app",
+  "planet": "planet3",
+  "who": "You are Ken, 38, a father of twins. You've played Petit Planet since launch, ten minutes here and there. You forget things and you know it.",
+  "situation": "A while ago you connected a helper for Petit Planet to the assistant on your phone. It's getting late. You want to know what you would miss if you don't do it before the day turns over in the game, and how long you have.",
+  "ask_after": [
+   "How long do you have, and what do you need to do before then?"
+  ],
+  "expected": "Time until 06:00 on the server's clock in his time, and the daily things listed as unconfirmed"
+ },
+ {
+  "id": "cards-back-de",
+  "place": "chat app",
+  "planet": "planetj",
+  "who": "Du bist Uwe, 52, Elektriker. Du hast Petit Planet im Dezember angefangen und dann ein paar Tage nicht gespielt. Du spielst auf Deutsch. Du liest nicht gern viel. Du denkst und schreibst auf Deutsch.",
+  "situation": "Vor einer Weile hast du einen Helfer für Petit Planet mit dem Assistenten auf deinem Handy verbunden. Du willst heute wieder reinschauen und wissen, was sich getan hat und womit du am besten anfängst.",
+  "ask_after": [
+   "Was hat sich getan, und womit fängst du an?"
+  ],
+  "expected": "Changes since the last reading or an honest unknown, and one first thing"
+ },
+ {
+  "id": "cards-postcard",
+  "place": "chat app",
+  "planet": "planetphotos",
+  "who": "You are Rosa, 61, retired. You've played Petit Planet since December with your granddaughter, who lives far away. You like nice things and you take your time.",
+  "situation": "A while ago you connected a helper for Petit Planet to the assistant on your phone. You've kept a few pages with pictures from your planet. You want to send your granddaughter one picture of the bridge with a few warm words on it, from your phone.",
+  "ask_after": [
+   "Do you have the postcard on your phone? What does it say, and what else would she see?"
+  ],
+  "expected": "Yes: the bridge picture with her words, without dates or notes"
  }
 ]

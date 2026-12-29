@@ -111,6 +111,14 @@ class StartByTalking(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([row["name"] for row in menu["said_counts"]["unresolved"]], ["moon cheese"])
         self.assertIn("Ask which item", menu["said_counts"]["action"])
 
+    async def test_dish_discovery_shows_public_ingredients_without_a_saved_planet(self):
+        _, menu = await server.mcp.call_tool("plan_dish_discoveries", {})
+        self.assertEqual(menu["status"], "ok")
+        self.assertEqual(menu["role"], {"uid": None, "server": None})
+        dish = next(row for row in menu["dishes"] if row["recipe_id"] == "recipe.1")
+        self.assertEqual(dish["listed_ingredients"], "Wheat + Wheat + Milk")
+        self.assertNotIn("stock_status", dish)
+
     async def test_a_told_planet_is_listed_as_told_and_stays_one_planet_after_a_reading(self):
         with self.assertRaises(ValidationError):
             starting.ToldPlanet(uid="abc", game_server="europe")

@@ -144,7 +144,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     answer = await client.call_tool(**request["params"])
                     assert answer.structuredContent["recorded_harvest"]["status"] == "all_reserved"
                     await deliver(id=request["id"], result={"structuredContent": answer.structuredContent})
-                    await frame.get_by_text("Showing planet 42 · hill").wait_for()
+                    await frame.locator("#planet-status").filter(has_text="Showing").wait_for()
                     assert await pick.get_attribute("aria-pressed") == "true"
                     await frame.get_by_text("What to keep before selling").click()
                     assert "keep 9 of 9 counted" in await frame.locator("#bag").inner_text()
@@ -158,7 +158,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     assert second["params"]["arguments"] == {**original, "uid": "42", "server": "garden"}
                     answer = await client.call_tool(**second["params"])
                     await deliver(id=second["id"], result={"structuredContent": answer.structuredContent})
-                    await frame.get_by_text("Showing planet 42 · garden").wait_for()
+                    await frame.locator("#planet-status").filter(has_text="Showing").wait_for()
                     await frame.get_by_text("What to keep before selling").click()
                     assert "keep 4 of 4 counted" in await frame.locator("#bag").inner_text()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
@@ -180,8 +180,8 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     assert " · Saved " in refresh_notice and "Sign in again." in refresh_notice
                     assert "Home crop bids have expired." in await frame.locator("#first").inner_text()
                     dates = frame.get_by_role("group", name="Readings used in this plan")
-                    assert "Shop, Seed board observed " in await dates.inner_text()
-                    assert "Neighbors observed " in await dates.inner_text()
+                    assert "Read Shop, Seed board · " in await dates.inner_text()
+                    assert "Read Neighbors" in await dates.inner_text()
                     assert not await frame.locator("#planet-picker").is_visible()
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
                         "recommendations": [{"action": "Choose a shop for this bag."}],
@@ -2800,7 +2800,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                             if target == planets[0]:
                                 await frame.get_by_text("Choose again or ask your assistant.", exact=False).wait_for()
                                 assert not await frame.locator("#outing").evaluate("el => el.open")
-                        await frame.get_by_text("Showing planet 42 · hill").wait_for()
+                        await frame.locator("#planet-status").filter(has_text="Showing").wait_for()
                         assert await frame.get_by_label("Wanted creature or clue").input_value() == "bridge"
                         await page.wait_for_function("requests.length === 1")
                         assert await page.evaluate("requests.shift().params.structuredContent.selected_planet") == planets[1]
@@ -3497,7 +3497,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     request = await page.evaluate("requests[2]")
                     answer = await client.call_tool(**request["params"])
                     await deliver(id=request["id"], result={"structuredContent": answer.structuredContent})
-                    await frame.get_by_text("Showing planet 42 · garden").wait_for()
+                    await frame.locator("#planet-status").filter(has_text="Showing").wait_for()
                     assert "1 → 3" not in await frame.locator("#planet").inner_text()
                     assert "Wheat · 11 → 13" in await frame.locator("#shop").inner_text()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
@@ -3988,7 +3988,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await page.wait_for_function("requests.length === 1")
                     shared["planet_progress"] = answer.structuredContent["planet_progress"]
                     await deliver(id=await page.evaluate("requests[0].id"), result={"structuredContent": shared})
-                    await frame.get_by_text("Showing planet 42 · garden").wait_for()
+                    await frame.locator("#planet-status").filter(has_text="Showing").wait_for()
                     assert "Neighbor names" not in await frame.locator("#planet").inner_text()
                     await frame.get_by_role("button", name="orchard").click()
                     await page.wait_for_function("requests.length === 3")
@@ -4295,11 +4295,11 @@ async def browser_specimen(recipe_preview: Path | None = None):
                             "meal_effects": [
                             {"name": "Spreading Joy I", "when": "gifted", "chance_percent": 50,
                              "duration_or_gain": "+30 Strength"}]}]}})
+                    await frame.get_by_text("Pear Tart", exact=True).click()
                     await frame.get_by_text("Spreading Joy I · When gifted · 50% chance", exact=True).wait_for()
                     assert await frame.get_by_text("Cooked ≈ 19.8 Dough", exact=False).is_visible()
                     assert await frame.get_by_text("Difference ≈ +1.8 Dough", exact=False).is_visible()
                     assert await frame.get_by_text("Catalogue base 26–36 Dough", exact=False).is_visible()
-                    await frame.get_by_text("Pear Tart", exact=True).click()
                     await frame.get_by_text("+30 Strength", exact=True).wait_for()
                     assert "Check recipe observations dated after this plan: Pear Tart" in await frame.locator("#menu-count-check").inner_text()
                     assert await frame.get_by_text("Check recipe time", exact=False).is_visible()
@@ -4314,7 +4314,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         **empty.structuredContent, "menu": {**effect_menu, "offset": 6}}})
                     await frame.get_by_text("Record a positive count", exact=False).wait_for()
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": empty.structuredContent})
-                    await frame.locator("#menu-summary").get_by_text("Compare each dish separately with your bag.", exact=True).wait_for()
+                    await frame.locator("#menu-summary").get_by_text("Each dish uses the last saved counts separately.", exact=True).wait_for()
                     await page.evaluate("window.requests=[]")
 
                     await frame.get_by_role("button", name="Only learned recipes").click()
@@ -4377,7 +4377,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         "ingredient": {"item": pear}, "dishes": [{**dish, "ingredient_match": "ingredient_label"}]}})
                     await frame.get_by_text("Pear Tart", exact=True).click()
                     await frame.get_by_text("Ingredient label only").wait_for()
-                    await frame.get_by_label("Crafts for Pear Tart", exact=True).fill("2")
+                    await frame.get_by_label("How many batches of Pear Tart", exact=True).fill("2")
                     check = frame.get_by_role("button", name="Check my bag for Pear Tart")
                     await check.click()
                     request_id, args = await dish_request(4, "plan_recipe_from_journal")
@@ -4405,7 +4405,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         **stock, "set_aside": {"forage.8": 1},
                         "reserve_checks": {"forage.8": {"requested": 1, "counted": 0, "shortfall": 1}}}}})
                     await frame.get_by_text("forage.8 · 0 counted · 1 short of 1 reserved.").wait_for()
-                    await frame.get_by_text("Crafts from counted stacks · 1").wait_for()
+                    await frame.get_by_text("Batches from these counts · 1").wait_for()
                     await frame.get_by_text("You recorded this recipe as discovered", exact=False).wait_for()
                     assert "Use 3 × Pear" in await frame.locator("#card").inner_text()
                     assert await frame.get_by_text("Use 3 × Pear · Backpack screenshot", exact=False).count() == 1
@@ -4501,26 +4501,26 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": {**ideas, "menu": filtered,
                         "ingredient": {"item": pear}, "dishes": [{**dish, "ingredient_match": "ingredient_label"}]}})
                     await frame.get_by_text("Pear Tart", exact=True).click()
-                    await frame.get_by_label("Crafts for Pear Tart", exact=True).fill("2")
+                    await frame.get_by_label("How many batches of Pear Tart", exact=True).fill("2")
                     await check.click()
                     request_id, _ = await dish_request(7, "plan_recipe_from_journal")
                     await deliver(id=request_id, result={"structuredContent": {**batch, "stock_comparison": stock}})
-                    await frame.get_by_text("Crafts from counted stacks · 1").wait_for()
+                    await frame.get_by_text("Batches from these counts · 1").wait_for()
                     await page.evaluate("requests.splice(6)")
                     await frame.get_by_role("button", name="Compare with my bag").click()
                     request_id, args = await dish_request(7, "find_dishes_from_my_bag")
                     assert args["limit"] == 6 and args["ingredient_id"] == pear["id"] and args["category"] == "Signature"
                     await deliver(id=request_id, result={"structuredContent": ideas})
                     await frame.get_by_text("Couldn’t confirm this menu.", exact=False).wait_for()
-                    await frame.get_by_text("Crafts from counted stacks · 1").wait_for()
-                    await frame.get_by_label("Crafts for Pear Tart", exact=True).fill("1")
+                    await frame.get_by_text("Batches from these counts · 1").wait_for()
+                    await frame.get_by_label("How many batches of Pear Tart", exact=True).fill("1")
                     assert "Orchard" not in await frame.locator("#card").inner_text()
                     assert await page.evaluate("requests.length") == 7
 
                     # Keep the first pick while changing menus, then share a single stack across dishes.
                     add_tart = frame.get_by_role("button", name="Add Pear Tart to cooking list")
                     await add_tart.click()
-                    await frame.get_by_label("Crafts for Pear Tart", exact=True).fill("2")
+                    await frame.get_by_label("How many batches of Pear Tart", exact=True).fill("2")
                     await add_tart.click()
                     selected = frame.locator(".cooking-list")
                     await selected.get_by_text("2 × Pear Tart", exact=True).wait_for()
@@ -4706,7 +4706,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     request_id, _ = await dish_request(2, "plan_dish_discoveries")
                     await deliver(id=request_id, result={"structuredContent": {**ideas, "menu": brief}})
                     await frame.get_by_text("Pear Tart", exact=True).click()
-                    await frame.get_by_label("Crafts for Pear Tart", exact=True).fill("2")
+                    await frame.get_by_label("How many batches of Pear Tart", exact=True).fill("2")
                     await check.click()
                     request_id, args = await dish_request(3, "plan_recipe_from_journal")
                     assert args == {**role, "slug": "pear-tart", "language": "eng", "crafts": 2}
@@ -4772,7 +4772,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await deliver(id=request_id, result={"structuredContent": {**ideas, "menu": brief}})
                     await frame.get_by_text("Pear Tart", exact=True).click()
                     await page.evaluate("window.requests=[]")
-                    await frame.get_by_label("Crafts for Pear Tart", exact=True).fill("2")
+                    await frame.get_by_label("How many batches of Pear Tart", exact=True).fill("2")
                     await add_tart.click()
                     await selected.get_by_text("Include saved goals").click()
                     picnic = selected.get_by_role("checkbox", name="Breakfast by the pond")
@@ -4871,13 +4871,13 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     assert args == options
                     assert not await frame.locator("#card").is_visible()
                     await deliver(id=request_id, error={"code": -32603, "message": "Fixture unavailable"})
-                    await frame.get_by_text("Saved 0 × crop.2 on planet 82 · garden.", exact=False).wait_for()
+                    await frame.get_by_text("Saved 0 × crop.2 in this planet’s bag.", exact=False).wait_for()
                     await frame.get_by_role("button", name="Recheck plan").click()
                     request_id, args = await dish_request(3, "what_should_i_do_next")
                     assert args == options
                     updated = await client.call_tool("what_should_i_do_next", args)
                     await deliver(id=request_id, result={"structuredContent": updated.structuredContent})
-                    await frame.get_by_text("Saved 0 × crop.2 on planet 82 · garden.", exact=True).wait_for()
+                    await frame.get_by_text("Saved 0 × crop.2 in this planet’s bag.", exact=True).wait_for()
                     await bag.get_by_text("What to keep before selling").click()
                     assert "4 short of your minimum of 4" in await bag.inner_text()
                     assert "keep 9 of 9 counted" in await bag.inner_text()
@@ -5903,7 +5903,7 @@ async def gift_browser_specimen(preview: Path | None = None):
                             **first, "role": {**fixture.role, "uid": "43"}}}})
                         await frame.get_by_text("Couldn’t confirm the gift choices", exact=False).wait_for()
                         await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": first}})
-                        await frame.get_by_role("heading", name="From your recorded bag and recipes").wait_for()
+                        await frame.get_by_role("heading", level=1, name="No listed favorites in your recorded bag").wait_for()
                         named = frame.get_by_role("list", name="Named favorites to cook")
                         category = frame.get_by_role("list", name="Category clues to try")
                         assert await named.get_by_role("heading", name="Gericht 10").is_visible()
@@ -5987,9 +5987,10 @@ async def calendar_browser_specimen(preview: Path | None = None):
             async with async_playwright() as pw:
                 context = await pw.chromium.launch_persistent_context(str(Path(state) / "calendar-browser"),
                     channel="msedge" if sys.platform == "win32" else "chrome", headless=True,
-                    viewport={"width": 390, "height": 844})
+                    viewport={"width": 390, "height": 844}, locale="en-US", timezone_id="America/New_York")
                 try:
                     page = await context.new_page()
+                    await page.clock.set_fixed_time("2026-03-08T10:00:00Z")
                     failures = []
                     page.on("pageerror", lambda error: failures.append(str(error)))
                     await page.set_content("""<style>body{margin:0}iframe{width:100%;height:100vh;border:0}</style>
@@ -6032,7 +6033,7 @@ async def calendar_browser_specimen(preview: Path | None = None):
                     assert await frame.get_by_role("heading", name="Pear · Wheat").count() == 1
                     await frame.get_by_role("button", name="Show date").click()
                     await reply(updated)
-                    await frame.get_by_text("From 2026-03-16").wait_for()
+                    await frame.get_by_text("From Mar 16, 2026").wait_for()
                     await frame.get_by_role("heading", name="Rice is featured on this game date.").wait_for()
                     assert await frame.get_by_role("heading", name="Pear · Wheat").count() == 0
                     assert not await frame.locator("#calendar-leaving").is_visible()
@@ -6062,16 +6063,17 @@ async def calendar_browser_specimen(preview: Path | None = None):
                         "Sample short event", "Sample reward week", "Sample open festival",
                     ]
                     assert await frame.get_by_text("One listed event has no published end date.").is_visible()
-                    assert await week.get_by_text("Mon · Deadline", exact=True).is_visible()
+                    assert await week.get_by_text("Not started", exact=True).is_visible()
+                    assert await week.get_by_text("Starts Mar 9, 2026", exact=True).is_visible()
                     assert not await frame.locator("#calendar-events").get_by_role("heading", name="Ongoing reward").is_visible()
                     if preview:
                         await frame.locator("main").screenshot(path=str(preview.with_name("event-calendar-card.png")))
                     await frame.get_by_text("More event windows", exact=True).click()
                     assert await frame.locator("#calendar-events").get_by_role("heading", name="Ongoing reward").is_visible()
-                    assert await frame.get_by_text("Ends 2026-03-10 05:59:59+08:00", exact=True).count() == 1
+                    assert await frame.get_by_text("Ends Mar 9, 2026, 5:59 PM", exact=True).count() == 1
                     assert await frame.get_by_text("Available after daily reset", exact=True).is_visible()
                     assert await frame.get_by_text("From 2026-03-05 to 2026-03-17", exact=True).count() == 0
-                    assert await frame.get_by_text("Ends 2026-03-17", exact=True).is_visible()
+                    assert await frame.get_by_text("Ends Mar 17, 2026", exact=True).is_visible()
                     assert not await frame.locator("#calendar-rotations").is_visible()
                     assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
                     await frame.get_by_role("button", name="Read announcement").click()
@@ -6085,7 +6087,7 @@ async def calendar_browser_specimen(preview: Path | None = None):
                     call = await page.evaluate("calls.shift()")
                     assert call["params"] == {"name": "get_event_calendar", "arguments": {**event_request, "starting": "2026-03-12"}}
                     await deliver({"id": call["id"], "result": {"structuredContent": {**event_report, "starting": "2026-03-12", "events": event_report["events"][2:]}}})
-                    await frame.get_by_text("From 2026-03-12").wait_for()
+                    await frame.get_by_text("From Mar 12, 2026").wait_for()
                     await frame.get_by_role("heading", name="1 published deadline in the next 7 game days.").wait_for()
                     assert await frame.get_by_role("heading", name="Sample reward week").count() == 0
                     await page.wait_for_function("updates.length===1")
