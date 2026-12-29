@@ -96,6 +96,8 @@ public enum CatchGuide {
         public var bestPaidFirst = false
         public var sameSpot = false
         public var wholeYear = false
+        /// Keep only what no part of the next season lists. It needs a season to compare with.
+        public var goneNextSeason = false
         var seasonNotice: String?
         var home = HomeGalaxy()
 
@@ -143,18 +145,21 @@ public enum CatchGuide {
             self.weather = weather
         }
 
+        var onlyLeaving: Bool { goneNextSeason && season != nil }
         var hasConditions: Bool { region != nil || season != nil || hour != nil || weather != nil }
 
         var labels: [String] {
             [kind.map(\.title),
              habitat.map(CreatureGuide.habitatTitle), region.map(\.title),
-             season.map { $0.rawValue.capitalized }, hour.map { "\($0):00 in game" }, weather.map { $0.rawValue.capitalized }]
+             season.map { $0.rawValue.capitalized }, onlyLeaving ? "Gone after this season" : nil,
+             hour.map { "\($0):00 in game" }, weather.map { $0.rawValue.capitalized }]
                 .compactMap { $0 }
         }
 
         func labels(copy: AdviceLanguage) -> [String] {
             guard copy.usesLocalizedProse else { return labels }
             return [kind?.label(copy: copy), habitat.map(CreatureGuide.habitatTitle), region?.title, season?.cardLabel,
+                    onlyLeaving ? copy.core("Gone after this season") : nil,
                     hour.map { copy.core("%@:00 in game", $0) }, weather?.cardLabel].compactMap { $0 }
         }
 
@@ -203,6 +208,12 @@ public enum CatchGuide {
         public let onlyInAskedWeather: Bool
         /// The creature's own tier. The stars on one catch show its size instead.
         public let rarity: String?
+
+        /// Weather is a player's rarest chance, then the hour.
+        var fleeting: Int {
+            func every(_ limit: String) -> Bool { !spawnRules.isEmpty && spawnRules.allSatisfy { $0[limit]?.array?.isEmpty == false } }
+            return (every("weather") ? 2 : 0) + (every("hours") ? 1 : 0)
+        }
 
         var specialCount: Int {
             [onlyInAskedSeason, onlyAtAskedTime, onlyInAskedWeather].filter { $0 }.count
@@ -386,25 +397,27 @@ public enum CatchGuide {
         return (rows, date.map { "Creatures · Saved reference from \($0.ISO8601Format()). Check catches in game." }, date)
     }
 
+    /// Whether every readable window names its seasons, this one among them and never the next.
+    /// A window that names no season is open all year. One that cannot be read never counts as leaving.
+    static func goneAfter(_ season: CreatureGuide.Season, rules: [CatalogueValue]) -> Bool {
+        let order = CreatureGuide.Season.allCases
+        guard !rules.isEmpty, let place = order.firstIndex(of: season) else { return false }
+        let listed = rules.compactMap { seasonNames($0["seasons"]) }
+        let seasons = Set(listed.joined())
+        return listed.count == rules.count && seasons.contains(season.rawValue)
+            && !seasons.contains(order[(place + 1) % order.count].rawValue)
+    }
+
     /// Creatures listed in this season and in no window of the next one, by kind.
     static func leaving(after season: CreatureGuide.Season, rows: [CatalogueValue], names displayNames: GameNames? = nil,
                         language: GameLanguage = .eng) -> [Kind: [String]] {
-        let order = CreatureGuide.Season.allCases
-        guard let place = order.firstIndex(of: season) else { return [:] }
-        let following = order[(place + 1) % order.count].rawValue
         var names: [Kind: [String]] = [:]
         for row in rows {
-            guard let rules = row["spawn"]?.array, !rules.isEmpty, let kind = row["category"]?.string.flatMap({ categoryKind[$0] }),
+            guard goneAfter(season, rules: row["spawn"]?.array ?? []), let kind = row["category"]?.string.flatMap({ categoryKind[$0] }),
                   let name = row["name"]?["eng"]?.string else { continue }
-            // A window that names no season is open all year. One that cannot be read never counts as leaving.
-            let listed = rules.compactMap { seasonNames($0["seasons"]) }
-            guard listed.count == rules.count else { continue }
-            let seasons = Set(listed.joined())
-            if seasons.contains(season.rawValue), !seasons.contains(following) {
-                let label = displayNames?.playerName(row["id"]?.string, fallback: name)
-                    ?? row["name"]?[language.rawValue]?.string ?? name
-                names[kind, default: []].append(label)
-            }
+            let label = displayNames?.playerName(row["id"]?.string, fallback: name)
+                ?? row["name"]?[language.rawValue]?.string ?? name
+            names[kind, default: []].append(label)
         }
         return names.mapValues { $0.sorted() }
     }
@@ -512,6 +525,7 @@ public enum CatchGuide {
             if let asked = question.kind, kind != asked { continue }
             if let asked = question.habitat, creature["habitat"]?.string != asked { continue }
             let rules = creature["spawn"]?.array ?? []
+            if question.onlyLeaving, let season = question.season, !goneAfter(season, rules: rules) { continue }
             let fit = question.hasConditions ? creatureFit(rules, question) : nil
             let id = creature["id"]?.string ?? ""
             let evidence = joined?.evidence[id] ?? []
@@ -575,8 +589,11 @@ public enum CatchGuide {
                 if (left.fit == .unconfirmed) != (right.fit == .unconfirmed) { return left.fit != .unconfirmed }
                 if left.sellPrice != right.sellPrice { return (left.sellPrice ?? -1) > (right.sellPrice ?? -1) }
             }
-            let a = (left.fit.flatMap { fitOrder[$0] } ?? 0, left.status.flatMap { statusOrder[$0] } ?? 0, -left.specialCount)
-            let b = (right.fit.flatMap { fitOrder[$0] } ?? 0, right.status.flatMap { statusOrder[$0] } ?? 0, -right.specialCount)
+            let leaving = question.onlyLeaving
+            let a = (left.fit.flatMap { fitOrder[$0] } ?? 0, left.status.flatMap { statusOrder[$0] } ?? 0,
+                     leaving ? -left.fleeting : 0, -left.specialCount)
+            let b = (right.fit.flatMap { fitOrder[$0] } ?? 0, right.status.flatMap { statusOrder[$0] } ?? 0,
+                     leaving ? -right.fleeting : 0, -right.specialCount)
             return a != b ? a < b : (left.name, left.id) < (right.name, right.id)
         }
         let page = Array(found.dropFirst(offset).prefix(limit))

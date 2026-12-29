@@ -321,6 +321,15 @@ final class CatchAndGiveTests: XCTestCase {
         await guides.close()
     }
 
+    func testWhatLeavesWithTheSeasonStartsWithWeatherBoundCatches() async throws {
+        let (session, tools) = try await personal()
+        let answer = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"season":"winter","gone_next_season":true}"#)
+        XCTAssertEqual(names(answer, among: fish), ["Snow Beetle", "Tide Crab", "Frost Trout"], answer)
+        XCTAssertTrue(answer.contains("What can I catch · Winter · Gone after this season"), answer)
+        XCTAssertTrue(answer.contains("Matching 3"), answer)
+        await session.close()
+    }
+
     func testWinterFishShowWhereAndWhatOnlyComesInWinter() async throws {
         let (session, tools) = try await personal()
         let answer = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"kind":"fish","season":"winter"}"#)

@@ -15,6 +15,7 @@ enum CatchAndGiveLookup {
             + "(hexia, tafa, starsea) or habitat (river, sea, lake...). Use it for “What can I fish in winter, and where?”, "
             + "“Was kann ich nachts im Fluss angeln?” or “which bugs only come in spring”. Leave out what the player did not say. "
             + "For “Which fish sell for the most tonight?” set kind fish, planet_hour tonight and best_paid_first true. Compare listed one-star prices. "
+            + "For what disappears when a season ends, set season and gone_next_season true. "
             + "For planet_hour, use now, tonight (22) or by day (12). Now uses the open planet’s server or the saved server. Pass game_server if the player named it. Ask for the server only if the tool says it is unknown. Say the returned time, identify unknown season and weather, and keep catches with no listed hour or an unclear window unconfirmed. Without an hour, some rows say they are not out right now. Creatures listed only in the asked season, time or weather "
             + "come first among equally good fits with the same saved status. On a planet, what they already discovered or donated is told apart from what "
             + "is new to them; a creature with no saved mark stays unknown, and Omnidex totals cannot identify one. Set "
@@ -33,6 +34,7 @@ enum CatchAndGiveLookup {
             "habitat": ["type": "string", "description": .string("A catalogue habitat such as " + CreatureGuide.knownHabitats.joined(separator: ", ")
                 + ", or river, sea, high lake.")],
             "best_paid_first": ["type": "boolean"],
+            "gone_next_season": ["type": "boolean"],
             "skip_ones_i_have": ["type": "boolean"],
             "limit": ["type": "integer", "minimum": 1, "maximum": 50],
             "offset": ["type": "integer", "minimum": 0]
@@ -77,12 +79,12 @@ enum CatchAndGiveLookup {
     }
 
     private static let catchFields: Set = ["language", "kind", "season", "planet_hour", "game_server", "weather", "region", "galaxy", "habitat",
-                                           "best_paid_first", "same_spot", "skip_ones_i_have", "limit", "offset"]
+                                           "best_paid_first", "gone_next_season", "same_spot", "skip_ones_i_have", "limit", "offset"]
 
     static func question(_ arguments: [String: Value], plan: PlayGoals? = nil, readings: [PlanetReading] = [],
                          role: PlanetReading.Role? = nil, at now: Date = .now) throws -> CatchGuide.Question {
         guard arguments.keys.allSatisfy({ catchFields.contains($0) }) else {
-            throw MCPError.invalidParams("Use kind, season, planet_hour, weather, region, habitat, best_paid_first, skip_ones_i_have, limit or offset.")
+            throw MCPError.invalidParams("Use kind, season, planet_hour, weather, region, habitat, best_paid_first, gone_next_season, skip_ones_i_have, limit or offset.")
         }
         var question = CatchGuide.Question()
         question.language = try CatalogueLanguage.read(arguments["language"])
@@ -90,6 +92,10 @@ enum CatchAndGiveLookup {
             throw MCPError.invalidParams("Use true or false for best_paid_first.")
         }
         question.bestPaidFirst = paid
+        guard case .bool(let leaving) = arguments["gone_next_season"] ?? .bool(false) else {
+            throw MCPError.invalidParams("Use true or false for gone_next_season.")
+        }
+        question.goneNextSeason = leaving
         guard case .bool(let shared) = arguments["same_spot"] ?? .bool(false) else {
             throw MCPError.invalidParams("Use true or false for same_spot.")
         }

@@ -148,6 +148,10 @@ struct CatchGuideView: View {
                 // How the list is sorted and cut follows the answer, so the answer stays on the first screen.
                 Section {
                     Toggle("Highest sell price first", isOn: $question.bestPaidFirst)
+                    if question.season != nil {
+                        Toggle("Only what leaves after this season", isOn: $question.goneNextSeason)
+                            .accessibilityIdentifier("catch-leaving")
+                    }
                     if scope.role != nil {
                         Toggle("Hide what this planet already has", isOn: $hideMine)
                             .accessibilityIdentifier("catch-hide-mine")
