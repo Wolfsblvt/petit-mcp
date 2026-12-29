@@ -38,6 +38,15 @@ final class GameLanguageTests: XCTestCase {
         XCTAssertEqual(Set(CatalogueReader.languageCodes).count, 14)
     }
 
+    func testSampleNamesTranslateOnlyFictionalNamesAndMatchBothSpellings() {
+        XCTAssertEqual(SampleNames.display("Orchard Friend", language: .deu), "Freundin vom Obstgarten")
+        XCTAssertEqual(SampleNames.display("Wheat", language: .deu), "Wheat")
+        XCTAssertEqual(SampleNames.display("Orchard Friend", language: .eng), "Orchard Friend")
+        XCTAssertTrue(SampleNames.matches("Obstgarten", english: "Orchard Friend", language: .deu))
+        XCTAssertTrue(SampleNames.matches("Orchard", english: "Orchard Friend", language: .deu))
+        XCTAssertFalse(SampleNames.matches("", english: "Orchard Friend", language: .deu))
+    }
+
     private func names() throws -> GameNames {
         let rows = try JSONDecoder().decode([IndexName].self, from: Data(#"""
         [{"id":"crop.1","name":"Mondbeere"},{"id":"recipe.2","name":"Mondkuchen"},

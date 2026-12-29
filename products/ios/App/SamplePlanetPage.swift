@@ -241,10 +241,12 @@ struct SampleGiftAndDish: View {
     /// The gift the Neighbor likes best, said as a player would say it.
     private func giftLine(_ visit: NeighborGuide.Visit) -> String {
         guard let gift = visit.gifts.first(where: { $0.reaction == .loved }) ?? visit.gifts.first else { return "" }
+        let name = SampleNames.display(gameNames.name(gift.id, fallback: gift.title),
+                                       language: GameLanguage(rawValue: gameNames.code) ?? .eng)
         switch gift.reaction {
-        case .loved: return String(localized: "Loves \(gift.title)")
-        case .liked: return String(localized: "Likes \(gift.title)")
-        case .disliked, .conflicting: return "\(gift.title) · \(gift.reaction.reviewTitle)"
+        case .loved: return String(localized: "Loves \(name)")
+        case .liked: return String(localized: "Likes \(name)")
+        case .disliked, .conflicting: return "\(name) · \(gift.reaction.reviewTitle)"
         }
     }
 
@@ -253,7 +255,8 @@ struct SampleGiftAndDish: View {
             NavigationLink {
                 NeighborGiftView(neighbor: visit.neighbor, journal: journal, scope: scope, sample: true, initialVisit: visit)
             } label: {
-                SampleStampedLabel(title: gameNames.name(visit.neighbor.id, fallback: visit.neighbor.title),
+                let name = gameNames.name(visit.neighbor.id, fallback: visit.neighbor.title)
+                SampleStampedLabel(title: SampleNames.display(name, language: GameLanguage(rawValue: gameNames.code) ?? .eng),
                                    detail: giftLine(visit), symbol: GuidePageKind.neighbors.symbol)
             }
             .accessibilityIdentifier("sample-neighbor-gift")
@@ -262,8 +265,11 @@ struct SampleGiftAndDish: View {
             NavigationLink {
                 SampleCookingView(journal: journal, scope: scope, leaveSample: leave)
             } label: {
-                SampleStampedLabel(title: gameNames.recipe(dish),
-                                   detail: gameNames.ingredients(dish).formatted(.list(type: .and).locale(PlayerLanguage.locale)),
+                let language = GameLanguage(rawValue: gameNames.code) ?? .eng
+                let title = SampleNames.display(gameNames.recipe(dish), language: language)
+                let ingredients = gameNames.ingredients(dish).map { SampleNames.display($0, language: language) }
+                SampleStampedLabel(title: title,
+                                   detail: ingredients.formatted(.list(type: .and).locale(PlayerLanguage.locale)),
                                    symbol: GuidePageKind.cooking.symbol)
             }
             .accessibilityIdentifier("sample-dish")
