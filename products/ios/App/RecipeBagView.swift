@@ -13,8 +13,8 @@ struct RecipeIngredientLink: View {
         let packing = agenda.packingGoals
         if scope.role != nil, let goal = packing.first(where: { !$0.packingItems.isEmpty }) {
             let others = packing.filter { $0.id != goal.id }.map(\.id)
-            let label = goal.recipe.map { "Check ingredients for " + gameNames.recipe($0) } ?? "Check this gift in my bag"
-            let combined = agenda.giftGoals.isEmpty ? "Check ingredients for this visit" : "Check my bag for this visit"
+            let label = goal.recipe.map { String(localized: "Check ingredients for \(gameNames.recipe($0))") } ?? String(localized: "Check this gift in my bag")
+            let combined = agenda.giftGoals.isEmpty ? String(localized: "Check ingredients for this visit") : String(localized: "Check my bag for this visit")
             NavigationLink(others.isEmpty ? label : combined) {
                 RecipeBagView(goalID: goal.id, journal: journal, scope: scope,
                               sample: sample, countsChanged: countsChanged, include: others)
@@ -49,7 +49,7 @@ struct RecipeBagPreview: View {
                     }
                     if !preview.choices.isEmpty {
                         ExtraPackingGoals(goals: preview.choices, selection: $extraIDs,
-                                          explanation: "Choose goals for this check. Temporary choices on other screens stay there.")
+                                          explanation: String(localized: "Choose goals for this check. Temporary choices on other screens stay there."))
                     }
                     if !preview.included.isEmpty {
                         Text("One each · \(preview.included.map(gameNames.playerGoal).formatted(.list(type: .and).locale(PlayerLanguage.locale)))").font(.footnote)

@@ -194,7 +194,7 @@ enum CatalogueLookup {
         let player = showPlayer ? PlayerPassage.begin() : nil
         let language = showPlayer ? GameLanguage.selected.rawValue : "eng"
         let table = try await reader.referenceTable("vignettes", language: language, canonicalItems: true)
-        let all = table.vignetteCandidates(in: plan, player: player)
+        let all = table.vignetteCandidates(in: plan, copy: player.map(AdviceLanguage.passage))
         var observed: [String: Set<String>] = [:]
         var unresolved: [String] = []
         for value in observations {

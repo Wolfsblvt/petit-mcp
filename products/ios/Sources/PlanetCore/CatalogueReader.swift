@@ -263,6 +263,9 @@ public actor CatalogueReader {
             if let end { return end.replacingOccurrences(of: "T", with: " ") }
             return continuesUntilClaimed ? "Until claimed · check eligibility" : "End date unknown"
         }
+        public func endingLabel(copy: AdviceLanguage) -> String {
+            end.map(copy.publishedTime) ?? copy.core(endingLabel)
+        }
     }
 
     public struct EventCalendar: Sendable {

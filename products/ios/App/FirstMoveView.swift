@@ -952,10 +952,10 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     @ViewBuilder private func collectionChoice(in saved: Visit) -> some View {
         let usual = saved.plan.collectionFocus ?? .nearestFinish
         if draft.focus != nil {
-            Button("Use usual focus · \(usual.title)") { draft.focus = nil }
+            Button("Use usual focus · \(usual.playerTitle)") { draft.focus = nil }
                 .disabled(updating)
         } else if let other = saved.progress?.alternative(to: usual) {
-            Button("Try \(other.focus.title.lowercased()) · \(CollectionVisit.displayCategory(other.visit.category))") {
+            Button("Try \(other.focus.playerTitle.lowercased()) · \(CollectionVisit.displayCategory(other.visit.category))") {
                 draft.focus = other.focus
             }
             .disabled(updating)
@@ -1941,7 +1941,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                             .accessibilityHidden(true)
                         }
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(board.board.label).font(.caption.weight(.semibold))
+                            Text(board.board.label(copy: .player)).font(.caption.weight(.semibold))
                             if board.recordedToday > 0 {
                                 Text("\(board.checkedToday) of \(board.recordedToday) checked off")
                                     .font(.footnote)

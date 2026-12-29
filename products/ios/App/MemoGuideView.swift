@@ -442,7 +442,7 @@ struct GameEventCalendarView: View {
             Text(event.upcoming(on: day) ? String(localized: "Upcoming · Starts \(start)") : String(localized: "Started \(start)"))
                 .font(.caption).foregroundStyle(.secondary)
             Text(event.title).font(.headline)
-            Text(ending.map { String(localized: "Ends \($0)", locale: PlayerLanguage.locale) } ?? event.endingLabel)
+            Text(ending.map { String(localized: "Ends \($0)", locale: PlayerLanguage.locale) } ?? event.endingLabel(copy: .player))
                 .font(.subheadline.weight(.semibold))
             if let timing = event.supplementalTiming { Text(timing).font(.subheadline) }
             if let reward = event.rewardSummary { Text(reward).font(.subheadline) }
@@ -696,7 +696,7 @@ private struct ReferenceRowsView: View {
                         if playerPlan == nil { Text("Saved bag unavailable. Showing the public reference.").foregroundStyle(.secondary) }
                         else { Text("Counts are dated. Check flexible categories, placement and progress in game.").font(.footnote) }
                     }
-                    let ranked = listing.key == "vignettes" && compareBag ? playerPlan.map { table.vignetteCandidates(in: $0, query: query) } : nil
+                    let ranked = listing.key == "vignettes" && compareBag ? playerPlan.map { table.vignetteCandidates(in: $0, query: query, copy: .player) } : nil
                     let candidates = ranked?.filter { section == nil || $0.match.section == section }
                     let matches = candidates?.map(\.match) ?? table.matches(query: query, section: section)
                     Text("\(matches.count) matching entries").font(.footnote).foregroundStyle(.secondary)
@@ -704,8 +704,8 @@ private struct ReferenceRowsView: View {
                         GuidePaper {
                             Text(match.sectionTitle).font(.caption).foregroundStyle(.secondary)
                             if let candidate = candidates?.first(where: { $0.id == match.id }) {
-                                Text(candidate.summary).font(.headline)
-                                ForEach(candidate.evidence, id: \.self) { Text($0).font(.footnote).foregroundStyle(.secondary) }
+                                Text(candidate.summary(copy: .player)).font(.headline)
+                                ForEach(candidate.playerEvidence, id: \.self) { Text($0).font(.footnote).foregroundStyle(.secondary) }
                             }
                             ForEach(match.fields) { field in
                                 if field.id == match.fields.first?.id {

@@ -61,7 +61,7 @@ struct ScreenshotButton: View {
                     if let target, let journal = target.origin == .planetCard ? cards : files {
                         PlanetInbox(planet: target, journal: journal, shared: shared) { presenting = false }
                     } else {
-                        ScreenshotInbox(scope: .personal, name: "Personal journal", shared: shared) { presenting = false }
+                        ScreenshotInbox(scope: .personal, name: String(localized: "Personal journal"), shared: shared) { presenting = false }
                     }
                 }
                 .modifier(ScreenshotSheetLook(scheme: colorScheme))

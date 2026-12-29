@@ -33,7 +33,7 @@ struct JournalSearchRoute: Codable, Hashable, Sendable {
         let words = text.split(whereSeparator: \.isNewline).first.map { String($0.prefix(90)) }
         let title = page.title.isEmpty ? words : page.title
         if let label = page.ideaLabel { return [label, title].compactMap { $0 }.joined(separator: " · ") }
-        return title ?? "Journal page"
+        return title ?? String(localized: "Journal page")
     }
 }
 
