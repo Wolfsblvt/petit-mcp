@@ -45,9 +45,8 @@ def main() -> None:
         try:
             purse.check()
             typed, dollars = ask(model, words["people"][half], words["scene"].format(situation=situation[language]), args.effort)
-        except (play.SpentUp, play.Declined) as reason:
-            # One missing answer must not throw away the ones already paid for.
-            print(f"no answer · {situation['id']} · {language} · {model} · {reason}")
+        except Exception as reason:  # One missing answer must not throw away the ones already paid for.
+            print(f"no answer · {situation['id']} · {language} · {model} · {type(reason).__name__}")
             return half, None
         purse.pay(f"typed-{args.out.name}-{half}-{situation['id']}-{language}-{model}", model, dollars)
         return half, {"id": situation["id"], "language": language, "model": model, "typed": typed}
