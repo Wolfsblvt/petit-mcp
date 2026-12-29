@@ -285,7 +285,7 @@ The phone makes one HTML file offline. Open it in a browser to read or print it.
 
 <figure>
   <div class="sample-screens">
-    <a href="../images/iphone-first-visit.png"><img src="../images/iphone-first-visit.png" width="216" alt="The Your planet screen shows Today, Ask Sprout, Explore a sample planet, and Market."></a>
+    <a href="../images/iphone-first-visit.png"><img src="../images/iphone-first-visit.png" width="216" alt="The first screen of the app: a small planet at night with a cottage, and the choice between Find my planet, Sample planet and Write a page."></a>
     <a href="../images/iphone-sample-planet.png"><img src="../images/iphone-sample-planet.png" width="216" alt="The sample planet suggests Dishes and offers Discover a dish beneath its count of seven out of eight."></a>
   </div>
   <figcaption>First launch and a sample planet in the iPhone simulator.</figcaption>

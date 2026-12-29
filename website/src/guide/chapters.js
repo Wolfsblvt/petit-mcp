@@ -65,7 +65,7 @@ export const chapters = {
     ["check-the-next-reward", "check-rewards", "Check the next reward"],
   ],
   "privacy.md": [["what-stays-on-your-device", "privacy", "Privacy and data"]],
-  "support.md": [["find-an-answer", "support", "Support"]],
+  "support.md": [["is-this-official-and-is-my-game-account-safe", "support", "Support"]],
 };
 
 // Task order in the website index can differ from the order of the source.
