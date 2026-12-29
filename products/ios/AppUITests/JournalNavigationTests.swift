@@ -4365,21 +4365,23 @@ final class JournalNavigationTests: XCTestCase {
     /// Asking a row that is not laid out yet whether it can be tapped fails the test instead of answering no.
     /// A page that slides in shows its rows before they rest. A tap in that moment lands beside them.
     private func waitUntilStill(_ row: XCUIElement) {
-        guard row.exists else { return }
-        var last = row.frame
+        guard var last = frameIfShown(row) else { return }
         for _ in 0..<10 {
             Thread.sleep(forTimeInterval: 0.2)
-            guard row.exists else { return }
-            let now = row.frame
+            guard let now = frameIfShown(row) else { return }
             if now == last { return }
             last = now
         }
     }
 
+    /// A page that is still loading can drop a row between two questions. Reading its frame would then fail the test.
+    private func frameIfShown(_ row: XCUIElement) -> CGRect? {
+        guard row.exists else { return nil }
+        return try? row.snapshot().frame
+    }
+
     private func canTap(_ row: XCUIElement, in app: XCUIApplication) -> Bool {
-        guard row.exists else { return false }
-        let frame = row.frame
-        guard !frame.isEmpty, app.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) else { return false }
+        guard let frame = frameIfShown(row), !frame.isEmpty, app.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) else { return false }
         return row.isHittable
     }
 
