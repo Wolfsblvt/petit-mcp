@@ -32,6 +32,20 @@ extension PlayerLanguage {
         return spaced
     }
 
+    /// The same moment on the player's own clock. Only a published time that names its zone fixes a moment, and it
+    /// needs no second line where the player's clock already shows it.
+    public static func ownClock(_ published: String, timeZone: TimeZone = .current,
+                                locale: Locale = PlayerLanguage.locale) -> String? {
+        guard let zone = published.range(of: "(Z|[+-][0-9]{2}:[0-9]{2})$", options: .regularExpression),
+              published.contains(":"), let moment = ISO8601DateFormatter().date(from: published) else { return nil }
+        let parts = published[zone].dropFirst().split(separator: ":").compactMap { Int($0) }
+        let seconds = parts.count == 2 ? (parts[0] * 60 + parts[1]) * 60 : 0
+        guard timeZone.secondsFromGMT(for: moment) != (published[zone].hasPrefix("-") ? -seconds : seconds) else { return nil }
+        var style = Date.FormatStyle(locale: locale, timeZone: timeZone).month(.abbreviated).day().hour().minute()
+        style.calendar = Calendar(identifier: .gregorian)
+        return moment.formatted(style)
+    }
+
     /// `+08:00` reads as +8 and `+05:30` stays +5:30. Coordinated universal time needs no number.
     private static func offset(_ published: String) -> String {
         let parts = published.dropFirst().split(separator: ":").compactMap { Int($0) }

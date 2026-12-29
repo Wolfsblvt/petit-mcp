@@ -225,4 +225,16 @@ final class GameLanguageTests: XCTestCase {
             XCTAssertEqual(PlayerLanguage.publishedTime(untouched, locale: german), untouched)
         }
     }
+
+    func testAPublishedTimeWithAZoneAlsoReadsOnThePlayersOwnClock() throws {
+        let german = Locale(identifier: "de_DE")
+        let berlin = try XCTUnwrap(TimeZone(identifier: "Europe/Berlin")), shanghai = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
+        let own = try XCTUnwrap(PlayerLanguage.ownClock("2027-01-03T05:59:59+08:00", timeZone: berlin, locale: german))
+        XCTAssertTrue(own.hasPrefix("2. Jan.") && own.hasSuffix("22:59"), own)
+        XCTAssertNil(PlayerLanguage.ownClock("2027-01-03T05:59:59+08:00", timeZone: shanghai, locale: german))
+        // Without a zone the publisher's clock is unknown, so no moment is claimed.
+        for unzoned in ["2027-01-03T05:59:59", "2027-01-03", "2027-02-22", "To be announced"] {
+            XCTAssertNil(PlayerLanguage.ownClock(unzoned, timeZone: berlin, locale: german), unzoned)
+        }
+    }
 }
