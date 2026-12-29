@@ -1048,6 +1048,101 @@ final class JournalNavigationTests: XCTestCase {
         add(route)
     }
 
+    func testPhotographTodayForNewAndReturningPlayers() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 360
+        let calendar = Calendar(identifier: .gregorian)
+        let now = Date.now
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = calendar
+        formatter.dateFormat = "yyyy-MM-dd"
+        func day(_ offset: Int) -> String {
+            formatter.string(from: calendar.date(byAdding: .day, value: offset, to: now) ?? now)
+        }
+        let birthday = calendar.dateComponents([.month, .day], from: now)
+
+        for german in [false, true] {
+            let app = isolatedPhoneApp()
+            app.launchArguments += ["-AppleLanguages", german ? "(de)" : "(en)",
+                                    "-AppleLocale", german ? "de_DE" : "en_US",
+                                    "-gameLanguage", german ? "deu" : "eng"]
+            if german {
+                app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXL"]
+            }
+            app.launchEnvironment["JOURNAL_TEST_GUIDE_TABLES"] = """
+            {"datasets/events":{"sections":[{"rows":[
+                {"id":"orchard","name":{"eng":"Orchard Post","deu":"Obstgartenpost"},"start":"\(day(-10))","end":"\(day(2))"},
+                {"id":"lanterns","name":{"eng":"Lantern Hunt","deu":"Laternensuche"},"start":"\(day(-10))","end":"\(day(-3))"},
+                {"id":"parade","name":{"eng":"Hill Parade","deu":"Hügelumzug"},"start":"\(day(3))","end":"\(day(4))"}
+            ]}]},
+             "datasets/calendar":{"seasons":[{"start":"\(day(-5))T00:00:00",
+                  "end":"\(day(5))T23:59:59","season":"winter"}],"market":[]},
+             "neighbor":[{"id":"fern","slug":"fern","kind":"neighbor","name":{"eng":"Fern","deu":"Farn"},
+                  "birthday":{"value":{"month":\(birthday.month ?? 1),"day":\(birthday.day ?? 1)}}}],
+             "critter":[{"id":"critter.1","kind":"critter","category":"fish",
+                  "name":{"eng":"Silver fish","deu":"Silberfisch"},"spawn":[{"seasons":["winter"]}]}]}
+            """
+            app.launch()
+
+            let audience = german ? "German, large text" : "English"
+            let event = german ? "Obstgartenpost" : "Orchard Post"
+            let ended = german ? "Laternensuche" : "Lantern Hunt"
+            let today = app.buttons[german ? "Heute" : "Today"].firstMatch
+            XCTAssertTrue(today.waitForExistence(timeout: 12), app.debugDescription)
+            today.tap()
+            let lead = app.descendants(matching: .any)["today-public-lead"].firstMatch
+            XCTAssertTrue(lead.waitForExistence(timeout: 12), app.debugDescription)
+            XCTAssertTrue(lead.label.contains(event), lead.label)
+            XCTAssertTrue(app.descendants(matching: .any)["today-public-catch"].firstMatch.waitForExistence(timeout: 12))
+            XCTAssertFalse(app.descendants(matching: .any)["compact-visit-sources"].firstMatch.exists)
+            photographGuidePage("Today · new player · \(audience)")
+            lead.tap()
+            XCTAssertTrue(app.navigationBars[german ? "Veranstaltungsfristen" : "Event deadlines"].waitForExistence(timeout: 10))
+            XCTAssertTrue(app.staticTexts[event].firstMatch.waitForExistence(timeout: 10))
+            goBack(in: app)
+
+            let away = app.buttons["today-away"].firstMatch
+            revealVisitRow(away, in: app)
+            away.tap()
+            XCTAssertTrue(app.datePickers["today-away-date"].waitForExistence(timeout: 10))
+            photographGuidePage("Today · first step after two weeks · \(audience)")
+            let oldEvent = app.descendants(matching: .any)["today-public-lanterns"].firstMatch
+            for _ in 0..<4 where !oldEvent.isHittable { app.swipeUp() }
+            XCTAssertTrue(oldEvent.label.contains(ended), app.debugDescription)
+            photographGuidePage("Today · what ended · \(audience)")
+            app.buttons[german ? "Fertig" : "Done"].firstMatch.tap()
+
+            let ask = app.buttons[german ? "Sprout fragen" : "Ask Sprout"].firstMatch
+            XCTAssertTrue(ask.waitForExistence(timeout: 10))
+            ask.tap()
+            let offline = app.buttons[german ? "Meinen nächsten Schritt offline planen" : "Plan my next move offline"].firstMatch
+            XCTAssertTrue(offline.waitForExistence(timeout: 10), app.debugDescription)
+            offline.tap()
+            let answer = app.staticTexts["journal-answer-text"]
+            for _ in 0..<4 where !answer.isHittable { app.swipeUp() }
+            XCTAssertTrue(answer.label.contains(event), app.debugDescription)
+            XCTAssertFalse(answer.label.contains("two task boards"))
+            photographGuidePage("Offline Ask · public first move · \(audience)")
+            app.buttons[german ? "Antwort schließen" : "Close answer"].firstMatch.tap()
+            goBack(in: app)
+
+            let addGoal = app.buttons["first-move-add-goal"].firstMatch
+            revealVisitRow(addGoal, in: app, towardStart: true)
+            addGoal.tap()
+            let title = app.textFields[german ? "Name des Ziels" : "Goal title"].firstMatch
+            XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription)
+            let goal = german ? "Obst pflücken" : "Pick orchard fruit"
+            title.tap()
+            title.typeText(goal)
+            app.buttons[german ? "Speichern" : "Save"].firstMatch.tap()
+            revealVisitRow(app.staticTexts[goal].firstMatch, in: app, towardStart: true)
+            XCTAssertFalse(lead.exists)
+            photographGuidePage("Today · saved goal leads · \(audience)")
+            app.terminate()
+        }
+    }
+
     func testTodaySparseEvidenceComposition() throws {
         continueAfterFailure = false
         let app = isolatedPlayPlanApp()

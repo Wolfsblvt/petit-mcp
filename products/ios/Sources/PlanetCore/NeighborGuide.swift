@@ -6,7 +6,7 @@ public struct NeighborGuide: Sendable {
     public static let saved = NeighborGuide(reader: .saved)
     let reader: CatalogueReader
     public init(session: URLSession = .shared) { reader = CatalogueReader(session: session) }
-    private init(reader: CatalogueReader) { self.reader = reader }
+    init(reader: CatalogueReader) { self.reader = reader }
 
     public struct Neighbor: Decodable, Identifiable, Sendable {
         public let id, slug: String
@@ -443,10 +443,15 @@ public struct NeighborGuide: Sendable {
 
     /// Fetch the same public table for every planet. Matching and dates stay on the phone.
     public func birthdays(language: String = "eng") async throws -> BirthdayCalendar {
-        var table = try await reader.read(BirthdayCalendar.self, path: "neighbor", route: "neighbor-list",
-                                          params: [], language: language, publicGuide: true)
+        try await birthdayReading(language: language).calendar
+    }
+
+    func birthdayReading(language: String) async throws -> (calendar: BirthdayCalendar, savedAt: Date?) {
+        let reading = try await reader.wholeTable(BirthdayCalendar.self, path: "neighbor", route: "neighbor-list",
+                                                  language: language)
+        var table = reading.table
         table.language = language
-        return table
+        return (table, reading.savedAt)
     }
 
     func bondGuide() async throws -> ReferenceTable { try await reader.referenceTable("bond-levels") }

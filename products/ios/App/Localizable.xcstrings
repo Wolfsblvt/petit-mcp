@@ -44009,6 +44009,105 @@
         }
       }
     },
+    "I’ve been away": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich war eine Weile weg"
+          }
+        }
+      }
+    },
+    "Checking what’s on today…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was steht heute an? Wird geprüft …"
+          }
+        }
+      }
+    },
+    "Last time I played": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt gespielt"
+          }
+        }
+      }
+    },
+    "First in the game": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das kannst du zuerst tun"
+          }
+        }
+      }
+    },
+    "Ended while you were away": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorbei, während du weg warst"
+          }
+        }
+      }
+    },
+    "No endings listed since that day.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seit diesem Tag sind keine beendeten Events verzeichnet."
+          }
+        }
+      }
+    },
+    "Still open": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch offen"
+          }
+        }
+      }
+    },
+    "No open events listed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es sind keine laufenden Events verzeichnet."
+          }
+        }
+      }
+    },
+    "You’re offline. You can still use what’s saved on this phone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du bist offline. Was auf diesem Handy gespeichert ist, bleibt verfügbar."
+          }
+        }
+      }
+    },
     "Water it in every growth stage.": {
       "extractionState": "manual",
       "localizations": {

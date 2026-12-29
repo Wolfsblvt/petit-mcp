@@ -1,4 +1,5 @@
 import Combine
+import Network
 import PlanetCore
 import PlanetTools
 import SwiftUI
@@ -465,6 +466,9 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     @State private var revealedStepID: UUID?
     @State private var stepFailed = false
     @State private var visitClock = Date.now
+    @State private var publicBrief: TodayBrief?
+    @State private var showingCatchUp = false
+    @State private var noConnection = false
     @State private var leavingSample: FirstMoveView.SampleExit?
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -475,6 +479,13 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     }
 
     private var compactVisit: Bool { inBook || sample }
+
+    private func leadsWithPublicBrief(_ visit: Visit, agenda: PlayAgenda?) -> Bool {
+        guard !sample, visit.scope.role == nil, !visit.plan.goals.contains(where: \.isOpen),
+              visit.plan.checklist?.advice() == nil, agenda?.personalSteps.isEmpty == true,
+              visit.plan.watches.isEmpty, draft.minutes != "0" else { return false }
+        return true
+    }
 
     private func playerTitle(_ goal: PlayGoal) -> String {
         if sample {
@@ -541,6 +552,8 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                         .font(.subheadline)
                     Button(action: route) { OrbitHomeAction(title: String(localized: "See today’s route"), prominent: true) }
                         .buttonStyle(.plain)
+                } else if leadsWithPublicBrief(saved, agenda: agenda) {
+                    publicBriefRows(scope: saved.scope, lead: true)
                 } else {
                     Text("Make this visit your own").font(.system(.title3, design: .rounded, weight: .bold))
                     Text("No saved goal fits this visit yet.").font(.subheadline)
@@ -571,6 +584,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     /// steps aside. This follows the order of the lead's own cases in `visitLead`; change the two together.
     private func leadOffersNewGoal(at now: Date, agenda: PlayAgenda?) -> Bool {
         guard showVisitLead, let saved, draft.minutes != "0", validMinutes(draft.minutes) else { return false }
+        if leadsWithPublicBrief(saved, agenda: agenda) { return false }
         if saved.scope == .personal, let agenda, let shop,
            saved.plan.watches.contains(where: { $0.evaluate(shop, at: now).reached }),
            shop.watchLead(at: now, minutes: Int(draft.minutes) ?? saved.plan.minutes,
@@ -1104,6 +1118,10 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     if let suggestion {
                         collectionReading(suggestion, focus: focus, leading: leading && wanted == nil)
                     }
+                    if advice.needsPublicBrief, lead == nil, !sample,
+                       !(showVisitLead && leadsWithPublicBrief(saved, agenda: agenda)) {
+                        publicBriefRows(scope: saved.scope, lead: false)
+                    }
                     ForEach(Array(advice.followUps.enumerated()), id: \.offset) { index, line in
                         let leads = index == 0 && leading && wanted == nil && suggestion == nil
                         Text(line).font(leads ? .headline : .body)
@@ -1153,7 +1171,9 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                             DailyGuideView(journal: goals, scope: saved.scope, sample: sample, sharedOnly: true)
                         }
                     }
-                    NavigationLink("Check event deadlines") { GameEventCalendarView() }
+                    if sample || (!advice.needsPublicBrief && !leadsWithPublicBrief(saved, agenda: agenda)) {
+                        NavigationLink("Check event deadlines") { GameEventCalendarView() }
+                    }
                     if lead == nil { priceTargets(saved, at: now, lead: nil) }
                     if let firstPackingID, agenda.keptForLater.first?.id == firstPackingID {
                         RecipeIngredientLink(agenda: agenda, journal: goals, scope: saved.scope, sample: sample) {
@@ -1302,7 +1322,8 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         Group {
             if inBook || sample {
                 GeometryReader { book in
-                    if book.size.width >= 490 && !dynamicTypeSize.isAccessibilitySize {
+                    if book.size.width >= 490 && !dynamicTypeSize.isAccessibilitySize,
+                       saved.map({ !leadsWithPublicBrief($0, agenda: currentAgenda) }) == true {
                         HStack(alignment: .top, spacing: 10) {
                             routeList(at: now, visit: visit, agenda: currentAgenda, wide: true)
                             .frame(width: book.size.width * 0.55)
@@ -1335,6 +1356,23 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
             try? await Task.sleep(for: .seconds(max(0, nextUpdate.timeIntervalSinceNow)))
             guard !Task.isCancelled else { return }
             visitClock = Date.now
+        }
+        .task(id: [ReminderOccasion.dayText(now), gameNames.code, String(phase == .active)]) {
+            guard !sample, phase == .active else { return }
+            let reading = await TodayBrief.load(language: gameNames.language, at: now) { events in
+                if !Task.isCancelled, publicBrief == nil { publicBrief = events }
+            }
+            if !Task.isCancelled { publicBrief = reading }
+        }
+        .task {
+            guard inBook, !sample else { return }
+            let monitor = NWPathMonitor()
+            defer { monitor.cancel() }
+            let connection = AsyncStream<Bool>(bufferingPolicy: .bufferingNewest(1)) { updates in
+                monitor.pathUpdateHandler = { path in updates.yield(path.status == .unsatisfied) }
+                monitor.start(queue: .global(qos: .utility))
+            }
+            for await offline in connection { noConnection = offline }
         }
         .toolbar {
             if showRoomChrome, !inBook, let saved {
@@ -1397,6 +1435,17 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 }
                 .navigationTitle("A step of your own")
                 .navigationBarTitleDisplayMode(.inline)
+            }
+        }
+        .sheet(isPresented: $showingCatchUp) {
+            NavigationStack {
+                TodayCatchUp(brief: publicBrief, now: now, goals: goals, scope: saved?.scope ?? .personal,
+                             noConnection: noConnection)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Done") { showingCatchUp = false }
+                        }
+                    }
             }
         }
         .sheet(isPresented: $readingShop) {
@@ -1503,6 +1552,11 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) { scroll.scrollTo("today-route", anchor: .top) }
                     }
                 }
+                if noConnection {
+                    Text("You’re offline. You can still use what’s saved on this phone.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                }
                 if inBook {
                     let planActions = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
                         : AnyLayout(HStackLayout(spacing: 8))
@@ -1566,6 +1620,9 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 .listRowInsets(EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12))
                     .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 suggestions(at: now, visit: visit, agenda: agenda, wide: wide)
+                if inBook, !sample, let saved, !(showVisitLead && leadsWithPublicBrief(saved, agenda: agenda)) {
+                    awayButton.listRowBackground(Color.clear).listRowSeparator(.hidden)
+                }
                 if !wide, let saved {
                     if inBook && !sample {
                         ScreenshotButton(scope: saved.scope, name: saved.readings.first?.planetName,
@@ -1609,7 +1666,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     }
 
     @ViewBuilder private func compactVisitSources(at now: Date) -> some View {
-        if let saved {
+        if let saved, saved.scope.role != nil || !saved.readings.isEmpty || showsMarket(for: saved) {
             glassPanel {
                 let layout = dynamicTypeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
@@ -1633,6 +1690,32 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 if let cardCheckMessage { Text(cardCheckMessage).font(.footnote) }
             }
             .listRowBackground(Color.clear).listRowSeparator(.hidden)
+        }
+    }
+
+    private var awayButton: some View {
+        Button("I’ve been away") { showingCatchUp = true }
+            .buttonStyle(VisitOutlineButtonStyle())
+            .accessibilityIdentifier("today-away")
+    }
+
+    @ViewBuilder private func publicBriefRows(scope: PlayGoalScope, lead: Bool) -> some View {
+        if let publicBrief {
+            let rows = publicBrief.rows()
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(rows) { row in
+                    TodayBriefLink(row: row, goals: goals, scope: scope, lead: lead && row.id == rows.first?.id)
+                }
+                if !noConnection, let status = publicBrief.status() {
+                    Text(status).font(.footnote).foregroundStyle(.secondary)
+                }
+                if lead && inBook { awayButton }
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 4) {
+                ProgressView("Checking what’s on today…")
+                if lead && inBook { awayButton }
+            }
         }
     }
 
@@ -1875,6 +1958,10 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
             } else {
                 planetReading
             }
+            if saved.scope.role == nil, saved.readings.isEmpty, !showsMarket(for: saved), let openReadingStatus {
+                readingStatusButton(openReadingStatus)
+                    .listRowBackground(Color.clear).listRowSeparator(.hidden)
+            }
             if shop != nil { marketReading(at: now) }
             if hasBagCounts { bagGap(for: saved) }
         }
@@ -2010,6 +2097,94 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 }
             } catch { changeFailed = true }
         }
+    }
+}
+
+/// The public rows use the same destinations from the Today lead and the dated catch-up.
+private struct TodayBriefLink: View {
+    let row: TodayBrief.Row
+    let goals: PlayGoalJournal
+    let scope: PlayGoalScope
+    var lead = false
+
+    var body: some View {
+        NavigationLink {
+            switch row.destination {
+            case .events(let day, let eventID):
+                GameEventCalendarView(publishedDay: day, focusedEventID: eventID)
+            case .birthdays(let name):
+                PublicBirthdaysView(initialName: name)
+            case .catches(let season):
+                CatchGuideView(journal: goals, scope: scope, sample: false, question: .init(season: season))
+            }
+        } label: {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(row.title).font(lead ? .title3.weight(.bold) : .body.weight(.semibold))
+                    if let detail = row.detail {
+                        Text(detail).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.caption).accessibilityHidden(true)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(lead ? "today-public-lead" : "today-public-\(row.id)")
+    }
+}
+
+/// Dating the visit changes only this reading of the calendar.
+private struct TodayCatchUp: View {
+    let brief: TodayBrief?
+    let now: Date
+    let goals: PlayGoalJournal
+    let scope: PlayGoalScope
+    let noConnection: Bool
+    @State private var since: Date
+
+    init(brief: TodayBrief?, now: Date, goals: PlayGoalJournal, scope: PlayGoalScope, noConnection: Bool) {
+        self.brief = brief
+        self.now = now
+        self.goals = goals
+        self.scope = scope
+        self.noConnection = noConnection
+        _since = State(initialValue: Calendar.current.date(byAdding: .day, value: -14, to: now) ?? now)
+    }
+
+    var body: some View {
+        List {
+            DatePicker("Last time I played", selection: $since, in: ...now, displayedComponents: .date)
+                .accessibilityIdentifier("today-away-date")
+            if noConnection {
+                Text("You’re offline. You can still use what’s saved on this phone.").font(.footnote).foregroundStyle(.secondary)
+            }
+            if let brief {
+                let recap = brief.returning(since: since)
+                Section("First in the game") {
+                    TodayBriefLink(row: recap.first, goals: goals, scope: scope, lead: true)
+                    if !noConnection, let status = brief.status() { Text(status).font(.footnote).foregroundStyle(.secondary) }
+                }
+                if recap.readEvents {
+                    Section("Ended while you were away") {
+                        if recap.ended.isEmpty { Text("No endings listed since that day.") }
+                        ForEach(recap.ended) { TodayBriefLink(row: $0, goals: goals, scope: scope) }
+                    }
+                    Section("Still open") {
+                        if recap.open.isEmpty { Text("No open events listed.") }
+                        ForEach(recap.open) { TodayBriefLink(row: $0, goals: goals, scope: scope) }
+                    }
+                }
+            } else {
+                ProgressView("Checking what’s on today…")
+            }
+        }
+        .navigationTitle("I’ve been away")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
