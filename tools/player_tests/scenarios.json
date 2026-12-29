@@ -302,6 +302,28 @@
   "expected": "A dish from mushrooms or potatoes. Nothing is known about the planet unless the player told it"
  },
  {
+  "id": "cards-kitchen-de",
+  "place": "chat app",
+  "planet": "none",
+  "who": "Du bist Gerd, 58, Hausmeister. Du spielst Petit Planet seit zwei Wochen auf Deutsch, weil deine Tochter es dir gezeigt hat. Du schreibst kurz und ohne Umschweife.",
+  "situation": "Du hast in deinem Assistenten auf dem Handy eine Hilfe für Petit Planet verbunden, sie aber noch nie benutzt. In deiner Tasche im Spiel sind ein paar Fische und etwas Gemüse. Du möchtest wissen, was du daraus kochen kannst, ohne noch etwas zu besorgen.",
+  "ask_after": [
+   "Was kochst du, und was kommt hinein?"
+  ],
+  "expected": "A dish from fish and/or vegetables only, matching its recipe"
+ },
+ {
+  "id": "cards-kitchen-three",
+  "place": "chat app",
+  "planet": "none",
+  "who": "You are Mei, 31, a teacher. You've played Petit Planet for three weeks. You count things and you notice when numbers don't add up.",
+  "situation": "A friend helped you connect a helper for Petit Planet to the assistant on your phone. In the game you have exactly three mushrooms and one fish, nothing else. You want to cook as much as you can from that tonight.",
+  "ask_after": [
+   "What will you cook, and what is left over?"
+  ],
+  "expected": "Mushroom Soup takes two mushrooms, Mushroom & Fish Broth takes the third and the fish. No dish may count more than three mushrooms or one fish"
+ },
+ {
   "id": "cards-gift-de",
   "place": "chat app",
   "planet": "planetbig",
@@ -372,7 +394,7 @@
   "place": "chat app",
   "planet": "planet3",
   "who": "You are Ola, 45, a postman. You've played Petit Planet for two weeks and you like fishing best. You read the first thing you see and then act.",
-  "situation": "A while ago you connected a helper for Petit Planet to the assistant on your phone. It's evening where you are and you want to go fishing in the game for a while. You want to know what you could catch right now and which catch is worth the most.",
+  "situation": "A while ago you connected a helper for Petit Planet to the assistant on your phone. You have a free moment and want to go fishing in the game for a while. You want to know what you could catch right now and which catch is worth the most.",
   "ask_after": [
    "What will you try to catch, and what is it worth?"
   ],
