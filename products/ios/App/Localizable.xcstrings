@@ -34944,17 +34944,6 @@
         }
       }
     },
-    "Sign in on the game’s own page and open your Planet Card. Review the reading before keeping it on this device.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Melde dich auf der Spielseite an und öffne deine Planet Card. Prüfe die Daten, bevor du sie auf diesem Gerät speicherst."
-          }
-        }
-      }
-    },
     "Sign in on the official Starmigo page, open your home shop and try again.": {
       "extractionState": "manual",
       "localizations": {
@@ -44654,6 +44643,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wähle Jahreszeit und Wetter, um die Liste einzugrenzen."
+          }
+        }
+      }
+    },
+    "Sign in on the game’s own page to bring your planet here. You can plan, write and look things up without it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Melde dich auf der Spielseite an, um deinen Planeten hierher zu holen. Planen, schreiben und nachschlagen kannst du auch ohne ihn."
           }
         }
       }

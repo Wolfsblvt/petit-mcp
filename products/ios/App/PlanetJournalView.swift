@@ -1903,7 +1903,7 @@ struct PlanetJournalView: View {
                         Text("Which little world is yours?")
                             .font(.headline)
                             .accessibilityAddTraits(.isHeader)
-                        Text("Sign in on the game’s own page and open your Planet Card. Review the reading before keeping it on this device.")
+                        Text("Sign in on the game’s own page to bring your planet here. You can plan, write and look things up without it.")
                             .font(.subheadline)
                         Button(action: openPlanetCard) {
                             OrbitHomeAction(title: String(localized: "Find my planet"), symbol: "link", prominent: !reviewingPicture)
