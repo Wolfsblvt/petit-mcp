@@ -2143,7 +2143,10 @@ struct WriteMemoryPage: View {
                     }
                     Section {
                         Toggle("Just for you", isOn: $privatePage)
-                    } footer: { Text("Private pages stay in your book and are excluded from future assistant searches.") }
+                    } footer: {
+                        Text(privatePage ? String(localized: "This page is kept on this device, and other players can’t see it. Sprout, the helper under Ask, won’t read it.")
+                             : String(localized: "This page is kept on this device, and other players can’t see it. Sprout, the helper under Ask, can read it to answer your questions, also through an online model if you connect one. Turn this on to keep the page from Sprout."))
+                    }
                     if let problem { Text(problem) }
                     if draftFailure {
                         Text("Couldn’t update the draft. Keep this page open and check available space or changes in another window.")
