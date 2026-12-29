@@ -973,7 +973,7 @@ private struct CookingFilters: View {
         TextField("Chef Level (optional)", text: $level).keyboardType(.numberPad).focused(editing, equals: .level)
         Picker("Cookware", selection: $station) {
             Text("Any").tag("")
-            ForEach(["Cooking Pot", "Oven", "Blender"], id: \.self) { Text($0).tag($0) }
+            ForEach(MemoGuide.Appliance.allCases, id: \.self) { Text($0.name(in: gameNames.language)).tag($0.rawValue) }
         }
         NavigationLink {
             CookingIngredientPicker(sample: sample, selection: $ingredient)

@@ -12,7 +12,7 @@ from unittest.mock import ANY, patch
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from petit_mcp import catalogue, cooking_progress, server
+from petit_mcp import catalogue, cooking_progress, recipes, server
 from petit_mcp.journal import Journal
 from petit_mcp.transfer import export_player, restore_player
 
@@ -71,6 +71,16 @@ async def seed_paged_cooking(call, role, observed_at):
 
 
 class CookingProgressJourney(unittest.IsolatedAsyncioTestCase):
+    def test_an_appliance_report_counts_in_every_game_language(self):
+        report = {"report_id": "kitchen", "observed_at": STAMP, "source": "player_report",
+                  "cookware": ["Kochtopf"], "locked_cookware": ["Oven", "Blender"]}
+        cookware = cooking_progress.report_view([report], None)["cookware"]
+        for appliance, names in recipes.COOKWARE_NAMES.items():
+            for language, name in names.items():
+                with self.subTest(appliance, language=language):
+                    self.assertEqual(cookware[recipes.cookware_key(name)]["value"], "available" if appliance == "cooking pot" else "locked")
+        self.assertEqual(recipes.cookware_key("Máy Ép\\nTrái Cây"), "blender")
+
     def test_unknown_game_day_retains_dated_cap_without_applying_it(self):
         report = cooking_progress.CookingReport.model_validate({**REPORT, "game_day": None})
         view = cooking_progress.report_view([json.loads(report.model_dump_json(exclude_none=True))], "day-two")

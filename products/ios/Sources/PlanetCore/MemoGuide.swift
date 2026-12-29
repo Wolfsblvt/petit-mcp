@@ -64,11 +64,20 @@ public struct MemoGuide: Decodable, Sendable {
 
     // The game names and everyday aliases match the server's cookware lookup.
     // Match the player's language only: "four potatoes" in English is not an oven.
-    private enum Appliance: CaseIterable {
-        case blender, oven
+    public enum Appliance: String, CaseIterable, Sendable {
+        case pot = "Cooking Pot", blender = "Blender", oven = "Oven"
 
-        var memo: String {
+        /// Name an appliance the same way whether a report or a recipe calls it Oven or Ofen.
+        static func key(_ name: String) -> String {
+            // The Vietnamese catalogue writes a line break inside its blender's name.
+            let said = MemoGuide.key(name.replacingOccurrences(of: "\\n", with: " "))
+            return allCases.first { $0.names.values.contains { MemoGuide.key($0) == said } }?.rawValue.lowercased() ?? said
+        }
+
+        /// A new planet already has the pot. The other two come with a Memo.
+        var memo: String? {
             switch self {
+            case .pot: nil
             case .blender: "More New Kitchen Appliances"
             case .oven: "Try Out New Kitchen Appliances"
             }
@@ -76,6 +85,12 @@ public struct MemoGuide: Decodable, Sendable {
 
         var names: [GameLanguage: String] {
             switch self {
+            case .pot: [
+            .eng: "Cooking Pot", .deu: "Kochtopf", .fra: "Casserole", .spa: "Olla",
+            .por: "Panela", .ita: "Pentola", .rus: "Кастрюля", .tur: "Pişirme Tenceresi",
+            .vie: "Nồi", .tha: "หม้อปรุงอาหาร", .jpn: "鍋", .kor: "냄비",
+            .chs: "煮锅", .cht: "煮鍋"
+            ]
             case .blender: [
             .eng: "Blender", .deu: "Entsafter", .fra: "Mixeur", .spa: "Licuadora",
             .por: "Liquidificador", .ita: "Frullatore", .rus: "Блендер", .tur: "Blender",
@@ -91,12 +106,16 @@ public struct MemoGuide: Decodable, Sendable {
             }
         }
 
-        func name(in language: GameLanguage) -> String { names[language] ?? names[.eng]! }
+        public func name(in language: GameLanguage) -> String { names[language] ?? names[.eng]! }
 
         func matches(_ query: String, language: GameLanguage) -> Bool {
             let local = MemoGuide.key(name(in: language))
             if [.tha, .jpn, .kor, .chs, .cht].contains(language), query.contains(local) { return true }
-            let aliases = self == .blender ? ["mixer", "juicer"] : ["backofen"]
+            let aliases: [String] = switch self {
+            case .pot: []
+            case .blender: ["mixer", "juicer"]
+            case .oven: ["backofen"]
+            }
             let words = aliases + [local, MemoGuide.key(name(in: .eng))]
             return words.contains { word in
                 let pattern = #"(?<!\w)"# + NSRegularExpression.escapedPattern(for: word) + #"s?(?!\w)"#
@@ -108,26 +127,29 @@ public struct MemoGuide: Decodable, Sendable {
     static func applianceMemo(for station: String?, language: String = "eng") -> String? {
         guard let station else { return nil }
         let code = GameLanguage(rawValue: language) ?? .eng
-        return Appliance.allCases.first { $0.matches(key(station), language: code) }?.memo
+        return Appliance.allCases.first { $0.memo != nil && $0.matches(key(station), language: code) }?.memo
     }
 
-    private static func appliances(in query: String, language: GameLanguage) -> [Appliance] {
+    private static func appliances(in query: String, language: GameLanguage) -> [(name: String, memo: String)] {
         let said = key(query)
-        return Appliance.allCases.filter { $0.matches(said, language: language) }
+        return Appliance.allCases.compactMap { appliance in
+            guard let memo = appliance.memo, appliance.matches(said, language: language) else { return nil }
+            return (appliance.name(in: language), memo)
+        }
     }
 
     /// Keep a useful answer even when the public quest table is unavailable.
     public static func applianceClues(in query: String, language: GameLanguage = .eng, copy: AdviceLanguage = .tool) -> [String] {
         appliances(in: query, language: language).map {
             copy.core("%@ · Talk to Mobai. Check the Memo “%@” for your current stage.\nhttps://miracleparade.com/data/quests",
-                      $0.name(in: language), $0.memo)
+                      $0.name, $0.memo)
         }
     }
 
     public static func applianceClues(in query: String, language: GameLanguage, passage: PlayerPassage) -> [String] {
         appliances(in: query, language: language).map {
             passage.core("%@ · Talk to Mobai. Check the Memo “%@” for your current stage.\nhttps://miracleparade.com/data/quests",
-                         $0.name(in: language), $0.memo)
+                         $0.name, $0.memo)
         }
     }
 
@@ -172,7 +194,7 @@ public struct MemoGuide: Decodable, Sendable {
         return Self.appliances(in: query, language: code).map { appliance in
             let titles = rows.filter { Self.key($0.title) == Self.key(appliance.memo) }.map { $0.title(in: language) }
             let title = titles.isEmpty ? appliance.memo : titles.joined(separator: "” or “")
-            return (appliance.name(in: code), title)
+            return (appliance.name, title)
         }
     }
 

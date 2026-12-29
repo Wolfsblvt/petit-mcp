@@ -4,7 +4,7 @@ import asyncio
 from collections import Counter
 from datetime import UTC, datetime
 
-from . import catalogue, catching, cooking_progress, cooking_value, farming, galaxy, harvest, ingredient_groups, neighbors, recipe_book, redeem_codes, spare, starting
+from . import catalogue, catching, cooking_progress, cooking_value, farming, galaxy, harvest, ingredient_groups, neighbors, recipe_book, recipes, redeem_codes, spare, starting
 from .ingredients import PlanetRole, compare_stock
 from .visits import GiftReports
 
@@ -145,7 +145,7 @@ def cooking(bag: spare.Allocation, stock: dict, items: dict, table: dict, states
         station = catalogue.localized(dish.get("cookware"), "eng")
         if level and type(required) is int and required > level:
             continue
-        if cooking_progress.cookware_check(station, view["cookware"].get(catalogue.name_key(station))):
+        if cooking_progress.cookware_check(station, view["cookware"].get(recipes.cookware_key(station))):
             continue
         allocation = compare_stock(slots, bag.spare)
         if allocation["status"] != "covered_by_recorded_counts":

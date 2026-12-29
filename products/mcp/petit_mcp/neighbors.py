@@ -579,7 +579,7 @@ async def _compare_gift_dishes(candidates, records, role, language, gift_times, 
 def _check_cookware(dishes, cookware):
     for dish in dishes:
         station = dish.get("cookware")
-        evidence = (cookware or {}).get(catalogue.name_key(station))
+        evidence = (cookware or {}).get(recipes.cookware_key(station))
         if evidence is not None:
             dish["cookware_evidence"] = evidence
         if action := cooking_progress.cookware_check(station, evidence):
@@ -1258,7 +1258,7 @@ async def liked_dish_suggestion(stop: dict, corpus_items: dict, states: dict, ba
         for slot in comparison["slots"]:
             used.update(slot["use"])
         station = detail.get("station")
-        evidence = (cookware or {}).get(catalogue.name_key(station))
+        evidence = (cookware or {}).get(recipes.cookware_key(station))
         cookware_action = cooking_progress.cookware_check(station, evidence)
         grades = [slot["label"] for slot in requirements if slot.get("grade") and slot.get("options_partial") is not False]
         status = ("check_cookware" if cookware_action else "check_recent_gifts" if recounts
@@ -1408,7 +1408,7 @@ async def cook_round(options, packing, bag, descriptions, reports, reserves, sta
                                if option["id"] in bag and option["id"] not in counts})
             status = comparison["status"]
             station = detail.get("station")
-            evidence = (cookware or {}).get(catalogue.name_key(station))
+            evidence = (cookware or {}).get(recipes.cookware_key(station))
             cookware_action = cooking_progress.cookware_check(station, evidence)
             if cookware_action and status == "covered_by_recorded_counts":
                 status = "check_cookware"

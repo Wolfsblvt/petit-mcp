@@ -97,12 +97,12 @@ struct CookingReadings {
 
     /// An omitted appliance in a partial report supplies no new evidence about it.
     var cookware: [String: Fact<CookwareStatus>] {
-        let names = Set(dated.flatMap { ($0.report.cookware ?? []) + ($0.report.lockedCookware ?? []) }.map { $0.lowercased() })
+        let names = Set(dated.flatMap { ($0.report.cookware ?? []) + ($0.report.lockedCookware ?? []) }.map(MemoGuide.Appliance.key))
         var facts: [String: Fact<CookwareStatus>] = [:]
         for name in names {
             facts[name] = fact { report in
-                let available = report.cookware?.contains { $0.lowercased() == name } == true
-                let locked = report.lockedCookware?.contains { $0.lowercased() == name } == true
+                let available = report.cookware?.contains { MemoGuide.Appliance.key($0) == name } == true
+                let locked = report.lockedCookware?.contains { MemoGuide.Appliance.key($0) == name } == true
                 switch (available, locked) {
                 case (true, true): return .conflicting
                 case (true, false): return .available
@@ -114,7 +114,7 @@ struct CookingReadings {
         // A future-only reading is a reason to check this appliance, never an unlock.
         for (report, date) in future.sorted(by: { $0.date < $1.date }) {
             for appliance in (report.cookware ?? []) + (report.lockedCookware ?? []) {
-                let name = appliance.lowercased()
+                let name = MemoGuide.Appliance.key(appliance)
                 if facts[name] == nil {
                     facts[name] = Fact(value: .pending, date: date, IDs: [report.reportID])
                 }
@@ -124,7 +124,7 @@ struct CookingReadings {
     }
 
     static func cookwareCheck(for station: String?, in evidence: [String: Fact<CookwareStatus>], copy: AdviceLanguage = .tool) -> String? {
-        guard let station, let fact = evidence[station.lowercased()], fact.value != .available else { return nil }
+        guard let station, let fact = evidence[MemoGuide.Appliance.key(station)], fact.value != .available else { return nil }
         let action = fact.value == .locked ? copy.core("Unlock the %@ before cooking.", station) : copy.core("Check the %@ in game before cooking.", station)
         return action + " " + fact.line("Cookware", copy: copy)
     }
@@ -280,7 +280,7 @@ extension RecipeGuide {
         lines.append(copy.core("Cooking reference: https://miracleparade.com/data/cooking"))
         let cookware = readings.cookware
         func needsCookwareCheck(_ station: String?) -> Bool {
-            station.flatMap { cookware[$0.lowercased()] }.map { $0.value != .available } ?? false
+            station.flatMap { cookware[MemoGuide.Appliance.key($0)] }.map { $0.value != .available } ?? false
         }
         let learned = guide.learned(in: plan, at: now)
         let discoveries = guide.ideas(in: plan, chefLevel: level, cookware: nil, at: now)
@@ -346,7 +346,7 @@ extension RecipeGuide {
             let label = copy == .player ? name : "\(name) [\(dish.id)]"
             lines.append("\(label) · \(candidate.label(copy: copy)) · \(dish.conditions(copy: copy))" +
                          (packing.covered ? copy.core(" · recorded stock covers one after reserves") : copy.core(" · check pantry or ingredient requirements")))
-            if let station, let evidence = cookware[station.lowercased()] {
+            if let station, let evidence = cookware[MemoGuide.Appliance.key(station)] {
                 lines.append("  " + evidence.line(copy.core("Cookware · %@", station), copy: copy))
             }
             if case .conflicting(let ids) = limit {

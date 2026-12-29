@@ -90,6 +90,20 @@ final class GameLanguageTests: XCTestCase {
         XCTAssertEqual(titles, ["America", "Europe", "Asia", "TW, HK, MO", "fixture"])
     }
 
+    func testAnApplianceReportCountsInEveryGameLanguage() throws {
+        let report = try JSONDecoder().decode(CookingReport.self, from: Data(#"""
+        {"report_id":"kitchen","source":"player_report","observed_at":"2026-03-01T10:00:00Z","cookware":["Kochtopf"],"locked_cookware":["Oven","Blender"]}
+        """#.utf8))
+        let readings = CookingReadings([report])
+        for language in GameLanguage.allCases {
+            let names = MemoGuide.Appliance.allCases.map { $0.name(in: language) }
+            XCTAssertEqual(names.map { CookingReadings.cookwareCheck(for: $0, in: readings.cookware) != nil },
+                           MemoGuide.Appliance.allCases.map { $0 != .pot }, language.rawValue)
+        }
+        XCTAssertNotNil(CookingReadings.cookwareCheck(for: #"Máy Ép\nTrái Cây"#, in: readings.cookware))
+        XCTAssertNil(MemoGuide.applianceMemo(for: "Kochtopf", language: "deu"))
+    }
+
     func testApplianceQuestionsInEveryGameLanguage() {
         let questions: [GameLanguage: String] = [
             .eng: "What does the Mixer Memo need?", .deu: "Wo ist der Entsafter?", .fra: "Le Mixeur",
