@@ -19,7 +19,7 @@ enum CatalogueLanguage {
 enum BagChangeTools {
     private static let id: Value = ["type": "string", "format": "uuid"]
     static let change = Tool(name: "change_bag_by_name", title: "What I gained or used",
-        description: "When asked to update the bag, pass the whole sentence as changes, e.g. 3 potatoes gained and 2 strawberries used. Give a fresh change_id for a new request and reuse it for retries. Report each total and ask for a count if unknown. Save a gift to a Neighbor separately. Use undo_bag_change for a mistake.",
+        description: "When asked to update the bag, pass the whole sentence as changes, e.g. 3 potatoes gained and 2 strawberries used. Sold, given away or lost is used, also by accident. Give a fresh change_id for a new request and reuse it for retries. Report each total and ask for a count if unknown. Save a gift to a Neighbor separately. Use undo_bag_change for a mistake.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["changes", "change_id"],
             "properties": ["change_id": id, "language": CatalogueLanguage.schema, "changes": [
                 "type": "array", "minItems": 1, "maxItems": 50, "items": [
