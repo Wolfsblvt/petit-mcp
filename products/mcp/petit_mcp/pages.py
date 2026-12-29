@@ -4,6 +4,7 @@ import argparse
 import base64
 from datetime import UTC, datetime
 from hashlib import sha256
+from io import BytesIO
 import json
 from pathlib import Path
 import re
@@ -12,6 +13,7 @@ from typing import Annotated, Literal
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from mcp.server.fastmcp import Image
+from PIL import Image as OpenedImage
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 from .attachments import MAX_ATTACHMENT_BYTES, ChatAttachment, read_attachment
@@ -33,7 +35,7 @@ CORRECT_PAGE_DESCRIPTION = (
     "Remove picture or replace one. Find the page and exact picture via search_journal_pages and open_journal_picture. "
     "Use its picture number and sha256. For replacement pass the player's actual PNG/JPEG as replacement_picture "
     "(attached file) or replacement_base64 inside picture_edit. First call without confirmation. "
-    "Name the picture and page by recognizable title and date, what will change, what copies stay and that this cannot be undone. "
+    "Show or describe that picture and name its page by title, place and date, what will change, what copies stay and that this cannot be undone. "
     "Only after a clear yes to that exact change repeat it with confirmed=true and the returned reviewed_revision. "
     "If the page changed, start a new review. Never use forget_journal_page to take off a picture."
 )
@@ -64,7 +66,15 @@ class PictureEdit(BaseModel):
             raise ValueError("Supply the replacement as one attached picture or as base64.")
         encoded = read_attachment(attachment) if attachment is not None else self.replacement_base64
         originals = original_pictures(None, [encoded] if encoded is not None else [], bounded=True)
-        return originals[0] if originals else None
+        if not originals:
+            return None
+        # The picture it takes the place of is gone afterwards, so its header alone isn't enough here.
+        try:
+            with OpenedImage.open(BytesIO(originals[0][0])) as replacement:
+                replacement.load()
+        except (OSError, ValueError, SyntaxError, OpenedImage.DecompressionBombError):
+            raise ValueError("That picture can't be opened, so the one on the page stays. Choose another file.") from None
+        return originals[0]
 
 
 def check_page_edit(player_correction: str | None, picture_edit: PictureEdit | None,
@@ -111,9 +121,9 @@ def prepare_picture_edit(row, extras, identity: tuple[str, ...], edit: PictureEd
     if not edit.confirmed:
         change = "replace it with the picture you supplied" if replacement else "take it off this page"
         return receipt | {"status": "review_required", "reviewed_revision": revision,
-                          "message": f"{action} — picture {number} on “{title}”, saved {saved_at[:10]}. "
+                          "message": f"{action} — picture {number} on “{title}”, {page_details(row, scope_name)}. "
                                      f"I’ll {change}. The page and its words stay. This cannot be undone here. "
-                                     + PICTURE_COPIES + " Say yes to confirm this change."}, None
+                                     + PICTURE_COPIES + " Check that this is the picture you mean, then say yes to confirm this change."}, None
     if edit.reviewed_revision != revision:
         return {"scope": scope_name, "entry_id": entry_id, "status": "not_current",
                 "message": "The page or picture choice changed. Review it again before asking for a new yes."}, None
@@ -121,6 +131,17 @@ def prepare_picture_edit(row, extras, identity: tuple[str, ...], edit: PictureEd
     return receipt | {"status": outcome, "picture_count": len(retained),
                       "message": f"Picture {number} was {outcome} on “{title}”. It’s the same page, with its words and "
                                  "save date. Waiting books, postcards and links for this page were withdrawn."}, retained
+
+
+def page_details(row, scope_name: str) -> str:
+    """What tells two pages with the same title apart: when, where, whose journal and how the words begin."""
+    saved = datetime.fromisoformat(str(row["recorded_at"]))
+    happened = row["happened_at"] and datetime.fromisoformat(str(row["happened_at"]))
+    words = " ".join((row["player_text"] or row["agent_note"] or "").split())
+    return ", ".join(filter(None, [
+        happened and f"about {happened:%Y-%m-%d}", f"saved {saved:%Y-%m-%d %H:%M}", row["place"] and f"at {row['place']}",
+        scope_name != "personal" and f"journal {scope_name}",
+        words and f"beginning “{words[:80]}{'…' if len(words) > 80 else ''}”"]))
 
 
 def edited_picture_fields(row, originals: list[Original]) -> tuple:

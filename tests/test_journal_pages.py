@@ -139,6 +139,22 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(pages.edit_picture(book, None, entry, confirmed, replacement)["status"], "replaced")
             self.assertEqual(pages.open_picture(book, None, entry).data, base64.b64decode(GREEN_PNG))
 
+            # Its start and end look right, but nobody could open it. The picture it would replace has to stay.
+            green = base64.b64decode(GREEN_PNG)
+            broken = base64.b64encode(green[:40] + green[-12:]).decode()
+            with self.assertRaisesRegex(ValueError, "the one on the page stays"):
+                pages.PictureEdit(**selection, replacement_base64=broken).replacement(None)
+
+            planet = PlanetRole(uid="42", server="fixture")
+            asked = []
+            for place, words in (("Orchard", "Lanterns between the trees."), ("River", "The bench by the water.")):
+                twin = uuid4()
+                kept = pages.save(book, planet, twin, "Evening", words, "", None, PNG, place=place)
+                asked.append(pages.edit_picture(book, planet, twin, pages.PictureEdit(
+                    picture_number=1, picture_sha256=kept["pictures"][0]["sha256"]), None)["message"])
+            self.assertIn("at River, journal fixture/42, beginning “The bench by the water.”", asked[1])
+            self.assertIn("at Orchard", asked[0])
+
             second = uuid4()
             saved = pages.save(book, None, second, "Evening", "The river.", "", None, None,
                                pictures_base64=[PNG, GREEN_PNG])
