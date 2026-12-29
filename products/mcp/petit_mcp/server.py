@@ -634,7 +634,8 @@ def record_omnidex_count(report: omnidex_rewards.CountReport) -> dict:
 
 
 @mcp.tool(annotations=READ_LOCAL)
-def list_omnidex_counts(uid: PlanetUid, server: Region) -> dict:
+@week.optional_planet_tool(lambda: journal().planning_roles())
+def list_omnidex_counts(uid: PlanetUid | None = None, server: Region | None = None) -> dict:
     """Read the latest player report for each track, separate from Planet Cards."""
     return {"source": "player report", "reports": journal().omnidex_counts(uid, server)}
 
@@ -701,7 +702,8 @@ async def plan_omnidex_rewards(uid: str | None = None, server: Region | None = N
 
 
 @mcp.tool(annotations=READ_LOCAL)
-def get_observed_changes(uid: str, server: str, since: AwareDatetime | None = None,
+@week.optional_planet_tool(lambda: journal().planning_roles())
+def get_observed_changes(uid: PlanetUid | None = None, server: Region | None = None, since: AwareDatetime | None = None,
                          source: ReadingSource | None = None, until: AwareDatetime | None = None) -> dict[str, Any]:
     """Compare planet counters and the separate record-card Omnidex progress labels when reported. Each of since and until selects the last reading at or before that time.
     By default compare the latest reading with its predecessor. Filter by source and report the actual dates returned."""
@@ -743,7 +745,8 @@ async def plan_luca_arbor(planet: PlanetRole | None = None, current_level: farmi
 
 
 @mcp.tool(annotations=READ_LOCAL)
-def get_reading_coverage(uid: PlanetUid, server: Region) -> dict[str, Any]:
+@week.optional_planet_tool(lambda: journal().planning_roles())
+def get_reading_coverage(uid: PlanetUid | None = None, server: Region | None = None) -> dict[str, Any]:
     """Find the last saved date and source per planet section, including older Neighbor lists. No live check."""
     book = journal()
     coverage = book.coverage(uid, server)
@@ -756,7 +759,8 @@ def get_reading_coverage(uid: PlanetUid, server: Region) -> dict[str, Any]:
 
 
 @mcp.tool(annotations=READ_LOCAL)
-def get_progress_timeline(uid: PlanetUid, server: Region, since: AwareDatetime | None = None,
+@week.optional_planet_tool(lambda: journal().planning_roles())
+def get_progress_timeline(uid: PlanetUid | None = None, server: Region | None = None, since: AwareDatetime | None = None,
                           limit: Annotated[int, Field(ge=1, le=50)] = 10, source: ReadingSource | None = None) -> dict[str, Any]:
     """Walk from the first saved reading or a chosen time. Continue with next_since as since and the same source."""
     return journal().timeline(uid, server, since, limit, source)
@@ -1048,7 +1052,8 @@ def record_recipe_book(entries: recipe_book.Entries, confirm_conflicts: bool = F
 
 
 @mcp.tool(annotations=READ_LOCAL)
-def list_recipe_book(uid: PlanetUid, server: Region, mark: recipe_book.Mark | None = None) -> dict[str, Any]:
+@week.optional_planet_tool(lambda: journal().planning_roles())
+def list_recipe_book(uid: PlanetUid | None = None, server: Region | None = None, mark: recipe_book.Mark | None = None) -> dict[str, Any]:
     """Read the selected planet's dated recipe-book marks, optionally filtered by learned or locked."""
     return journal().list_recipe_book(uid, server, mark)
 
@@ -1068,7 +1073,8 @@ def record_museum_donations(entries: museum.Entries, confirm_conflicts: bool = F
 
 
 @mcp.tool(annotations=READ_LOCAL)
-def list_museum_donations(uid: PlanetUid, server: Region, mark: museum.Mark | None = None) -> dict[str, Any]:
+@week.optional_planet_tool(lambda: journal().planning_roles())
+def list_museum_donations(uid: PlanetUid | None = None, server: Region | None = None, mark: museum.Mark | None = None) -> dict[str, Any]:
     """Read the selected planet's dated Omni-Gallery marks, optionally filtered by donated or not_donated."""
     return journal().list_museum_donations(uid, server, mark)
 
@@ -1194,7 +1200,8 @@ async def plan_neighbor_invitation(planet: PlanetRole | None = None, galaxy: mov
 
 
 @mcp.tool(annotations=READ_LOCAL)
-def get_observed_neighbors(uid: PlanetUid, server: Region) -> dict:
+@week.optional_planet_tool(lambda: journal().planning_roles())
+def get_observed_neighbors(uid: PlanetUid | None = None, server: Region | None = None) -> dict:
     """Read dated residents and their Planet Card favor levels when matched. Missing levels and daily gift state are unknown."""
     book = journal()
     roster = book.observed_neighbors(uid, server)
@@ -1223,7 +1230,8 @@ def record_neighbor_visit(uid: PlanetUid, server: Region, name: Name, visited_at
 
 
 @mcp.tool(annotations=READ_LOCAL)
-def list_neighbor_visits(uid: PlanetUid, server: Region, name: Name | None = None,
+@week.optional_planet_tool(lambda: journal().planning_roles())
+def list_neighbor_visits(uid: PlanetUid | None = None, server: Region | None = None, name: Name | None = None,
                          limit: Annotated[int, Field(ge=1, le=100)] = 20, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
     """Read visit notes and date-only gift reports for this planet, optionally for one Neighbor.
     With a name, journal_pages also lists the newest pages that mention them.
@@ -1248,7 +1256,8 @@ def forget_neighbor_visit(uid: PlanetUid, server: Region, name: Name, visited_at
 
 
 @mcp.tool(annotations=READ_LOCAL)
-def list_neighbor_reports(uid: PlanetUid, server: Region, report_type: neighbor_reports.ReportKind | None = None,
+@week.optional_planet_tool(lambda: journal().planning_roles())
+def list_neighbor_reports(uid: PlanetUid | None = None, server: Region | None = None, report_type: neighbor_reports.ReportKind | None = None,
                           report_id: UUID | None = None, name: Name | None = None) -> dict:
     """Read confirmed Neighbor chats, requests, Bond levels and Snowfall progress. Read by ID before correcting."""
     return {"reports": neighbor_reports.choose(journal().list_neighbor_reports(uid, server), report_type, report_id, name)}
@@ -1272,7 +1281,8 @@ def forget_neighbor_report(uid: PlanetUid, server: Region, report_id: UUID, repo
 
 
 @mcp.tool(annotations=READ_LOCAL)
-def plan_neighbor_chats(uid: PlanetUid, server: Region, clock: before_reset.ClockReport | None = None,
+@week.optional_planet_tool(lambda: journal().planning_roles())
+def plan_neighbor_chats(uid: PlanetUid | None = None, server: Region | None = None, clock: before_reset.ClockReport | None = None,
                         candidates: visits.Candidates | None = None) -> dict:
     """Check confirmed chats since the selected game-server reset. Supply the game server or a known next reset.
     Date-only reports that span the reset need confirmation. Visits and gifts have their own timelines."""
@@ -1282,7 +1292,8 @@ def plan_neighbor_chats(uid: PlanetUid, server: Region, clock: before_reset.Cloc
 
 
 @mcp.tool(annotations=READ_LOCAL)
-def plan_neighbor_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
+@week.optional_planet_tool(lambda: journal().planning_roles())
+def plan_neighbor_round(uid: PlanetUid | None = None, server: Region | None = None, candidates: visits.Candidates | None = None,
                         since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 10,
                         keep_order: bool = False, lowest_favor_first: bool = False,
                         gifted_since: AwareDatetime | None = None) -> dict:
@@ -1303,7 +1314,8 @@ def plan_neighbor_round(uid: PlanetUid, server: Region, candidates: visits.Candi
 
 
 @mcp.tool(annotations=READ_SOURCE)
-async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
+@week.optional_planet_tool(lambda: journal().planning_roles())
+async def plan_neighbor_gift_round(uid: PlanetUid | None = None, server: Region | None = None, candidates: visits.Candidates | None = None,
                                    since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] | None = None,
                                    language: Language = "eng", keep_order: bool = False,
                                    lowest_favor_first: bool = False, gifted_since: AwareDatetime | None = None,
@@ -1357,7 +1369,8 @@ async def _gift_budget(book, uid, server, language, records, times, keep_in_bag,
 
 
 @mcp.tool(annotations=READ_SOURCE)
-async def plan_resident_birthdays(uid: PlanetUid, server: Region, starting: date,
+@week.optional_planet_tool(lambda: journal().planning_roles())
+async def plan_resident_birthdays(starting: date, uid: PlanetUid | None = None, server: Region | None = None,
                                   days: Annotated[int, Field(ge=1, le=366)] = 7, language: Language = "eng") -> dict[str, Any]:
     """Find birthdays among residents on your dated Planet Card and choose gifts. Supply the calendar date shown
     in game and the number of dates to include, counting that date as the first. Check birthday events in game."""
@@ -1373,7 +1386,8 @@ async def plan_resident_birthdays(uid: PlanetUid, server: Region, starting: date
 
 
 @mcp.tool(annotations=READ_SOURCE, meta={"ui": {"resourceUri": GIFT_VIEW}})
-async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: str, language: Language = "eng",
+@week.optional_planet_tool(lambda: journal().planning_roles())
+async def plan_neighbor_gift_from_journal(slug: str, uid: PlanetUid | None = None, server: Region | None = None, language: Language = "eng",
                                           include_cooking: bool = False,
                                           cooking_offset: Annotated[int, Field(ge=0)] = 0,
                                           learned_only: bool = False,
@@ -1598,7 +1612,8 @@ def record_cooking_report(report: cooking_progress.CookingReport, correct: bool 
 
 
 @mcp.tool(annotations=READ_LOCAL)
-def list_cooking_reports(uid: PlanetUid, server: Region) -> dict[str, Any]:
+@week.optional_planet_tool(lambda: journal().planning_roles())
+def list_cooking_reports(uid: PlanetUid | None = None, server: Region | None = None) -> dict[str, Any]:
     """Read the selected planet's dated reports, including the IDs needed for correction or forgetting."""
     return {"reports": journal().cooking_reports(uid, server)}
 
@@ -1610,7 +1625,8 @@ def forget_cooking_report(uid: PlanetUid, server: Region, report_id: cooking_pro
 
 
 @mcp.tool(annotations=READ_SOURCE)
-async def plan_cooking_progress(uid: PlanetUid, server: Region, game_day: Name | None = None,
+@week.optional_planet_tool(lambda: journal().planning_roles())
+async def plan_cooking_progress(uid: PlanetUid | None = None, server: Region | None = None, game_day: Name | None = None,
                                 target_level: Annotated[int, Field(ge=1, le=10)] = 8, language: Language = "eng",
                                 set_aside: BagCounts | None = None, offset: Annotated[int, Field(ge=0)] = 0, *,
                                 clock: before_reset.ClockReport | None = None,
@@ -1630,7 +1646,8 @@ async def plan_cooking_progress(uid: PlanetUid, server: Region, game_day: Name |
 
 
 @mcp.tool(annotations=READ_SOURCE)
-async def resolve_quest_dish(uid: PlanetUid, server: Region, dish_clue: Name, memo_query: Name | None = None,
+@week.optional_planet_tool(lambda: journal().planning_roles())
+async def resolve_quest_dish(dish_clue: Name, uid: PlanetUid | None = None, server: Region | None = None, memo_query: Name | None = None,
                              ingredient_clue: cooking_progress.IngredientClue | None = None, set_aside: BagCounts | None = None,
                              language: Language = "eng", order_reward_dough: ItemCount | None = None,
                              ingredient_grade: Name | None = None,
@@ -1652,7 +1669,8 @@ async def resolve_quest_dish(uid: PlanetUid, server: Region, dish_clue: Name, me
 
 
 @mcp.tool(title="Discover a dish", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
-async def plan_dish_discoveries(uid: PlanetUid, server: Region, chef_level: recipes.ChefLevel | None = None,
+@week.optional_planet_tool(lambda: journal().planning_roles())
+async def plan_dish_discoveries(uid: PlanetUid | None = None, server: Region | None = None, chef_level: recipes.ChefLevel | None = None,
                                 cookware: recipes.Cookware | None = None, language: Language = "eng",
                                 limit: Annotated[int, Field(ge=1, le=25)] = 8, offset: Annotated[int, Field(ge=0)] = 0,
                                 ingredient_id: recipes.IngredientId | None = None,
@@ -1755,7 +1773,8 @@ async def narrow_creature_sighting(habitat: hunting.Habitat, shadow_size: huntin
 
 
 @mcp.tool(annotations=READ_SOURCE)
-async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | None = None,
+@week.optional_planet_tool(lambda: journal().planning_roles())
+async def plan_creature_outing(uid: PlanetUid | None = None, server: Region | None = None, biome: ItemId | None = None,
                               season: hunting.Season | None = None, planet_hour: catching.HourWord | None = None,
                               language: Language = "eng", offset: Annotated[int, Field(ge=0)] = 0,
                                weather: hunting.Weather | None = None, query: Name | None = None,
@@ -1927,7 +1946,8 @@ def dated_ingredient_counts(uid: PlanetUid, server: Region, item_ids: BagItemIDs
 
 
 @mcp.tool(annotations=READ_SOURCE)
-async def list_ingredient_counts(uid: PlanetUid, server: Region, item_ids: BagItemIDs | None = None,
+@week.optional_planet_tool(lambda: journal().planning_roles())
+async def list_ingredient_counts(uid: PlanetUid | None = None, server: Region | None = None, item_ids: BagItemIDs | None = None,
                                  language: Language = "eng") -> dict[str, Any]:
     """Read dated bag counts for one planet, with public item names. For an exact recipe or gift, pass its catalogue
     item IDs to check missing counts."""
@@ -2095,7 +2115,8 @@ async def review_bag_space(planet: PlanetRole | None = None, said_counts: bag_na
 
 
 @mcp.tool(annotations=READ_SOURCE)
-async def get_recorded_wallet(uid: PlanetUid, server: Region, language: Language = "eng",
+@week.optional_planet_tool(lambda: journal().planning_roles())
+async def get_recorded_wallet(uid: PlanetUid | None = None, server: Region | None = None, language: Language = "eng",
                               target_dough: ItemCount | None = None) -> dict:
     """Read dated currency counts and Dough history. For an affordability date, give the full cost as target_dough."""
     book = journal()
@@ -2103,14 +2124,16 @@ async def get_recorded_wallet(uid: PlanetUid, server: Region, language: Language
 
 
 @mcp.tool(annotations=READ_SOURCE)
-async def plan_gathering_trip(uid: PlanetUid, server: Region, targets: gathering.Targets, language: Language = "eng") -> dict:
+@week.optional_planet_tool(lambda: journal().planning_roles())
+async def plan_gathering_trip(targets: gathering.Targets, uid: PlanetUid | None = None, server: Region | None = None, language: Language = "eng") -> dict:
     """Compare desired final bag quantities with this planet's dated counts and group items by catalogue location."""
     book = journal()
     return await gathering.plan(targets, book.ingredient_counts(uid, server), language, reports=book.gift_reports(uid, server))
 
 
 @mcp.tool(title="Find Vignettes to try next", annotations=READ_SOURCE)
-async def discover_vignettes(uid: PlanetUid, server: Region, language: Language = "eng",
+@week.optional_planet_tool(lambda: journal().planning_roles())
+async def discover_vignettes(uid: PlanetUid | None = None, server: Region | None = None, language: Language = "eng",
                              creature: Name | None = None, reward: Name | None = None,
                              observed_setups: vignettes.SetupStatuses | None = None,
                              offset: ReportOffset = 0, limit: vignettes.CandidateLimit = 5) -> dict[str, Any]:
@@ -2126,7 +2149,8 @@ async def discover_vignettes(uid: PlanetUid, server: Region, language: Language 
 
 
 @mcp.tool(title="Plan a Vignette", annotations=READ_SOURCE, meta={"ui": {"resourceUri": VIGNETTE_VIEW}})
-async def plan_vignette(name: Name, uid: PlanetUid, server: Region, language: Language = "eng",
+@week.optional_planet_tool(lambda: journal().planning_roles())
+async def plan_vignette(name: Name, uid: PlanetUid | None = None, server: Region | None = None, language: Language = "eng",
                         include_crafting: bool = False, section: Name | None = None) -> dict[str, Any]:
     """Find a published Vignette by name and compare its specific items with this planet's dated bag counts and gathering sources.
     For missing furniture, use its acquisition clue. Giftarium budgets separate recorded shortages from the cost if
@@ -2143,7 +2167,8 @@ async def plan_vignette(name: Name, uid: PlanetUid, server: Region, language: La
 
 
 @mcp.tool(title="Compare a setup with your bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SETUP_VIEW}})
-async def plan_setup_requirements(uid: PlanetUid, server: Region, requirements: gathering.SetupRequirements,
+@week.optional_planet_tool(lambda: journal().planning_roles())
+async def plan_setup_requirements(requirements: gathering.SetupRequirements, uid: PlanetUid | None = None, server: Region | None = None,
                                   captured_at: AwareDatetime | None = None, language: Language = "eng",
                                   setup_name: Name | None = None, reference_read_at: AwareDatetime | None = None) -> dict[str, Any]:
     """When the player shows a setup or blueprint checklist, submit its visible item names and required quantities.
@@ -2202,7 +2227,8 @@ def forget_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId, obs
 
 
 @mcp.tool(title="Check a recipe from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
-async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
+@week.optional_planet_tool(lambda: journal().planning_roles())
+async def plan_recipe_from_journal(slug: str, uid: PlanetUid | None = None, server: Region | None = None,
                                    crafts: Annotated[int, Field(ge=1)] = 1, language: Language = "eng",
                                    find_stops: bool = False, counts_for_this_check: BagCounts | None = None,
                                    set_aside: BagCounts | None = None) -> dict[str, Any]:
@@ -2232,7 +2258,8 @@ async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
 
 
 @mcp.tool(annotations=READ_SOURCE)
-async def plan_crafting_session(uid: PlanetUid, server: Region, crafts_by_recipe: recipes.CraftingList | None = None,
+@week.optional_planet_tool(lambda: journal().planning_roles())
+async def plan_crafting_session(uid: PlanetUid | None = None, server: Region | None = None, crafts_by_recipe: recipes.CraftingList | None = None,
                                 language: Language = "eng", find_stops: bool = False,
                                 goal_ids: list[GoalId] | None = None) -> dict[str, Any]:
     """Check one bag for crafts_by_recipe, open goal_ids or both. Each goal counts once.
@@ -2625,7 +2652,8 @@ async def plan_crop_breeding(crop: crop_breeding.CropName | None = None, field: 
 
 
 @mcp.tool(annotations=READ_LOCAL)
-def list_crop_field_reports(uid: PlanetUid, server: Region, report_id: UUID | None = None) -> dict:
+@week.optional_planet_tool(lambda: journal().planning_roles())
+def list_crop_field_reports(uid: PlanetUid | None = None, server: Region | None = None, report_id: UUID | None = None) -> dict:
     """Find confirmed Crown beds on this planet. Read an exact report by ID before correcting or forgetting it."""
     rows = journal().crop_fields(uid, server, str(report_id) if report_id is not None else None)
     return crop_breeding.report_list(PlanetRole(uid=uid, server=server), rows)
@@ -2841,7 +2869,8 @@ async def plan_before_reset(clock: before_reset.ClockReport | None = None, minut
 
 
 @mcp.tool(annotations=READ_SOURCE, meta={"ui": {"resourceUri": HARVEST_SALE_VIEW}})
-async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, keep: BagCounts | None = None,
+@week.optional_planet_tool(lambda: journal().planning_roles())
+async def plan_recorded_harvest_sale(uid: PlanetUid | None = None, server: Region | None = None, keep: BagCounts | None = None,
                                      language: Language = "eng", limit: Annotated[int, Field(ge=1, le=20)] = 5,
                                      crafts_by_recipe: recipes.CraftingList | None = None,
                                      target_dough: DoughTarget | None = None,
