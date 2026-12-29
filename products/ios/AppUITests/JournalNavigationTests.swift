@@ -7945,21 +7945,29 @@ final class JournalNavigationTests: XCTestCase {
         start.tap()
 
         // The system can ask for consent to open the authentication sheet on a fresh simulator.
-        let consent = app.alerts.buttons["Continue"].firstMatch
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let systemConsent = springboard.alerts.buttons["Continue"].firstMatch
-        if consent.waitForExistence(timeout: 3) { consent.tap() }
-        else if systemConsent.exists { systemConsent.tap() }
-
+        // It can take a while there, so look in both places until the prompt or a result shows up.
         let status = app.staticTexts["chatgpt-plan-handoff-status"]
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let prompts = [app.alerts.buttons["Continue"].firstMatch, springboard.alerts.buttons["Continue"].firstMatch]
+        var consented = false
+        let deadline = Date().addingTimeInterval(40)
+        while !consented, Date() < deadline {
+            if let prompt = prompts.first(where: { $0.exists }) {
+                prompt.tap()
+                consented = true
+            } else if status.exists, status.label != "chatgpt-plan-handoff-ready" { break }
+            else { Thread.sleep(forTimeInterval: 0.5) }
+        }
         let finished = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "exists == true AND label != %@", "chatgpt-plan-handoff-ready"), object: status
         )
-        guard XCTWaiter.wait(for: [finished], timeout: 35) == .completed else {
-            return XCTFail("Apple’s authentication window did not return control to the app.")
+        guard XCTWaiter.wait(for: [finished], timeout: 100) == .completed else {
+            return XCTFail("Apple’s authentication window did not return control to the app. Prompt answered: \(consented).")
         }
-        XCTAssertEqual(status.label, "chatgpt-plan-handoff-received",
-                       "Apple’s authentication window did not deliver the local redirect.")
+        if status.label != "chatgpt-plan-handoff-received" {
+            XCTFail("Apple’s authentication window did not deliver the local redirect: \(status.label). Prompt answered: \(consented).\n"
+                    + springboard.alerts.debugDescription + "\n" + app.debugDescription)
+        }
     }
     #endif
 

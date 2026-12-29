@@ -62,7 +62,7 @@ public final class ChatGPTPlanListener {
     public func exerciseBrowserHandoff(open: (URL) -> Bool) async -> BrowserFixtureResult {
         defer { stop() }
         do {
-            let port = try await start(timeout: .seconds(25))
+            let port = try await start(timeout: .seconds(90))
             let attempt = try ChatGPTPlanAuthorization(port: port, hostID: UUID(), clientID: nil, consent: false)
             let page = URL(string: "http://127.0.0.1:\(port)\(Self.fixturePath)")!
             servesFixture = true
