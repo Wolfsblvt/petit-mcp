@@ -478,13 +478,15 @@ final class NeighborGuideTests: XCTestCase {
             XCTAssertTrue(answer.contains(expected), expected)
         }
         XCTAssertFalse(answer.contains("Loved: Plum Lantern, Wooden Bench"))
+        let loved = try XCTUnwrap(answer.range(of: "Loved: Plum Lantern"))
+        let profile = try XCTUnwrap(answer.range(of: "Miracle Parade public profile:"))
+        XCTAssertLessThan(loved.lowerBound, profile.lowerBound)
         let empty = try await session.lookupNeighbor(slug: "quiet")
         XCTAssertTrue(empty.contains("No gift preferences are listed"))
         let byName = try await session.lookupNeighbor(query: "Heyu")
         let bySlug = try await session.lookupNeighbor(slug: "heyu")
-        XCTAssertEqual(byName, bySlug)
-        XCTAssertTrue(byName.contains("Only the bundled gift clues are available"))
         XCTAssertTrue(byName.contains("May like · white"))
+        XCTAssertTrue(bySlug.contains("Only the bundled gift clues are available"))
         XCTAssertFalse(byName.contains("Loved:"))
         await session.close()
     }

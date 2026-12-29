@@ -95,7 +95,7 @@ public struct NeighborGuide: Sendable {
             (lines(copy: copy) + [guide.absoluteString, wiki.absoluteString]).joined(separator: "\n")
         }
 
-        private func lines(copy: AdviceLanguage) -> [String] {
+        public func lines(copy: AdviceLanguage) -> [String] {
             var result: [String] = []
             if !likes.isEmpty { result.append(copy.core("May like · %@", copy.names(likes.map { copy.core($0) }))) }
             if !avoids.isEmpty { result.append(copy.core("May dislike · %@", copy.names(avoids.map { copy.core($0) }))) }
@@ -138,6 +138,8 @@ public struct NeighborGuide: Sendable {
         var syntheticExample = false
         public var candidates: [Candidate] = []
         public var profileFacts: [String] = []
+        public var giftSources: [String: String] = [:]
+        public var lovedGifts: [Gift] { gifts.filter { $0.reaction == .loved } }
         /// Shopkeepers and other staff have a catalogue page without a gift profile. That differs from tastes nobody has published yet.
         public static let noGiftTastes = "Gift tastes: None in the game data. This character is not one of the residents with gift tastes."
         public var hints: Hints? {
@@ -250,16 +252,16 @@ public struct NeighborGuide: Sendable {
 
         public var report: String {
             var lines = [neighbor.title]
-            if let birthday { lines.append("Birthday: " + birthday) }
-            if !profileFacts.isEmpty {
-                lines.append("Miracle Parade public profile:")
-                lines += profileFacts
-            }
             for reaction in Reaction.allCases {
                 let choices = gifts.filter { $0.reaction == reaction }.map { gift in
                     gift.title == gift.id ? gift.id : "\(gift.title) [\(gift.id)]"
                 }
                 if !choices.isEmpty { lines.append(reaction.rawValue + ": " + choices.joined(separator: ", ")) }
+            }
+            if let birthday { lines.append("Birthday: " + birthday) }
+            if !profileFacts.isEmpty {
+                lines.append("Miracle Parade public profile:")
+                lines += profileFacts
             }
             if gifts.isEmpty { lines.append("No gift preferences are listed for individual items.") }
             if namesUnavailable { lines.append("Some gift names are unavailable. Their catalogue IDs are shown.") }
@@ -276,16 +278,16 @@ public struct NeighborGuide: Sendable {
         public func playerReport(names: GameNames) -> String {
             let copy = AdviceLanguage.player
             var lines = [names.playerName(neighbor.id, fallback: neighbor.title(in: names.code))]
-            if let birthday { lines.append(copy.core("Birthday: %@", birthday)) }
-            if !profileFacts.isEmpty {
-                lines.append(copy.core("Miracle Parade public profile (original wording):"))
-                lines += profileFacts.map { copy.core($0) }
-            }
             for reaction in Reaction.allCases {
                 let choices = gifts.filter { $0.reaction == reaction }.map {
                     names.playerName($0.id, fallback: $0.title)
                 }
                 if !choices.isEmpty { lines.append(reaction.label(copy: copy) + ": " + copy.names(choices)) }
+            }
+            if let birthday { lines.append(copy.core("Birthday: %@", birthday)) }
+            if !profileFacts.isEmpty {
+                lines.append(copy.core("Miracle Parade public profile (original wording):"))
+                lines += profileFacts.map { copy.core($0) }
             }
             if gifts.isEmpty { lines.append(copy.core("No gift preferences are listed for individual items.")) }
             if namesUnavailable { lines.append(copy.core("Some gift names are unavailable; check the Neighbor’s tastes in game.")) }
@@ -421,6 +423,15 @@ public struct NeighborGuide: Sendable {
                       let value = fact.value?["eng"], !value.isEmpty else { return nil }
                 return "\(label): \(value)"
             }
+        }
+
+        func giftSource(language: String) -> String? {
+            for fact in extra ?? [] {
+                guard let label = fact.label?["eng"], ["How to get", "Obtained from"].contains(label),
+                      let value = fact.value?.gameName(language), !value.isEmpty else { continue }
+                return value
+            }
+            return nil
         }
     }
 
@@ -628,15 +639,20 @@ public struct NeighborGuide: Sendable {
         }
     }
 
+    /// Match the player's words against the public directory on this device.
     public func search(_ query: String, language: String = "eng") async throws -> [Neighbor] {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw CatalogueReader.Failure.invalidQuery }
         let rows = try await reader.read([Neighbor].self, path: "neighbor", route: "neighbor-list", params: [],
                                          language: language, publicGuide: true)
-        let matches = rows.filter { row in
-            GameNames.finds(text, in: [row.name?[language]], aliases: [row.title])
+        let key = RecipeGuide.catalogueNameKey(text)
+        var exact: [Neighbor] = []
+        var partial: [Neighbor] = []
+        for row in rows {
+            if [row.title, row.title(in: language)].map(RecipeGuide.catalogueNameKey).contains(key) { exact.append(row) }
+            else if GameNames.finds(text, in: [row.title(in: language)], aliases: [row.title]) { partial.append(row) }
         }
-        return Array(matches.prefix(12))
+        return exact + Array(partial.prefix(max(0, 12 - exact.count)))
     }
 
     /// What else the counted bag holds that this Neighbor may like, once no listed favorite is free.
@@ -658,6 +674,7 @@ public struct NeighborGuide: Sendable {
         let lookupIDs = ids + candidates.filter { reactions[$0] == nil }
         var names: [String: String] = [:]
         var traits: [String: [String]] = [:]
+        var giftSources: [String: String] = [:]
         if !lookupIDs.isEmpty {
             let params = [URLQueryItem(name: "ids", value: lookupIDs.joined(separator: ","))]
             // The Neighbor record still establishes reactions if the separate name lookup fails.
@@ -666,12 +683,15 @@ public struct NeighborGuide: Sendable {
                 for item in items {
                     names[item.id] = item.name?.gameName(language)
                     if candidates.contains(item.id) { traits[item.id] = item.giftTraits }
+                    if reactions[item.id] == .loved { giftSources[item.id] = item.giftSource(language: language) }
                 }
             }
             try Task.checkCancellation()
         }
-        return entry.visit(names: names, marketIDs: try await reader.marketIDs(for: Set(ids)), candidates: candidates.map { id in
+        var visit = entry.visit(names: names, marketIDs: try await reader.marketIDs(for: Set(ids)), candidates: candidates.map { id in
             Candidate(id: id, title: names[id] ?? id, reaction: reactions[id], traits: traits[id] ?? [])
         })
+        visit.giftSources = giftSources
+        return visit
     }
 }

@@ -96,7 +96,7 @@ Try it offline on a fresh sample planet. Cove Friend comes first by name. Orchar
 
 **Gift clues** shows broad tastes for ten Neighbors, along with two community sources and the date they were compared. Try asking the assistant about Heyu’s favorite colors. A clue can give you an idea to try in game. Only individually listed favorites qualify for automatic bag suggestions. [How the guides are compared](../source-coverage.md#gift-categories)
 
-Type an exact name such as **Heyu** in **Neighbor gift guide** to see the bundled clues before searching. They work offline. Tap **Find Neighbor** to look up that Neighbor’s birthday and individual gifts when the catalogue is available.
+Type a name in **Neighbor gift guide** and tap **Find Neighbor**. For a clear match, the guide lists the gifts that Neighbor loves above the link to their page. That page opens with the loved gifts too, and includes a source wherever the item’s public entry lists one. The guide still has bundled clues for some Neighbors when individual listings are unavailable or you want to try something unlisted. The phone matches your search words against the public catalogue on the device.
 
 Open the Neighbor and choose **Compare possible gifts**. Search for a public item name, then add the items you want to compare. Their individual reactions and any catalogue traits, such as color, material or ingredients, appear together with the dated gift clues. Remove an item when you are done. An unlisted reaction stays unknown. Comparing does not change your bag or saved visit. On the sample planet, try Wheat and the fictional Sample scarf to see both outcomes offline.
 
