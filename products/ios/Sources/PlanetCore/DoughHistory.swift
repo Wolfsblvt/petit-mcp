@@ -88,7 +88,7 @@ public struct HouseAffordability: Sendable {
 
     public static func load(using reader: CatalogueReader, language: String) async throws -> Self {
         do {
-            let (table, savedAt) = try await reader.wholeTable(CatalogueValue.self, path: "datasets/upgrades", route: "datasets", language: language)
+            let (table, savedAt) = try await reader.houseTable(language: language)
             return Self(table: table, savedAt: savedAt)
         } catch {
             try Task.checkCancellation()
@@ -97,7 +97,7 @@ public struct HouseAffordability: Sendable {
     }
 
     public func lines(counts: [BagCrop], language: String, at now: Date, copy: AdviceLanguage) -> [String] {
-        let houses = table.map { BiggerProject.houses($0, language: language, copy: copy) } ?? []
+        let houses = table.map { BiggerProject.houses($0, language: language) } ?? []
         let currency = GameMoney.name("Dough", language: language)
         let rows = houses.compactMap { house -> String? in
             guard let price = house.dough, price > 0 else { return nil }

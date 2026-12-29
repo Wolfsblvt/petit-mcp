@@ -23,11 +23,15 @@ public struct SavedSetup: Codable, Equatable, Sendable {
 
         /// A public table can identify a specific item before the player opens their bag.
         public init(reference: ReferenceTable.ItemReference, quantity: Int) {
-            name = reference.title
+            self.init(publishedName: reference.title, quantity: quantity, id: reference.ref)
+        }
+
+        init(publishedName: String, quantity: Int, id: String?) {
+            name = publishedName
             self.quantity = quantity
-            if let id = reference.ref, RecipeGuide.isGatheringItemID(id) {
+            if let id, RecipeGuide.isGatheringItemID(id) {
                 selectedID = id
-                selectedName = reference.title
+                selectedName = publishedName
             }
         }
 
@@ -85,7 +89,7 @@ public struct SavedSetup: Codable, Equatable, Sendable {
     public var gatheringTargets: [String: Int] {
         guard valid else { return [:] }
         return Dictionary(uniqueKeysWithValues: items.compactMap { item in
-            item.selectedID.map { ($0, item.quantity) }
+            item.selectedID.flatMap { $0 == PlayGoals.doughID ? nil : ($0, item.quantity) }
         })
     }
 
