@@ -1,12 +1,12 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "I couldn’t match that question to anything I can look up. Try the Almanac or Game guides.": {
+    "I couldn’t find one clear answer. Try the Almanac or Game guides.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dazu finde ich keine passende Antwort. Schau mal im Almanach oder in den Spielguides."
+            "value": "Dazu finde ich keine eindeutige Antwort. Schau mal im Almanach oder in den Spielguides."
           }
         }
       }
@@ -21,12 +21,32 @@
         }
       }
     },
-    "I can’t water your crops or take actions in the game.": {
+    "I can’t take actions in the game. This guide can help you do it yourself.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ich kann deine Pflanzen nicht gießen und im Spiel nichts für dich erledigen."
+            "value": "Ich kann im Spiel nichts für dich erledigen. Hier findest du Hilfe dafür."
+          }
+        }
+      }
+    },
+    "This page can help with that.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schau dafür auf dieser Seite nach."
+          }
+        }
+      }
+    },
+    "Choose a Neighbor in the gift guide.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle im Geschenkeguide einen Nachbarn aus."
           }
         }
       }
@@ -45234,6 +45254,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das habe ich in den Spielguides gefunden:"
+          }
+        }
+      }
+    },
+    "I’m not sure what you mean. Maybe one of these helps:": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich bin nicht sicher, was du meinst. Vielleicht hilft dir eins davon:"
           }
         }
       }

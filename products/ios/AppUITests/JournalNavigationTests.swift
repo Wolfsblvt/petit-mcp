@@ -8096,7 +8096,11 @@ final class JournalNavigationTests: XCTestCase {
         }
         ask("Can you water my crops for me while I'm away?", expecting: "take actions in the game")
         photographGuidePage("Ask · no model · a plain no")
-        ask("Could you turn my lamp off?", expecting: "match that question")
+        ask("I saw a snowman near the museum", expecting: "not sure what you mean")
+        XCTAssertTrue(app.buttons["Build a snowman"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.buttons["Donate creatures"].firstMatch.exists, app.debugDescription)
+        photographGuidePage("Ask · no model · a choice")
+        ask("Could you turn my lamp off?", expecting: "find one clear answer")
         photographGuidePage("Ask · no model · nothing recognized")
         let almanac = app.buttons["Almanac"].firstMatch
         XCTAssertTrue(almanac.waitForExistence(timeout: 5), app.debugDescription)

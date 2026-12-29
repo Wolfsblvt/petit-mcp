@@ -7,11 +7,11 @@ extension LocalPlanetSession {
     public func ownAnswer(to signpost: SproutSignpost, language: String) async throws -> Reply? {
         switch signpost {
         case .recipe(let dish):
-            let matches = try await RecipeGuide.shared.localRecipeMatches(dish, language: language)
-            guard matches.count == 1, let slug = matches.first?.slug else { return nil }
+            guard let slug = dish?.slug else { return nil }
             return try await callForReply(RecipeLookup.tool.name,
                                           arguments: ["slug": .string(slug), "language": .string(language)])
         case .price(let item):
+            guard let item else { return nil }
             let stack: Value = .object(["crop": .string(item), "quantity": .int(1)])
             return try await callForReply(CropBagTools.normalPrices.name,
                                           arguments: ["harvest": .array([stack]), "language": .string(language)])
@@ -28,7 +28,7 @@ extension LocalPlanetSession {
             // Reward-first cooking can choose recipe requests based on the saved bag.
             return try await reply("plan_play_session", availableMinutes: minutes, prioritizeReward: false,
                                    rewardLanguage: language)
-        case .gifts, .market, .house, .journalPrivacy, .cannotWater, .guide:
+        case .recipeIfNamed, .gifts, .market, .house, .journalPrivacy, .cannotAct, .page, .guide:
             return nil
         }
     }

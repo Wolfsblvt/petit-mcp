@@ -240,7 +240,9 @@ def guide_topic(question: str, language: str) -> dict | None:
         return gap + gap.join(re.findall(r"[^\W\d_]+", plain)) + gap
 
     asked = key(question)
-    return next((topic for topic in vocabulary["topics"] if any(key(alias) in asked for alias in topic["aliases"])), None)
+    # English also lists topics for the phone's own answers. The ordinary search already finds those here.
+    topics = [topic for topic in vocabulary["topics"] if language != "eng" or topic.get("toolLookup")]
+    return next((topic for topic in topics if any(key(alias) in asked for alias in topic["aliases"])), None)
 
 
 def english_topic(question: str, language: str) -> dict | None:

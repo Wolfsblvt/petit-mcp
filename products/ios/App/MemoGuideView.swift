@@ -123,10 +123,15 @@ struct GameGuidesView: View {
     let scope: PlayGoalScope
     let sample: Bool
 
-    init(journal: PlayGoalJournal = .device, scope: PlayGoalScope = .personal, sample: Bool = false) {
+    init(journal: PlayGoalJournal = .device, scope: PlayGoalScope = .personal, sample: Bool = false,
+         openingOn: GameGuideSearch? = nil) {
         self.journal = journal
         self.scope = scope
         self.sample = sample
+        if let openingOn {
+            _request = State(initialValue: Search(query: "", topic: .localized(openingOn)))
+            _loading = State(initialValue: true)
+        }
     }
 
     private let englishSuggestions = ["Raise Neighbor Bond", "Unlock Vignettes", "How does the Luca Arbor work?"]
@@ -177,10 +182,17 @@ struct GameGuidesView: View {
                 if loading { ProgressView("Finding guide passages…") }
                 if let failure {
                     Text(failure).foregroundStyle(.secondary)
-                    Button("Try again") { if let request { search(request.query) } }
+                    Button("Try again") {
+                        guard let request else { return }
+                        self.failure = nil
+                        loading = true
+                        self.request = Search(query: request.query, topic: request.topic)
+                    }
                 }
                 if let completedQuery {
-                    Text("Results for “\(completedQuery)”").font(.headline)
+                    if !completedQuery.isEmpty {
+                        Text("Results for “\(completedQuery)”").font(.headline)
+                    }
                     if passages.isEmpty {
                         Text("No matching passages. Try a different gameplay term.").foregroundStyle(.secondary)
                     } else if showsEnglish {
@@ -222,7 +234,7 @@ struct GameGuidesView: View {
                     let result = try await CatalogueReader.shared.searchGuides(topic)
                     try Task.checkCancellation()
                     passages = result.passages
-                    showsEnglish = result.language == .eng
+                    showsEnglish = result.language == .eng && language != .eng
                 }
                 completedQuery = request.query
             } catch {
@@ -246,12 +258,11 @@ struct GameGuidesView: View {
             return
         }
         let topic: Topic
-        if localizedSuggestions != nil {
-            guard let match = GameGuideSearch(term, language: language) else {
-                failure = String(localized: "Try a gameplay topic like fishing, cooking, or gifts.")
-                return
-            }
+        if let match = GameGuideSearch(term, language: language) {
             topic = .localized(match)
+        } else if localizedSuggestions != nil {
+            failure = String(localized: "Try a gameplay topic like fishing, cooking, or gifts.")
+            return
         } else if let match = englishSuggestions.first(where: { $0 == term }) ?? CatalogueReader.publicGuideTopic(term) {
             topic = .english(match)
         } else {

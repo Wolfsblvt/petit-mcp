@@ -203,7 +203,7 @@ public actor CatalogueReader {
         guard (1...200).contains(text.count), (1...8).contains(limit) else { throw Failure.invalidQuery }
         let passages = try await guidePassages(text, limit: limit)
         // Everyday words like "chop trees" don't occur in the title of the chapter that explains them.
-        if let topic = GameGuideSearch(text, language: .eng),
+        if let topic = GameGuideSearch.toolTopic(text),
            let chapter = try? await searchGuides(topic, limit: limit).passages, !chapter.isEmpty {
             let others = passages.filter { row in !chapter.contains { $0.path == row.path && $0.title == row.title } }
             return Array((chapter + others).prefix(limit))
