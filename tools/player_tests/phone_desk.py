@@ -33,8 +33,8 @@ class Phone:
         device_type, runtime = simulator_for("iPhone 17 Pro")
         self.id = command("xcrun", "simctl", "create", "Player desk", device_type, runtime)
 
-    def simctl(self, *args: str, check: bool = True) -> None:
-        subprocess.run(["xcrun", "simctl", *args], check=check, capture_output=True, text=True, timeout=180)
+    def simctl(self, *args: str, check: bool = True, timeout: int = 180) -> None:
+        subprocess.run(["xcrun", "simctl", *args], check=check, capture_output=True, text=True, timeout=timeout)
 
     def prepare(self) -> None:
         region = {"de": "DE", "en": "US"}[self.language]
@@ -42,7 +42,7 @@ class Phone:
         subprocess.run(
             ["xcodebuild", "build-for-testing", "-quiet", "-project", "PlanetJournal.xcodeproj", "-scheme", "PlanetJournal",
              "-configuration", "Release", "-disablePackageRepositoryCache", "-destination", f"id={self.id}",
-             "-derivedDataPath", str(build)], cwd=IOS, check=True)
+             "-derivedDataPath", str(build), "ONLY_ACTIVE_ARCH=YES"], cwd=IOS, check=True)
         self.app = next((build / "Build/Products").glob("Release-iphonesimulator/PlanetJournal.app"))
         self.simctl("boot", self.id)
         self.simctl("bootstatus", self.id)
@@ -70,12 +70,13 @@ class Phone:
 
     def fresh(self) -> tuple[bytes, str]:
         """Give the next person a phone that has never seen the app or its saved keys."""
-        self.simctl("terminate", self.id, BUNDLE, check=False)
-        self.simctl("uninstall", self.id, BUNDLE)
-        self.simctl("keychain", self.id, "reset")
-        self.simctl("privacy", self.id, "reset", "all", BUNDLE, check=False)
-        self.simctl("install", self.id, str(self.app))
-        self.simctl("launch", self.id, BUNDLE)
+        # The tunnel gives up on an answer after 100 seconds, so a stuck step has to end well before that.
+        self.simctl("terminate", self.id, BUNDLE, check=False, timeout=20)
+        self.simctl("uninstall", self.id, BUNDLE, timeout=20)
+        self.simctl("keychain", self.id, "reset", timeout=20)
+        self.simctl("privacy", self.id, "reset", "all", BUNDLE, check=False, timeout=20)
+        self.simctl("install", self.id, str(self.app), timeout=40)
+        self.simctl("launch", self.id, BUNDLE, timeout=30)
         return self.act({"kind": "wait", "seconds": 3})
 
     def act(self, action: dict) -> tuple[bytes, str]:
@@ -85,7 +86,7 @@ class Phone:
         draft.write_text(json.dumps({**action, "number": self.number}), encoding="utf-8")
         draft.replace(waiting)
         note, picture = self.desk / f"{self.number}.txt", self.desk / f"{self.number}.jpg"
-        limit = time.monotonic() + 90
+        limit = time.monotonic() + 60
         while not note.exists():
             if self.test.poll() is not None:
                 raise RuntimeError("The phone went dark.")
