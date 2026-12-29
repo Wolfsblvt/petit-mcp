@@ -259,7 +259,8 @@ extension HomeShopReading {
             let matches = Set(bids.filter { named($0.name) || named(names.bid($0)) }.compactMap(\.itemID)
                 + listed.filter { named($0.name) || named(names.market($0.itemID, fallback: "")) }.map(\.itemID))
             if !exact && matches.count > 1 {
-                return MarketAdvice(language.core("Choose the grade of %@ by item ID: %@.", query, matches.sorted().joined(separator: ", ")))
+                let grades = language.isTool ? matches.sorted() : matches.sorted().map { names.playerMarket($0, fallback: nil) }
+                return MarketAdvice(language.core("Choose the grade of %@ by item ID: %@.", query, language.isTool ? grades.joined(separator: ", ") : language.names(grades)))
             }
             let id = exact ? query : matches.first
             let key = id.map { "id:" + $0 } ?? "name:" + query.lowercased()

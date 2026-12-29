@@ -251,7 +251,10 @@ extension RecipeGuide {
         }.max { ($0.date, $0.report.reportID) < ($1.date, $1.report.reportID) }?.report
         if let report = historical {
             let rule = clock == nil ? copy.core("Only a confirmed matching game day affects this plan.") : copy.core("Only captures in the current reset window affect this plan.")
-            lines.append(copy.core("Historical cap/counter readings exist [%@, %@]. %@ Open list_cooking_reports to see all readings.", report.reportID, report.observedAt, rule))
+            lines.append(copy.isTool
+                ? "Historical cap/counter readings exist [\(report.reportID), \(report.observedAt)]. \(rule) Open list_cooking_reports to see all readings."
+                : copy.core("There are older readings of the cap and counter from %@. %@ Your cooking reports show them all.",
+                            report.instant.map { copy.stamp($0) } ?? report.observedAt, rule))
         }
         if !reserving.isEmpty {
             lines.append("Set aside in both rotations: \(copy.names(reserving.sorted { $0.key < $1.key }.map { "\($0.value) × \(plan.stackLabel($0.key))" }))")
