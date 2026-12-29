@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, patch
 from petit_mcp import bag_names, recipes, server
 from petit_mcp.ingredients import compare_stock
 from petit_mcp.journal import Journal
+from offline import without_public_tables
 
 
 def slot(label, count, *items, partial=False):
@@ -21,6 +22,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
         tables = patch("petit_mcp.bag_names.labelled", AsyncMock(side_effect=lambda records, language: (records, None)))
         tables.start()
         self.addCleanup(tables.stop)
+        without_public_tables(self)
 
     async def test_recipe_uses_temporary_counts_without_replacing_dated_stacks(self):
         role = {"uid": "42", "server": "garden"}
