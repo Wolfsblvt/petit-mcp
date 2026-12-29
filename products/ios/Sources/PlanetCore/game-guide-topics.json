@@ -30,7 +30,7 @@
         "chapter": true
       },
       {
-        "aliases": ["tired", "exhausted", "stamina", "energy", "out of strength"],
+        "aliases": ["tired", "exhausted", "stamina", "energy", "out of strength", "can't run", "cannot run", "sprint", "sprinting", "so slow"],
         "english": "Life Guide: How do I recover Strength?",
         "chapter": true
       },
@@ -191,7 +191,7 @@
         "chapter": true
       },
       {
-        "aliases": ["kraft", "ausdauer", "energie", "müde", "erschöpft", "kraftbalken"],
+        "aliases": ["kraft", "ausdauer", "energie", "stamina", "müde", "erschöpft", "kraftbalken", "rennen", "renne", "sprinten", "langsam"],
         "query": "Lebensguide: Wie man Kraft wiederherstellt",
         "english": "Life Guide: How do I recover Strength?",
         "chapter": true

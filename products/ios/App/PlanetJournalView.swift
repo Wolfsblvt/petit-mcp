@@ -1068,6 +1068,11 @@ struct PlanetJournalView: View {
                                  includeOuting: Bool = true) -> some View {
         Section {
             Button("Your planet", action: openPlanetOverview)
+            // People come here with a question. The pages that answer most of them stand before the long list.
+            NavigationLink("Game guides") { GameGuidesView() }
+            NavigationLink("What can I catch?") {
+                CatchGuideView(journal: .device, scope: .personal, sample: false)
+            }
             NormalSellPriceLink(bags: NormalSellPriceBags(planets: planets, files: journal, cards: cardJournal))
             NavigationLink("What does the next house cost?") {
                 HouseGuideView(planets: planets, initial: initial, files: journal, cards: cardJournal)
@@ -1110,9 +1115,6 @@ struct PlanetJournalView: View {
             NavigationLink("Web check-in rewards") { WebCheckInView() }
         }
         GuideSection("Collect") {
-            NavigationLink("What can I catch?") {
-                CatchGuideView(journal: .device, scope: .personal, sample: false)
-            }
             NavigationLink("What did I see?") { CreatureSightingView(journal: .device, scope: .personal) }
             NavigationLink("Omnidex rewards") {
                 RewardVisit(readings: [], journal: .device, scope: .personal, sample: false)
@@ -1123,7 +1125,6 @@ struct PlanetJournalView: View {
             NavigationLink("Make it mine") { MakeItMineView(journal: .device, scope: .personal) }
         }
         GuideSection("Look it up") {
-            NavigationLink("Game guides") { GameGuidesView() }
             NavigationLink("Memos and unlocks") {
                 MemoGuideView(journal: .device, scope: .personal, sample: false)
             }
