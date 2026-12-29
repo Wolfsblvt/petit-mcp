@@ -2118,7 +2118,8 @@ async def review_bag_space(planet: PlanetRole | None = None, said_counts: bag_na
 @week.optional_planet_tool(lambda: journal().planning_roles())
 async def get_recorded_wallet(uid: PlanetUid | None = None, server: Region | None = None, language: Language = "eng",
                               target_dough: ItemCount | None = None) -> dict:
-    """Read dated currency counts and Dough history. For an affordability date, give the full cost as target_dough."""
+    """Read dated currency counts and Dough history, with each larger house’s price and when the saved pace
+    reaches it. For anything else the player is saving for, give the full cost as target_dough."""
     book = journal()
     return await wallet.recorded_wallet(book.ingredient_counts(uid, server), book.dough_counts(uid, server), language, target_dough)
 
