@@ -221,6 +221,11 @@ struct PublicBirthdaysView: View {
     @State private var failure: String?
     @State private var attempt = 0
 
+    init(focusedReminder: ReminderOccasion? = nil, initialName: String = "") {
+        self.focusedReminder = focusedReminder
+        _query = State(initialValue: initialName)
+    }
+
     var body: some View {
         GuidePage(.season, title: "Resident birthdays") {
             if let focusedReminder {

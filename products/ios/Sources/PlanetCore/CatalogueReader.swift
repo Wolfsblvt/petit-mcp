@@ -199,6 +199,12 @@ public actor CatalogueReader {
         }
         public let seasons, market: [Window]
 
+        /// Match the game's published wall time using the same UTC assumption as the catch guide.
+        func seasonWindow(at now: Date) -> Window? {
+            let clock = String(now.ISO8601Format().prefix(19))
+            return seasons.first { $0.start <= clock && clock <= $0.end }
+        }
+
         public static func seasonsCoveringDay(in occasions: [ReminderOccasion],
                                               on day: String = ReminderOccasion.dayText(.now)) -> [ReminderOccasion] {
             occasions.filter { occasion in
@@ -211,13 +217,17 @@ public actor CatalogueReader {
 
     /// Return windows overlapping or following an explicit game date, no device timezone conversion.
     public func gameCalendar(starting: String, windows: Int = 3) async throws -> GameCalendar {
+        try await calendarReading(starting: starting, windows: windows).calendar
+    }
+
+    func calendarReading(starting: String, windows: Int) async throws -> (calendar: GameCalendar, savedAt: Date?) {
         guard NeighborGuide.BirthdayCalendar.gameDate(starting) != nil, (1...8).contains(windows) else {
             throw Failure.invalidQuery
         }
-        let response = try await read(GameCalendar.self, path: "datasets/calendar", route: "datasets", params: [])
+        let (response, savedAt) = try await wholeTable(GameCalendar.self, path: "datasets/calendar", route: "datasets")
         let seasons = try upcoming(response.seasons, starting: starting)
         let market = try upcoming(response.market, starting: starting)
-        return GameCalendar(seasons: Array(seasons.prefix(windows)), market: Array(market.prefix(windows)))
+        return (GameCalendar(seasons: Array(seasons.prefix(windows)), market: Array(market.prefix(windows))), savedAt)
     }
 
     /// Filter the whole rotation before limiting a crop-specific answer to its next appearance.
@@ -254,7 +264,10 @@ public actor CatalogueReader {
                   url.port == nil, ["planet.hoyoverse.com", "www.instagram.com"].contains(url.host ?? "") else { return nil }
             return url
         }
-        public func upcoming(on day: String) -> Bool { String(start.prefix(10)) > day }
+        public func upcoming(on day: String, at now: Date? = nil) -> Bool {
+            if let now, let instant = PlanetReading.instant(start) { return instant > now }
+            return String(start.prefix(10)) > day
+        }
         public var reminder: ReminderOccasion? {
             guard let end else { return nil }
             return ReminderOccasion(kind: .event, sourceID: id, title: title, published: end)
@@ -280,7 +293,8 @@ public actor CatalogueReader {
     }
 
     /// Keep the source's date and timezone. Count the week's deadlines before limiting the list.
-    public func eventCalendar(starting: String, limit: Int = 20, language: String = "eng") async throws -> EventCalendar {
+    public func eventCalendar(starting: String, limit: Int = 20, language: String = "eng",
+                              focusedEventID: String? = nil) async throws -> EventCalendar {
         guard let startDay = NeighborGuide.BirthdayCalendar.gameDate(starting), (1...30).contains(limit),
               let nextWeek = Calendar(identifier: .gregorian).date(byAdding: .day, value: 7, to: startDay)
         else { throw Failure.invalidQuery }
@@ -288,7 +302,10 @@ public actor CatalogueReader {
         var ranked: [(priority: Int, day: Date, event: EventWindow)] = []
         var weekDeadlineCount = 0
         for (row, start, end) in rows {
-            if let end, end < startDay { continue }
+            if let end, end < startDay {
+                if row.id == focusedEventID { ranked.append((3, end, row)) }
+                continue
+            }
             if let end, end < nextWeek {
                 ranked.append((0, end, row))
                 weekDeadlineCount += 1
@@ -299,7 +316,11 @@ public actor CatalogueReader {
                 ranked.append((3, start, row))
             }
         }
-        let ordered = ranked.sorted { ($0.priority, $0.day) < ($1.priority, $1.day) }
+        let ordered = ranked.sorted {
+            let first = $0.event.id == focusedEventID ? -1 : $0.priority
+            let second = $1.event.id == focusedEventID ? -1 : $1.priority
+            return (first, $0.day) < (second, $1.day)
+        }
         return EventCalendar(events: Array(ordered.prefix(limit).map(\.event)), totalMatching: ranked.count,
                              weekDeadlineCount: weekDeadlineCount)
     }
@@ -325,7 +346,11 @@ public actor CatalogueReader {
 
     /// Validate the whole table before either calendar selects a window.
     func eventWindows(language: String) async throws -> [(event: EventWindow, start: Date, end: Date?)] {
-        let raw = try await read(EventTable.self, path: "datasets/events", route: "datasets", params: [], language: language)
+        try await eventReading(language: language).windows
+    }
+
+    func eventReading(language: String) async throws -> (windows: [(event: EventWindow, start: Date, end: Date?)], savedAt: Date?) {
+        let (raw, savedAt) = try await wholeTable(EventTable.self, path: "datasets/events", route: "datasets", language: language)
         let rows = raw.sections.flatMap(\.rows)
         func eventDate(_ value: String) -> Date? {
             let day = String(value.prefix(10))
@@ -333,12 +358,13 @@ public actor CatalogueReader {
             if value.count != 10, ISO8601DateFormatter().date(from: value) == nil { return nil }
             return date
         }
-        return try rows.map { row in
+        let windows = try rows.map { row -> (event: EventWindow, start: Date, end: Date?) in
             guard !row.title.isEmpty, let start = eventDate(row.start) else { throw Failure.unavailable }
             guard let rawEnd = row.end else { return (row, start, nil) }
             guard let end = eventDate(rawEnd), end >= start else { throw Failure.unavailable }
             return (row, start, end)
         }
+        return (windows, savedAt)
     }
 
     /// Official notice identity and community-provided index text are kept together with their source.

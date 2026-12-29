@@ -1685,8 +1685,17 @@ public struct LocalPlanetSession: Sendable {
                 return homeShop?.priceChanges(minutes: minutes, agenda: agenda).first { $0 > priceTime }
             }
             if request.name == ReadingReport.returning.name {
+                let arguments = request.arguments ?? [:]
+                if showTranslatedCards, scope.role == nil, !samplePrices,
+                   arguments.keys.allSatisfy({ $0 == "since" }),
+                   let since = try Self.comparisonStart(arguments)?.instant {
+                    let brief = await TodayBrief.load(using: gradeReader, at: priceTime)
+                    try Task.checkCancellation()
+                    presentation.text = brief.returningText(since: since)
+                    return .init(content: [.text(text: brief.returningText(since: since, copy: .tool), annotations: nil, _meta: nil)])
+                }
                 let passage = showTranslatedCards ? PlayerPassage.begin() : nil
-                let report = try await ReadingReport.catchUp(selected, arguments: request.arguments ?? [:],
+                let report = try await ReadingReport.catchUp(selected, arguments: arguments,
                     scope: scope, journal: goals, shop: homeShop, shopUnavailable: shopUnavailable,
                     reader: gradeReader, guidesOnly: guidesOnly, at: priceTime, passage: passage)
                 if let passage, let display = report.display {
@@ -2539,6 +2548,23 @@ public struct LocalPlanetSession: Sendable {
                         + "which furniture is worth crafting for Dough, or what gifts you can bring."
                     moves.insert(bag, at: min(1, moves.count))
                 }
+                if advice.needsPublicBrief, extras.lead.isEmpty, !samplePrices {
+                    let chosen = showTranslatedCards && arguments["language"] == nil ? GameLanguage.selected
+                        : GameLanguage(rawValue: language) ?? .eng
+                    let brief = await TodayBrief.load(using: gradeReader, language: chosen, at: priceTime)
+                    try Task.checkCancellation()
+                    let publicLines = brief.rows(copy: .tool).map(\.line)
+                    moves.insert(contentsOf: publicLines, at: 0)
+                    extras.lead = Array(publicLines.prefix(1))
+                    extras.notes.insert(contentsOf: publicLines.dropFirst(), at: 0)
+                    if let status = brief.status(copy: .tool) { extras.caution(status, in: &moves) }
+                    if showTranslatedCards {
+                        let display = brief.rows().map(\.line)
+                        shown.lead = Array(display.prefix(1))
+                        shown.notes.insert(contentsOf: display.dropFirst(), at: 0)
+                        if let status = brief.status() { shown.cautions.append(status) }
+                    }
+                }
                 answer = moves.joined(separator: "\n")
                 answerCards = [AnswerCard.visitPlan(advice, agenda: agenda, budget: minutes ?? plan.minutes, collection: collection,
                                           extras: extras, names: visitNames)]
@@ -2924,6 +2950,8 @@ public struct LocalPlanetSession: Sendable {
     public struct VisitAdvice {
         public let scheduled: [ScheduledVisitMove]
         public let followUps: [String]
+        /// No scheduled or saved action answered the visit, so public guidance can fill that space.
+        public let needsPublicBrief: Bool
         fileprivate let personalSteps: [String]
         /// The follow-up that names the next collection, so a card can show it as a step instead of a sentence.
         let collectionLine: String?
@@ -2972,6 +3000,7 @@ public struct LocalPlanetSession: Sendable {
         let task = plan.checklist?.advice(language: language, gameLanguage: names.language)
         let wanted = plan.nextWanted(for: visit)
         var lines: [String] = []
+        var needsPublicBrief = false
         var personalSteps: [String] = []
         if !interactiveRows {
             personalSteps = agenda.personalSteps.map { step in
@@ -3002,7 +3031,7 @@ public struct LocalPlanetSession: Sendable {
             lines.append(suggestion + order + language.tools(" Time needed is unknown."))
         }
         if scheduled.isEmpty && personalSteps.isEmpty && lines.isEmpty
-            && visit == nil && task == nil && wanted == nil && round?.additionalStop == nil {
+            && agenda.personalSteps.isEmpty && visit == nil && task == nil && wanted == nil && round?.additionalStop == nil {
             if let goal = agenda.needsEstimate.first {
                 lines.append(playerFacing ? String(localized: "Estimate how long “\(names.playerGoal(goal))” will take to see if it fits.", bundle: .module)
                              : "Estimate how long “\(names.goal(goal))” will take to see if it fits.")
@@ -3010,12 +3039,8 @@ public struct LocalPlanetSession: Sendable {
                 if !agenda.skipped.isEmpty {
                     lines.append(playerFacing ? String(localized: "You skipped every open goal for this visit. Bring one back or add another.", bundle: .module)
                                  : "You skipped every open goal for this visit. Bring one back or add another.")
-                } else if plan.checklist == nil {
-                    lines.append(playerFacing ? String(localized: "Look for one activity on two task boards. Match your open tasks and check each counter in game.", bundle: .module)
-                                 : "Look for one activity on two task boards. Match your open tasks and check each counter in game.")
                 } else {
-                    lines.append(playerFacing ? String(localized: "Add a goal to your play plan to choose a first activity.", bundle: .module)
-                                 : "Add a goal to your play plan to choose a first activity.")
+                    needsPublicBrief = true
                 }
             }
         }
@@ -3040,7 +3065,7 @@ public struct LocalPlanetSession: Sendable {
                 : "\(remaining) min left after planned goals."
         }
         if let remainingLine { lines.append(remainingLine) }
-        return VisitAdvice(scheduled: scheduled, followUps: lines, personalSteps: personalSteps,
+        return VisitAdvice(scheduled: scheduled, followUps: lines, needsPublicBrief: needsPublicBrief, personalSteps: personalSteps,
                            collectionLine: collectionLine, remainingLine: remainingLine)
     }
 

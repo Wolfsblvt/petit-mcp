@@ -371,7 +371,9 @@ struct GameCalendarView: View {
 
 /// Published event dates are intentionally separate from the game-server crop clock and the player's claimed rewards.
 struct GameEventCalendarView: View {
+    @Environment(\.gameNames) private var gameNames
     let focusedReminder: ReminderOccasion?
+    private let focusedEvent: (day: String, id: String)?
     @State private var day: Date
     @State private var calendar: CatalogueReader.EventCalendar?
     @State private var loadedDay: String?
@@ -381,6 +383,18 @@ struct GameEventCalendarView: View {
     init(initialDate: Date = .now, focusedReminder: ReminderOccasion? = nil) {
         _day = State(initialValue: initialDate)
         self.focusedReminder = focusedReminder
+        focusedEvent = nil
+    }
+
+    /// Open the source day with the selected event ahead of the other windows.
+    init(publishedDay: String, focusedEventID: String?) {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.calendar = Calendar(identifier: .gregorian)
+        format.dateFormat = "yyyy-MM-dd"
+        _day = State(initialValue: format.date(from: publishedDay) ?? .now)
+        focusedReminder = nil
+        focusedEvent = focusedEventID.map { (publishedDay, $0) }
     }
     private var gameDate: String { calendarGameDate(day) }
 
@@ -420,11 +434,13 @@ struct GameEventCalendarView: View {
             .padding()
             .frame(maxWidth: .infinity)
         }
-        .task(id: gameDate + "-\(attempt)") {
+        .task(id: [gameDate, String(attempt), gameNames.code]) {
             let requestedDay = gameDate
+            let focusedID = focusedEvent?.day == requestedDay ? focusedEvent?.id : nil
             failure = nil
             do {
-                let result = try await CatalogueReader.shared.eventCalendar(starting: requestedDay)
+                let result = try await CatalogueReader.shared.eventCalendar(starting: requestedDay, language: gameNames.code,
+                                                                           focusedEventID: focusedID)
                 try Task.checkCancellation()
                 calendar = result
                 loadedDay = requestedDay
@@ -438,10 +454,12 @@ struct GameEventCalendarView: View {
     private func eventDetails(_ event: CatalogueReader.EventWindow, on day: String) -> some View {
         let start = PlayerLanguage.publishedTime(event.start)
         let ending = event.end.map { PlayerLanguage.publishedTime($0) }
+        let now = Date.now
+        let upcoming = event.upcoming(on: day, at: day == calendarGameDate(now) ? now : nil)
         return VStack(alignment: .leading, spacing: 7) {
-            Text(event.upcoming(on: day) ? String(localized: "Upcoming · Starts \(start)") : String(localized: "Started \(start)"))
+            Text(upcoming ? String(localized: "Upcoming · Starts \(start)") : String(localized: "Started \(start)"))
                 .font(.caption).foregroundStyle(.secondary)
-            Text(event.title).font(.headline)
+            Text(event.playerTitle(in: gameNames.language)).font(.headline)
             Text(ending.map { String(localized: "Ends \($0)", locale: PlayerLanguage.locale) } ?? event.endingLabel(copy: .player))
                 .font(.subheadline.weight(.semibold))
             if let own = event.end.flatMap({ PlayerLanguage.ownClock($0) }) {
