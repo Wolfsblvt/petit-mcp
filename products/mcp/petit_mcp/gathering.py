@@ -75,9 +75,27 @@ async def plan_setup(requirements: SetupRequirements, records: list[dict], langu
     if reference["status"] != "ok":
         return {**result, "status": "catalogue_unavailable", "name_resolution": reference}
 
-    matched = reference.pop("matched")
-    uncertain = {row["name"]: row for row in reference.pop("unresolved")}
-    selected = reference.pop("selected", {})
+    names, unresolved = resolve_setup_rows(requirements, reference)
+    targets = {key: requirements[item["row_index"]].quantity for key, item in names.items()}
+    selected_records = [{**row, "name": names[row["item_id"]]["name"]} for row in records if row["item_id"] in names]
+    comparison = await plan(targets, selected_records, language, reports=reports) if targets else None
+    if comparison:
+        for item in comparison["items"]:
+            item["name"] = item.get("name") or names[item["item_id"]]["name"]
+        status = "partial" if unresolved else comparison["status"]
+    else:
+        status = "unresolved"
+    return {**result, "status": status,
+            "name_resolution": {**{key: value for key, value in reference.items() if key != "selected"},
+                                "matched": list(names.values()), "unresolved": unresolved},
+            "gathering": comparison}
+
+
+def resolve_setup_rows(requirements: SetupRequirements, reference: dict) -> tuple[dict, list]:
+    """Apply the same confirmed-selection and duplicate rules to one saved checklist."""
+    matched = reference["matched"]
+    uncertain = {row["name"]: row for row in reference["unresolved"]}
+    selected = reference.get("selected", {})
     resolved = []
     unresolved = []
     for index, row in enumerate(requirements):
@@ -100,27 +118,14 @@ async def plan_setup(requirements: SetupRequirements, records: list[dict], langu
             unresolved.append({"row_index": index, "name": row.name, "reason": reason, "candidates": options})
 
     occurrences = Counter(item["id"] for _, _, item in resolved)
-    targets = {}
     names = {}
     for index, row, item in resolved:
         item_id = item["id"]
         if occurrences[item_id] != 1:
             unresolved.append({"row_index": index, "name": row.name, "reason": "repeated_item", "candidates": [item]})
             continue
-        targets[item_id] = row.quantity
         names[item_id] = {**item, "displayed_name": row.name, "row_index": index}
-
-    selected_records = [{**row, "name": names[row["item_id"]]["name"]} for row in records if row["item_id"] in names]
-    comparison = await plan(targets, selected_records, language, reports=reports) if targets else None
-    if comparison:
-        for item in comparison["items"]:
-            item["name"] = item.get("name") or names[item["item_id"]]["name"]
-        status = "partial" if unresolved else comparison["status"]
-    else:
-        status = "unresolved"
-    return {**result, "status": status,
-            "name_resolution": {**reference, "matched": list(names.values()), "unresolved": unresolved},
-            "gathering": comparison}
+    return names, unresolved
 
 
 def compare_counts(targets: dict[str, int], counts: dict[str, dict], *, reports: GiftReports | None = None,
@@ -199,53 +204,65 @@ async def _locations(keys: list[str], language: str) -> tuple[dict, dict, dict]:
     giftarium_ids = set()
     glenn_furniture = set()
     for key in keys:
-        entry = entries.get(key, {})
-        facts = []
-        shop_prices = set()
-        acquisition = []
-        clue = None
-        for row in entry.get("extra") or []:
-            if not isinstance(row, dict):
-                continue
-            label = catalogue.localized(row.get("label"), language)
-            value = catalogue.localized(row.get("value"), language)
-            facts.append({"label": label, "value": value})
-            field = catalogue.localized(row.get("label"), "eng")
-            english_value = catalogue.localized(row.get("value"), "eng")
-            if key.startswith("furniture.") and reference_tables.is_glenn_furniture_source(field, english_value):
-                glenn_furniture.add(key)
-            if field in {"How to get", "Obtained from"} and isinstance(value, str) and value.strip():
-                acquisition.append(value)
-            if key.startswith("furniture.") and giftarium.is_redemption_clue(field, english_value):
-                giftarium_ids.add(key)
-            if field == "How to get":
-                # Only this acquisition clue names a supported shop and currency. Ignore sellPrice.
-                if match := re.fullmatch(r"Glenn's Goods: ([1-9][0-9]*) Dough", english_value or ""):
-                    shop_prices.add(int(match[1]))
-            if clue or not value:
-                continue
-            if field in {"How to get", "Obtained from"}:
-                clue = value
-            elif field in {"Picked from", "Grows on", "Grown from", "Found in"}:
-                clue = f"{label} {value}"
-        locations = {}
-        for location in entry.get("locations") or []:
-            if isinstance(location, dict) and isinstance(location.get("id"), str) and location["id"]:
-                locations[location["id"]] = location
+        detail, locations, glenn, giftarium_piece = acquisition_details(key, entries.get(key, {}), language)
+        details[key] = detail
         places.update(locations)
-        details[key] = {"name": catalogue.localized(entry.get("name"), language), "catalogue_details": facts,
-                        "location_ids": list(locations)}
-        if clue:
-            details[key]["clue"] = clue
-        if acquisition:
-            details[key]["acquisition_clues"] = list(dict.fromkeys(acquisition))
-        if len(shop_prices) == 1:
-            details[key]["glenn_unit_dough"] = shop_prices.pop()
+        if glenn:
+            glenn_furniture.add(key)
+        if giftarium_piece:
+            giftarium_ids.add(key)
     for key, offer in (await giftarium.offers(giftarium_ids, language)).items():
         details[key]["giftarium_offer"] = offer
     for key, offer in (await reference_tables.glenn_offers(glenn_furniture)).items():
         details[key]["glenn_temporary_offer"] = offer
     return reference, details, await catalogue.describe_items(list(places.values()), language)
+
+
+def acquisition_details(key: str, entry: dict, language: str) -> tuple[dict, dict, bool, bool]:
+    """Interpret acquisition clues from an already-read public item, without another lookup."""
+    facts = []
+    shop_prices = set()
+    acquisition = []
+    clue = None
+    glenn_furniture = False
+    giftarium_piece = False
+    for row in entry.get("extra") or []:
+        if not isinstance(row, dict):
+            continue
+        label = catalogue.localized(row.get("label"), language)
+        value = catalogue.localized(row.get("value"), language)
+        facts.append({"label": label, "value": value})
+        field = catalogue.localized(row.get("label"), "eng")
+        english_value = catalogue.localized(row.get("value"), "eng")
+        if key.startswith("furniture.") and reference_tables.is_glenn_furniture_source(field, english_value):
+            glenn_furniture = True
+        if field in {"How to get", "Obtained from"} and isinstance(value, str) and value.strip():
+            acquisition.append(value)
+        if key.startswith("furniture.") and giftarium.is_redemption_clue(field, english_value):
+            giftarium_piece = True
+        if field == "How to get":
+            # Only this acquisition clue names a supported shop and currency. Ignore sellPrice.
+            if match := re.fullmatch(r"Glenn's Goods: ([1-9][0-9]*) Dough", english_value or ""):
+                shop_prices.add(int(match[1]))
+        if clue or not value:
+            continue
+        if field in {"How to get", "Obtained from"}:
+            clue = value
+        elif field in {"Picked from", "Grows on", "Grown from", "Found in"}:
+            clue = f"{label} {value}"
+    locations = {}
+    for location in entry.get("locations") or []:
+        if isinstance(location, dict) and isinstance(location.get("id"), str) and location["id"]:
+            locations[location["id"]] = location
+    detail = {"name": catalogue.localized(entry.get("name"), language), "catalogue_details": facts,
+              "location_ids": list(locations)}
+    if clue:
+        detail["clue"] = clue
+    if acquisition:
+        detail["acquisition_clues"] = list(dict.fromkeys(acquisition))
+    if len(shop_prices) == 1:
+        detail["glenn_unit_dough"] = shop_prices.pop()
+    return detail, locations, glenn_furniture, giftarium_piece
 
 
 def _giftarium_estimate(items: dict[str, dict]) -> dict:
