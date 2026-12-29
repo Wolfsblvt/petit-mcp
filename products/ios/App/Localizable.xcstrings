@@ -10038,17 +10038,6 @@
         }
       }
     },
-    "Connection": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verbindung"
-          }
-        }
-      }
-    },
     "Cook and give": {
       "extractionState": "manual",
       "localizations": {
@@ -37434,17 +37423,6 @@
         }
       }
     },
-    "The workspace ID shows whose sign-in receives this copy. To use another, disconnect under Connection first.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Arbeitsbereichs-ID zeigt dir, bei welchem Konto die Kopie landet. Wenn du ein anderes Konto nutzen möchtest, trenne zuerst die Verbindung unter „Verbindung“."
-          }
-        }
-      }
-    },
     "There are no pictures from this place available here.": {
       "extractionState": "manual",
       "localizations": {
@@ -45327,6 +45305,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Jahreszeit stammt aus dem öffentlichen Kalender. Ändere sie, wenn dein Spiel eine andere zeigt."
+          }
+        }
+      }
+    },
+    "Options": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optionen"
+          }
+        }
+      }
+    },
+    "The workspace ID shows whose sign-in receives this copy. To use another, disconnect under Options → Companion MCP first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Arbeitsbereichs-ID zeigt dir, bei welchem Konto die Kopie landet. Wenn du ein anderes Konto nutzen möchtest, trenne zuerst die Verbindung unter „Optionen → Companion MCP“."
           }
         }
       }

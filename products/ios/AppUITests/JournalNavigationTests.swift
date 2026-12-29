@@ -361,7 +361,7 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Review this card"].tap()
         openJournalSheetRow("Save to this device", in: app)
         goBack(in: app)
-        app.buttons["Connection"].firstMatch.tap()
+        app.buttons["Options"].firstMatch.tap()
         app.buttons["Reading refresh settings"].tap()
         XCTAssertTrue(foreground.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(foreground.value as? String, "0")
@@ -552,7 +552,7 @@ final class JournalNavigationTests: XCTestCase {
         capture("Ask Sprout", showing: app.buttons["Ask the journal"].firstMatch)
         goBack(in: app)
 
-        app.buttons["Connection"].firstMatch.tap()
+        app.buttons["Options"].firstMatch.tap()
         app.buttons["open-planet-overview"].tap()
         let devicePlan = app.buttons["My device plan"]
         XCTAssertTrue(devicePlan.waitForExistence(timeout: 10), app.debugDescription)
@@ -562,7 +562,7 @@ final class JournalNavigationTests: XCTestCase {
             checkOneImport()
         }
         app.buttons["Close Your planet"].tap()
-        app.buttons["Connection"].firstMatch.tap()
+        app.buttons["Options"].firstMatch.tap()
         app.buttons["Reading refresh settings"].tap()
         capture("Reading refresh settings", showing: app.switches["allow-opening-card"])
         app.navigationBars["Reading refresh"].buttons["Done"].tap()
@@ -691,7 +691,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
         app.launch()
 
-        XCTAssertTrue(app.buttons["Connection"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Options"].waitForExistence(timeout: 10), app.debugDescription)
         if isPad {
             let window = app.windows.firstMatch
             let landscape = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
@@ -699,7 +699,7 @@ final class JournalNavigationTests: XCTestCase {
             }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [landscape], timeout: 12), .completed, app.debugDescription)
         }
-        app.buttons["Connection"].tap()
+        app.buttons["Options"].tap()
         app.buttons["open-planet-overview"].tap()
 
         let copies = app.descendants(matching: .any)["planet-overview-copies"].firstMatch
@@ -2594,7 +2594,7 @@ final class JournalNavigationTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
-        let connection = app.buttons["Connection"].firstMatch
+        let connection = app.buttons["Options"].firstMatch
         guard connection.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         connection.tap()
         app.buttons["Companion MCP"].tap()
@@ -4030,7 +4030,7 @@ final class JournalNavigationTests: XCTestCase {
         continueAfterFailure = false
         let app = isolatedPhoneApp()
         app.launch()
-        let menu = app.buttons["Connection"].firstMatch
+        let menu = app.buttons["Options"].firstMatch
         XCTAssertTrue(menu.waitForExistence(timeout: 10), app.debugDescription)
         menu.tap()
         app.buttons["About Dear Little Planet"].firstMatch.tap()
@@ -4683,7 +4683,7 @@ final class JournalNavigationTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
-        let connection = app.buttons["Connection"]
+        let connection = app.buttons["Options"]
         guard connection.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         connection.tap()
         openJournalSheetRow("open-planet-overview", in: app)
@@ -4736,7 +4736,7 @@ final class JournalNavigationTests: XCTestCase {
         else { return XCTFail(receipt.label) }
         app.terminate()
         app.launch()
-        let connection = app.buttons["Connection"]
+        let connection = app.buttons["Options"]
         guard connection.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         connection.tap()
         openJournalSheetRow("open-planet-overview", in: app)
@@ -4847,7 +4847,7 @@ final class JournalNavigationTests: XCTestCase {
         app.terminate()
         app.launch()
         XCTAssertTrue(importedReadings.waitForExistence(timeout: 10), app.debugDescription)
-        app.buttons["Connection"].firstMatch.tap()
+        app.buttons["Options"].firstMatch.tap()
         app.buttons["Manage saved data"].tap()
         let imported = app.buttons["Planet 1 · fixture"]
         XCTAssertTrue(imported.waitForExistence(timeout: 5), app.debugDescription)
@@ -5758,8 +5758,8 @@ final class JournalNavigationTests: XCTestCase {
         app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP"] = String(
             decoding: try JSONSerialization.data(withJSONObject: display), as: UTF8.self)
         app.launch()
-        XCTAssertTrue(app.buttons["Connection"].waitForExistence(timeout: 8), app.debugDescription)
-        app.buttons["Connection"].tap()
+        XCTAssertTrue(app.buttons["Options"].waitForExistence(timeout: 8), app.debugDescription)
+        app.buttons["Options"].tap()
         app.buttons["open-reading-status"].tap()
         XCTAssertTrue(app.navigationBars["Reading status"].waitForExistence(timeout: 8), app.debugDescription)
         goBack(in: app)
@@ -6499,7 +6499,7 @@ final class JournalNavigationTests: XCTestCase {
             return String(decoding: try JSONSerialization.data(withJSONObject: data), as: UTF8.self)
         }
         func settings() {
-            let connection = app.buttons["Connection"].firstMatch
+            let connection = app.buttons["Options"].firstMatch
             XCTAssertTrue(connection.waitForExistence(timeout: 10) && connection.isHittable, app.debugDescription)
             connection.tap()
             let refreshSettings = app.buttons["Reading refresh settings"]
@@ -6830,7 +6830,7 @@ final class JournalNavigationTests: XCTestCase {
         revealVisitRow(app.staticTexts["Visit Moonberry Hill"].firstMatch, in: app)
 
         func chooseLanguage(_ label: String) {
-            let menu = app.buttons["Connection"].firstMatch
+            let menu = app.buttons["Options"].firstMatch
             let picker = app.descendants(matching: .any).matching(
                 NSPredicate(format: "identifier == %@ OR label BEGINSWITH %@", "game-language", "Game language")).firstMatch
             menu.tap()
@@ -6869,7 +6869,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Craft Mondkuchen"].firstMatch.waitForExistence(timeout: 15), app.debugDescription)
         XCTAssertTrue(app.staticTexts["Moon Garden"].exists, app.debugDescription)
         goBack(in: app)
-        app.buttons["Connection"].firstMatch.tap()
+        app.buttons["Options"].firstMatch.tap()
         openJournalSheetRow("open-planet-overview", in: app)
         openJournalSheetRow("planet-overview-home-screen", in: app)
         // The planet behind this sheet names the same goal, so ask for the widget's whole sentence.
@@ -6910,7 +6910,7 @@ final class JournalNavigationTests: XCTestCase {
         }
         goBack(in: app)
 
-        app.buttons["Connection"].firstMatch.tap()
+        app.buttons["Options"].firstMatch.tap()
         openJournalSheetRow("open-planet-overview", in: app)
         openJournalSheetRow("planet-overview-home-screen", in: app)
         let step = NSPredicate(format: "label CONTAINS %@", "Water the test orchard")
@@ -7956,7 +7956,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchEnvironment["JOURNAL_TEST_RESET_SPROUT_PROVIDER"] = nil
 
         func selectProvider(_ name: String) {
-            let connection = app.buttons["Connection"].firstMatch
+            let connection = app.buttons["Options"].firstMatch
             XCTAssertTrue(connection.waitForExistence(timeout: 10), app.debugDescription)
             connection.tap()
             let picker = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Sprout chat provider")).firstMatch
@@ -9261,7 +9261,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Which little world is yours?"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertFalse(app.buttons["Open saved Planet Card"].exists)
         // Clear only the simulator app’s website data. This never requires a live account.
-        app.buttons["Connection"].firstMatch.tap()
+        app.buttons["Options"].firstMatch.tap()
         app.buttons["Clear game website sign-ins"].tap()
         let clear = app.buttons["Clear sign-in"]
         guard clear.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
@@ -9327,7 +9327,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(home.waitForExistence(timeout: 8), app.debugDescription)
 
         func settings() {
-            app.buttons["Connection"].firstMatch.tap()
+            app.buttons["Options"].firstMatch.tap()
             app.buttons["Reading refresh settings"].tap()
             XCTAssertTrue(app.switches["allow-background-readings"].waitForExistence(timeout: 10), app.debugDescription)
         }
@@ -9397,7 +9397,7 @@ final class JournalNavigationTests: XCTestCase {
         unchanged.isInverted = true
         wait(for: [unchanged], timeout: 4)
         XCTAssertTrue(home.label.contains("Quiet Landing"), app.debugDescription)
-        app.buttons["Connection"].firstMatch.tap()
+        app.buttons["Options"].firstMatch.tap()
         app.buttons["Reading refresh settings"].tap()
         let opening = app.switches["allow-opening-card"]
         XCTAssertTrue(opening.waitForExistence(timeout: 8), app.debugDescription)
@@ -9883,7 +9883,7 @@ final class JournalNavigationTests: XCTestCase {
     func testLargeTextSettingsAccessibility() throws {
         let app = isolatedPhoneApp()
         try startLargeTextAudit(app)
-        app.buttons["Connection"].firstMatch.tap()
+        app.buttons["Options"].firstMatch.tap()
         let refresh = app.buttons["Reading refresh settings"]
         XCTAssertTrue(app.buttons["open-planet-overview"].waitForExistence(timeout: 10), app.debugDescription)
         // The menu scrolls at this text size. A swipe that starts outside it would close it.

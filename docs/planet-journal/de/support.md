@@ -24,7 +24,7 @@ In der App kannst du direkt mit Sprout chatten. Dafür brauchst du keinen separa
 
 ## Kontakt zum Projekt
 
-Wenn du einen Fehler oder Vorschlag öffentlich besprechen möchtest, nutze [GitHub Issues (Englisch)](https://github.com/Wolfsblvt/petit-mcp/issues). Nenne dein iPhone- oder iPad-Modell, die Betriebssystemversion und die App-Version samt Buildnummer. Die letzten beiden Angaben stehen unter **Über Dear Little Planet** im Menü **Verbindung** (in der kompakten Leiste **Planet**). In älteren Versionen heißt der Eintrag **About Planet Journal**. Schreib dazu, worauf du getippt hast und was du erwartet hast. Verwende für Screenshots den Beispielplaneten oder entferne vor dem Anhängen alle Kontodaten.
+Wenn du einen Fehler oder Vorschlag öffentlich besprechen möchtest, nutze [GitHub Issues (Englisch)](https://github.com/Wolfsblvt/petit-mcp/issues). Nenne dein iPhone- oder iPad-Modell, die Betriebssystemversion und die App-Version samt Buildnummer. Die letzten beiden Angaben stehen unter **Über Dear Little Planet** im Menü **Optionen** (in der kompakten Leiste **Planet**). In älteren Versionen heißt der Eintrag **About Planet Journal**. Schreib dazu, worauf du getippt hast und was du erwartet hast. Verwende für Screenshots den Beispielplaneten oder entferne vor dem Anhängen alle Kontodaten.
 
 Für private Fragen kannst du Wolfsblvt Works über das Kontaktformular schreiben. Nenne dabei Dear Little Planet. Passwörter, API-Schlüssel, Sitzungs-Cookies, Käufercodes und unbearbeitete Tagebuchexporte gehören in keinen Bericht. [Kontaktformular (Englisch)](https://contact.wolfsblvt.works/)
 

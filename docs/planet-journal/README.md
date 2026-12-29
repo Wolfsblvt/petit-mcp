@@ -28,11 +28,11 @@ You can switch while planning in **Today**. Your minutes, skipped steps and firs
 
 Dear Little Planet has its own game sign-ins. From **Your planet**, tap **Ask Sprout** and choose the journal you want Sprout to use. If you also use the companion through ChatGPT, see the [hosted MCP connection guide](../private-origin.md#verify-from-the-players-client).
 
-Use **Connection → Sprout chat provider** or **Your planet → Who answers** to choose what opens from **Ask Sprout**. The app remembers your choice. It starts **On device** until you change it. Apple cloud, OpenAI and Claude open their setup screens with **Include this journal** off. Opening setup sends no question or journal to the model.
+Use **Options → Sprout chat provider** or **Your planet → Who answers** to choose what opens from **Ask Sprout**. The app remembers your choice. It starts **On device** until you change it. Apple cloud, OpenAI and Claude open their setup screens with **Include this journal** off. Opening setup sends no question or journal to the model.
 
 If you can’t chat, tap **Ask the journal** to use the selected journal offline. In cloud or API setup, **Choose provider** lets you try another route for this visit. In API setup you can also switch between OpenAI and Claude.
 
-Open **Reading status** to check saved Planet Cards, market display dates and price periods, and the last web check-in in one place. In the newer source preview, tap **Reading status** next to the saved readings in **Today**. On iPad you can also find it under the greeting on Orbit. **Connection → Reading status** and **Your planet** also lead there in the preview. Each Card section has its own date, so a newer collection reading does not make an older roster current. **Check saved readings** reloads the dates already stored on this device. Follow a source’s link to read it again.
+Open **Reading status** to check saved Planet Cards, market display dates and price periods, and the last web check-in in one place. In the newer source preview, tap **Reading status** next to the saved readings in **Today**. On iPad you can also find it under the greeting on Orbit. **Options → Reading status** and **Your planet** also lead there in the preview. Each Card section has its own date, so a newer collection reading does not make an older roster current. **Check saved readings** reloads the dates already stored on this device. Follow a source’s link to read it again.
 
 In the newer source preview, Reading status shows age alongside the exact timestamp. **Home crop bids** and **Crop buyer board** can expire at different times. Check the home deadline before selling there. Check both readings before traveling to another buyer on the strength of a comparison.
 
@@ -221,7 +221,7 @@ The Home Screen can show your next step. Add **Your next step** from the widget 
 
 The Lock Screen can show the same first step, with its minutes and your planet’s name. Touch and hold the Lock Screen, choose **Customize**, then tap the row below the clock or the line above it and pick **Your next step**.
 
-To preview the widget, open **Connection → Your planet → Home Screen widget**. Choose your server there and the medium widget also counts down to the daily reset. The app remembers that server for planets in the same region.
+To preview the widget, open **Options → Your planet → Home Screen widget**. Choose your server there and the medium widget also counts down to the daily reset. The app remembers that server for planets in the same region.
 
 The step titles you wrote are visible to anyone who can see your Home Screen or your Lock Screen. While the phone is locked, the Lock Screen follows your iPhone’s own choice about hiding widget details. Notes, journal pages, prices and account details stay in the app.
 
@@ -376,7 +376,7 @@ In **Almanac**, tap **Remind me** on an event with a published end in **Game cal
 
 The first reminder asks for iOS notification permission if the app hasn’t already asked. If notifications are off, open notification settings and try again. Tap a notification to return to its calendar page. The lock screen shows the public name. Saved reminders work offline, even without a connected planet.
 
-Open **Almanac → Reminders** to see, change or cancel your calendar reminders. When the latest source shows a date change, you’ll see the old and new dates. The phone keeps the scheduled time until you change it. To remove all calendar reminders, use **Connection → Manage saved data → My device plan → Clear device plan**. The [shop reminder](crops-and-bids.md#reminders-and-price-watches) is managed in **Home crop bids**.
+Open **Almanac → Reminders** to see, change or cancel your calendar reminders. When the latest source shows a date change, you’ll see the old and new dates. The phone keeps the scheduled time until you change it. To remove all calendar reminders, use **Options → Manage saved data → My device plan → Clear device plan**. The [shop reminder](crops-and-bids.md#reminders-and-price-watches) is managed in **Home crop bids**.
 
 In **Ask Sprout**, try “Remind me three days before the Lantern Walk ends at 6 pm”, “Remind me one day before Tansy’s birthday”, “List my reminders” or “Cancel my reminder for Lantern Walk”. Lantern Walk and Tansy are example names. Sprout uses 9 am if you leave out the time, then tells you what was scheduled. Open **Reminders** from Ask Sprout to make the same requests without a model. Reminder requests and their answers stay on the phone.
 

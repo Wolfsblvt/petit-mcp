@@ -600,11 +600,12 @@ struct PlanetJournalView: View {
                 ScreenshotButton(planets: planets, files: journal, cards: cardJournal)
                     .disabled(loading || importing)
             }
-            connectionMenu()
         }
+        // On its own side it stays put while a page brings its buttons. Next to them, iOS 26 joins them on one piece of glass.
+        ToolbarItem(placement: .topBarLeading) { optionsMenu() }
     }
 
-    private func connectionMenu(compact: Bool = false, reading: FirstMoveView.Planet? = nil) -> some View {
+    private func optionsMenu(compact: Bool = false, reading: FirstMoveView.Planet? = nil) -> some View {
         Menu {
                 Button("Your planet", action: openPlanetOverview)
                     .accessibilityIdentifier("open-planet-overview")
@@ -654,10 +655,10 @@ struct PlanetJournalView: View {
                     .frame(minHeight: 44)
                     .background(.white.opacity(0.13), in: Capsule())
             } else {
-                Text("Connection")
+                Text("Options")
             }
         }
-        .accessibilityLabel("Connection")
+        .accessibilityLabel("Options")
     }
 
     private func tabletBook(size: CGSize, cardInBook: Bool, planets: [FirstMoveView.Planet],
@@ -1823,7 +1824,7 @@ struct PlanetJournalView: View {
                         }
                     })
             if room == .today {
-                connectionMenu(compact: true, reading: initial)
+                optionsMenu(compact: true, reading: initial)
                 ScreenshotButton(planets: planets, files: journal, cards: cardJournal)
                     .frame(minWidth: 44, minHeight: 44)
                     .disabled(loading || importing)
@@ -1889,7 +1890,7 @@ struct PlanetJournalView: View {
                                HStack(spacing: 6) {
                                    orbitReadingStatus(planets: planets)
                                    if bookRoom == .today {
-                                       connectionMenu(compact: true, reading: initial)
+                                       optionsMenu(compact: true, reading: initial)
                                        ScreenshotButton(planets: planets, files: journal, cards: cardJournal)
                                            .frame(minWidth: 44, minHeight: 44)
                                            .disabled(importing)

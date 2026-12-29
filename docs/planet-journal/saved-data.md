@@ -32,7 +32,7 @@ The game pages in Dear Little Planet use the app’s own sign-in session. Signin
 
 Starmigo uses its own game page in the app. Check **Observed** before selling from a saved display, and refresh the shop when its price period closes. [Read crop bids](crops-and-bids.md#compare-prices-and-plan-a-sale)
 
-For optional checks while away from the app, open **Connection → Reading refresh settings** and enable **Allow background reading checks**. With more than one saved connected Card, choose which one to use. Market checks also need the live price-check permission enabled in Market. iOS chooses whether and when it gives the app a background opportunity. A date in this setting means the app received an opportunity. Check the actual saved reading date to see whether new information arrived. Clearing game website sign-ins disables background checks too. This development feature still needs real background scheduling and provider verification on a signed iPhone.
+For optional checks while away from the app, open **Options → Reading refresh settings** and enable **Allow background reading checks**. With more than one saved connected Card, choose which one to use. Market checks also need the live price-check permission enabled in Market. iOS chooses whether and when it gives the app a background opportunity. A date in this setting means the app received an opportunity. Check the actual saved reading date to see whether new information arrived. Clearing game website sign-ins disables background checks too. This development feature still needs real background scheduling and provider verification on a signed iPhone.
 
 ## Follow progress over several visits
 
@@ -62,11 +62,11 @@ If a different source supplied the latest reading, you can also compare with the
 
 | What you want to do | Where to go | What changes |
 | --- | --- | --- |
-| Sign in again | **Connection → Clear game website sign-ins → Clear sign-in** | Clears the app’s website data for both HoYoLAB and Starmigo and removes the saved web check-in. Planet readings, plans and shop history stay. |
+| Sign in again | **Options → Clear game website sign-ins → Clear sign-in** | Clears the app’s website data for both HoYoLAB and Starmigo and removes the saved web check-in. Planet readings, plans and shop history stay. |
 | Forget a previous account’s shop history | **Home crop bids → Clear shop history → Forget all displays and visit codes** | Removes the displays, shelves, buyer list and seed board and cancels the shop reminder. Price targets and bag counts stay. |
 | Remove one price target | **Home crop bids → Price watches → Stop watching** | Removes only the selected grade’s target. You can still review and remove targets without a shop display, including after restoring a plan. |
-| Remove one saved planet | **Connection → Manage saved data → Planet Cards** or **Imported planets** | Check the source, UID, server and counts before choosing **Delete this planet**. It removes the readings, rosters and plan for that planet in that journal. A copy under the other source stays. |
-| Reset the device plan | **Connection → Manage saved data → My device plan → Clear device plan** | Clears device goals, the device checklist, preferences, price watches and event, season and birthday reminders. Planet plans, shop history and the shop reminder stay. |
+| Remove one saved planet | **Options → Manage saved data → Planet Cards** or **Imported planets** | Check the source, UID, server and counts before choosing **Delete this planet**. It removes the readings, rosters and plan for that planet in that journal. A copy under the other source stays. |
+| Reset the device plan | **Options → Manage saved data → My device plan → Clear device plan** | Clears device goals, the device checklist, preferences, price watches and event, season and birthday reminders. Planet plans, shop history and the shop reminder stay. |
 
 These controls leave exported files in Files. If you shared or copied a file elsewhere, manage those copies separately. To keep a planet before deleting it, [export its plan and readings](#move-a-planet-or-play-plan) and [back up its journal pages](README.md#take-your-pages-to-another-device). There is no undo. If only the plan was cleared, the app tells you and you can review the remaining readings again.
 
