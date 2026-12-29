@@ -13,6 +13,7 @@ from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 from petit_mcp import cooking_progress, neighbor_reports, play, recipe_book, snowfall
+from petit_mcp.bag_names import SaidCounts
 from petit_mcp.journal import Journal
 from petit_mcp.server import record_collection_entry, record_neighbor_visit, watch_crop_price
 from test_neighbors import CookedGiftBudgetCatalogue
@@ -131,7 +132,8 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("exceeds listed limit 2 | seen at home", output)
         self.assertIn("Garden | wheat", output)
         self.assertIn("Check home first | wheat", output)
-        self.assertIn("Still to locate | other", output)
+        self.assertIn("Not in the public crop list: other. Check the name.", output)
+        self.assertNotIn("Still to locate | other", output)
         self.assertNotIn("Visit 1 | Garden", output)
         self.assertNotIn("Old Hill", output)
         self.assertIn("Combine seed and crop names", output)
@@ -564,7 +566,7 @@ class TerminalPlan(unittest.TestCase):
     def test_kitchen_refuses_ambiguous_planets_and_counts_without_ending_the_visit(self):
         for server in ("one", "two"):
             self.run_plan("--uid", "42", "--server", server, "bag", "record", "--id", "crop.1", "3")
-        with patch("builtins.input", side_effect=["", "kitchen", ""]):
+        with patch("builtins.input", side_effect=["", "kitchen", "", ""]):
             self.assertIn("Choose one saved planet", self.run_plan("--interactive", "--choose-planet"))
         rows = [{"id": key, "kind": "crop", "name": "Pear"} for key in ["crop.1", "crop.2"]]
         commands = ["kitchen", "count Pear 10", "id crop.1 -3", "bag", "forget crop.1", "bag", "", ""]
@@ -574,6 +576,82 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("crop.1 | 3", output)
         self.assertIn("No bag counts recorded", output)
         self.assertIn("crop.1 | 3", self.run_plan("--server", "two", "bag", "list"))
+
+    def test_kitchen_without_a_planet_answers_from_what_the_player_types(self):
+        def answer(said_counts, only_said_counts, offset):
+            asked.append(([(row.name, row.quantity) for row in said_counts], only_said_counts, offset))
+            dish = {"name": f"Tart {offset}", "recipe_id": "recipe.1", "chef_level": 1, "cookware": "Oven", "slots": []}
+            return {"status": "ok", "next_offset": None if offset else 6, **({"role": {"uid": "42"}} if offset else {}),
+                    "said_counts": {"unresolved": [{"name": "turnip", "candidates": []}]},
+                    "dishes": [{**dish, "stock_status": "covered_by_recorded_counts"},
+                               {**dish, "name": "Stew", "stock_status": "need_more_ingredients",
+                                "slots": [{"ingredient": "Fish", "unfilled": 2}]},
+                               {**dish, "name": "Royal tart", "stock_status": "check_ingredient_grades",
+                                "check_grades_for": [{"ingredient": "Wheat", "grade": "rare"}]},
+                               {**dish, "name": "Mushroom stew", "stock_status": "check_spoken_ingredients",
+                                "slots": [{"ingredient": "Mushroom", "unfilled": 0,
+                                           "use_spoken": [{"name": "mushrooms", "quantity": 2, "check": True}]}]},
+                               {**dish, "name": "Gifted tart", "stock_status": "check_recent_gifts",
+                                "recount_before_cooking": [{"action": "Recount Wheat after your gift."}]}]}
+
+        async def dishes(said_counts: SaidCounts, only_said_counts: bool, offset: int):
+            return answer(said_counts, only_said_counts, offset)
+
+        asked = []
+        commands = ["kitchen", "4 apples 3 eggs, turnip", "next", "pear 2 and flour", "", "kitchen", "", ""]
+        with patch("builtins.input", side_effect=commands), patch("petit_mcp.play.find_dishes_from_my_bag", dishes):
+            output = self.run_plan("--interactive")
+        said = [("apples", 4), ("eggs", 3), ("turnip", None)]
+        self.assertEqual(asked, [(said, True, 0), (said, True, 6), ([("pear", 2), ("flour", None)], True, 0)])
+        self.assertIn("nothing you type in this kitchen is kept", output)
+        self.assertIn("turnip: not an item in the public list.", output)
+        self.assertIn("Tart 0 | Chef 1 | Oven | You have enough for one", output)
+        self.assertIn("Tart 6", output)
+        self.assertIn("Fish: 2 still unfilled", output)
+        self.assertIn("Royal tart | Chef 1 | Oven | Enough, if the grade is right\n     Wheat grade: rare", output)
+        self.assertIn("Mushroom stew | Chef 1 | Oven | Could work, check amounts or kinds\n"
+                      "     Needs 2 × Mushroom. Check the amount and kind of your mushrooms.", output)
+        self.assertIn("Gifted tart | Chef 1 | Oven | Recount after your gift\n     Recount Wheat after your gift.", output)
+        self.assertEqual(output.count("the count saved for your planet is used"), 1)
+
+    def test_kitchen_answer_uses_the_planet_the_player_chose(self):
+        for uid in ("42", "43"):
+            record_collection_entry(uid, "one", "critter.1", "Koi", "discovered", "creatures")
+
+        async def dishes(said_counts: SaidCounts, only_said_counts: bool, offset: int, uid: str | None = None, server: str | None = None):
+            asked.append((uid, server))
+            return {"status": "needs_bag_counts"}
+
+        asked = []
+        with patch("builtins.input", side_effect=["kitchen wheat", "", ""] * 3), patch("petit_mcp.play.find_dishes_from_my_bag", dishes):
+            self.run_plan("--interactive", "--uid", "42", "--server", "one")
+            self.run_plan("--interactive")
+            self.run_plan("--interactive", "--uid", "44", "--server", "one")
+        self.assertEqual(asked, [("42", "one"), (None, None), ("44", "one")])
+
+    def test_kitchen_asks_again_when_one_ingredient_has_two_amounts(self):
+        async def dishes(said_counts: SaidCounts, only_said_counts: bool, offset: int):
+            return {"status": "needs_bag_counts", "said_counts": {
+                "matched": {"apple": {"id": "crop.1"}, "apples": {"id": "crop.1"}},
+                "unresolved": [{"item_id": "crop.1", "reason": "conflicting_quantities", "quantities": [4, 5]},
+                               {"name": "fruit", "group": "Fruit", "reason": "conflicting_quantities", "quantities": [2, 3]}]}}
+
+        with patch("builtins.input", side_effect=["kitchen apple 4, apples 5, fruit 2, fruit 3", "", ""]), patch(
+                "petit_mcp.play.find_dishes_from_my_bag", dishes):
+            output = self.run_plan("--interactive")
+        self.assertIn("apple, apples: you gave 4 and 5. Type it once with one amount.", output)
+        self.assertIn("fruit: you gave 2 and 3.", output)
+
+    def test_unknown_words_and_help_lead_to_the_command_with_that_word(self):
+        with patch("builtins.input", side_effect=["cook 4 apples", "help seeds", "help zzz", "hello", ""]):
+            output = self.run_plan("--interactive")
+        first, seeds, unknown, hello = output.split("press Enter to close.")[1:5]
+        self.assertIn("Type 'kitchen' to count ingredients", first)
+        self.assertIn("Type 'seeds wheat 3, rice 2'", seeds)
+        self.assertNotIn("'kitchen'", seeds)
+        self.assertIn("Nothing here about zzz", unknown)
+        self.assertIn("'kitchen'", unknown)
+        self.assertNotIn("This may be", hello)
 
     def test_collect_list_shows_the_page_then_only_adds_confirmed_new_names(self):
         record_collection_entry("42", "one", "critter.1", "Koi", "discovered", "creatures", "By the pond")
