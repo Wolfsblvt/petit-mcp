@@ -4351,8 +4351,9 @@ final class JournalNavigationTests: XCTestCase {
 
     private func chooseHouse(_ house: String, from picker: XCUIElement, in app: XCUIApplication) {
         let choice = app.buttons[house].firstMatch
-        // A tap while the page still scrolls can leave the menu closed.
+        // At the largest text size the row can show only a sliver at the bottom edge. A tap there misses it.
         for _ in 0..<3 where !choice.exists {
+            scrollIntoView(picker, of: app.collectionViews.firstMatch, in: app)
             waitUntilStill(picker)
             picker.tap()
             _ = choice.waitForExistence(timeout: 5)
