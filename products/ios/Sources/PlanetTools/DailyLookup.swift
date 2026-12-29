@@ -25,7 +25,8 @@ enum DailyLookup {
             "query": ["type": "string", "minLength": 1], "board": boardSchema, "shared_only": ["type": "boolean"]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func find(_ args: [String: Value], reader: CatalogueReader) async throws -> String {
+    static func find(_ args: [String: Value], reader: CatalogueReader,
+                     showPlayer: Bool = false) async throws -> (text: String, display: String?) {
         guard args.keys.allSatisfy({ ["query", "board", "shared_only"].contains($0) }),
               case .bool(let shared) = args["shared_only"] ?? .bool(false),
               case .string(let query) = args["query"] ?? .string(""),
@@ -48,7 +49,14 @@ enum DailyLookup {
         if lines.isEmpty { lines.append("No matching task. Try a shorter word or another board.") }
         if let notice = guide.offlineNotice { lines.insert(notice, at: 0) }
         lines.append("Miracle Parade · \(DailyGuide.source.absoluteString)\nCheck which of these tasks are open in game.")
-        return lines.joined(separator: "\n")
+        let display = showPlayer ? PlayerPassage.render { copy in
+            var shown = [guide.offlineNotice(in: copy)].compactMap { $0 }
+            shown += matches.map { taskText($0, guide: guide, in: copy) }
+            if matches.isEmpty { shown.append(copy.tools("No matching task. Try a shorter word or another board.")) }
+            shown += [copy.tools("Check which of these tasks are open in game."), DailyGuide.source.absoluteString]
+            return shown.joined(separator: "\n\n")
+        } : nil
+        return (lines.joined(separator: "\n"), display)
     }
 
     static func taskSchema(additional: [String: Value] = [:]) -> Value {
@@ -94,7 +102,8 @@ enum DailyLookup {
             "bazaar_first_completed": ["type": "integer", "minimum": 0]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func run(_ args: [String: Value], reader: CatalogueReader) async throws -> String {
+    static func run(_ args: [String: Value], reader: CatalogueReader,
+                    showPlayer: Bool = false) async throws -> (text: String, display: String?) {
         guard args.keys.allSatisfy({ ["open", "bazaar_first_completed"].contains($0) }),
               case .array(let tasks) = args["open"] ?? .array([]) else {
             throw MCPError.invalidParams("Supply open tasks by board and title.")
@@ -112,13 +121,50 @@ enum DailyLookup {
 
         let guide = try await DailyGuide.load(using: reader, language: GameLanguage.selected.rawValue)
         let selection = try select(tasks, in: guide)
-        let activities = guide.activities(openIDs: selection.ids).map { activity in
+        let open = guide.activities(openIDs: selection.ids)
+        let activities = open.map { activity in
             activity.action + "\n" + activity.tasks.map(\.details).joined(separator: "\n")
         }
         var lines = selection.questions
         if let completed { lines.append(guide.bazaarProgress(completed: completed)) }
         lines.append("Miracle Parade · \(DailyGuide.source.absoluteString)\nCheck each counter and seasonal reward in game. Durations are unknown.")
-        return ([guide.offlineNotice].compactMap { $0 } + activities + lines).joined(separator: "\n\n")
+        let text = ([guide.offlineNotice].compactMap { $0 } + activities + lines).joined(separator: "\n\n")
+        let display = showPlayer ? PlayerPassage.render { copy in
+            var shown = [guide.offlineNotice(in: copy)].compactMap { $0 }
+            shown += open.map { activity in
+                let heading = activity.tasks.count > 1 ? copy.tools("These open tasks share an objective:") + "\n" : ""
+                return heading + activity.tasks.map { task in
+                    var details = [taskText(task, guide: guide, in: copy)]
+                    if !task.note.isEmpty { details.append(copy.tools("Published note (original wording): %@", task.note)) }
+                    if !task.prizes.isEmpty { details.append(copy.tools("Listed reward: %@", task.prizes)) }
+                    return details.joined(separator: "\n")
+                }.joined(separator: "\n")
+            }
+            shown += selection.unresolved.map { issue in
+                if issue.matches.isEmpty {
+                    return copy.tools("No match for %@ on %@.", issue.title, issue.board.label(in: copy))
+                }
+                let question = issue.chooseSet ? copy.tools("Which set of %@ is open?", issue.title)
+                    : copy.tools("Which objective for %@ is open?", issue.title)
+                return question + "\n" + issue.matches.map { taskText($0, guide: guide, in: copy) }.joined(separator: "\n")
+            }
+            if let completed { shown.append(guide.bazaarProgress(completed: completed, in: copy)) }
+            shown += [copy.tools("Check each counter and seasonal reward in game. The guide doesn’t say how long the tasks take."),
+                      DailyGuide.source.absoluteString]
+            return shown.joined(separator: "\n\n")
+        } : nil
+        return (text, display)
+    }
+
+    private static func taskText(_ task: DailyGuide.Entry, guide: DailyGuide, in copy: PlayerPassage) -> String {
+        let english = GameLanguage.selected == .eng
+        let title = english ? task.title : guide.publishedTitle(task) ?? copy.tools("Original task name: %@", task.title)
+        let action = english ? task.action : guide.publishedAction(task) ?? copy.tools("Original objective: %@", task.action)
+        var heading = task.board.label(in: copy) + " · " + title
+        if !task.sets.isEmpty {
+            heading += copy.tools(" · Set %@", task.sets.map(copy.number).joined(separator: ", "))
+        }
+        return task.title == task.action && title == action ? heading : heading + "\n" + action
     }
 
     static let save = Tool(name: "save_daily_tasks", title: "Add guide tasks to this checklist",
@@ -156,9 +202,19 @@ enum DailyLookup {
         return "New counters added: \(added). Matching tasks and checkmarks kept. Nothing changed in game.\n\(next.report)\n\(source)"
     }
 
-    static func select(_ tasks: [Value], in guide: DailyGuide) throws -> (ids: [Int], questions: [String]) {
+    struct OpenTaskMatch {
+        let board: DailyGuide.Board
+        let title: String
+        let matches: [DailyGuide.Entry]
+
+        var chooseSet: Bool { Set(matches.map(\.action)).count == 1 && Set(matches.map(\.sets)).count > 1 }
+    }
+
+    static func select(_ tasks: [Value], in guide: DailyGuide) throws
+        -> (ids: [Int], questions: [String], unresolved: [OpenTaskMatch]) {
         var openIDs: [Int] = []
         var lines: [String] = []
+        var unresolved: [OpenTaskMatch] = []
         for task in tasks {
             let (board, title, number) = try parseTask(task)
             var matches = guide.entries.filter { item in
@@ -167,15 +223,17 @@ enum DailyLookup {
             if let number { matches.removeAll { !$0.sets.contains(number) } }
             if matches.count == 1, let match = matches.first {
                 openIDs.append(match.id)
-            } else if matches.isEmpty {
-                lines.append("No match for \(title) on \(board.label).")
             } else {
-                let sameAction = Set(matches.map(\.action)).count == 1
-                let question = sameAction && Set(matches.map(\.sets)).count > 1
-                    ? "Which set for \(title)?" : "Which objective for \(title)?"
-                lines.append(question + "\n" + matches.map { "\($0.label) · \($0.action)" }.joined(separator: "\n"))
+                let issue = OpenTaskMatch(board: board, title: title, matches: matches)
+                unresolved.append(issue)
+                if matches.isEmpty {
+                    lines.append("No match for \(title) on \(board.label).")
+                } else {
+                    let question = issue.chooseSet ? "Which set for \(title)?" : "Which objective for \(title)?"
+                    lines.append(question + "\n" + matches.map { "\($0.label) · \($0.action)" }.joined(separator: "\n"))
+                }
             }
         }
-        return (openIDs, lines)
+        return (openIDs, lines, unresolved)
     }
 }

@@ -11,7 +11,7 @@ enum MyWeekLookup {
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func run(_ args: [String: Value], card: PlanetReading?, plan: PlayGoals?, guide: NeighborGuide,
-                    reader: CatalogueReader) async throws -> String {
+                    reader: CatalogueReader, showPlayer: Bool) async throws -> (text: String, display: String?) {
         guard args.keys.allSatisfy(["starting", "language"].contains) else {
             throw MCPError.invalidParams("Use only starting and language.")
         }
@@ -23,6 +23,6 @@ enum MyWeekLookup {
             starting = date
         }
         return try await MyWeek.answer(starting: starting, language: try CatalogueLanguage.read(args["language"]), card: card,
-                                       plan: plan, guide: guide, reader: reader)
+                                       plan: plan, guide: guide, reader: reader, showPlayer: showPlayer)
     }
 }

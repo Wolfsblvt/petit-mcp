@@ -56,6 +56,7 @@ struct Earnings {
 fileprivate enum BagReport {
     case review(String)
     case earnings(DoughPlan)
+    case visit(text: String, display: String?)
 }
 
 extension CatalogueReader {
@@ -111,12 +112,20 @@ extension CatalogueReader {
     /// The same protected remainder for a friend's visit. Only fixed public tables are requested.
     public func friendVisit(hosting: Bool, plan: PlayGoals?, said: SaidStacks, keep: [String: Int],
                             question: CatchGuide.Question, show: [String]) async throws -> String {
+        try await friendVisit(hosting: hosting, plan: plan, said: said, keep: keep, question: question,
+                              show: show, showPlayer: false).text
+    }
+
+    public func friendVisit(hosting: Bool, plan: PlayGoals?, said: SaidStacks, keep: [String: Int],
+                            question: CatchGuide.Question, show: [String], showPlayer: Bool) async throws
+        -> (text: String, display: String?) {
         var shared = await question.resolvingSeason(using: self)
         shared.sameSpot = true
         let result = try await readBag(plan: plan, card: nil, said: said, keep: keep, language: question.language, offset: 0,
-                                       now: .now, earnings: nil, visit: FriendVisit(hosting: hosting, question: shared, show: show))
-        guard case .review(let text) = result else { throw Failure.unavailable }
-        return text
+                                       now: .now, earnings: nil,
+                                       visit: FriendVisit(hosting: hosting, question: shared, show: show, showPlayer: showPlayer))
+        guard case .visit(let text, let display) = result else { throw Failure.unavailable }
+        return (text, display)
     }
 
     /// The same protected remainder at normal sell prices. A minimum is a total, so a dish may use part of it.
@@ -465,7 +474,11 @@ struct BagReview {
             return .earnings(earningsReport(earnings, outing: outing, spare: spare, reasons: reasons, recount: recount, checks: checks))
         }
         if let visit {
-            return .review(visitReport(visit, hasPlan: hasPlan, spare: spare, reasons: reasons, recount: recount, checks: checks))
+            let text = visitReport(visit, hasPlan: hasPlan, spare: spare, reasons: reasons, recount: recount, checks: checks)
+            let display = visit.showPlayer ? PlayerPassage.render {
+                visitReport(visit, hasPlan: hasPlan, spare: spare, reasons: reasons, recount: recount, checks: checks, copy: $0)
+            } : nil
+            return .visit(text: text, display: display)
         }
         if let minimums {
             return .review(sellingReport(minimums, reasons: reasons, recount: recount, checks: checks))

@@ -531,11 +531,38 @@ public struct NeighborGuide: Sendable {
 
         public struct Week: Sendable {
             public let occasions: [Occasion]
-            public let gaps: [String]
+            fileprivate let issues: [Issue]
+            public var gaps: [String] { issues.map(\.original) }
             public var nextVisit: Occasion? { occasions.first { $0.visit?.visitedToday == false } }
 
             /// A reported visit does not establish gift delivery. Pack open gifts in calendar order.
             public var giftGoalIDs: [UUID] { occasions.compactMap { $0.giftGoal?.id } }
+
+            func gaps(in passage: PlayerPassage) -> [String] { issues.map { $0.line(in: passage) } }
+        }
+
+        fileprivate enum Issue: Sendable {
+            case noMatch(String), severalMatches(String), missingBirthday(String), multipleGifts(String), coverage(String)
+
+            var original: String {
+                switch self {
+                case .noMatch(let name): name + " · no English match"
+                case .severalMatches(let name): name + " · several matches"
+                case .missingBirthday(let name): name + " · birthday unknown"
+                case .multipleGifts(let name): name + " · several open gift plans. Choose one before packing."
+                case .coverage(let text): text
+                }
+            }
+
+            func line(in passage: PlayerPassage) -> String {
+                switch self {
+                case .noMatch(let name): passage.core("No catalogue match for %@.", name)
+                case .severalMatches(let name): passage.core("Several residents match %@.", name)
+                case .missingBirthday(let name): passage.core("Birthday unknown for %@.", name)
+                case .multipleGifts(let name): passage.core("Several gift plans for %@ are open. Choose one before packing.", name)
+                case .coverage(let text): passage.core("Source note (original wording): %@", text)
+                }
+            }
         }
 
         private static var dayFormat: DateFormatter {
@@ -560,7 +587,7 @@ public struct NeighborGuide: Sendable {
             let format = Self.dayFormat
             let days = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
             var occasions: [Occasion] = []
-            var gaps: [String] = []
+            var gaps: [Issue] = []
             let stops = NeighborRound.orderedStops(roster, reports: plan.visits, now: now, calendar: .current)
             for stop in stops {
                 let name = stop.name
@@ -568,12 +595,12 @@ public struct NeighborGuide: Sendable {
                     [entry.name?[language], entry.name?["eng"], entry.slug, entry.id].contains { $0?.caseInsensitiveCompare(name) == .orderedSame }
                 }
                 guard matches.count == 1, let row = matches.first else {
-                    gaps.append(name + (matches.isEmpty ? " · no English match" : " · several matches"))
+                    gaps.append(matches.isEmpty ? .noMatch(name) : .severalMatches(name))
                     continue
                 }
                 guard let birthday = row.birthday?.value,
                       DateComponents(year: 2000, month: birthday.month, day: birthday.day).isValidDate(in: calendar) else {
-                    gaps.append(name + " · birthday unknown")
+                    gaps.append(.missingBirthday(name))
                     continue
                 }
                 if let date = days.first(where: { calendar.component(.month, from: $0) == birthday.month &&
@@ -583,16 +610,16 @@ public struct NeighborGuide: Sendable {
                     guard !occasions.contains(where: { $0.id == neighbor.id }) else { continue }
                     let gifts = plan.goals.filter { $0.isOpen && $0.giftVisit?.neighborSlug == row.slug }
                     if gifts.count > 1 {
-                        gaps.append(name + " · several open gift plans. Choose one before packing.")
+                        gaps.append(.multipleGifts(name))
                     }
                     occasions.append(.init(neighbor: neighbor, date: format.string(from: date),
                                             giftGoal: gifts.count == 1 ? gifts.first : nil,
                                             visit: calendar.isDate(date, inSameDayAs: start) ? stop : nil))
                 }
             }
-            if !roster.coverage.isEmpty { gaps.append(roster.coverage) }
+            if !roster.coverage.isEmpty { gaps.append(.coverage(roster.coverage)) }
             occasions.sort { ($0.date, $0.neighbor.title) < ($1.date, $1.neighbor.title) }
-            return Week(occasions: occasions, gaps: gaps)
+            return Week(occasions: occasions, issues: gaps)
         }
     }
 

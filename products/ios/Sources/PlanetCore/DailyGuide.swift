@@ -44,6 +44,8 @@ public struct DailyGuide: Decodable, Sendable {
         }
 
         public func label(copy: AdviceLanguage) -> String { copy.core(label) }
+
+        public func label(in passage: PlayerPassage) -> String { passage.core(label) }
     }
 
     public struct Entry: Identifiable, Codable, Equatable, Sendable {
@@ -105,6 +107,15 @@ public struct DailyGuide: Decodable, Sendable {
     public var offlineNotice: String? { Self.notice(referenceDate) }
 
     public func offlineNotice(copy: AdviceLanguage) -> String? { Self.notice(referenceDate, copy: copy) }
+
+    public func offlineNotice(in passage: PlayerPassage) -> String? {
+        referenceDate.map { passage.core("Daily tasks · Saved reference from %@. Check active tasks in game.", passage.date($0)) }
+    }
+
+    /// Only confirmed public wording is used as the game's name. Keep the original label separate otherwise.
+    public func publishedTitle(_ task: Entry) -> String? { displayNames[task.id]?.title }
+
+    public func publishedAction(_ task: Entry) -> String? { displayNames[task.id]?.action }
 
     private static func notice(_ date: Date?, copy: AdviceLanguage = .tool) -> String? {
         date.map { copy.core("Daily tasks · Saved reference from %@. Check active tasks in game.", copy.stamp($0)) }
@@ -210,6 +221,15 @@ public struct DailyGuide: Decodable, Sendable {
             return "You’ve reached the last listed first Bazaar milestone."
         }
         return "First Bazaar · \(next - completed) more to reach \(next) · \(prize)"
+    }
+
+    public func bazaarProgress(completed: Int, in passage: PlayerPassage) -> String {
+        guard !milestones.isEmpty else { return passage.core("No first Bazaar milestones listed.") }
+        guard let next = milestones.keys.filter({ $0 > completed }).min(), let prize = milestones[next] else {
+            return passage.core("You’ve reached the last listed first Bazaar milestone.")
+        }
+        return passage.core("First Bazaar tasks · %@ more to reach %@", passage.number(next - completed), passage.number(next))
+            + "\n" + passage.core("Listed reward: %@", prize)
     }
 
     private func selection(_ ids: [Int]) -> [Entry] {

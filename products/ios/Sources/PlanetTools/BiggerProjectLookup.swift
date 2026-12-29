@@ -19,7 +19,7 @@ enum BiggerProjectLookup {
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func run(_ args: [String: Value], role: PlanetReading.Role?, readings: [PlanetReading], plan: PlayGoals?,
-                    reader: CatalogueReader) async throws -> String {
+                    reader: CatalogueReader, showPlayer: Bool) async throws -> (text: String, display: String?) {
         guard args.keys.allSatisfy(["days", "likes", "starting", "minutes_per_day", "said", "language"].contains),
               case .int(let days) = args["days"] ?? .int(3), BiggerProject.Question.days.contains(days) else {
             throw MCPError.invalidParams("Use 2 to 14 days, and only days, likes, starting, minutes_per_day, said and language.")
@@ -57,6 +57,6 @@ enum BiggerProjectLookup {
         }
         let question = BiggerProject.Question(days: days, starting: starting, minutes: minutes, likes: likes, said: said,
                                               language: try CatalogueLanguage.read(args["language"]))
-        return try await BiggerProject.answer(question, role: role, readings: readings, plan: plan, reader: reader)
+        return try await BiggerProject.answer(question, role: role, readings: readings, plan: plan, reader: reader, showPlayer: showPlayer)
     }
 }

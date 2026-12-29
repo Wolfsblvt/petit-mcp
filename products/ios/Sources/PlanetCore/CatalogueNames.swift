@@ -281,6 +281,11 @@ extension CatalogueReader {
 
     /// One public entry as the catalogue publishes it. The kind and slug must come from a catalogue search.
     public func entryDetail(kind: String, slug: String) async throws -> String? {
+        try await entryDetail(kind: kind, slug: slug, showPlayer: false)?.text
+    }
+
+    public func entryDetail(kind: String, slug: String, showPlayer: Bool) async throws
+        -> (text: String, display: String?)? {
         let segment = #"^[a-z0-9][a-z0-9-]{0,119}\z"#
         guard kind.range(of: segment, options: .regularExpression) != nil,
               slug.range(of: segment, options: .regularExpression) != nil else { throw Failure.invalidSlug }
@@ -297,6 +302,45 @@ extension CatalogueReader {
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return String(decoding: try encoder.encode(entry), as: UTF8.self)
+        let text = String(decoding: try encoder.encode(entry), as: UTF8.self)
+        let display = showPlayer ? PlayerPassage.render { copy in
+            var lines = [copy.core("Catalogue entry · Miracle Parade")]
+            if case .fields(let fields) = entry {
+                let language = GameLanguage.selected.rawValue
+                if let title = fields["name"]?.publishedText(language: language) ?? fields["title"]?.publishedText(language: language) {
+                    lines.append(title)
+                }
+                if let details = fields["description"]?.publishedText(language: language) {
+                    lines.append(copy.core("Published description:") + "\n" + details)
+                }
+                if let price = fields["sellPrice"]?.displayPrice {
+                    let unit = GameMoney.name("Dough", language: language)
+                    lines.append(copy.core("Reference sell price: %@ %@", price, unit))
+                }
+            }
+            lines += [copy.core("Full catalogue record (original fields):") + "\n" + text,
+                      copy.core("Listed sell prices are reference prices. Check the current offer in game.")]
+            return lines.joined(separator: "\n\n")
+        } : nil
+        return (text, display)
+    }
+}
+
+private extension PublishedValue {
+    func publishedText(language: String) -> String? {
+        switch self {
+        case .text(let value): value
+        case .fields(let values): (values[language] ?? values["eng"])?.publishedText(language: language)
+        default: nil
+        }
+    }
+
+    var displayPrice: String? {
+        switch self {
+        case .integer(let value) where value >= 0: String(value)
+        case .number(let value) where value.isFinite && value >= 0: String(value)
+        case .fields(let values): values["value"]?.displayPrice
+        default: nil
+        }
     }
 }

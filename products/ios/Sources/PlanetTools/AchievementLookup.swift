@@ -11,7 +11,8 @@ enum AchievementLookup {
                                      "language": CatalogueLanguage.schema]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func run(_ args: [String: Value], readings: [PlanetReading], plan: PlayGoals?, reader: CatalogueReader) async throws -> String {
+    static func run(_ args: [String: Value], readings: [PlanetReading], plan: PlayGoals?, reader: CatalogueReader,
+                    showPlayer: Bool = false) async throws -> AchievementGuide.Answer {
         guard args.keys.allSatisfy(["query", "count", "language"].contains),
               case .string(let query) = args["query"] ?? .string(""),
               args["query"] == nil || !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -26,7 +27,7 @@ enum AchievementLookup {
         } else {
             count = nil
         }
-        return try await AchievementGuide.answer(query: query, count: count, language: CatalogueLanguage.read(args["language"]),
-                                                 readings: readings, plan: plan, reader: reader)
+        return try await AchievementGuide.shortlist(query: query, count: count, language: CatalogueLanguage.read(args["language"]),
+                                                     readings: readings, plan: plan, reader: reader, showPlayer: showPlayer)
     }
 }

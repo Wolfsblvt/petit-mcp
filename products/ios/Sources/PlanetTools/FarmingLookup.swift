@@ -99,7 +99,7 @@ enum FarmingLookup {
                                      "visiting_unit_bid": ["type": "integer", "minimum": 0]]],
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 
-    static func compareBidsReport(_ args: [String: Value]) throws -> String {
+    static func compareBidsReport(_ args: [String: Value], showPlayer: Bool = false) throws -> (text: String, display: String?) {
         let fields: Set<String> = ["crop", "quantity", "currency", "home_unit_bid", "visiting_unit_bid"]
         guard Set(args.keys) == fields,
               case .string(let rawCrop) = args["crop"], case .string(let rawCurrency) = args["currency"],
@@ -119,12 +119,31 @@ enum FarmingLookup {
         let verdict = difference == 0 ? "The two bids pay the same."
             : difference > 0 ? "Selling to the visiting buyer pays \(difference) \(currency) more."
             : "Selling at the home shop pays \(-difference) \(currency) more."
-        return ["\(quantity) × \(crop) · supplied bids in \(currency)",
+        let text = ["\(quantity) × \(crop) · supplied bids in \(currency)",
                 "Home shop · \(home) each · \(homeTotal) \(currency)",
                 "Visiting buyer · \(visiting) each · \(visitingTotal) \(currency)",
                 verdict,
                 "Calculated from the two supplied bids. Travel availability and freshness need separate observations."]
             .joined(separator: "\n")
+        let display = showPlayer ? PlayerPassage.render { copy in
+            let unit = GameMoney.name(currency, language: GameLanguage.selected.rawValue)
+            let result: String
+            if difference == 0 {
+                result = copy.tools("The two bids pay the same.")
+            } else if difference > 0 {
+                result = copy.tools("The visiting buyer pays %@ %@ more.", copy.number(difference), unit)
+            } else {
+                result = copy.tools("The home shop pays %@ %@ more.", copy.number(-difference), unit)
+            }
+            return [
+                copy.tools("%@ × %@ · bids you provided in %@", copy.number(quantity), crop, unit),
+                copy.tools("Home shop · %@ each · %@ %@", copy.number(home), copy.number(homeTotal), unit),
+                copy.tools("Visiting buyer · %@ each · %@ %@", copy.number(visiting), copy.number(visitingTotal), unit),
+                result,
+                copy.tools("These totals use the prices you gave. Check whether the bid still holds and whether you can visit.")
+            ].joined(separator: "\n")
+        } : nil
+        return (text, display)
     }
 
     static let planting = Tool(name: "plan_seed_planting", title: "Which seeds do I still need to buy?",

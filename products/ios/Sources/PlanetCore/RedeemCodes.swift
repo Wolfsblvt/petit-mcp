@@ -10,6 +10,8 @@ public struct RedeemCodes: Decodable, Sendable {
 
     public static func coverage(copy: AdviceLanguage) -> String { copy.core(coverage) }
 
+    public static func coverage(in passage: PlayerPassage) -> String { passage.core(coverage) }
+
     public enum Status: Int, CaseIterable, Sendable {
         case previouslyVerified, unconfirmed, fullyClaimed, expired
 
@@ -25,6 +27,8 @@ public struct RedeemCodes: Decodable, Sendable {
         public var canTry: Bool { self == .previouslyVerified || self == .unconfirmed }
 
         public func title(copy: AdviceLanguage) -> String { copy.core(title) }
+
+        public func title(in passage: PlayerPassage) -> String { passage.core(title) }
     }
 
     public struct Entry: Identifiable, Sendable {

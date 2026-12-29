@@ -287,6 +287,46 @@
           "match": "\\bOmni-Galerie[^\\W\\d_]*\\b"
         }
       }
+    },
+    "Greenmarket": {
+      "english": "\\b(?:Greenmarkets?)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/quests?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Bauernmarkt",
+          "match": "\\bBauernm(?:arkt|ärkte)[^\\W\\d_]*\\b"
+        }
+      }
+    },
+    "Friendship Surprise Box": {
+      "english": "\\b(?:Friendship Surprise Box(?:es)?)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/daily-tasks?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Freundschafts-Überraschungspaket",
+          "match": "\\bFreundschafts-Überraschungspaket[^\\W\\d_]*\\b"
+        }
+      }
+    },
+    "Planetmaker": {
+      "english": "\\b(?:Planetmaker)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/quests?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Planetenbau",
+          "match": "\\bPlanetenbau[^\\W\\d_]*\\b"
+        }
+      }
+    },
+    "DIY Bench": {
+      "english": "\\b(?:DIY Bench(?:es)?)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/quests?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Werkbank",
+          "match": "\\bWerkb(?:ank|änke)[^\\W\\d_]*\\b"
+        }
+      }
     }
   },
   "exceptions": []

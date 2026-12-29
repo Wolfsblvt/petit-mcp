@@ -9,7 +9,8 @@ enum CatalogueLookup {
             "code": ["type": "string"], "include_closed": ["type": "boolean"],
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func redeemCodeReport(_ arguments: [String: Value], reader: CatalogueReader, at referenceTime: Date? = nil) async throws -> String {
+    static func redeemCodeReport(_ arguments: [String: Value], reader: CatalogueReader, at referenceTime: Date? = nil,
+                                 showPlayer: Bool = false) async throws -> (text: String, display: String?) {
         guard arguments.keys.allSatisfy({ $0 == "code" || $0 == "include_closed" }),
               case .bool(let includeClosed) = arguments["include_closed"] ?? .bool(false) else {
             throw MCPError.invalidParams("Give one optional code and a true or false include_closed value.")
@@ -37,7 +38,27 @@ enum CatalogueLookup {
             ]
             lines.append(facts.compactMap { $0 }.joined(separator: " · "))
         }
-        return (lines + [RedeemCodes.coverage, RedeemCodes.official.absoluteString]).joined(separator: "\n")
+        let text = (lines + [RedeemCodes.coverage, RedeemCodes.official.absoluteString]).joined(separator: "\n")
+        let display = showPlayer ? PlayerPassage.render { copy in
+            var shown = [copy.tools("Redeem codes · Miracle Parade"), RedeemCodes.guide.absoluteString,
+                         copy.tools("Deadlines checked against %@.", copy.date(now))]
+            if let cachedAt = table.cachedAt { shown.append(copy.tools("Reference saved on %@.", copy.date(cachedAt))) }
+            if entries.isEmpty { shown.append(copy.tools("No matching redeem codes were listed.")) }
+            for entry in entries {
+                let deadline = entry.expiry.map { copy.tools("Published deadline · %@", copy.date($0)) }
+                    ?? copy.tools(entry.deadlineLabel)
+                let facts = [entry.code, entry.status.title(in: copy),
+                             entry.checkedOn.map { copy.tools("Checked on %@", $0) },
+                             entry.verifiedOn.map { copy.tools("Worked on %@", $0) },
+                             deadline, entry.redeemURL?.absoluteString]
+                shown.append(facts.compactMap { $0 }.joined(separator: " · "))
+                if let reward = entry.reward { shown.append(copy.tools("Published rewards (original wording): %@", reward)) }
+                else { shown.append(copy.tools("No reward was listed.")) }
+            }
+            shown += [RedeemCodes.coverage(in: copy), RedeemCodes.official.absoluteString]
+            return shown.joined(separator: "\n")
+        } : nil
+        return (text, display)
     }
 
     static let tool = Tool(name: "search_catalogue", title: "Find a game item by name",
@@ -343,7 +364,8 @@ enum CatalogueLookup {
         return lines.joined(separator: "\n")
     }
 
-    static func newsReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
+    static func newsReport(_ arguments: [String: Value], reader: CatalogueReader,
+                           showPlayer: Bool = false) async throws -> (text: String, display: String?) {
         guard arguments.keys.allSatisfy({ $0 == "since" || $0 == "limit" }),
               case .int(let limit) = arguments["limit"] ?? .int(8), (1...20).contains(limit) else {
             throw MCPError.invalidParams("Use an optional date and result limit from 1 to 20.")
@@ -363,7 +385,20 @@ enum CatalogueLookup {
         }
         if announcements.isEmpty { lines.append("No matching announcements returned.") }
         lines.append("Open official notices for complete rules and event availability. Player eligibility and participation are unknown.")
-        return lines.joined(separator: "\n")
+        let display = showPlayer ? PlayerPassage.render { copy in
+            var shown = [copy.tools("Game news · Official announcements collected by Miracle Parade")]
+            if announcements.isEmpty { shown.append(copy.tools("No announcements match that date range.")) }
+            for announcement in announcements {
+                shown.append(copy.tools("%@ · Original headline: %@", announcement.date, announcement.headline))
+                if let summary = announcement.communitySummary, !summary.isEmpty {
+                    shown.append(copy.tools("Community summary (original wording): %@", summary))
+                }
+                if let url = announcement.officialURL { shown.append(url.absoluteString) }
+            }
+            shown.append(copy.tools("Open the official notice for the full rules. Check in game whether you can take part."))
+            return shown.joined(separator: "\n")
+        } : nil
+        return (lines.joined(separator: "\n"), display)
     }
 
     static func calendarReport(_ arguments: [String: Value], reader: CatalogueReader, copy: AdviceLanguage = .tool) async throws -> String {
@@ -465,7 +500,7 @@ enum CatalogueLookup {
             clues.append(try await ShoppingLookup.spendingReport(currency, reader: reader, language: language,
                                                                  showTranslation: showTranslation))
         }
-        if let memo = try await applianceMemo(query, language: language, reader: reader) { clues.append((memo, nil)) }
+        if let memo = try await applianceMemo(query, language: language, reader: reader, showPlayer: showTranslation) { clues.append(memo) }
         if let server = ServerQuestion.answer(query) { clues.append((server, nil)) }
         if let dyeing = try await reader.dyeingAnswer(query, language: language) { clues.append((dyeing, nil)) }
         if let beacon = try await reader.popularityAnswer(query, language: language) { clues.append((beacon, nil)) }
@@ -509,12 +544,15 @@ enum CatalogueLookup {
     }
 
     /// The Memo that brings an appliance the question names. The answer keeps its other results: an oven also bakes.
-    private static func applianceMemo(_ query: String, language: String, reader: CatalogueReader) async throws -> String? {
+    private static func applianceMemo(_ query: String, language: String, reader: CatalogueReader,
+                                      showPlayer: Bool) async throws -> (text: String, display: String?)? {
         guard !MemoGuide.applianceClues(in: query, language: GameLanguage(rawValue: language) ?? .eng).isEmpty else { return nil }
-        return try await MemoLookup.run(["query": .string(query), "language": .string(language)], reader: reader)
+        return try await MemoLookup.run(["query": .string(query), "language": .string(language)],
+                                        reader: reader, showPlayer: showPlayer)
     }
 
-    static func report(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
+    static func report(_ arguments: [String: Value], reader: CatalogueReader,
+                       showPlayer: Bool = false) async throws -> (text: String, display: String?) {
         guard arguments.keys.allSatisfy(["query", "limit", "language"].contains),
               case .string(let query) = arguments["query"],
               (1...100).contains(query.trimmingCharacters(in: .whitespacesAndNewlines).count),
@@ -522,23 +560,52 @@ enum CatalogueLookup {
             throw MCPError.invalidParams("Enter a public game name of up to 100 characters and an optional result limit from 1 to \(CatalogueReader.searchLimit).")
         }
         let language = try CatalogueLanguage.read(arguments["language"])
-        let memo = try await applianceMemo(query, language: language, reader: reader)
+        let memo = try await applianceMemo(query, language: language, reader: reader, showPlayer: showPlayer)
         let matches: [NameMatching.Entry]
         do {
             matches = try await reader.searchNames(query, language: language, limit: limit)
         } catch {
             try Task.checkCancellation()
             guard let memo else { throw error }
-            return memo
+            let display = memo.display.flatMap { memoText in PlayerPassage.render { copy in
+                [copy.tools("The catalogue search didn’t load. Here’s the game guide’s clue."),
+                 memoText].joined(separator: "\n\n")
+            } }
+            return (memo.text, display)
         }
         let exact = matches.contains { $0.name.localizedCaseInsensitiveCompare(query) == .orderedSame }
         let house = exact ? nil : try await reader.houseAnswer(query, language: language)
-        let clues = [memo, house].compactMap { $0 }
-        guard !matches.isEmpty else {
-            return clues.isEmpty ? "Miracle Parade returned no entries for this search." : clues.joined(separator: "\n\n")
+        let clues = [memo?.text, house].compactMap { $0 }
+        let text: String
+        if matches.isEmpty {
+            text = clues.isEmpty ? "Miracle Parade returned no entries for this search." : clues.joined(separator: "\n\n")
+        } else {
+            let heading = matches.count > 1 ? "Which entry do you mean?" : "Miracle Parade · public catalogue results"
+            text = (clues.flatMap { [$0, ""] } + [heading] + matches.map(\.line)).joined(separator: "\n")
         }
-        let heading = matches.count > 1 ? "Which entry do you mean?" : "Miracle Parade · public catalogue results"
-        return (clues.flatMap { [$0, ""] } + [heading] + matches.map(\.line)).joined(separator: "\n")
+        let display = showPlayer && (memo == nil || memo?.display != nil) ? PlayerPassage.render { copy in
+            var shown = [copy.tools("Catalogue results · Miracle Parade")]
+            if matches.isEmpty && clues.isEmpty { shown.append(copy.tools("No items match that name.")) }
+            if matches.count > 1 { shown.append(copy.tools("Which of these entries did you mean?")) }
+            shown += matches.map { playerEntry($0, in: copy) }
+            if let memo = memo?.display { shown.append(memo) }
+            if let house { shown.append(copy.tools("Original wording:\n%@", house)) }
+            return shown.joined(separator: "\n")
+        } : nil
+        return (text, display)
+    }
+
+    private static func playerEntry(_ entry: NameMatching.Entry, in copy: PlayerPassage) -> String {
+        let kind: String? = switch entry.kind {
+        case "crop": copy.tools("Crop")
+        case "critter": copy.tools("Creature")
+        case "furniture": copy.tools("Furniture")
+        case "recipe": copy.tools("Recipe")
+        case "neighbor": copy.tools("Neighbor")
+        default: nil
+        }
+        return [entry.name, kind, entry.catalogueNumber.map { copy.tools("Catalogue no. %@", $0) }]
+            .compactMap { $0 }.joined(separator: " · ")
     }
 
     static let entry = Tool(name: "get_catalogue_entry", title: "Show one catalogue entry in full",
@@ -548,18 +615,23 @@ enum CatalogueLookup {
                                      "slug": ["type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,119}$"]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func entryReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
+    static func entryReport(_ arguments: [String: Value], reader: CatalogueReader,
+                            showPlayer: Bool = false) async throws -> (text: String, display: String?) {
         guard arguments.keys.allSatisfy({ ["kind", "slug"].contains($0) }),
               case .string(let kind) = arguments["kind"], case .string(let slug) = arguments["slug"] else {
             throw MCPError.invalidParams("Use the kind and slug returned by search_catalogue.")
         }
         let address = "\(kind)/\(slug)"
-        let detail: String?
-        do { detail = try await reader.entryDetail(kind: kind, slug: slug) }
+        let detail: (text: String, display: String?)?
+        do { detail = try await reader.entryDetail(kind: kind, slug: slug, showPlayer: showPlayer) }
         catch CatalogueReader.Failure.invalidSlug { throw MCPError.invalidParams("Use the kind and slug returned by search_catalogue.") }
-        guard let detail else { return "Miracle Parade lists no entry \(address). Search the catalogue again for its current kind and slug." }
-        return ["Miracle Parade · catalogue entry \(address)", detail,
-                "Community reference entry. Sell prices are static vendor references."].joined(separator: "\n")
+        guard let detail else {
+            return ("Miracle Parade lists no entry \(address). Search the catalogue again for its current kind and slug.",
+                    showPlayer ? PlayerPassage.render { $0.tools("That entry is no longer listed. Try searching by its name again.") } : nil)
+        }
+        let text = ["Miracle Parade · catalogue entry \(address)", detail.text,
+                    "Community reference entry. Sell prices are static vendor references."].joined(separator: "\n")
+        return (text, detail.display)
     }
 
     static let matchNames = Tool(name: "match_catalogue_names", title: "Which catalogue entries do these names match?",
@@ -570,7 +642,8 @@ enum CatalogueLookup {
                                      "kind": ["type": "string", "pattern": "^[a-z][a-z0-9-]{0,119}$"]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func matchReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
+    static func matchReport(_ arguments: [String: Value], reader: CatalogueReader,
+                            showPlayer: Bool = false) async throws -> (text: String, display: String?) {
         guard arguments.keys.allSatisfy({ ["names", "kind", "language"].contains($0) }),
               case .array(let values) = arguments["names"], (1...500).contains(values.count) else {
             throw MCPError.invalidParams("Give 1 to 500 names read from the screen.")
@@ -603,7 +676,25 @@ enum CatalogueLookup {
             lines.append(line)
         }
         lines.append("Matching saves nothing. Confirm an unresolved name with the player before using any candidate.")
-        return lines.joined(separator: "\n")
+        let display = showPlayer ? PlayerPassage.render { copy in
+            let total = result.matched.count + result.unresolved.count
+            var shown = [copy.tools("Matched %@ of %@ names on this phone.", copy.number(result.matched.count), copy.number(total))]
+            var displayedNames = Set<String>()
+            for name in names where displayedNames.insert(name).inserted {
+                if let entry = result.matched[name] { shown.append("\(name) → " + playerEntry(entry, in: copy)) }
+            }
+            for open in result.unresolved {
+                shown.append(open.reason == .ambiguous ? copy.tools("Several entries match %@.", open.name)
+                    : copy.tools("No exact match for %@.", open.name))
+                shown += open.candidates.prefix(8).map { playerEntry($0, in: copy) }
+                if open.candidates.count > 8 {
+                    shown.append(copy.tools("Other possibilities: %@", copy.number(open.candidates.count - 8)))
+                }
+            }
+            shown.append(copy.tools("Nothing was saved. Check any uncertain name before choosing an entry."))
+            return shown.joined(separator: "\n")
+        } : nil
+        return (lines.joined(separator: "\n"), display)
     }
 
     static let chefProgress = Tool(name: "get_chef_level_requirements", title: "What do the next Chef Levels need?",

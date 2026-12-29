@@ -124,6 +124,13 @@ public struct MemoGuide: Decodable, Sendable {
         }
     }
 
+    public static func applianceClues(in query: String, language: GameLanguage, passage: PlayerPassage) -> [String] {
+        appliances(in: query, language: language).map {
+            passage.core("%@ · Talk to Mobai. Check the Memo “%@” for your current stage.\nhttps://miracleparade.com/data/quests",
+                         $0.name(in: language), $0.memo)
+        }
+    }
+
     private let sections: [Section]
     public static let source = URL(string: "https://api.miracleparade.com/v1/datasets/quests?langs=eng")!
 
@@ -147,12 +154,25 @@ public struct MemoGuide: Decodable, Sendable {
 
     /// Join the appliance to its published Memo by the English title. Keep all coincident titles.
     public func applianceClues(in query: String) -> [String] {
+        applianceMemos(in: query).map { name, title in
+            "\(name) · Talk to Mobai. Check the Memo “\(title)” for your current stage.\nhttps://miracleparade.com/data/quests"
+        }
+    }
+
+    public func applianceClues(in query: String, passage: PlayerPassage) -> [String] {
+        applianceMemos(in: query).map { name, title in
+            passage.core("%@ · Talk to Mobai. Check the Memo “%@” for your current stage.\nhttps://miracleparade.com/data/quests",
+                         name, title)
+        }
+    }
+
+    private func applianceMemos(in query: String) -> [(String, String)] {
         let code = GameLanguage(rawValue: language) ?? .eng
         let rows = sections.filter { $0.id == "planet-memos" }.flatMap(\.rows)
         return Self.appliances(in: query, language: code).map { appliance in
             let titles = rows.filter { Self.key($0.title) == Self.key(appliance.memo) }.map { $0.title(in: language) }
             let title = titles.isEmpty ? appliance.memo : titles.joined(separator: "” or “")
-            return "\(appliance.name(in: code)) · Talk to Mobai. Check the Memo “\(title)” for your current stage.\nhttps://miracleparade.com/data/quests"
+            return (appliance.name(in: code), title)
         }
     }
 

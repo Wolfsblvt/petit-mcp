@@ -25,7 +25,8 @@ enum FriendVisitLookup {
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func plan(_ args: [String: Value], reader: CatalogueReader, plan: PlayGoals?, pages: [MemoryPage],
-                     readings: [PlanetReading], role: PlanetReading.Role? = nil) async throws -> String {
+                     readings: [PlanetReading], role: PlanetReading.Role? = nil, showPlayer: Bool = false) async throws
+        -> (text: String, display: String?) {
         guard args.keys.allSatisfy(conditions.union(["part", "said_counts", "keep_in_bag"]).contains),
               case .string(let part) = args["part"] ?? .string("hosting"), ["hosting", "visiting"].contains(part) else {
             throw MCPError.invalidParams("Use hosting or visiting, game conditions, counts or reserves.")
@@ -37,7 +38,9 @@ enum FriendVisitLookup {
         let report = try await reader.friendVisit(
             hosting: hosting, plan: plan, said: args["said_counts"].map(PantryLookup.saidStacks) ?? [],
             keep: NeighborGiftRoundLookup.reserves(args["keep_in_bag"]), question: question,
-            show: hosting ? Array(JournalTreasures(pages: pages, plan: plan).lines.prefix(3)) : [])
-        return [question.clock?.line(copy: .tool), report].compactMap { $0 }.joined(separator: "\n\n")
+            show: hosting ? Array(JournalTreasures(pages: pages, plan: plan).lines.prefix(3)) : [], showPlayer: showPlayer)
+        guard let clock = question.clock else { return report }
+        return (clock.line(copy: .tool) + "\n\n" + report.text,
+                report.display.map { clock.line(copy: .player) + "\n\n" + $0 })
     }
 }
