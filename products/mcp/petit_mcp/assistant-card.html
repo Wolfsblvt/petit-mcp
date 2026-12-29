@@ -250,9 +250,12 @@
   </main>
   <script>
     const byId = id => document.getElementById(id);
+    // Server sentences are written for assistants too and can carry a full timestamp. A player reads a date.
+    const writtenStamp = /\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)/g;
+
     function element(tag, value, style) {
       const node = document.createElement(tag);
-      node.textContent = value;
+      node.textContent = typeof value === "string" ? value.replace(writtenStamp, stamp => seenAt(stamp)) : value;
       if (style) node.className = style;
       return node;
     }
