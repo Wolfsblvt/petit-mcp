@@ -10,10 +10,7 @@ enum SproutReminders {
         do {
             switch request {
             case .help:
-                if PlayerLanguage.locale.language.languageCode?.identifier != "en" {
-                    return String(localized: "Which reminder, on what day and at what time? Try “Remind me three days before the Lantern Walk ends at 6 pm”.")
-                }
-                return "Try “Remind me three days before the Lantern Walk ends at 6 pm”, “List my reminders” or “Cancel my reminder for Lantern Walk”. If you leave out the time, I’ll use 9 am on this phone."
+                return String(localized: "Try “Remind me three days before the Lantern Walk ends at 6 pm”, “List my reminders” or “Cancel my reminder for Lantern Walk”. If you leave out the time, I’ll use 9 am on this phone.")
             case .list:
                 guard !reminders.saved.isEmpty else { return String(localized: "You don’t have any saved calendar reminders.") }
                 let dates = await ReminderSources.check(reminders.saved)
@@ -134,7 +131,7 @@ enum SproutReminders {
             choices.filter { occasion in
                 let labels = [occasion.title, occasion.subject, occasion.playerSubject] + [names[occasion.key]].compactMap { $0 }
                 return labels.contains { name in
-                    [name, name + " am " + occasion.publishedDay, name + " on " + occasion.publishedDay]
+                    ([name] + ReminderRequest.datedNames(name, day: occasion.publishedDay))
                         .contains { RecipeGuide.catalogueNameKey($0) == key }
                 }
             }
@@ -188,11 +185,7 @@ struct AskSproutRemindersView: View {
                     .accessibilityLabel("Ask about a reminder")
                 Button("Ask Sprout", action: ask).disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             } footer: {
-                if PlayerLanguage.locale.language.languageCode?.identifier == "de" {
-                    Text("Try setting, changing or canceling a reminder. The request stays on this phone.")
-                } else {
-                    Text("Try “Remind me three days before the Lantern Walk ends” or “List my reminders”. The request stays on this phone.")
-                }
+                Text("Try “Remind me three days before the Lantern Walk ends” or “List my reminders”. The request stays on this phone.")
             }
             .disabled(asking)
             if let reply {

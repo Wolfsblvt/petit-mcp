@@ -1,0 +1,32 @@
+{
+  "pluralCategories": [
+    "one",
+    "other"
+  ],
+  "addressInstruction": "Use du.",
+  "reminders": {
+    "list": [
+      "zeig mir meine erinnerungen",
+      "zeige mir meine erinnerungen",
+      "welche erinnerungen habe ich"
+    ],
+    "help": "hilfe zu erinnerungen",
+    "cancel": "^(?:bitte )?(?:lösch(?:e)?|entferne) (?:meine|die) erinnerung an (?<target>.+)$",
+    "schedule": "^(?:bitte )?erinnere mich (?:bitte )?(?:am )?(?<day>heute|morgen|übermorgen|[0-9]{4}-[0-9]{2}-[0-9]{2}) um (?<hour>[0-9]{1,2})(?::(?<minute>[0-9]{2}))?(?: uhr)? an (?<target>.+)$",
+    "change": "^(?:bitte )?(?:verschieb(?:e)?|änder(?:e)?) (?:meine|die) erinnerung an (?<target>.+?) auf (?:den )?(?<day>heute|morgen|übermorgen|[0-9]{4}-[0-9]{2}-[0-9]{2}) um (?<hour>[0-9]{1,2})(?::(?<minute>[0-9]{2}))?(?: uhr)?$",
+    "incomplete": "^(?:bitte )?(?:(?:lösch(?:e)?|entferne|verschieb(?:e)?|änder(?:e)?) (?:meine|die) erinnerung(?: |$)|erinnere mich(?! (?:bitte )?daran(?:[ ,]|$))(?: |$))",
+    "days": {
+      "heute": 0,
+      "morgen": 1,
+      "übermorgen": 2
+    },
+    "articles": [
+      "den ",
+      "die ",
+      "das "
+    ],
+    "datedNameTemplates": [
+      "%@ am %@"
+    ]
+  }
+}

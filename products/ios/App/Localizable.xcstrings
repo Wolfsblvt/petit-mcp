@@ -12672,6 +12672,7 @@
       }
     },
     "Dear little planet,": {
+      "comment": "Opening salutation addressed to the player’s little world.",
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -12680,8 +12681,7 @@
             "value": "Lieber kleiner Planet,"
           }
         }
-      },
-      "comment": "Opening salutation addressed to the player’s little world."
+      }
     },
     "Dear sample planet,": {
       "extractionState": "manual",
@@ -15885,6 +15885,7 @@
       }
     },
     "Game language": {
+      "comment": "Catalogue names only. The app’s own language is selected in iOS Settings.",
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -15893,8 +15894,7 @@
             "value": "Spielnamen"
           }
         }
-      },
-      "comment": "Catalogue names only. The app’s own language is selected in iOS Settings."
+      }
     },
     "Game news": {
       "extractionState": "manual",
@@ -16919,6 +16919,7 @@
       }
     },
     "I couldn’t check the current published date.": {
+      "comment": "Sprout could not verify the date. A saved reminder may still exist.",
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -16927,8 +16928,7 @@
             "value": "Ich konnte den aktuellen veröffentlichten Termin nicht prüfen."
           }
         }
-      },
-      "comment": "Sprout could not verify the date. A saved reminder may still exist."
+      }
     },
     "I couldn’t confirm a gift from the saved bag.": {
       "extractionState": "manual",
@@ -17919,6 +17919,7 @@
       }
     },
     "Just for you": {
+      "comment": "The privacy toggle excludes this page from future Sprout searches.",
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -17927,8 +17928,7 @@
             "value": "Nur für dich"
           }
         }
-      },
-      "comment": "The privacy toggle excludes this page from future Sprout searches."
+      }
     },
     "Just for you · Change under Review journal page.": {
       "extractionState": "manual",
@@ -37946,6 +37946,7 @@
       }
     },
     "Today": {
+      "comment": "Room name for the daily play plan.",
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -37954,8 +37955,7 @@
             "value": "Heute"
           }
         }
-      },
-      "comment": "Room name for the daily play plan."
+      }
     },
     "Tonight": {
       "extractionState": "manual",
@@ -38397,17 +38397,6 @@
         }
       }
     },
-    "Try setting, changing or canceling a reminder. The request stays on this phone.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sag zum Beispiel „Verschieb die Erinnerung an Beat Boogie auf morgen um 19 Uhr“ oder „Lösch die Erinnerung an den Markt“. Die Anfrage bleibt auf diesem Gerät."
-          }
-        }
-      }
-    },
     "Try shared screenshots again": {
       "extractionState": "manual",
       "localizations": {
@@ -38551,13 +38540,26 @@
         }
       }
     },
-    "Try “Remind me three days before the Lantern Walk ends” or “List my reminders”. The request stays on this phone.": {
+    "Try “Remind me three days before the Lantern Walk ends at 6 pm”, “List my reminders” or “Cancel my reminder for Lantern Walk”. If you leave out the time, I’ll use 9 am on this phone.": {
+      "comment": "For a language without reminder phrases, direct players to Reminders to set, change or cancel one.",
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Frag zum Beispiel: „Welche Erinnerungen habe ich?“ Die Frage bleibt auf diesem iPhone."
+            "value": "Woran soll ich dich erinnern, und an welchem Tag und um wie viel Uhr? Sag zum Beispiel „Erinnere mich morgen um 19 Uhr an Beat Boogie“."
+          }
+        }
+      }
+    },
+    "Try “Remind me three days before the Lantern Walk ends” or “List my reminders”. The request stays on this phone.": {
+      "comment": "For a language without reminder phrases, direct players to Reminders to set, change or cancel one.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sag zum Beispiel „Verschieb die Erinnerung an Beat Boogie auf morgen um 19 Uhr“ oder „Lösch die Erinnerung an den Markt“. Die Anfrage bleibt auf diesem Gerät."
           }
         }
       }
@@ -41267,17 +41269,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Welcher Planet? Sag „Personal“, wenn du dein persönliches Tagebuch meinst."
-          }
-        }
-      }
-    },
-    "Which reminder, on what day and at what time? Try “Remind me three days before the Lantern Walk ends at 6 pm”.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Woran soll ich dich erinnern, und an welchem Tag und um wie viel Uhr? Sag zum Beispiel „Erinnere mich morgen um 19 Uhr an Beat Boogie“."
           }
         }
       }

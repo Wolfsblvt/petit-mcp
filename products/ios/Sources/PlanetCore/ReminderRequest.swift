@@ -19,8 +19,7 @@ public enum ReminderRequest: Equatable, Sendable {
             .lowercased().replacingOccurrences(of: "’", with: "'")
             .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: CharacterSet(charactersIn: ".?! "))
-        let language = Locale.Language(identifier: playerLanguage).languageCode?.identifier ?? "en"
-        if let phrases = Self.phrases[language], let request = phrases.request(line) {
+        if let request = PlayerLanguageText.forLanguage(playerLanguage)?.reminders?.request(line) {
             self = request
             return
         }
@@ -79,12 +78,19 @@ public enum ReminderRequest: Equatable, Sendable {
     }
 
     /// The name behind a leading article, for titles the calendar publishes without one.
-    public static func withoutArticle(_ target: String) -> String? {
-        phrases.values.lazy.flatMap(\.articles).first { target.hasPrefix($0) }.map { String(target.dropFirst($0.count)) }
+    public static func withoutArticle(_ target: String, playerLanguage: String = PlayerLanguage.identifier) -> String? {
+        guard let article = PlayerLanguageText.forLanguage(playerLanguage)?.reminders?.articles.first(where: { target.hasPrefix($0) }) else { return nil }
+        return String(target.dropFirst(article.count))
     }
 
-    /// Full-line patterns keep quoted suggestions and ordinary journal recall out of reminder writes.
-    private struct Phrases {
+    /// The published day can disambiguate titles shared by multiple events.
+    public static func datedNames(_ name: String, day: String, playerLanguage: String = PlayerLanguage.identifier) -> [String] {
+        let templates = PlayerLanguageText.forLanguage(playerLanguage)?.reminders?.datedNameTemplates ?? []
+        return ["\(name) on \(day)"] + templates.map { String(format: $0, name, day) }
+    }
+
+    /// Named fields let a translation move the day, time and title independently.
+    struct Phrases: Decodable, Sendable {
         let list: [String]
         let help: String
         let cancel: String
@@ -93,43 +99,41 @@ public enum ReminderRequest: Equatable, Sendable {
         let incomplete: String
         let days: [String: Int]
         let articles: [String]
+        let datedNameTemplates: [String]
 
         func request(_ line: String) -> ReminderRequest? {
             if list.contains(line) { return .list }
             if line == help { return .help }
-            if let match = ReminderRequest.groups(cancel, in: line) { return .cancelNamed(target: match[0]) }
-            let rescheduling = ReminderRequest.groups(change, in: line)
-            let timing = rescheduling.map { [$0[1], $0[2], $0[3], $0[0]] }
-                ?? ReminderRequest.groups(schedule, in: line)
-            if let match = timing {
-                guard let clock = ReminderRequest.clock(hour: match[1], minute: match[2], meridiem: ""),
-                      !match[3].isEmpty else { return .help }
+            if let target = Self.fields(["target"], matching: cancel, in: line)?.first, !target.isEmpty {
+                return .cancelNamed(target: target)
+            }
+            let fields = ["target", "day", "hour", "minute"]
+            let rescheduling = Self.fields(fields, matching: change, in: line)
+            if let match = rescheduling ?? Self.fields(fields, matching: schedule, in: line) {
+                guard !match[0].isEmpty, !match[2].isEmpty,
+                      let clock = ReminderRequest.clock(hour: match[2], minute: match[3], meridiem: "") else { return .help }
                 let day: Day
-                if let relative = days[match[0]] {
+                if let relative = days[match[1]] {
                     day = .relative(relative)
                 } else {
-                    guard ReminderOccasion.isCalendarDay(match[0]) else { return .help }
-                    day = .date(match[0])
+                    guard ReminderOccasion.isCalendarDay(match[1]) else { return .help }
+                    day = .date(match[1])
                 }
-                return .scheduleOn(target: match[3], day: day, hour: clock.hour, minute: clock.minute,
+                return .scheduleOn(target: match[0], day: day, hour: clock.hour, minute: clock.minute,
                                    changing: rescheduling != nil)
             }
             return ReminderRequest.groups(incomplete, in: line) == nil ? nil : .help
         }
-    }
 
-    private static let phrases: [String: Phrases] = [
-        "de": Phrases(
-            list: ["zeig mir meine erinnerungen", "zeige mir meine erinnerungen", "welche erinnerungen habe ich"],
-            help: "hilfe zu erinnerungen",
-            cancel: #"^(?:bitte )?(?:lösch(?:e)?|entferne) (?:meine|die) erinnerung an (.+)$"#,
-            schedule: #"^(?:bitte )?erinnere mich (?:bitte )?(?:am )?(heute|morgen|übermorgen|[0-9]{4}-[0-9]{2}-[0-9]{2}) um ([0-9]{1,2})(?::([0-9]{2}))?(?: uhr)? an (.+)$"#,
-            change: #"^(?:bitte )?(?:verschieb(?:e)?|änder(?:e)?) (?:meine|die) erinnerung an (.+?) auf (?:den )?(heute|morgen|übermorgen|[0-9]{4}-[0-9]{2}-[0-9]{2}) um ([0-9]{1,2})(?::([0-9]{2}))?(?: uhr)?$"#,
-            incomplete: #"^(?:bitte )?(?:(?:lösch(?:e)?|entferne|verschieb(?:e)?|änder(?:e)?) (?:meine|die) erinnerung(?: |$)|erinnere mich(?! (?:bitte )?daran(?:[ ,]|$))(?: |$))"#,
-            days: ["heute": 0, "morgen": 1, "übermorgen": 2],
-            articles: ["den ", "die ", "das "]
-        ),
-    ]
+        private static func fields(_ names: [String], matching pattern: String, in line: String) -> [String]? {
+            let range = NSRange(line.startIndex..., in: line)
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let match = regex.firstMatch(in: line, range: range), match.range == range else { return nil }
+            return names.map { name in
+                Range(match.range(withName: name), in: line).map { String(line[$0]) } ?? ""
+            }
+        }
+    }
 
     private static func groups(_ pattern: String, in text: String) -> [String]? {
         guard let regex = try? NSRegularExpression(pattern: pattern),
