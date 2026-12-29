@@ -63,14 +63,101 @@ struct GreetingCardView: View {
     }
 }
 
+/// A separate share draft seeded only with the player's words from the journal page.
+struct WordsPostcardView: View {
+    private enum Card {
+        case ready(JournalShareImage, UIImage)
+        case tooLong
+        case unavailable
+    }
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var message: String
+    @State private var rendered: (message: String, card: Card)?
+
+    init(startingMessage: String) {
+        _message = State(initialValue: startingMessage)
+    }
+
+    var body: some View {
+        let words = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    TextField("Your message", text: $message, axis: .vertical)
+                        .accessibilityLabel("Your message")
+                        .accessibilityIdentifier("words-postcard-message")
+                        .textFieldStyle(.roundedBorder)
+                        .lineLimit(3...6)
+                    Text("When you share, only the picture you see here goes with it.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+
+                    if let rendered, rendered.message == words {
+                        switch rendered.card {
+                        case .ready(let payload, let image):
+                            Image(uiImage: image).resizable().scaledToFit()
+                                .accessibilityLabel("Postcard preview")
+                                .accessibilityValue(rendered.message)
+                            ShareLink(item: payload, preview: SharePreview("Planet postcard", image: Image(uiImage: image))) {
+                                Label("Share postcard", systemImage: "square.and.arrow.up")
+                            }
+                            .buttonStyle(.borderedProminent)
+                        case .tooLong:
+                            Text("Your words don’t fit on one postcard. Shorten your message to share it.")
+                        case .unavailable:
+                            Text("Couldn’t make the postcard. Close it and open it again to retry.")
+                        }
+                    }
+                }
+                .frame(maxWidth: 520, alignment: .leading)
+                .padding()
+                .frame(maxWidth: .infinity)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle("Postcard")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+        }
+        .task(id: words) {
+            guard !words.isEmpty else {
+                rendered = nil
+                return
+            }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard !Task.isCancelled else { return }
+            rendered = (words, renderPostcard(words))
+        }
+    }
+
+    @MainActor private func renderPostcard(_ words: String) -> Card {
+        let renderer = ImageRenderer(content: GreetingCard(message: words, closing: "", illustration: Image("OrbitWorld"))
+            .environment(\.colorScheme, .light)
+            .dynamicTypeSize(.large))
+        // Measure the full card before rasterizing it. A tall image would shrink the words in a chat preview.
+        var height: CGFloat?
+        renderer.render { size, _ in height = size.height }
+        guard let height else { return .unavailable }
+        guard height <= 560 else { return .tooLong }
+        renderer.scale = 2
+        guard let png = renderer.uiImage?.pngData(), let preview = UIImage(data: png) else { return .unavailable }
+        return .ready(JournalShareImage(png: png), preview)
+    }
+}
+
 /// Fixed paper colours and type sizes, so a friend sees the same card whatever this device's settings are.
 private struct GreetingCard: View {
     let message: String
     let closing: String
+    var illustration: Image? = nil
 
     var body: some View {
         VStack(spacing: 26) {
-            planet
+            if let illustration {
+                illustration.resizable().scaledToFit().frame(width: 84, height: 84)
+            } else {
+                planet
+            }
             Text(message).font(.system(size: 28, design: .serif))
             if !closing.isEmpty {
                 Text(closing).font(.system(size: 21, design: .serif)).foregroundStyle(Color(red: 0.31, green: 0.44, blue: 0.34))

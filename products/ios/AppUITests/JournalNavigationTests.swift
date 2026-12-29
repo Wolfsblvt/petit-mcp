@@ -3826,6 +3826,51 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.images["First picture"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
+    func testSendWordsOnlyPageAsPostcard() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        let write = app.collectionViews.buttons["Write a page"].firstMatch
+        XCTAssertTrue(write.waitForExistence(timeout: 10), app.debugDescription)
+        write.tap()
+        let title = app.textFields["Title (optional)"]
+        XCTAssertTrue(title.waitForExistence(timeout: 8), app.debugDescription)
+        title.tap()
+        title.typeText("Private journal title")
+        let input = app.descendants(matching: .any)["memory-words"].firstMatch
+        XCTAssertTrue(input.isHittable, app.debugDescription)
+        input.tap()
+        let words = "A little hello"
+        input.typeText(words)
+        openJournalSheetRow("Save page", in: app)
+        openJournalSheetRow("Send as a postcard", in: app)
+
+        let preview = app.images["Postcard preview"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(preview.value as? String, words)
+        XCTAssertTrue(app.buttons["Share postcard"].isEnabled)
+        XCTAssertFalse(app.buttons["Invite a picture reply"].exists)
+
+        let message = app.descendants(matching: .any)["words-postcard-message"].firstMatch
+        message.tap()
+        message.typeText(" from my planet")
+        let edited = try XCTUnwrap(message.value as? String).trimmingCharacters(in: .whitespacesAndNewlines)
+        XCTAssertTrue(edited.contains("from my planet"), app.debugDescription)
+        let refreshed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            preview.exists && preview.value as? String == edited
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [refreshed], timeout: 8), .completed, app.debugDescription)
+
+        message.typeText(String(repeating: "\nA line for you", count: 18))
+        let overflow = app.staticTexts["Your words don’t fit on one postcard. Shorten your message to share it."]
+        XCTAssertTrue(overflow.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertFalse(app.buttons["Share postcard"].exists)
+        app.navigationBars["Postcard"].buttons["Close"].tap()
+        XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 8), app.debugDescription)
+    }
+
     func testWritePersonalPageAndReadItAfterRelaunch() {
         executionTimeAllowance = 300
         continueAfterFailure = false

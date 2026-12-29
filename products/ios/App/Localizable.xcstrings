@@ -43998,6 +43998,39 @@
         }
       }
     },
+    "When you share, only the picture you see here goes with it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn du die Postkarte teilst, wird nur das Bild geteilt, das du hier siehst."
+          }
+        }
+      }
+    },
+    "Your words don’t fit on one postcard. Shorten your message to share it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Text passt nicht auf eine Postkarte. Kürze ihn, um die Karte zu teilen."
+          }
+        }
+      }
+    },
+    "Couldn’t make the postcard. Close it and open it again to retry.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Postkarte konnte nicht erstellt werden. Schließ sie und öffne sie erneut."
+          }
+        }
+      }
+    },
     "%@ · growth stages: %lld": {
       "extractionState": "manual",
       "localizations": {
