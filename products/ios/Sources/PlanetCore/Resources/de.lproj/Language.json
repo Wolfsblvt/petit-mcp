@@ -28,5 +28,17 @@
     "datedNameTemplates": [
       "%@ am %@"
     ]
+  },
+  "sampleNames": {
+    "Orchard Friend": "Freundin vom Obstgarten",
+    "Cove Friend": "Freund aus der Bucht",
+    "Wheat": "Weizen",
+    "Plum Lantern": "Pflaumenlaterne",
+    "Sample Garden Loaf": "Gartenlaib",
+    "Sample Wheat Crackers": "Weizenknusper",
+    "Sample Garden": "Musterhain",
+    "Sample Brook": "Musterbach",
+    "Sample Hill": "Musterhügel",
+    "Sample stall": "Musterstand"
   }
 }

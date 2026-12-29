@@ -31470,7 +31470,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beispiel-Gartenbrot"
+            "value": "Gartenlaib"
           }
         }
       }
@@ -31492,7 +31492,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beispiel-Weizencracker"
+            "value": "Weizenknusper"
           }
         }
       }
@@ -38617,28 +38617,6 @@
         }
       }
     },
-    "Try Wheat or Plum Lantern from the sample planet.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Probier „Wheat“ oder „Plum Lantern“ vom Beispielplaneten (englische Suchnamen)."
-          }
-        }
-      }
-    },
-    "Try Wheat or Plum Lantern.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Probier „Wheat“ oder „Plum Lantern“ (englische Suchnamen)."
-          }
-        }
-      }
-    },
     "Try a 15-minute visit": {
       "extractionState": "manual",
       "localizations": {
@@ -44467,6 +44445,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Seite ist zu groß für die Vorschau. Exportiere sie in „Dateien“, um die Seite und ihre Bilder zu behalten."
+          }
+        }
+      }
+    },
+    "Try %@ or %@ from the sample planet.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Probier „%1$@“ oder „%2$@“ vom Beispielplaneten."
+          }
+        }
+      }
+    },
+    "Try %@ or %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Probier „%1$@“ oder „%2$@“."
+          }
+        }
+      }
+    },
+    "Sample Planet Card": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispiel-Planet-Card"
+          }
+        }
+      }
+    },
+    "Sample Chronicle": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispielchronik"
           }
         }
       }

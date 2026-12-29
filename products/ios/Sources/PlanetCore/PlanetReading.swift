@@ -22,7 +22,7 @@ public struct PlanetReading: Decodable, Hashable, Sendable {
     }
 
     public let role: Role
-    public let source: String
+    public private(set) var source: String
     public let observedAt: Date
     public let counters: [String: Int]
     /// An explicit empty list has no counters, but supersedes earlier category readings.
@@ -75,6 +75,13 @@ public struct PlanetReading: Decodable, Hashable, Sendable {
         var copy = self
         copy.planetName = nil
         copy.galaxyName = nil
+        return copy
+    }
+
+    /// The same reading under another name for where it came from, so the sample can speak the player's language.
+    public func named(source: String) -> Self {
+        var copy = self
+        copy.source = source
         return copy
     }
 

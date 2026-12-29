@@ -489,14 +489,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     }
 
     private func playerTitle(_ goal: PlayGoal) -> String {
-        if sample {
-            switch goal.title {
-            case "Water the plum trees": return String(localized: "Water the plum trees")
-            case "Pick orchard fruit": return String(localized: "Pick orchard fruit")
-            default: break
-            }
-        }
-        return gameNames.playerGoal(goal)
+        gameNames.playerGoal(goal)
     }
 
     private func glassPanel<Content: View>(framed: Bool = true, @ViewBuilder content: () -> Content) -> some View {
@@ -2067,8 +2060,8 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         Task {
             defer { updating = false }
             do {
-                try await goals.save(PlayGoal(title: "Water the plum trees", priority: 4, minutes: 5), in: saved.scope)
-                self.saved?.plan = try await goals.save(PlayGoal(title: "Pick orchard fruit", minutes: 10), in: saved.scope)
+                try await goals.save(PlayGoal(title: String(localized: "Water the plum trees"), priority: 4, minutes: 5), in: saved.scope)
+                self.saved?.plan = try await goals.save(PlayGoal(title: String(localized: "Pick orchard fruit"), minutes: 10), in: saved.scope)
             } catch { changeFailed = true }
         }
     }
