@@ -4586,6 +4586,23 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     await answer(token, "remove_shared_planet", planet)
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_equally_important_goals_keep_the_order_they_were_added_in(self):
+        journal, player = CommunityJournal(self.settings), str(uuid4())
+        await journal.prepare()
+
+        async def order():
+            return [goal["title"] for goal in await journal.list(player)]
+
+        for key, title in (("c", "Water"), ("a", "Fish"), ("b", "Bake")):
+            await journal.save(player, key, title, 3, None, False)
+        self.assertEqual(await order(), ["Water", "Fish", "Bake"])
+        undo = await journal.delete(player, "a")
+        await journal.save(player, "0", "Visit", 3, None, False)
+        await journal.save(player, "c", "Water the beds", 3, None, False)
+        await journal.undo_goal_deletion(player, "a", undo["undo_id"])
+        self.assertEqual(await order(), ["Water the beds", "Fish", "Bake", "Visit"])
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_two_accounts_reusing_one_goal_id_only_see_their_own_plan(self):
         await CommunityJournal(self.settings).prepare()
         alice, bob = (self.token(str(uuid4()), f"{READ} {WRITE}") for _ in range(2))
