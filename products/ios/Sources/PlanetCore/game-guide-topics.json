@@ -755,9 +755,9 @@
           "intent": "catchNow",
           "all": [
             ["fish", "bugs", "insects", "creatures", "catch", "biting"],
-            ["right now", "now", "at the moment", "this hour", "out now", "today", "tonight", "what can i catch", "what can we catch", "what can i fish for", "what is biting", "what s biting", "this time", "time of day", "at this hour", "which fish can i catch", "what fish can i catch", "which bugs can i catch", "what bugs can i catch"]
+            ["right now", "now", "at the moment", "this hour", "out now", "today", "what can i catch", "what can we catch", "what can i fish for", "what is biting", "what s biting", "this time", "time of day", "at this hour", "which fish can i catch", "what fish can i catch", "which bugs can i catch", "what bugs can i catch"]
           ],
-          "without": ["how do i fish", "how to fish", "fishing rod", "butterfl*", "leave", "disappear*", "season ends", "evening", "at night", "late"]
+          "without": ["how do i fish", "how to fish", "fishing rod", "butterfl*", "leave", "disappear*", "season ends", "evening", "at night", "late", "tonight"]
         },
         {
           "intent": "firstMove",
@@ -951,6 +951,20 @@
           "without": ["kitchen", "furniture", "chair", "workbench", "walk faster", "make money", "make friends", "recipe*"]
         },
         {
+          "intent": "recipe",
+          "all": [
+            ["what do i need for", "what do you need for", "what do we need for", "what is needed for", "what s needed for", "whats needed for"],
+            ["soup*", "salad*", "cake*", "pie*", "meal*", "dish*", "stew*", "bread*", "pudding*", "juice*", "sandwich*"]
+          ]
+        },
+        {
+          "intent": "recipeIfNamed",
+          "all": [
+            ["what do i need for", "what do you need for", "what do we need for", "what is needed for", "what s needed for", "whats needed for"]
+          ],
+          "without": ["kitchen", "furniture", "chair", "workbench", "house*", "upgrade*", "birthday*", "gift*", "season*", "reset", "daily", "task*", "code*", "outfit*", "clothes", "seed*", "plant*", "memo*"]
+        },
+        {
           "intent": "reset",
           "all": [
             ["game", "server"],
@@ -1043,9 +1057,9 @@
           "intent": "evening",
           "all": [
             ["fish", "fishes", "swim*", "catch", "critters", "bugs", "insects"],
-            ["evening*", "night", "late", "after dark", "after 8", "after 9", "after 10"]
+            ["evening*", "night", "tonight", "late", "after dark", "after 8", "after 9", "after 10"]
           ],
-          "without": ["tonight", "stay up", "how do i", "how to"]
+          "without": ["stay up", "how do i", "how to"]
         }
       ],
       "seasonReferences": ["after {season}", "when {season} ends", "{season} ends", "end of {season}", "only in {season}", "with {season}", "during {season}"],
@@ -1734,7 +1748,7 @@
             ["fisch*", "insekten", "tiere", "fang*", "beißt"],
             ["jetzt", "gerade", "heute", "uhrzeit", "im moment", "was kann ich fangen", "welche fische kann ich fangen", "was beißt"]
           ],
-          "without": ["wie angle ich", "wie angelt man", "angel benutzen", "schmetterling*", "verschwinde*", "abends", "nachts", "spätabends"]
+          "without": ["wie angle ich", "wie angelt man", "angel benutzen", "schmetterling*", "verschwinde*", "abends", "nachts", "spätabends", "heute abend", "heute nacht"]
         },
         {
           "intent": "firstMove",
@@ -1927,6 +1941,13 @@
           "without": ["küche", "möbel", "stuhl", "werkbank", "geld", "freunde", "foto*", "bild*", "als erstes", "was", "rezept*"]
         },
         {
+          "intent": "recipeIfNamed",
+          "all": [
+            ["was brauche ich für", "was brauch ich für", "was braucht man für"]
+          ],
+          "without": ["küche", "möbel", "stuhl", "werkbank", "haus*", "*haus", "geburtstag*", "geschenk*", "jahreszeit*", "aufgabe*", "tafel*", "code*", "kleid*", "samen*", "pflanz*", "memo*"]
+        },
+        {
           "intent": "reset",
           "all": [
             ["spieltag", "tag"],
@@ -2030,7 +2051,7 @@
             ["fisch*", "schwimm*", "angeln", "fangen", "tiere", "insekten"],
             ["abends", "nachts", "spätabends", "spät abends", "nacht", "abend"]
           ],
-          "without": ["wie angle", "wie fange", "heute abend"]
+          "without": ["wie angle", "wie fange"]
         },
         {
           "intent": "journalPrivacy",
