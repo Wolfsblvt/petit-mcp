@@ -25,6 +25,8 @@ Everything else, including notes and account details, stays in the app. Siri and
 
 ## When the app connects
 
+Signing in to the game is your choice. Dear Little Planet is an independent fan project that HoYoverse has not reviewed or approved, and we don’t know how HoYoverse would judge it. [Is this official, and is my game account safe?](support.md#is-this-official-and-is-my-game-account-safe)
+
 | When you use | Who receives the request and why |
 | --- | --- |
 | Planet Card, Starmigo or web check-in | HoYoverse serves the game pages. You sign in on its pages and your session stays in the app’s website data. The journal saves readings you choose to keep. While you use the app, it can save a newer Card for a selected connected planet only when HoYoverse shows the matching UID and region. Market checks reuse your sign-in and saved board choices when **Allow live price checks** is on. In personal Sprout chat, a live web check-in question can read the signed-in account’s current status without replacing your last reviewed account reading. [HoYoverse privacy policy](https://planet.hoyoverse.com/en-us/home?terms=privacy) |

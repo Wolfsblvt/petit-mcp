@@ -1,6 +1,6 @@
 ---
 import sprout from "../../../brand/bundle/planet-journal/assets/icon-application/universal-1024x1024.png";
-import sample from "../../../docs/images/iphone-sample-planet.png";
+import firstVisit from "../../../docs/images/iphone-first-visit.png";
 import BrandHomeLink from "../components/BrandHomeLink.astro";
 import SiteIcons from "../components/SiteIcons.astro";
 import "../styles/home.css";
@@ -46,7 +46,8 @@ const preview = "https://raw.githubusercontent.com/Wolfsblvt/petit-mcp/main/bran
             <a class="button" href="#today">Explore the companion <span aria-hidden="true">↓</span></a>
             <a class="quiet-link" href="/guide/">Read the player guide</a>
           </div>
-          <p class="availability">In development for iPhone and iPad, in English and German. No App Store release yet.</p>
+          <p class="availability">In development for iPhone and iPad, in English and German. No App Store release yet, so there is nothing to install today.</p>
+          <p class="availability">Not made or approved by HoYoverse. <a href="/support/#is-this-official-and-is-my-game-account-safe">Is this official, and is my game account safe?</a></p>
         </div>
         <figure class="orbit">
           <img src={sprout.src} alt="Sprout peeks over an open book beneath a golden orbit." width="1024" height="1024" fetchpriority="high" />
@@ -63,18 +64,18 @@ const preview = "https://raw.githubusercontent.com/Wolfsblvt/petit-mcp/main/bran
             <h2>See where today takes you.</h2>
             <p>Make a plan for the time you have. Look up a recipe, check your saved crop bids, or ask for an easy outing when you feel like wandering.</p>
             <p>A quick price check can stay quick. A quiet visit is a good visit.</p>
-            <a href="/guide/first-move/">Plan a first move <span aria-hidden="true">→</span></a>
+            <a href="/guide/first-move/">Read how planning a visit works <span aria-hidden="true">→</span></a>
           </div>
           <figure class="device">
-            <img src={sample.src} width={sample.width} height={sample.height} alt="An iPhone simulator shows dated collection progress on a sample planet." loading="lazy" decoding="async" />
-            <figcaption>Sample planet in a development build</figcaption>
+            <img src={firstVisit.src} width={firstVisit.width} height={firstVisit.height} alt="The first screen of the app: a small planet at night with a cottage, and the choice between Find my planet, Sample planet and Write a page." loading="lazy" decoding="async" />
+            <figcaption>The first screen of the development build</figcaption>
           </figure>
         </section>
         <section id="journal" class="scene chapter">
           <div>
             <h2>Some moments deserve a page.</h2>
             <p>Keep a screenshot and the words that go with it. When a favourite spot changes, turn back a few pages and see what it used to look like.</p>
-            <a href="/guide/add-screenshots/">Keep a game screenshot <span aria-hidden="true">→</span></a>
+            <a href="/guide/add-screenshots/">Read how to keep a screenshot <span aria-hidden="true">→</span></a>
           </div>
           <div class="chapter-note">
             <p>Where was the old bench?</p>
@@ -86,6 +87,7 @@ const preview = "https://raw.githubusercontent.com/Wolfsblvt/petit-mcp/main/bran
             <h2>Meet Sprout.</h2>
             <p>A companion who can help you choose a next move, look up a page you kept, or write a little alongside you.</p>
             <p>When Sprout only has a dated reading or a caption to go on, they say so.</p>
+            <a href="/support/#can-i-ask-chatgpt-claude-or-another-assistant-about-my-planet">Ask ChatGPT or Claude about your planet <span aria-hidden="true">→</span></a>
           </div>
           <div class="chapter-note">
             <p>“I can see the picture, but you never told me why you moved it.”</p>
@@ -102,7 +104,8 @@ const preview = "https://raw.githubusercontent.com/Wolfsblvt/petit-mcp/main/bran
     <footer class="footer frame">
       <div>
         <p class="name">Dear Little Planet</p>
-        <p>A Wolfsblvt Works product</p>
+        <p>An independent fan project by <a href="https://wolfsblvt.works/">Wolfsblvt Works</a></p>
+        <p>Not affiliated with HoYoverse. Petit Planet belongs to its owners.</p>
       </div>
       <nav aria-label="Project">
         <a href={source}>Source on GitHub</a>
