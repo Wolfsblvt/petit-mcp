@@ -1893,6 +1893,17 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     /// Look down the list and then back up in small steps. A full swipe can pass a short row.
+    /// The price times stand above this row, so on a phone it can begin behind the room buttons.
+    private func openSampleShop(in app: XCUIApplication) {
+        let row = app.buttons["Explore a sample shop"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5), app.debugDescription)
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            let rooms = app.buttons["Market"].firstMatch
+            for _ in 0..<4 where !canTap(row, in: app) || row.frame.maxY > rooms.frame.minY { app.swipeUp(velocity: .slow) }
+        }
+        row.tap()
+    }
+
     /// The switch stands below the shop's own pages. After saving, the page can stand above or below it.
     private func revealLivePriceChecks(_ live: XCUIElement, in app: XCUIApplication) {
         for step in 0..<10 where !canTap(live, in: app) {
@@ -5396,7 +5407,7 @@ final class JournalNavigationTests: XCTestCase {
         let app = quietApp()
         app.launch()
         openJournalRow("Market", in: app)
-        app.buttons["Explore a sample shop"].tap()
+        openSampleShop(in: app)
         app.buttons["Seeds and goods"].tap()
         XCTAssertTrue(app.staticTexts["Newly listed · Rice Seeds [42]"].waitForExistence(timeout: 5))
         let cup = app.staticTexts["No longer listed · Blue Cup [51]"]
@@ -5436,7 +5447,7 @@ final class JournalNavigationTests: XCTestCase {
         let app = quietApp()
         app.launch()
         openJournalRow("Market", in: app)
-        app.buttons["Explore a sample shop"].tap()
+        openSampleShop(in: app)
         app.buttons["Compare my harvest"].tap()
         let wheat = app.textFields["Units of Wheat"]
         XCTAssertTrue(wheat.waitForExistence(timeout: 5))
@@ -5556,7 +5567,7 @@ final class JournalNavigationTests: XCTestCase {
         let app = quietApp()
         app.launch()
         openJournalRow("Market", in: app)
-        app.buttons["Explore a sample shop"].tap()
+        openSampleShop(in: app)
         app.buttons["Compare my harvest"].tap()
         let add = app.buttons["Add another crop"]
         XCTAssertTrue(add.waitForExistence(timeout: 8))
@@ -6093,7 +6104,7 @@ final class JournalNavigationTests: XCTestCase {
         let app = quietApp()
         app.launch()
         openJournalRow("Market", in: app)
-        openJournalRow("Explore a sample shop", in: app)
+        openSampleShop(in: app)
         XCTAssertTrue(app.buttons["Explore a sample shop"].waitForNonExistence(timeout: 5), app.debugDescription)
         openJournalRow("Price watches", in: app)
         let minimum = app.textFields["Minimum Dough per unit"]
@@ -6748,7 +6759,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Review crop bids"].exists)
         guard includeBuyerBoard(in: app) else { return }
         app.buttons["Close"].tap()
-        app.buttons["Explore a sample shop"].tap()
+        openSampleShop(in: app)
         let units = app.textFields["home-crop-units"]
         revealHomeMarketRow(units, in: app)
         XCTAssertTrue(units.isHittable, app.debugDescription)
