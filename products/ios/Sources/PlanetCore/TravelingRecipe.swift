@@ -43,7 +43,7 @@ public struct TravelingRecipe: Codable, Equatable, Identifiable, Sendable {
             ([version.title] + version.ingredients.map { "• " + $0 } + [version.note].compactMap { $0 })
                 .joined(separator: "\n")
         }
-        return (entries + ["Change one ingredient and pass it on."]).joined(separator: "\n\n")
+        return (entries + [AdviceLanguage.player.core("Change one ingredient and pass it on.")]).joined(separator: "\n\n")
     }
 
     public func file() throws -> Data {

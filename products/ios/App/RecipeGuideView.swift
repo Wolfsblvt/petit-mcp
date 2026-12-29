@@ -842,9 +842,9 @@ private struct TravelingRecipeShare: View {
                 if let png = renderer.uiImage?.pngData() { picture = JournalShareImage(png: png) }
             }
             .fileExporter(isPresented: $exporting, document: document, contentType: SharedFileFormat.recipe.contentType,
-                          defaultFilename: "Traveling recipe") { result in
+                          defaultFilename: String(localized: "Traveling recipe")) { result in
                 switch result {
-                case .success(let url): feedback = "Saved " + url.lastPathComponent
+                case .success(let url): feedback = String(localized: "Saved as \(url.lastPathComponent)")
                 case .failure: feedback = String(localized: "Couldn’t save this card. Try another location.")
                 }
             }
@@ -856,7 +856,7 @@ private struct TravelingRecipeShare: View {
         Task {
             defer { savingPage = false }
             do {
-                _ = try await MemoryBook.device.save(id: pageID, in: scope, title: "Traveling recipe",
+                _ = try await MemoryBook.device.save(id: pageID, in: scope, title: String(localized: "Traveling recipe"),
                     allowsRecall: false, travelingRecipe: selection)
                 kept = true
             } catch { feedback = String(localized: "Couldn’t keep this recipe. Try saving again.") }
@@ -896,9 +896,9 @@ private struct TravelingRecipeAttachment: Transferable {
 
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: SharedFileFormat.recipe.contentType) { try $0.card.file() }
-            .suggestedFileName(SharedFileFormat.recipe.filename("Traveling recipe"))
+            .suggestedFileName(SharedFileFormat.recipe.filename(String(localized: "Traveling recipe")))
         DataRepresentation(exportedContentType: .json) { try $0.card.file() }
-            .suggestedFileName("Traveling recipe.json")
+            .suggestedFileName(String(localized: "Traveling recipe") + ".json")
     }
 }
 

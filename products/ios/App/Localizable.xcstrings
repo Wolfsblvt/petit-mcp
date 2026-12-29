@@ -44789,6 +44789,292 @@
           }
         }
       }
+    },
+    "Traveling recipe": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wanderrezept"
+          }
+        }
+      }
+    },
+    "Traveling invitation": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wandereinladung"
+          }
+        }
+      }
+    },
+    "Saved as %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeichert als %@"
+          }
+        }
+      }
+    },
+    "Petit Planet player records": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Petit Planet Spielerdaten"
+          }
+        }
+      }
+    },
+    "Petit Planet play plan": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Petit Planet Spielplan"
+          }
+        }
+      }
+    },
+    "Petit Planet readings": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Petit Planet Spieldaten"
+          }
+        }
+      }
+    },
+    "Dear Little Planet page": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dear Little Planet Seite"
+          }
+        }
+      }
+    },
+    "Private Cloud Compute needs iOS 27 or later.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Private Cloud Compute braucht iOS 27 oder neuer."
+          }
+        }
+      }
+    },
+    "Private Cloud Compute is unavailable in this build.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Private Cloud Compute ist in dieser Version nicht verfügbar."
+          }
+        }
+      }
+    },
+    "Your cooking plan": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Kochplan"
+          }
+        }
+      }
+    },
+    "Possible matches": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mögliche Treffer"
+          }
+        }
+      }
+    },
+    "Chef level": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kochstufe"
+          }
+        }
+      }
+    },
+    "Chef XP": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koch-EP"
+          }
+        }
+      }
+    },
+    "XP target": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EP bis zur nächsten Stufe"
+          }
+        }
+      }
+    },
+    "Recipes learned": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelernte Rezepte"
+          }
+        }
+      }
+    },
+    "Recipes cooked": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gekochte Rezepte"
+          }
+        }
+      }
+    },
+    "Proficient recipes": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerichte auf Rang „Geschickt“"
+          }
+        }
+      }
+    },
+    "Proficiency (%)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kochkunst (%)"
+          }
+        }
+      }
+    },
+    "Proficiency tier": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kochkunststufe"
+          }
+        }
+      }
+    },
+    "Cooked today": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heute gekocht"
+          }
+        }
+      }
+    },
+    "Remaining today": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heute noch möglich"
+          }
+        }
+      }
+    },
+    "What changed between these two views?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was hat sich zwischen diesen beiden Ansichten verändert?"
+          }
+        }
+      }
+    },
+    "Dear Little Planet keepsake": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dear Little Planet – Erinnerungsbuch"
+          }
+        }
+      }
+    },
+    "Sample scarf": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispielschal"
+          }
+        }
+      }
+    },
+    "Color: Blue": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Farbe: Blau"
+          }
+        }
+      }
+    },
+    "Material: Natural fibers": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Material: Naturfasern"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

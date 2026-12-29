@@ -83,10 +83,11 @@ public struct FurniturePlan: Sendable {
         public let expectedOutput: Int?
         let requirements: [RecipeRequirement]
 
-        public var heading: String {
-            var heading = "Materials for \(crafts) × \(title)"
-            if let output = expectedOutput { heading += " · makes \(output)" }
-            return heading
+        public var heading: String { heading(copy: .tool) }
+
+        public func heading(copy: AdviceLanguage) -> String {
+            copy.core("Materials for %@ × %@", copy.number(crafts), title)
+                + (expectedOutput.map { copy.core(" · makes %@", copy.number($0)) } ?? "")
         }
 
         /// One material slot: the amount for every craft together and the items that can fill it.
@@ -229,9 +230,7 @@ public struct FurniturePlan: Sendable {
             }
         } else { lines.append(copy.core("The public recipe list could not be read. Crafting options are unknown.")) }
         if let materials {
-            var heading = copy.core("Materials for %@ × %@", copy.number(materials.crafts), materials.title)
-            if let output = materials.expectedOutput { heading += copy.core(" · makes %@", copy.number(output)) }
-            lines.append(heading)
+            lines.append(materials.heading(copy: .passage(copy)))
             if materials.slots.isEmpty { lines.append(copy.core("The recipe lists no materials. Check it in game.")) }
             for slot in materials.slots {
                 var line = slot.amount.map { "\(copy.number($0)) × \(slot.label)" }

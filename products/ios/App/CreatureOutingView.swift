@@ -43,7 +43,7 @@ struct CreatureOutingView: View {
             if let guide, let plan {
                 let wanted = plan.wantedCreatures(matching: wantedQuery, names: gameNames)
                 let outing = guide.outing(for: wanted, conditions: conditions)
-                if let notice = guide.directory.offlineNotice { Text(notice).font(.footnote) }
+                if let notice = guide.directory.notice(copy: .player) { Text(notice).font(.footnote) }
                 Section {
                     if !sample { CreatureHomesRow(plan: plan) }
                     NavigationLink("What did I see?") {
@@ -421,7 +421,7 @@ struct CreatureSightingView: View {
             }
             if directory != nil || !sample {
                 let habitats = Set(directory?.creatures.compactMap(\.habitat) ?? CreatureGuide.knownHabitats)
-                if let notice = directory?.offlineNotice { Text(notice).font(.footnote) }
+                if let notice = directory?.notice(copy: .player) { Text(notice).font(.footnote) }
                 Section {
                     Picker("Habitat", selection: $sighting.habitat) {
                         Text("Choose a place").tag("")

@@ -928,7 +928,7 @@ struct NeighborGiftView: View {
             }
             if let recent = bagPlan?.possibleLastGifts(for: neighbor.title), !recent.isEmpty {
                 GuideSection(recent.count == 1 ? String(localized: "Last reported gift") : String(localized: "Possible last gifts")) {
-                    ForEach(Array(recent.enumerated()), id: \.offset) { row in Text(row.element.report) }
+                    ForEach(Array(recent.enumerated()), id: \.offset) { row in Text(row.element.report(copy: .player)) }
                 }
             }
             if let visit {
@@ -1279,7 +1279,7 @@ private struct NeighborCookingView: View {
                     } label: {
                         VStack(alignment: .leading) {
                             Text(choice.title).font(.headline)
-                            Text(choice.report).font(.footnote).foregroundStyle(.secondary)
+                            Text(choice.playerReport).font(.footnote).foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -1335,8 +1335,8 @@ private struct NeighborGiftComparisonView: View {
             Choice(id: gift.id, name: gift.title, icon: nil,
                    example: .init(id: gift.id, title: gift.title, reaction: gift.reaction, traits: []))
         }
-        let scarf = NeighborGuide.Candidate(id: "sample.comparison-scarf", title: "Sample scarf", reaction: nil,
-                                           traits: ["Color: Blue", "Material: Natural fibers"])
+        let scarf = NeighborGuide.Candidate(id: "sample.comparison-scarf", title: String(localized: "Sample scarf"), reaction: nil,
+                                           traits: [String(localized: "Color: Blue"), String(localized: "Material: Natural fibers")])
         return gifts + [Choice(id: scarf.id, name: scarf.title, icon: nil, example: scarf)]
     }
 

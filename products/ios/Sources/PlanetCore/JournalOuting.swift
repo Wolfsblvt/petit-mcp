@@ -15,6 +15,8 @@ public struct JournalOuting: Equatable, Sendable {
             case .surprise: "Surprise me"
             }
         }
+
+        public func title(copy: AdviceLanguage) -> String { copy.core(title) }
     }
 
     public let hint: String

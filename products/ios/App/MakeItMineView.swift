@@ -532,7 +532,7 @@ struct FurniturePriceView: View {
                         Text("The public recipe list could not be read. Crafting options are unknown.")
                     }
                     if let materials = plan.materials {
-                        Text(materials.heading).font(.subheadline.weight(.semibold))
+                        Text(materials.heading(copy: .player)).font(.subheadline.weight(.semibold))
                         if materials.slots.isEmpty { Text("The recipe lists no materials. Check it in game.") }
                         ForEach(materials.slots) { slot in
                             VStack(alignment: .leading, spacing: 2) {

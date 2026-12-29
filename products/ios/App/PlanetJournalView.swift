@@ -739,7 +739,7 @@ struct PlanetJournalView: View {
         switch review {
         case .inbox:
             VStack(spacing: 0) {
-                ScreenshotBookHeader(title: "Shared screenshots", identifier: "close-book-shared-screenshots") {
+                ScreenshotBookHeader(title: String(localized: "Shared screenshots"), identifier: "close-book-shared-screenshots") {
                     bookScreenshotReview = nil
                 }
                 sharedScreenshotList(planets: planets) { batch, planet in

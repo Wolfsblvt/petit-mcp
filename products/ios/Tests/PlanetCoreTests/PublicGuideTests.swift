@@ -1454,6 +1454,11 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(ferry.details.contains("Several Memos"))
         XCTAssertTrue(ferry.details.contains("Open the orchard gate"))
         XCTAssertTrue(ferry.details.contains("Meet Pip"))
+        let german = try XCTUnwrap(PlayerPassage.render(identifier: "de", locale: Locale(identifier: "de_DE")) { passage in
+            guide.search("ferry", copy: .passage(passage)).first?.details ?? ""
+        })
+        XCTAssertTrue(german.contains("Mehrere Memos haben diesen Titel"), german)
+        XCTAssertFalse(german.contains("Requirement:"), german)
         let matches = guide.search("Pip’s Crossing")
         XCTAssertEqual(Set(matches.map(\.id)).count, 2)
         XCTAssertEqual(guide.search(neighbor: "neighbor.7").count, 2)

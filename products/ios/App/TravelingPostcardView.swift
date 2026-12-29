@@ -178,7 +178,7 @@ private struct TravelingPostcardShare: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
             .journalTransferDirectory()
             .fileExporter(isPresented: $exporting, document: document, contentType: SharedFileFormat.postcard.contentType,
-                          defaultFilename: "Traveling postcard") { result in
+                          defaultFilename: String(localized: "Traveling postcard")) { result in
                 switch result {
                 case .success: message = String(localized: "Saved traveling postcard.")
                 case .failure: message = String(localized: "Couldn’t save the postcard to Files.")
@@ -225,8 +225,8 @@ private struct PostcardAttachment: Transferable {
     let card: TravelingPostcard
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: SharedFileFormat.postcard.contentType) { try $0.card.file() }
-            .suggestedFileName(SharedFileFormat.postcard.filename("Traveling postcard"))
+            .suggestedFileName(SharedFileFormat.postcard.filename(String(localized: "Traveling postcard")))
         DataRepresentation(exportedContentType: .json) { try $0.card.file() }
-            .suggestedFileName("Traveling postcard.json")
+            .suggestedFileName(String(localized: "Traveling postcard") + ".json")
     }
 }

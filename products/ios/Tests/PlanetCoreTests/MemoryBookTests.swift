@@ -751,6 +751,12 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertTrue(draft.isOpen)
         XCTAssertNil(draft.bookmark)
         XCTAssertEqual(draft.journalPageID, page.id)
+        XCTAssertEqual(page.title, "Quest · Screenshot", "The stored title still identifies the kind of screenshot.")
+        for subject in ScreenshotText.Subject.allCases where subject != .memory {
+            XCTAssertNotNil(PlayerPassage.render(identifier: "de", locale: Locale(identifier: "de_DE")) {
+                AdviceLanguage.passage($0).core(subject.journalTitle)
+            }, subject.journalTitle)
+        }
         let selected = ScreenshotText.QuestEntry(title: "River trip", area: "Planet Outdoors")
         XCTAssertEqual(page.goalDraft(for: selected).note, draft.note)
         let other = ScreenshotText.QuestEntry(title: "Collect water jars", area: "Planet Outdoors")

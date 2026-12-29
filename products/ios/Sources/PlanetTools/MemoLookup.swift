@@ -47,6 +47,7 @@ enum MemoLookup {
         let display = showPlayer ? PlayerPassage.render { copy in
             var shown = [copy.tools("Memos and unlocks · Miracle Parade")]
             if neighbor.isEmpty && offset == 0 { shown += guide.applianceClues(in: query, passage: copy) }
+            let page = guide.search(query, neighbor: neighbor, copy: .passage(copy)).dropFirst(offset).prefix(limit)
             shown += page.map { $0.title + "\n" + copy.tools("Original wording:\n%@", $0.details) }
             if matches.isEmpty && clues.isEmpty { shown.append(copy.tools("No matching Memo or unlock was listed.")) }
             else if !matches.isEmpty && page.isEmpty { shown.append(copy.tools("There are no more matches.")) }

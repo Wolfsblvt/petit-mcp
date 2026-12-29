@@ -235,7 +235,7 @@ struct DailyGuideView: View {
         } message: { Text(saveError ?? "") }
         .goalMomentOffer($goalMoment, in: scope)
         .sheet(item: $draft) { item in
-            PlayGoalEditor(goal: item.goal(sample: sample, reference: guide?.offlineNotice),
+            PlayGoalEditor(goal: item.goal(sample: sample, guide: guide, gameLanguage: gameNames.language),
                            existing: false, journal: journal, scope: scope, sample: sample,
                            onFinish: { goalMoment = $0 },
                            save: { edited in

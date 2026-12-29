@@ -37,7 +37,12 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
     public fileprivate(set) var draftGoalID: UUID?
     public fileprivate(set) var idea: Idea?
     public var isIdea: Bool { idea != nil }
-    public var ideaLabel: String? { idea.map { $0 == .done ? "Idea · Done" : "Idea" } }
+    public var ideaLabel: String? { idea.map { AdviceLanguage.player.core($0 == .done ? "Idea · Done" : "Idea") } }
+    /// A title from the screenshot sorter in the player's language. The player's own words stay as written.
+    public var playerTitle: String {
+        ScreenshotText.Subject.allCases.contains { !title.isEmpty && $0.journalTitle == title }
+            ? AdviceLanguage.player.core(title) : title
+    }
     public var date: Date { happenedAt ?? recordedAt }
 
     /// Pictures belong to the moment regardless of the selected voice.
@@ -66,7 +71,7 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
             let heading = title.isEmpty ? words.split(whereSeparator: \.isNewline).first.map(String.init) ?? "" : title
             var goal = PlayGoal(title: heading)
             goal.journalPageID = id
-            goal.setNote((["From a journal idea", place].compactMap { $0 } + [words]).joined(separator: "\n"))
+            goal.setNote(([AdviceLanguage.player.core("From a journal idea"), place].compactMap { $0 } + [words]).joined(separator: "\n"))
             return goal
         }
         let lines = words.split(maxSplits: 1, whereSeparator: \.isNewline)
@@ -82,11 +87,9 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
         goal.journalPageID = id
         let detail = useWords ? lines.dropFirst().joined(separator: "\n") : words
         if reference || title.hasSuffix(" · Screenshot") {
-            let capture = happenedAt.map { "Screenshot captured " + $0.formatted(date: .abbreviated, time: .shortened) }
-                ?? "Screenshot capture time unknown"
-            goal.setNote([capture, detail].filter { !$0.isEmpty }.joined(separator: "\n"))
+            goal.setNote([captureLabel, detail].filter { !$0.isEmpty }.joined(separator: "\n"))
         } else if !detail.isEmpty {
-            goal.setNote("Journal · " + date.formatted(date: .abbreviated, time: .omitted) + "\n" + detail)
+            goal.setNote(AdviceLanguage.player.core("Journal · %@", date.formatted(date: .abbreviated, time: .omitted)) + "\n" + detail)
         }
         return goal
     }
@@ -100,10 +103,16 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
         }
         var goal = PlayGoal(title: quest.title)
         goal.journalPageID = id
-        let capture = happenedAt.map { "Screenshot captured " + $0.formatted(date: .abbreviated, time: .shortened) }
-            ?? "Screenshot capture time unknown"
-        goal.setNote([capture, "Visible quest · " + quest.area, "Check the current objective in game."].joined(separator: "\n"))
+        let copy = AdviceLanguage.player
+        goal.setNote([captureLabel, copy.core("Visible quest · %@", quest.area), copy.core("Check the current objective in game.")]
+            .joined(separator: "\n"))
         return goal
+    }
+
+    private var captureLabel: String {
+        let copy = AdviceLanguage.player
+        return happenedAt.map { copy.core("Screenshot captured %@", $0.formatted(date: .abbreviated, time: .shortened)) }
+            ?? copy.core("Screenshot capture time unknown")
     }
 
     public var month: Date {
@@ -477,7 +486,7 @@ public actor MemoryBook {
 
     public func savePostcard(_ card: TravelingPostcard, id: UUID, in scope: PlayGoalScope) throws -> MemoryPage {
         let pictures = [card.front.picture, card.reply?.picture].compactMap { $0 }
-        return try save(id: id, in: scope, title: "Traveling postcard",
+        return try save(id: id, in: scope, title: AdviceLanguage.player.core("Traveling postcard"),
                         pictures: pictures, allowsRecall: false, postcard: card.captions)
     }
 

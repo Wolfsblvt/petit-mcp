@@ -2860,7 +2860,7 @@ final class JournalNavigationTests: XCTestCase {
         }
         save.tap()
         let receipt = app.staticTexts.matching(NSPredicate(
-            format: "label BEGINSWITH 'Saved Dear Little Planet keepsake' AND label ENDSWITH '.html'"
+            format: "label BEGINSWITH 'Saved as Dear Little Planet keepsake' AND label ENDSWITH '.html'"
         )).firstMatch
         XCTAssertTrue(receipt.waitForExistence(timeout: 20), app.debugDescription)
     }
@@ -4160,13 +4160,13 @@ final class JournalNavigationTests: XCTestCase {
 
     private func exportedCardName(startingWith name: String, in app: XCUIApplication) -> String? {
         let receipt = app.staticTexts.matching(NSPredicate(
-            format: "label BEGINSWITH %@ AND label CONTAINS %@", "Saved " + name, ".petit"
+            format: "label BEGINSWITH %@ AND label CONTAINS %@", "Saved as " + name, ".petit"
         )).firstMatch
         guard receipt.waitForExistence(timeout: 12) else {
             XCTFail("No saved-file receipt. " + app.debugDescription)
             return nil
         }
-        return String(receipt.label.dropFirst("Saved ".count))
+        return String(receipt.label.dropFirst("Saved as ".count))
     }
 
     private func openExportedCard(_ filename: String, in app: XCUIApplication, exportPicker: String) {

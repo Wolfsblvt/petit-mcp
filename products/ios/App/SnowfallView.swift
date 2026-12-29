@@ -24,7 +24,7 @@ struct SnowfallView: View {
                 }
                 if let footprints {
                     Text(footprints.summary(copy: .player))
-                    Text(footprints.details).font(.footnote)
+                    Text(footprints.details(copy: .player)).font(.footnote)
                 }
                 Link("Official event rules", destination: Snowfall.notice)
                 if scope.role == nil {
@@ -190,23 +190,22 @@ private struct SnowfallPlan: View {
                 } else if !remaining.isEmpty && completed.isEmpty {
                     Text("Include the last completed stage.")
                 } else if let (guide, reward) = target {
-                    let access = reward.access(hasTravelPass: travelPass.wrappedValue, at: now)
+                    let access = reward.access(hasTravelPass: travelPass.wrappedValue, at: now, copy: .player)
                     let completedStage = Int(completed)
                     let remainingCost = Int(remaining)
                     let available = Int(balance)
                     let result = guide.budget(for: reward, completed: completedStage, remaining: remainingCost,
-                                              balance: available, footprints: footprints, at: now)
-                    let display = guide.budget(for: reward, completed: completedStage, remaining: remainingCost,
-                                               balance: available, footprints: footprints, at: now, copy: .player)
-                    let source = sample ? "Sample Keepsakes" : "Miracle Parade"
-                    let context = [reward.details, source, access, guide.offlineNotice, footprints?.summary,
-                                   footprints?.details, selectedReport?.provenance].compactMap { $0 }
-                    resultSection(result, display: display, title: "Check \(reward.title) with \(neighbor)",
+                                              balance: available, footprints: footprints, at: now, copy: .player)
+                    let source = sample ? String(localized: "Sample Keepsakes") : "Miracle Parade"
+                    let context = [reward.details(copy: .player), source, access, guide.offlineNotice(copy: .player),
+                                   footprints?.summary(copy: .player), footprints?.details(copy: .player),
+                                   selectedReport.map(reportLabel)].compactMap { $0 }
+                    resultSection(result, title: String(localized: "Check \(reward.title) with \(neighbor)"),
                                   context: context.joined(separator: "\n"), at: now)
                     if let footprints {
                         GuideSection("Selected Footprints") {
                             Text(footprints.summary(copy: .player))
-                            Text(footprints.details)
+                            Text(footprints.details(copy: .player))
                         }
                     }
                 }
@@ -217,18 +216,16 @@ private struct SnowfallPlan: View {
                     observationTime(at: now)
                 } footer: { Text(Snowfall.requirements(copy: .player)) }
                 let reading = usingDatedReport ? observedAt : nil
-                let context = [Snowfall.requirements, reading.map { "\(source.title) · \($0.ISO8601Format())" }]
+                let context = [Snowfall.requirements(copy: .player),
+                               reading.map { "\(source.title(copy: .player)) · \($0.formatted(date: .abbreviated, time: .shortened))" }]
                     .compactMap { $0 }.joined(separator: "\n")
                 let needsTime = selectedReport != nil && reading == nil
                 let result = if needsTime {
                     String(localized: "Add the observation time or check your current counts. The saved observation time is unknown.")
                 } else {
-                    Snowfall.invitation(neighbor, encounters: encounters, bond: bond, observedAt: reading, at: now)
+                    Snowfall.invitation(neighbor, encounters: encounters, bond: bond, observedAt: reading, at: now, copy: .player)
                 }
-                let display = needsTime ? result : Snowfall.invitation(neighbor, encounters: encounters, bond: bond,
-                                                                      observedAt: reading, at: now, copy: .player)
-                resultSection(result, display: display,
-                              title: String(localized: "Check \(neighbor)’s move-in invitation"), context: context, at: now)
+                resultSection(result, title: String(localized: "Check \(neighbor)’s move-in invitation"), context: context, at: now)
             }
             if scope.role != nil { reportSection }
         }
@@ -397,9 +394,9 @@ private struct SnowfallPlan: View {
         }
     }
 
-    private func resultSection(_ result: String, display: String, title: String, context: String, at now: Date) -> some View {
+    private func resultSection(_ result: String, title: String, context: String, at now: Date) -> some View {
         Section {
-            Text(display).font(.headline)
+            Text(result).font(.headline)
             Text(Snowfall.period(at: now, language: .player))
             if let selectedReport {
                 Text("Report opened · \(reportLabel(selectedReport)). Check whether these facts still apply.")
@@ -410,7 +407,7 @@ private struct SnowfallPlan: View {
             } else {
                 Button("Add to play plan") {
                     var goal = PlayGoal(title: title)
-                    goal.setNote([context, result, Snowfall.period(at: now), Snowfall.notice.absoluteString].joined(separator: "\n"))
+                    goal.setNote([context, result, Snowfall.period(at: now, language: .player), Snowfall.notice.absoluteString].joined(separator: "\n"))
                     draft = goal
                 }
             }

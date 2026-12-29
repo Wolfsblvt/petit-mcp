@@ -47,10 +47,10 @@ struct MemoGuideView: View {
                      String(localized: "Search by game name or English name on your device. Story clues may include later stages. Check your current objective in game."))
             }
             if let guide {
-                let matches = guide.search(query, neighbor: neighbor)
+                let matches = guide.search(query, neighbor: neighbor, copy: .player)
                 if matches.isEmpty { Text("No match. Try part of the title or the full Neighbor name.") }
                 ForEach(matches) { item in
-                    GuideSection(item.category) {
+                    GuideSection(item.category(copy: .player)) {
                         Text(item.title).font(.headline)
                         Text(item.details).textSelection(.enabled)
                         if saved.contains(item.id) {

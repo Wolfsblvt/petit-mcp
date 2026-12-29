@@ -46,7 +46,7 @@ struct TravelingInvitationView: View {
             } else {
                 Section {
                     Picker("Kind", selection: $kind) {
-                        ForEach(TravelingInvitation.Kind.allCases, id: \.self) { Text($0.title).tag($0) }
+                        ForEach(TravelingInvitation.Kind.allCases, id: \.self) { Text($0.title(copy: .player)).tag($0) }
                     }
                     TextField("Title", text: $title).accessibilityIdentifier("invitation-title")
                     TextField("What would you like your friend to try?", text: $prompt, axis: .vertical)
@@ -95,7 +95,7 @@ private struct InvitationPaper: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(card.kind.title.uppercased()).font(.caption.weight(.semibold)).tracking(1.6)
+            Text(card.kind.title(copy: .player).uppercased(with: PlayerLanguage.locale)).font(.caption.weight(.semibold)).tracking(1.6)
             Text(card.title).font(.system(.title, design: .serif).weight(.medium))
                 .accessibilityAddTraits(.isHeader)
             Text(card.prompt).font(.body).lineLimit(compact ? 11 : nil)
@@ -176,9 +176,9 @@ private struct InvitationShare: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
             .journalTransferDirectory()
             .fileExporter(isPresented: $exporting, document: file, contentType: SharedFileFormat.invitation.contentType,
-                          defaultFilename: "Traveling invitation") { result in
+                          defaultFilename: String(localized: "Traveling invitation")) { result in
                 switch result {
-                case .success(let url): message = "Saved " + url.lastPathComponent
+                case .success(let url): message = String(localized: "Saved as \(url.lastPathComponent)")
                 case .failure: message = String(localized: "Couldn’t save the invitation to Files.")
                 }
             }
@@ -212,8 +212,8 @@ private struct InvitationAttachment: Transferable {
 
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: SharedFileFormat.invitation.contentType) { try $0.card.file() }
-            .suggestedFileName(SharedFileFormat.invitation.filename("Traveling invitation"))
+            .suggestedFileName(SharedFileFormat.invitation.filename(String(localized: "Traveling invitation")))
         DataRepresentation(exportedContentType: .json) { try $0.card.file() }
-            .suggestedFileName("Traveling invitation.json")
+            .suggestedFileName(String(localized: "Traveling invitation") + ".json")
     }
 }

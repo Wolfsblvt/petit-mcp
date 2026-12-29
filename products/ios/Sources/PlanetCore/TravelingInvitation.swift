@@ -12,6 +12,8 @@ public struct TravelingInvitation: Codable, Equatable, Sendable {
             case .scavengerHunt: "Scavenger hunt"
             }
         }
+
+        public func title(copy: AdviceLanguage) -> String { copy.core(title) }
     }
 
     public enum Problem: Error { case invalidInvitation }
@@ -44,8 +46,8 @@ public struct TravelingInvitation: Codable, Equatable, Sendable {
     }
 
     public var readableCard: String {
-        let invitation = "\(title)\n\(kind.title)\n\n\(prompt)"
-        return invitation + (reply.map { "\n\nA reply\n" + $0 } ?? "")
+        let invitation = "\(title)\n\(kind.title(copy: .player))\n\n\(prompt)"
+        return invitation + (reply.map { "\n\n" + AdviceLanguage.player.core("A reply") + "\n" + $0 } ?? "")
     }
 
     public func file() throws -> Data { try JSONEncoder().encode(self) }
