@@ -154,13 +154,17 @@ extension AnswerCard {
         else if recipe.source != nil { evidence.append(.init(copy.core("Miracle Parade recipe catalogue"), nil)) }
         var actions = [Action.openRecipes]
         if let savedGoal { actions.insert(.checkGoalBag(savedGoal), at: 0) }
+        // The recipe guide searches cooked dishes. A material craft has no entry there.
+        let dish = recipe.isMaterialCraft ? nil : recipe.title
         guard let packing, let checklist = packing.checklist else {
             var cautions = recipe.ingredients.isEmpty ? [copy.core("No ingredient list was supplied.")] : []
             // A check that could not run says why. The list above it is still the recipe.
             if let packing { cautions.append(packing.nextAction) }
-            return AnswerCard(kind: .recipe, eyebrow: recipe.isMaterialCraft ? copy.core("Crafting recipe") : copy.core("Recipe"), headline: copy == .player ? names.playerRecipe(recipe) : recipe.title,
+            var card = AnswerCard(kind: .recipe, eyebrow: recipe.isMaterialCraft ? copy.core("Crafting recipe") : copy.core("Recipe"), headline: copy == .player ? names.playerRecipe(recipe) : recipe.title,
                               summary: summary, sections: [Section(copy.core("Ingredients"), rows: (copy == .player ? names.playerIngredients(recipe, copy: copy) : recipe.ingredients).map { Row($0) })],
                               cautions: cautions, evidence: evidence, actions: actions)
+            card.recipeName = dish
+            return card
         }
         let sections = checklist.groups.map { group -> Section in
             Section(checklist.groups.count > 1 ? group.label : copy.core("Ingredients"), rows: group.slots.map { slot -> Row in
@@ -178,9 +182,11 @@ extension AnswerCard {
             })
         }
         if let oldest = checklist.oldestCount { evidence.insert(.init(copy.core("Oldest count used"), oldest), at: 0) }
-        return AnswerCard(kind: .recipe, eyebrow: copy.core("Bag check"), headline: checklist.headline,
+        var card = AnswerCard(kind: .recipe, eyebrow: copy.core("Bag check"), headline: checklist.headline,
                           figure: largestBatch.flatMap { $0 > 0 ? copy.core("Enough for %@", $0) : nil }, summary: summary, sections: sections,
                           cautions: checklist.cautions, evidence: evidence, actions: actions)
+        card.recipeName = dish
+        return card
     }
 }
 

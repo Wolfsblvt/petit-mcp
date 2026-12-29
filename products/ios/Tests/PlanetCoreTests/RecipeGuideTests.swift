@@ -387,6 +387,7 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(rows.flatMap(\.details).contains { $0.counted == counted }, "\(rows)")
         XCTAssertEqual(card.evidence.first, AnswerCard.Evidence("Oldest count used", counted))
         XCTAssertEqual(card.actions, [.checkGoalBag(goal.id), .openRecipes])
+        XCTAssertEqual(card.recipeName, recipe.title)
 
         // A reported zero is a count. The gap becomes a known shortage.
         let short = try await session.recipeReply(savedGoalID: goal.id.uuidString, countsForThisCheck: ["forage.77": 0])

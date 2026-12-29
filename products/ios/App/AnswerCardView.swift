@@ -490,7 +490,7 @@ struct AnswerCardView: View {
             } label: { Text("Check this recipe’s bag").foregroundStyle(label) }
         case .openRecipes:
             NavigationLink {
-                RecipeGuideView(journal: goals, scope: scope, sample: sample)
+                RecipeGuideView(journal: goals, scope: scope, sample: sample, openingOn: sample ? nil : card.recipeName)
             } label: { Text("Open recipe guide").foregroundStyle(label) }
         case .openGifts:
             NavigationLink {
