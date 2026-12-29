@@ -19,6 +19,7 @@ import io
 import json
 import os
 from pathlib import Path
+import select
 import shutil
 import socket
 import subprocess
@@ -102,6 +103,11 @@ HANDS = [
 CHAT = [
     tool("write", "Write to the assistant in the chat app.", text="What you type to it"),
     tool("put_away", "Close the chat. You're done, or you've had enough."),
+]
+
+KEYBOARD = [
+    tool("type_line", "Type a line in the window and press Enter.", text="What you type. Leave it empty to only press Enter."),
+    tool("put_away", "Close the window. You're done, or you've had enough."),
 ]
 
 
@@ -257,6 +263,43 @@ class WebPage:
         self.driver.stop()
 
 
+class Window:
+    """The typed companion as its Windows shortcuts open it, in a folder that nobody has used before."""
+
+    def __init__(self, planner: Path, options: list[str]):
+        self.home = Path(tempfile.mkdtemp(prefix="petit-planet-"))
+        self.running = subprocess.Popen(
+            [planner.absolute(), *options, "--interactive"], cwd=self.home, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, env={"PATH": os.environ["PATH"], "HOME": str(self.home), "PYTHONUNBUFFERED": "1",
+                                           "PYTHONIOENCODING": "utf-8", "PETIT_STATE_DIR": str(self.home / "Player")})
+
+    def read(self) -> str:
+        """Everything up to the next pause at a prompt. A lookup may take a while before it."""
+        shown, limit = b"", time.monotonic() + 90
+        while time.monotonic() < limit:
+            if select.select([self.running.stdout], [], [], 1.0)[0]:
+                if not (part := os.read(self.running.stdout.fileno(), 65536)):
+                    break
+                shown += part
+            elif shown and not shown.endswith(b"\n"):
+                break
+        return shown.decode(errors="replace")
+
+    def write(self, line: str) -> str:
+        self.running.stdin.write(line.replace("\n", " ").encode() + b"\n")
+        self.running.stdin.flush()
+        return self.read()
+
+    @property
+    def closed(self) -> bool:
+        return self.running.poll() is not None
+
+    def close(self) -> None:
+        self.running.kill()
+        self.running.wait(20)
+        shutil.rmtree(self.home)
+
+
 def shrink(picture: bytes) -> tuple[bytes, int]:
     image = Image.open(io.BytesIO(picture)).convert("RGB")
     height = round(image.height * SHOWN_WIDTH / image.width)
@@ -274,14 +317,16 @@ class Visit:
         self.dollars = 0.0
         self.taken = 0
         self.ended = "ran out of time"
-        chat = scenario["place"] == "chat"
-        place = ("You're at your computer, in a chat app where an AI assistant answers what you write." if chat
-                 else "You're holding your iPhone. You see its screen, and you use it with your fingers.")
+        self.last_words = ""
+        place, tools = {
+            "chat": ("You're at your computer, in a chat app where an AI assistant answers what you write.", CHAT),
+            "window": ("You're at your computer. A window with text is open, and you can type a line into it.", KEYBOARD),
+        }.get(scenario["place"], ("You're holding your iPhone. You see its screen, and you use it with your fingers.", HANDS))
         # Who and what, as a person would know it. Nothing about the product may be added here.
         # Without a date, a model may believe that the player's pages come from the future.
         today = f"Today is {datetime.now().astimezone():%A, %-d %B %Y}."
         self.person = PEOPLE[model](f"{BE}\n\n{scenario['who']}\n\n{today} {place} You don't have any passwords with you, so you don't sign in anywhere.",
-                                    CHAT if chat else HANDS, effort)
+                                    tools, effort)
 
     def ask(self, text: str, picture: bytes | None = None, act: bool = True) -> tuple[str, list[dict]]:
         self.purse.check()
@@ -345,6 +390,28 @@ class Visit:
             text = f"The assistant wrote back:\n\n{answer}"
             self.taken += 1
 
+    def in_window(self, window: Window) -> None:
+        shown = window.read()
+        text = self.scenario["situation"] + "\n\nClose the window when you're done, or when you've had enough."
+        while True:
+            self.note(step=self.taken, window=shown)
+            call = self.next_call(*self.ask(f"{text}\n\nThe window shows:\n\n{shown}".strip()))
+            if call is None:
+                self.ended = "stopped talking"
+                return
+            self.note(step=self.taken, **call)
+            if call["name"] == "put_away":
+                self.ended = "put it away"
+                return
+            if self.taken >= self.limit:
+                return
+            shown, text = window.write(call["text"]), ""
+            self.taken += 1
+            if window.closed:
+                self.note(step=self.taken, window=shown)
+                self.ended, self.last_words = "the window closed", shown.strip()
+                return
+
     def in_chat_app(self, assistant) -> None:
         """The same assistant as in a plain chat, seen on a phone together with its cards."""
         def answer(text: str) -> list[dict]:
@@ -365,7 +432,9 @@ class Visit:
 
     def afterwards(self) -> None:
         """The letter comes first. Questions with a known answer come last, so that they cannot steer it."""
-        opening = "You have to go now; no more time for this.\n\n" if self.ended == "ran out of time" else ""
+        opening = {"ran out of time": "You have to go now; no more time for this.\n\n",
+                   "the window closed": (f"The window showed:\n\n{self.last_words}\n\nThen it closed.\n\n" if self.last_words
+                                         else "The window has closed.\n\n")}.get(self.ended, "")
         letter, _ = self.ask(opening + LETTER, act=False)
         (self.folder / "letter.md").write_text(letter + "\n", encoding="utf-8")
         answers = {}
@@ -457,7 +526,7 @@ def main() -> None:
     options.add_argument("--effort", default="low")
     options.add_argument("--phone", help="Address from desk.json. The key comes from PLAYER_DESK_KEY.")
     options.add_argument("--page", help="Address of a web page")
-    options.add_argument("--server", type=Path, help="The petit-mcp command for chats")
+    options.add_argument("--server", type=Path, help="The petit-mcp command for chats and the typed companion")
     options.add_argument("--planets", type=Path, help="Folder with the synthetic planets that chats start from")
     chosen = options.parse_args()
     purse = Purse(chosen.ledger, chosen.limit)
@@ -477,6 +546,12 @@ def main() -> None:
                             (visit.in_chat if scenario["place"] == "chat" else visit.in_chat_app)(assistant)
                         finally:
                             assistant.close()
+                    elif scenario["place"] == "window":
+                        window = Window(chosen.server.with_name("petit-plan"), scenario["options"])
+                        try:
+                            visit.in_window(window)
+                        finally:
+                            window.close()
                     else:
                         screen = LentPhone(chosen.phone, os.environ["PLAYER_DESK_KEY"]) if scenario["place"] == "phone" else WebPage(chosen.page)
                         try:
@@ -486,7 +561,7 @@ def main() -> None:
                     visit.afterwards()
                 except SpentUp as error:
                     sys.exit(str(error))
-                except (ConnectionError, Declined, anthropic.APIError, openai.APIError, subprocess.SubprocessError) as error:
+                except (ConnectionError, Declined, anthropic.APIError, openai.APIError, subprocess.SubprocessError, BrokenPipeError) as error:
                     # A broken test is not a finding about the product.
                     failed = True
                     visit.note(broken=f"{type(error).__name__}: {error}"[:500])

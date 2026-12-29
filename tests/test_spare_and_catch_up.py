@@ -232,6 +232,7 @@ class PlayerQuestions(unittest.IsolatedAsyncioTestCase):
                 patch.object(CommunityJournal, "recipe_planning_evidence", return_value={}), \
                 patch.object(CommunityJournal, "roster", return_value=ROSTER), \
                 patch.object(CommunityJournal, "planets", return_value=[]), \
+                patch.object(CommunityJournal, "planning_roles", return_value=[]), \
                 patch.object(CommunityJournal, "shops", return_value=[]):
             async with hosted.running():
                 result = await hosted.call(reader, BAG, {"planet": ROLE, "language": "de"})

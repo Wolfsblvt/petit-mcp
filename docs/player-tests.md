@@ -11,6 +11,7 @@ The tester gets a person to be, a situation and one thing they want. Then they g
 - **The app** runs on an iPhone simulator, freshly installed. The tester sees the screen and can tap, hold, swipe, type and go to the Home Screen.
 - **A chat** is an ordinary assistant with the private server connected and an invented planet.
 - **A chat app** shows the same assistant on a phone-sized screen, with our cards inside the conversation. The cards get only the permissions every chat app has to give them, so a button that depends on more fails here too.
+- **The typed companion** is the text window behind the Windows shortcuts, in an unused folder. The tester types lines and reads what comes back.
 - **The website** opens in a phone-sized browser. Visitors can follow links to other sites and read there, but nothing they fill in is ever sent.
 
 Nobody explains the product. The tester doesn't see documentation, code, earlier visits or the reason for the test. If the app needs an introduction, it has to give one itself. People may give up, and that is a result.
@@ -53,7 +54,7 @@ uv run tools/player_tests/play.py tools/player_tests/scenarios.json --only web-f
   --page http://127.0.0.1:8791/ --out ../visits --ledger ../ledger.jsonl --limit 5
 ```
 
-For chats and the chat app, pass `--server` with the path of `petit-mcp` and `--planets` with a folder of invented planets. For the app, start the **Lend a phone to testers** workflow with the SHA-256 of a random key. Its `desk-…` artifact names the address. Pass that as `--phone`, with the key in `PLAYER_DESK_KEY`. Keys for the models never go to the runner.
+For chats and the chat app, pass `--server` with the path of `petit-mcp` and `--planets` with a folder of invented planets. The typed companion needs only `--server`. For the app, start the **Lend a phone to testers** workflow with the SHA-256 of a random key. Its `desk-…` artifact names the address. Pass that as `--phone`, with the key in `PLAYER_DESK_KEY`. Keys for the models never go to the runner.
 
 Keep recordings and letters outside the repository. Use invented planets and words only: screens and chats go to both model providers.
 
