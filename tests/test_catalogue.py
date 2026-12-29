@@ -307,7 +307,7 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
         def response(data):
             return {"status": "ok", "source": catalogue.SOURCE, "data": data}
         with patch.object(catalogue, "fetch", side_effect=[response({"chunks": [passage]}),
-                response({"chunks": []}), response({"chunks": [{**passage, "path": "//other.example"}]}),
+                response({"chunks": []}), response({"chunks": []}), response({"chunks": [{**passage, "path": "//other.example"}]}),
                 {"status": "rate_limited"}]) as lookup:
             found = await search_game_guides("sample bond")
             self.assertEqual(found["passages"], [{"title": passage["title"],
@@ -360,6 +360,30 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(found["status"], "ok")
         self.assertEqual([passage["url"] for passage in found["passages"]],
                          [catalogue.SOURCE + "/greennote#grades", catalogue.SOURCE + "/guides/crops"])
+
+    async def test_a_beginner_question_finds_the_how_to_chapter_before_single_fish(self):
+        def row(title, path):
+            return {"title": title, "path": path, "text": "A sample passage."}
+        fish = row("Sample Fish", "/gallery/sample-fish")
+        chapter = row("Life Guide: How do I fish?", "/guides/life-guide")
+        others = [row("Life Guide", "/guides/life-guide"), row("Life Guide: How do I cook?", "/guides/life-guide"),
+                  row("Building: Fish Pond Mode", "/guides/building"), row("Fishing", "/achievements")]
+        cases = {"fishing": ["Life Guide: How do I fish?", "Sample Fish"], "museum": ["Sample Fish"]}
+        for question, titles in cases.items():
+            async def fetch(path, **params):
+                return {"status": "ok", "data": {"chunks": [*others, chapter] if params["q"].startswith("life guide ") else [fish]}}
+            with self.subTest(question), patch.object(catalogue, "fetch", side_effect=fetch):
+                found = await catalogue.search_guides(question, 4, "eng")
+                self.assertEqual([passage["title"] for passage in found["passages"]], titles)
+
+    async def test_a_search_that_already_found_a_guide_or_lost_the_second_one_keeps_its_answer(self):
+        guide, fish = ({"title": "Sample", "path": path, "text": "A sample passage."} for path in ("/guides/sample", "/gallery/sample"))
+        with patch.object(catalogue, "fetch", return_value={"status": "ok", "data": {"chunks": [guide]}}) as lookup:
+            await catalogue.search_guides("fishing", 4, "eng")
+            lookup.assert_awaited_once()
+        with patch.object(catalogue, "fetch", side_effect=[{"status": "ok", "data": {"chunks": [fish]}}, {"status": "rate_limited"}]):
+            found = await catalogue.search_guides("fishing", 4, "eng")
+        self.assertEqual((found["status"], len(found["passages"])), ("ok", 1))
 
     async def test_earning_guides_send_the_assistant_to_the_players_own_bag_first(self):
         def row(path):
