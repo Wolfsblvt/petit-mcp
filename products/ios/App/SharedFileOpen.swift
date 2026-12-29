@@ -123,7 +123,7 @@ struct SharedFilePresentation: UIViewRepresentable {
         uiView.makePreview = { incoming, close in
             UIHostingController(rootView: SharedFilePreview(incoming: incoming, files: files, cards: cards,
                 readingsImported: readingsImported, close: close)
-                .environment(\.gameNames, names).scrollDismissesKeyboard(.interactively))
+                .gameNames(names).scrollDismissesKeyboard(.interactively))
         }
         if phase == .active { Task { @MainActor in presenter.presentNext() } }
     }

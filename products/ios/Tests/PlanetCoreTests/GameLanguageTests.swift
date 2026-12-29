@@ -302,4 +302,20 @@ final class GameLanguageTests: XCTestCase {
             XCTAssertNil(PlayerLanguage.ownClock(unzoned, timeZone: berlin, locale: german), unzoned)
         }
     }
+
+    func testGuidePagesOpenInTheGameLanguage() throws {
+        func opened(_ address: String, in language: GameLanguage) throws -> String {
+            language.page(for: try XCTUnwrap(URL(string: address))).absoluteString
+        }
+        let site = "https://miracleparade.com"
+        XCTAssertEqual(try opened(site + "/guides/life-guide", in: .deu), site + "/deu/guides/life-guide")
+        XCTAssertEqual(try opened(site + "/gallery?class=fish#rare", in: .cht), site + "/cht/gallery?class=fish#rare")
+        XCTAssertEqual(try opened(site, in: .deu), site + "/deu")
+        XCTAssertEqual(try opened(site + "/", in: .deu), site + "/deu")
+        for untouched in [site + "/deu/calendar", site + "/fra/calendar", "https://api.miracleparade.com/v1/recipe",
+                          "https://github.com/Wolfsblvt/petit-mcp", "mailto:hello@example.com"] {
+            XCTAssertEqual(try opened(untouched, in: .deu), untouched)
+        }
+        XCTAssertEqual(try opened(site + "/calendar", in: .eng), site + "/calendar")
+    }
 }
