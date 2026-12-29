@@ -44207,13 +44207,13 @@
         }
       }
     },
-    "The path home starts at the pear trees. You wanted to bring Wheat for a loaf next time.": {
+    "The path home starts at the plum trees. You wanted to bring Wheat for a loaf next time.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Heimweg beginnt bei den Birnbäumen. Du wolltest beim nächsten Mal Weizen für ein Brot mitbringen."
+            "value": "Der Heimweg beginnt bei den Pflaumenbäumen. Du wolltest beim nächsten Mal Weizen für ein Brot mitbringen."
           }
         }
       }

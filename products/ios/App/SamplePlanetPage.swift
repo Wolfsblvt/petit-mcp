@@ -24,7 +24,7 @@ enum SamplePlanetStory {
         return MemoryPage.shownOnly(
             title: String(localized: "First lights at Lantern Cove"),
             playerText: String(localized: "I marked the cove on my map when the lanterns came on. I stayed until the last one was lit."),
-            agentNote: String(localized: "The path home starts at the pear trees. You wanted to bring Wheat for a loaf next time."),
+            agentNote: String(localized: "The path home starts at the plum trees. You wanted to bring Wheat for a loaf next time."),
             pictures: ["lantern-cove"],
             happenedAt: calendar.date(byAdding: .day, value: -1, to: evening) ?? evening,
             place: String(localized: "Lantern Cove"))
@@ -99,7 +99,7 @@ enum SamplePlanetStory {
                 context.fill(CGRect(x: x, y: y, width: width, height: 3))
             }
 
-            // The near bank, the path and the pear tree where the way home starts.
+            // The near bank, the path and the plum tree where the way home starts.
             fill(0.10, 0.27, 0.25)
             oval(270, 256, 660, 320)
             context.setStrokeColor(UIColor(red: 1, green: 0.96, blue: 0.84, alpha: 0.30).cgColor)
@@ -114,7 +114,7 @@ enum SamplePlanetStory {
             oval(546, 88, 124, 108)
             fill(0.15, 0.38, 0.30)
             oval(582, 70, 100, 92)
-            fill(0.88, 0.84, 0.44)
+            fill(0.72, 0.45, 0.80)
             for (x, y) in [(578.0, 150.0), (624.0, 128.0), (604.0, 170.0), (652.0, 148.0), (640.0, 98.0)] {
                 oval(x, y, 10, 13)
             }
@@ -172,7 +172,7 @@ struct SampleJournalCard: View {
         VStack(alignment: .leading, spacing: 0) {
             // At the largest sizes the words take the room, as the artwork of a sky card steps aside.
             if !textSize.isAccessibilitySize {
-                // The middle band of the picture at any width: the moon, the lanterns and the pear tree.
+                // The middle band of the picture at any width: the moon, the lanterns and the plum tree.
                 Color.clear.aspectRatio(SamplePlanetStory.cardBand, contentMode: .fit)
                     .overlay { Image(uiImage: picture).resizable().scaledToFill() }
                     .clipped()
