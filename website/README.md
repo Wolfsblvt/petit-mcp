@@ -12,4 +12,4 @@ Edit the [player Markdown files](../docs/planet-journal/) for both GitHub and th
 
 ## Show a page in another language
 
-Privacy and support also exist in German, at `/de/privacy/` and `/de/support/`. Their text comes from `docs/planet-journal/de/`, the same files the app opens. To add a language, put its pages in a folder named after it, add the folder to `translations` and its labels to `pageWords` in [Chapters](src/guide/chapters.js), and add one small file per page under `src/pages/<language>/`. The header then links the versions to each other.
+The start page, privacy and support also exist in German under `/de/`. The start page keeps its words in [Home words](src/guide/home-words.js). The other two read `docs/planet-journal/de/`, the same files the app opens. To add a language, translate the home words, put its pages in a folder named after it, add the folder to `translations` and its labels to `pageWords` in [Chapters](src/guide/chapters.js), and add one small file per page under `src/pages/<language>/`. The header then links the versions to each other.

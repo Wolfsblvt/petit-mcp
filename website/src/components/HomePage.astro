@@ -1,0 +1,126 @@
+---
+import sprout from "../../../brand/bundle/planet-journal/assets/icon-application/universal-1024x1024.png";
+import firstVisit from "../../../docs/images/iphone-first-visit.png";
+import BrandHomeLink from "./BrandHomeLink.astro";
+import SiteIcons from "./SiteIcons.astro";
+import { homeWords } from "../guide/home-words.js";
+import { pageWords } from "../guide/chapters.js";
+import "../styles/home.css";
+
+const { language = "en" } = Astro.props;
+const words = homeWords[language];
+const page = pageWords[language];
+const others = Object.keys(homeWords).filter((other) => other !== language);
+const home = (code) => (code === "en" ? "/" : `/${code}/`);
+const source = "https://github.com/Wolfsblvt/petit-mcp";
+const preview = "https://raw.githubusercontent.com/Wolfsblvt/petit-mcp/main/brand/bundle/planet-journal/assets/icon-application/universal-1024x1024.png";
+---
+<!doctype html>
+<html lang={language}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={words.description} />
+    <meta name="theme-color" content="#f6f1e4" />
+    {Object.keys(homeWords).map((code) => <link rel="alternate" hreflang={code} href={home(code)} />)}
+    <SiteIcons />
+    <meta name="robots" content="noindex" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Dear Little Planet" />
+    <meta property="og:title" content={`Dear Little Planet · ${words.motto}`} />
+    <meta property="og:description" content={words.description} />
+    <meta property="og:image" content={preview} />
+    <meta property="og:image:alt" content={words.artwork} />
+    <title>{words.title}</title>
+  </head>
+  <body>
+    <a class="skip" href="#main">{page.skip}</a>
+    <header class="masthead frame">
+      <BrandHomeLink href="#home" />
+      <nav aria-label={page.main}>
+        <a href="#today">{words.nav.today}</a>
+        <a href="#journal">{words.nav.journal}</a>
+        <a href="#sprout">Sprout</a>
+        {others.map((code) => <a href={home(code)} lang={code} hreflang={code}>{pageWords[code].language}</a>)}
+      </nav>
+    </header>
+    <main id="main">
+      <section id="home" class="hero frame">
+        <div class="opening">
+          <p class="descriptor">{words.descriptor}</p>
+          <h1>{words.headline[0]}<br class="wide-break" /> {words.headline[1]}</h1>
+          <p class="lead">{words.lead}</p>
+          <div class="actions">
+            <a class="button" href="#today">{words.explore} <span aria-hidden="true">↓</span></a>
+            <a class="quiet-link" href="/guide/">{words.readGuide}</a>
+          </div>
+          <p class="availability">{words.availability}</p>
+          <p class="availability">{words.notOfficial} <a href={words.links.official}>{words.isOfficial}</a></p>
+        </div>
+        <figure class="orbit">
+          <img src={sprout.src} alt={words.artwork} width="1024" height="1024" fetchpriority="high" />
+        </figure>
+      </section>
+
+      <section class="welcome frame" aria-labelledby="welcome-title">
+        <h2 id="welcome-title">{words.welcome[0]}</h2>
+        <p>{words.welcome[1]}</p>
+      </section>
+      <div class="story frame">
+        <section id="today" class="scene today">
+          <div>
+            <h2>{words.today[0]}</h2>
+            <p>{words.today[1]}</p>
+            <p>{words.today[2]}</p>
+            <a href="/guide/first-move/">{words.today[3]} <span aria-hidden="true">→</span></a>
+          </div>
+          <figure class="device">
+            <img src={firstVisit.src} width={firstVisit.width} height={firstVisit.height} alt={words.firstScreen} loading="lazy" decoding="async" />
+            <figcaption>{words.firstScreenCaption}</figcaption>
+          </figure>
+        </section>
+        <section id="journal" class="scene chapter">
+          <div>
+            <h2>{words.journal[0]}</h2>
+            <p>{words.journal[1]}</p>
+            <a href="/guide/add-screenshots/">{words.journal[2]} <span aria-hidden="true">→</span></a>
+          </div>
+          <div class="chapter-note">
+            <p>{words.bench[0]}</p>
+            <p>{words.bench[1]}</p>
+          </div>
+        </section>
+        <section id="sprout" class="scene sprout">
+          <div>
+            <h2>{words.sprout[0]}</h2>
+            <p>{words.sprout[1]}</p>
+            <p>{words.sprout[2]}</p>
+            <a href={words.links.assistants}>{words.sprout[3]} <span aria-hidden="true">→</span></a>
+          </div>
+          <div class="chapter-note">
+            <p>{words.reply[0]}</p>
+            <p>{words.reply[1]}</p>
+          </div>
+        </section>
+      </div>
+      <section class="keepsake frame" aria-labelledby="keep-title">
+        <h2 id="keep-title">{words.keep[0]}</h2>
+        <p>{words.keep[1]}</p>
+        <a href={words.links.privacy}>{words.keep[2]} <span aria-hidden="true">→</span></a>
+      </section>
+    </main>
+    <footer class="footer frame">
+      <div>
+        <p class="name">Dear Little Planet</p>
+        <p>{page.by} <a href="https://wolfsblvt.works/">Wolfsblvt Works</a></p>
+        <p>{page.independent} {words.owners}</p>
+      </div>
+      <nav aria-label={page.project}>
+        <a href={source}>{page.source}</a>
+        <a href="/guide/">{page.guide}</a>
+        <a href={words.links.support}>{page.support}</a>
+        <a href={words.links.privacy}>{page.privacy}</a>
+      </nav>
+    </footer>
+  </body>
+</html>

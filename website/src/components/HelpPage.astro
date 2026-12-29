@@ -27,7 +27,7 @@ const pageHref = (slug) => languagesOf(slug).find((version) => version.language 
   <body>
     <a class="skip" href="#main">{words.skip}</a>
     <header class="masthead frame">
-      <BrandHomeLink />
+      <BrandHomeLink href={language === "en" ? "/" : `/${language}/`} />
       <nav aria-label={words.main}>
         <a href="/guide/" aria-current={section === "guide-index" ? "page" : undefined}>{words.guide}</a>
         <a href={pageHref("support")} aria-current={section === "support" ? "page" : undefined}>{words.support}</a>
