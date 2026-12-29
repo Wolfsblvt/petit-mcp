@@ -153,7 +153,7 @@ def main() -> None:
                 cwd=IOS, stdout=log, stderr=subprocess.STDOUT, check=True,
             )
         capture(run, "iphone", phone, (1206, 2622), STORE_PICTURES + GUIDE_PICTURES)
-        capture(run, "ipad", tablet, (2752, 2064), STORE_PICTURES + ("04-journal-and-navigation",))
+        capture(run, "ipad", tablet, (2752, 2064), STORE_PICTURES)
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         raise SystemExit(f"Capture stopped. Inspect the logs and any partial results in {run}. {error}")
     print(f"Pictures ready for visual review: {run}")

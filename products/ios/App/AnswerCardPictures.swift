@@ -134,7 +134,7 @@ struct AnswerCardPictures: View {
                            .init("At home · 17 Dough each"), .init("6 in the bag · keeping 4", counted: counted),
                            .init("Recount before selling. A recipe or gift may have used some.")]),
                        potatoAway,
-                       .init("3 × Pear", mark: .check, value: "No confirmed bid", details: [.init("3 in the bag", counted: counted)])],
+                       .init("3 × Plum", mark: .check, value: "No confirmed bid", details: [.init("3 in the bag", counted: counted)])],
                 cautions: ["Recheck before selling: Wheat. You may have used some for a recipe or gift. "
                            + "This estimate assumes the counts still match."],
                 counted: counted, ends: later, now: now)),
@@ -182,7 +182,7 @@ struct AnswerCardPictures: View {
                 kind: .shopping, eyebrow: "Where do I buy it?", headline: "Saved shop sightings",
                 sections: [
                     .init("Home seed shelf", rows: [
-                        .init("Recorded shelf period", deadline: now.addingTimeInterval(-900)), .init("Pear Seed"),
+                        .init("Recorded shelf period", deadline: now.addingTimeInterval(-900)), .init("Plum Seed"),
                     ]),
                     .init("Visiting seed board", rows: [.init("No saved reading", mark: .check)]),
                 ], cautions: ["Prices and quantities are unknown on these displays. Check stock in game."],
@@ -193,7 +193,7 @@ struct AnswerCardPictures: View {
                     .init("Sell · 3 spare Wheat", amount: "17 Dough each", notes: ["Crop bid · Recheck before selling"]),
                     .init("Catch · Copper Eel", amount: "90 Dough at one star", notes: ["River · check collection marks"]),
                     .init("Gather · River Ore", amount: "15 Dough each", notes: ["Check access and season"]),
-                    .init("Cook · Pear Tart", amount: "About 34–40 Dough per dish", notes: ["Ingredients sold raw · 32 Dough"]),
+                    .init("Cook · Plum Tart", amount: "About 34–40 Dough per dish", notes: ["Ingredients sold raw · 32 Dough"]),
                 ])), summary: ["Listed prices and estimates. What you can earn in a visit is unknown."],
                 cautions: ["Excerpt · See the written answer for all options and what to keep."],
                 expires: .init("Quoted crop bids end", now.addingTimeInterval(-900)), actions: [.openDoughGuide])),

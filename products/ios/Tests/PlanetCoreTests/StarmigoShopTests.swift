@@ -38,7 +38,7 @@ final class StarmigoShopTests: XCTestCase {
           {retcode:0, data:{player:{avatar_url:'fixture-private-profile'},visit_code:'fixture-private-code',
             seeds:[{item_id:42,name:'Rice Seeds',seller:'fixture-private-merchant'}],
             seed_countdown:{refresh_end_time:'1797073200'},
-            crops:[{item_id:41,name:'Wheat',price:17},{item_id:'42',name:'Pear',price:null}],
+            crops:[{item_id:41,name:'Wheat',price:17},{item_id:'42',name:'Plum',price:null}],
             crop_countdown:{refresh_end_time:'1797076800'}}}
           """)
         let reading = try await StarmigoShop.read(from: web)
@@ -99,7 +99,7 @@ final class StarmigoShopTests: XCTestCase {
         let home = "{retcode:0,data:{crops:[],seeds:[{item_id:17,name:'Rice Seeds'}]}}"
         let web = try await browser(reply: home, seedReply: """
           {retcode:0,data:{cur_refresh_end_time:'4102444200',entries:[
-            {stale_period:false,visit_code:'Orchard',player:{name:'private-name'},item:{item_id:42,name:'Pear Seeds',price:98765}},
+            {stale_period:false,visit_code:'Orchard',player:{name:'private-name'},item:{item_id:42,name:'Plum Seeds',price:98765}},
             {stale_period:true,visit_code:'Old',item:{item_id:42}},
             {visit_code:'Uncertain',item:{item_id:42}},
             {stale_period:false,visit_code:'  ',item:{item_id:42}}
@@ -122,24 +122,24 @@ final class StarmigoShopTests: XCTestCase {
         let reopened = try await journal.read()
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), homeShop: reopened)
         let catalogue = try await session.catalogue()
-        let reply = try await catalogue.reply("find_seed_listings", argumentsJSON: #"{"query":"pear"}"#)
+        let reply = try await catalogue.reply("find_seed_listings", argumentsJSON: #"{"query":"plum"}"#)
         let result = reply.text
         let card = try XCTUnwrap(reply.cards.first)
         let board = try XCTUnwrap(card.sections.last)
         let ends = try XCTUnwrap(reopened?.seedBoard?.endsAt)
         XCTAssertEqual(card.kind, .shopping)
         XCTAssertEqual(board.rows.first?.deadline, ends)
-        XCTAssertTrue(board.rows.contains { $0.title.contains("Pear Seeds") })
+        XCTAssertTrue(board.rows.contains { $0.title.contains("Plum Seeds") })
         XCTAssertTrue(card.plainText(at: ends).contains("Deadline passed"))
         XCTAssertFalse(card.plainText(at: ends).contains("Orchard"))
-        XCTAssertTrue(result.contains("Pear Seeds [42] · listed code Orchard"), result)
+        XCTAssertTrue(result.contains("Plum Seeds [42] · listed code Orchard"), result)
         XCTAssertTrue(result.contains("No match on this shelf."), result)
         XCTAssertFalse(result.contains("Rice Seeds"))
         let all = try await session.answer("find_seed_listings")
         XCTAssertTrue(all.contains("Rice Seeds [17]"), all)
         await session.close()
         let expired = display.seedReport(query: "42", at: Date(timeIntervalSince1970: 4102444200))
-        XCTAssertTrue(expired.contains("Pear Seeds"))
+        XCTAssertTrue(expired.contains("Plum Seeds"))
         XCTAssertFalse(expired.contains("Orchard"))
         try await journal.save(plain)
         XCTAssertFalse(try String(contentsOf: file, encoding: .utf8).contains("Orchard"))
@@ -189,7 +189,7 @@ final class StarmigoShopTests: XCTestCase {
         let home = "{retcode:0,data:{crops:[{item_id:41,name:'Wheat',price:17}],crop_countdown:{refresh_end_time:4102444800}}}"
         let web = try await browser(reply: home, boardReply: "{retcode:0,data:{}}", seedReply: """
           {retcode:0,data:{cur_refresh_end_time:4102444200,entries:[
-            {stale_period:false,visit_code:'Orchard',item:{item_id:42,name:'Pear Seeds'}}
+            {stale_period:false,visit_code:'Orchard',item:{item_id:42,name:'Plum Seeds'}}
           ]}}
           """)
         let homeOnly = try await StarmigoShop.read(from: web)

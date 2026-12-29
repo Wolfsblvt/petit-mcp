@@ -228,13 +228,13 @@ final class HomeShopTests: XCTestCase {
             ])
             return try HomeShopJournal.latestDisplay(in: data)
         }
-        let rows: [[String: Any]] = [["id": 13, "name": "Pear Seeds", "visit_code": "Vale", "stale_period": false]]
+        let rows: [[String: Any]] = [["id": 13, "name": "Plum Seeds", "visit_code": "Vale", "stale_period": false]]
         XCTAssertNil(try read(visit: "other", entries: rows).seedBoard)
         XCTAssertEqual(try read(visit: "joint", entries: []).seedBoard?.rowsSeen, 0)
         let display = try read(visit: "joint", entries: rows)
         XCTAssertEqual(display.seedBoard?.offers.first?.itemID, "13")
         let report = display.seedReport(query: "13", at: display.observedAt.addingTimeInterval(90))
-        XCTAssertTrue(report.contains("Pear Seeds [13]"), report)
+        XCTAssertTrue(report.contains("Plum Seeds [13]"), report)
         XCTAssertFalse(report.contains("Vale"), report)
     }
 
@@ -245,7 +245,7 @@ final class HomeShopTests: XCTestCase {
         let saved = directory.appendingPathComponent("saved.json")
         let input = directory.appendingPathComponent("export.json")
         let display = shop(2, crops: [["id": 41, "name": "Wheat", "unit_price": 17],
-                                     ["id": "42", "name": "Pear", "unit_price": NSNull()]])
+                                     ["id": "42", "name": "Plum", "unit_price": NSNull()]])
         try packet(shop(3, crops: nil), history: [display, shop(1, crops: [])]).write(to: input)
         let original = try await HomeShopJournal(file: saved).importFile(input)
         let reopened = try await HomeShopJournal(file: saved).read()
@@ -257,12 +257,12 @@ final class HomeShopTests: XCTestCase {
         XCTAssertEqual(original.period(at: .distantPast), "Price period unknown")
         let personal = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), homeShop: reopened)
         let answer = try await personal.answer("get_home_crop_bids")
-        for expected in ["2026-12-02", "Wheat [41]: 17 Dough per unit", "Pear [42]: Price unknown", "no planet identifier"] {
+        for expected in ["2026-12-02", "Wheat [41]: 17 Dough per unit", "Plum [42]: Price unknown", "no planet identifier"] {
             XCTAssertTrue(answer.contains(expected), expected)
         }
         let harvest = try await personal.answer("get_home_crop_bids", cropUnits: 8)
         XCTAssertTrue(harvest.contains("136 Dough for 8"))
-        XCTAssertTrue(harvest.contains("Pear [42]: Price unknown"))
+        XCTAssertTrue(harvest.contains("Plum [42]: Price unknown"))
         await personal.close()
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "fixture"))
         let planet = try await LocalPlanetSession.open(in: scope, readings: [], goals: PlayGoalJournal(), homeShop: reopened)

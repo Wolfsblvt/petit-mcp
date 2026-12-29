@@ -29,7 +29,7 @@ struct GiftFinderView: View {
                     .accessibilityIdentifier("gift-item-name")
                 Button("Find Neighbors") { search(name) }.disabled(name.isEmpty)
             } footer: {
-                Text(sample ? String(localized: "Try Wheat or Pear Lantern from the sample planet.")
+                Text(sample ? String(localized: "Try Wheat or Plum Lantern from the sample planet.")
                      : String(localized: "Use the game name or English. Your search stays on this device."))
             }
             if let bagNotice { Text(bagNotice).font(.footnote) }
@@ -137,7 +137,7 @@ struct GiftFinderView: View {
                 }
             }
         case .notFound:
-            Text(sample ? String(localized: "Try Wheat or Pear Lantern.") : String(localized: "No item with that name. Try the name as it appears in the game."))
+            Text(sample ? String(localized: "Try Wheat or Plum Lantern.") : String(localized: "No item with that name. Try the name as it appears in the game."))
         case .missing:
             Text("Miracle Parade no longer lists this item. Try its name as it appears in the game.")
         case .matches(let matches):
