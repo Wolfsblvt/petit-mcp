@@ -35,7 +35,7 @@ from petit_mcp.transfer import restore_player
 from petit_mcp.visits import DayGift, GiftReports, Visit
 from offline import without_public_tables
 from test_before_reset import public_reference as reset_reference
-from test_catch_and_give import Catalogue as CatchCatalogue, biome, creature
+from test_catch_and_give import Catalogue as CatchCatalogue, biome, catch_gift_neighbors, creature
 from test_decorating import Catalogue as FurnitureCatalogue
 from test_shopping import FOOTPRINT, PLANET, public_tables as shop_tables
 from test_outfits import public_tables as outfit_tables
@@ -451,6 +451,20 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(stranger["roster"]["status"], "no_neighbor_observation")
                 self.assertTrue({"player-one", "player-two"} >= {row[1] for row in seen})
                 self.assertEqual({row[0] for row in seen if row[1] == "player-two"}, {"collection", "donations", "roster"})
+
+                catalogue.tables["/neighbor"] = catch_gift_neighbors()
+                args = {"planet": planet, "season": "winter", "planet_hour": "tonight", "clock": clock, "region": "hexia"}
+                combined = await answer("player-one", "plan_catch_and_give", args)
+                public = await answer("player-two", "plan_catch_and_give", args)
+                fish = next(row for row in combined["creatures"] if row["name"] == "Winter Eel")
+                resident, = fish["gift_recipients"]["on_your_planet"]
+                self.assertEqual((resident["name"], resident["gift_today"]["status"]), ("Cove", "reported"))
+                public_fish = next(row for row in public["creatures"] if row["name"] == "Winter Eel")
+                self.assertEqual(public_fish["gift_recipients"]["on_your_planet"], [])
+                cove, = public_fish["gift_recipients"]["other_neighbors"]
+                self.assertNotIn("gift_today", cove)
+                self.assertEqual(combined["creatures"][0]["name"], "Snow Beetle")
+                self.assertEqual(catalogue.calls[-4:], [("/critter", {"langs": "eng"}), ("/neighbor", {"langs": "eng"})] * 2)
         private = json.dumps(catalogue.calls)
         for text in ("player-one", "player-two", "Cove", "Elm", "88"):
             self.assertNotIn(text, private)
