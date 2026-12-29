@@ -465,6 +465,18 @@ final class NativeToolParityTests: XCTestCase {
         await session.close()
     }
 
+    func testTheVisitPageExplainsVisitsAndLeavesOutWhatOnlyFitsAChat() async throws {
+        let going = FriendVisitGuide.steps(hosting: false)
+        XCTAssertTrue(going.contains { $0.contains("Multiplayer Settings") }, going.joined(separator: "\n"))
+        XCTAssertFalse((going + FriendVisitGuide.steps(hosting: true)).contains { $0.contains("https://") })
+
+        let lines = try await reader().friendVisitPage(hosting: false, plan: nil, question: CatchGuide.Question())
+        XCTAssertTrue(lines.contains { $0.hasPrefix("Friendship Surprise Box") }, lines.joined(separator: "\n"))
+        for chatOnly in ["You visit a friend’s planet", "I know no counts", "Multiplayer Settings"] {
+            XCTAssertFalse(lines.contains { $0.contains(chatOnly) }, lines.joined(separator: "\n"))
+        }
+    }
+
     func testDaysOffSplitTheNextHouseAndPutTheOwnGoalFirst() async throws {
         let role = PlanetReading.Role(uid: "42", server: "one")
         let scope = PlayGoalScope(journalID: UUID(), role: role)

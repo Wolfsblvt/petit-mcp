@@ -3999,6 +3999,21 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(times.label.contains("12:00 and 20:00"), times.label)
     }
 
+    func testFindOutHowToVisitAFriendWithoutAPlanetOrChat() {
+        continueAfterFailure = false
+        let app = isolatedPhoneApp()
+        app.launch()
+        openJournalRow("Almanac", in: app)
+        openAlmanacGuide("Visit a friend", in: app)
+        let code = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Enter theirs in Multiplayer Settings")).firstMatch
+        XCTAssertTrue(code.waitForExistence(timeout: 10), app.debugDescription)
+        photographGuidePage("Visit a friend · going there")
+        app.buttons["They’re coming here"].firstMatch.tap()
+        let share = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Share yours")).firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 5), app.debugDescription)
+        photographGuidePage("Visit a friend · hosting")
+    }
+
     func testWhoMadeThisIsInTheConnectionMenu() {
         continueAfterFailure = false
         let app = isolatedPhoneApp()

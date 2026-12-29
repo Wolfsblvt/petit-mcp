@@ -7,6 +7,8 @@ struct FriendVisit {
     /// The player's own places and memories, for a guest.
     let show: [String]
     let showPlayer: Bool
+    /// A page shows the steps by itself and has nowhere to answer a question.
+    var onPage = false
 
     /// Miracle Parade's amounts for one Friendship Surprise Box, which has no catalogue entry of its own.
     static let box: [(id: String, name: String, amount: Int)] = [("forage.50000", "Wildgrass", 5), ("forage.30050", "Broken Seashell", 2)]
@@ -15,24 +17,22 @@ struct FriendVisit {
     /// Player reports in the guide on permanent choices. Yoohoo also adds players on the same server.
     static let sameServer = "Same server · Both players need the same one, such as America or Europe. Player reports say it decides who you can play with, and it can’t be changed later · https://miracleparade.com/guides/things-you-cannot-undo"
 
-    func steps(copy: PlayerPassage?) -> [String] {
+    static func steps(hosting: Bool, copy: AdviceLanguage) -> [String] {
         let shared = "Limits are community reports. Check them in game · https://miracleparade.com/guides/trading-and-gifting"
         guard hosting else {
-            let visiting = [Self.sameServer, "Star Code · Enter theirs in Multiplayer Settings. These visits don’t count toward the visiting limit.",
+            return [Self.sameServer, "Star Code · Enter theirs in Multiplayer Settings. These visits don’t count toward the visiting limit.",
                     "Gift Table · Put a Friendship Surprise Box on it at their Planet Station, or give it in person. A daily limit exists. Its number is unknown.",
                     "Their Trading Rack · 3 purchases a day. Several of one item count as one, so buy them together.",
                     "Their Glenn’s Goods · Their picks differ from yours. 5 limited items a day on friends’ planets.",
                     "Their Greenmarket · Sell crops there if they have one. A daily limit exists. Its number is unknown.",
-                    "Tools · Ask before gathering.", shared]
-            return copy.map { passage in visiting.map { passage.core($0) } } ?? visiting
+                    "Tools · Ask before gathering.", shared].map { copy.core($0) }
         }
-        let steps = [Self.sameServer, "First · Finish building. Opening Planetmaker ends a multiplayer session.",
+        return [Self.sameServer, "First · Finish building. Opening Planetmaker ends a multiplayer session.",
                 "Star Code · Share yours, or open your planet for a set time in Multiplayer Settings. These visits don’t count toward the visiting limit.",
                 "Trading Rack · Set your own price. Each visitor gets 3 purchases a day. A slot takes one kind of item a day.",
                 "Welcome Gift Stand · Leave a gift and check who may claim it in Station Management. One claim a day per planet.",
                 "Your Glenn’s Goods · They can buy 5 limited items a day. It takes nothing from your stock.",
-                "Tools · Give permission if they want to gather.", shared]
-        return copy.map { passage in steps.map { passage.core($0) } } ?? steps
+                "Tools · Give permission if they want to gather.", shared].map { copy.core($0) }
     }
 
     /// Only the first shared stop. The catching tool has the alternatives.
@@ -63,6 +63,16 @@ struct FriendVisit {
     }
 }
 
+/// How visits work, for a page that needs no model, planet or connection.
+public enum FriendVisitGuide {
+    /// The page links its source once, so each step drops its own address.
+    public static func steps(hosting: Bool) -> [String] {
+        FriendVisit.steps(hosting: hosting, copy: .player).map {
+            $0.replacingOccurrences(of: #"( ·)? https://\S+$"#, with: "", options: .regularExpression)
+        }
+    }
+}
+
 /// The passage search misses the page that answers this, so a question about two servers also gets the fact.
 public enum ServerQuestion {
     private static let servers = #"\bcross[- ]?(server|region)|\bservers?\b|\bservidor|\bserveur|\bсервер|サーバー|서버|伺服器|服务器"#
@@ -89,7 +99,7 @@ extension BagReview {
     }
 
     /// Count only uncommitted materials. A stack nobody counted is not a missing one.
-    private func giftBox(spare: [String: Int], recount: [String: String], copy: PlayerPassage? = nil) -> [String] {
+    private func giftBox(spare: [String: Int], recount: [String: String], copy: PlayerPassage? = nil, onPage: Bool = false) -> [String] {
         var boxes: [Int?] = []
         var materials: [String] = []
         for part in FriendVisit.box {
@@ -106,7 +116,8 @@ extension BagReview {
             if boxes.contains(0) { status = copy.core("You’re short on materials.") }
             else if boxes.contains(nil) { status = copy.core("Check the missing counts first.") }
             else { status = copy.core("You have materials for %@.", copy.number(boxes.compactMap { $0 }.min() ?? 0)) }
-            return [copy.core("Friendship Surprise Box") + " · " + status, materials.joined(separator: " · "),
+            let needed = onPage ? materials : [materials.joined(separator: " · ")]
+            return [copy.core("Friendship Surprise Box") + " · " + status] + needed + [
                     copy.core("Learn its Inspo Card first, then craft it at the DIY Bench. Check whether you’ve already learned it.")]
         }
         let status: String
@@ -120,7 +131,7 @@ extension BagReview {
     func visitReport(_ visit: FriendVisit, hasPlan: Bool, spare: [String: Int], reasons: [String: [String: Int]],
                      recount: [String: String], checks: [String], copy: PlayerPassage? = nil) -> String {
         let heading = visit.hosting ? "A friend visits your planet" : "You visit a friend’s planet"
-        var lines = [copy?.core(heading) ?? heading]
+        var lines = visit.onPage ? [] : [copy?.core(heading) ?? heading]
         if visit.hosting {
             if let copy {
                 if visit.show.isEmpty { lines.append(copy.core("Which corner do you like most? Show that one first.")) }
@@ -129,7 +140,7 @@ extension BagReview {
                 lines += visit.show.isEmpty ? ["Which corner do you like most? Show that one first."] : visit.show.map { "Show · " + $0 }
             }
         }
-        lines += giftBox(spare: spare, recount: recount, copy: copy)
+        lines += giftBox(spare: spare, recount: recount, copy: copy, onPage: visit.onPage)
 
         let dates = Dictionary(grouping: stacks) { $0.catalogueItemID ?? $0.itemID }
             .compactMapValues { rows in rows.max { $0.observedAt < $1.observedAt } }
@@ -167,7 +178,7 @@ extension BagReview {
             lines.append(copy?.core("Flowers to give · %@ · check whether a gift limit applies", names)
                          ?? ("Flowers to give · " + names + " · no limit known"))
         }
-        if stacks.isEmpty {
+        if stacks.isEmpty && !visit.onPage {
             let empty = "I know no counts. Name a few spare stacks or flowers and I’ll check them."
             lines.append(copy?.core(empty) ?? empty)
         }
@@ -180,10 +191,14 @@ extension BagReview {
         if !again.isEmpty {
             lines.append((copy?.core("Recount before offering · ") ?? "Recount before offering · ") + again.prefix(FriendVisit.listed).joined(separator: ", "))
         }
-        if !checks.isEmpty, let copy { lines.append(copy.core("Bag checks (original wording)")) }
-        lines += checks.prefix(3)
+        // The checks quote the assistant's own words, and the page names what to recount already.
+        if !visit.onPage {
+            if !checks.isEmpty, let copy { lines.append(copy.core("Bag checks (original wording)")) }
+            lines += checks.prefix(3)
+        }
 
         lines += visit.stop(in: items.values.filter { $0["kind"]?.string == "critter" }, plan: hasPlan ? plan : nil, copy: copy)
-        return (lines + visit.steps(copy: copy)).joined(separator: "\n")
+        if visit.onPage { return lines.joined(separator: "\n") }
+        return (lines + FriendVisit.steps(hosting: visit.hosting, copy: copy.map { AdviceLanguage.passage($0) } ?? .tool)).joined(separator: "\n")
     }
 }

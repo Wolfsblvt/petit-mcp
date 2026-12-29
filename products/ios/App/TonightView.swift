@@ -11,6 +11,7 @@ struct TonightLinks: View {
             NavigationLink("Earn Dough tonight") { TonightView(context: context, topic: .dough) }
             NavigationLink("Whose friendship first?") { TonightView(context: context, topic: .bonds) }
             NavigationLink("Close achievements") { TonightView(context: context, topic: .achievements) }
+            NavigationLink("Visit a friend") { FriendVisitView(context: context) }
         }
     }
 }
