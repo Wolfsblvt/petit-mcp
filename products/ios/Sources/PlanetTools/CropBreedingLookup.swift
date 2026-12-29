@@ -75,18 +75,18 @@ enum CropBreedingLookup {
             "field": fieldSchema, "target_grade": grade, "saved_report_id": reportID,
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    private static let history = Tool(name: "list_crop_field_reports", title: "Find saved Crown beds",
+    static let history = Tool(name: "list_crop_field_reports", title: "Find saved Crown beds",
         description: "List confirmed field reports on the selected planet. Give report_id to read the exact observation and facts for a correction.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": ["report_id": reportID]],
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 
-    private static let record = Tool(name: "record_crop_field_report", title: "Save a confirmed Crown bed",
+    static let record = Tool(name: "record_crop_field_report", title: "Save a confirmed Crown bed",
         description: "Save a field only when the player asks. Use its actual observation time if known. Reuse the same report UUID on retry. For a requested correction pass the exact previous report as replacing. Leave uncertain tiles unknown.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["report"],
                       "properties": ["report": saved, "replacing": saved]],
         annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false))
 
-    private static let forget = Tool(name: "forget_crop_field_report", title: "Forget a saved Crown bed",
+    static let forget = Tool(name: "forget_crop_field_report", title: "Forget a saved Crown bed",
         description: "On request, forget the exact field report the player reviewed. Read its snapshot with list_crop_field_reports first.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["report"], "properties": ["report": saved]],
         annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false))
@@ -99,7 +99,7 @@ enum CropBreedingLookup {
             if name == tool.name {
                 return try await plan(arguments, reader: reader, journal: journal, scope: scope)
             }
-            return try await useJournal(name, arguments, journal: journal, scope: scope)
+            return try await journalReply(name, arguments, journal: journal, scope: scope).text
         } catch CropFieldReport.InvalidReport.future(let stamp) {
             return CropFieldReport.InvalidReport.future(stamp).localizedDescription
         } catch let error as CropFieldReport.InvalidReport {
@@ -155,20 +155,53 @@ enum CropBreedingLookup {
         ] + reference).joined(separator: "\n")
     }
 
+    static func journalReply(_ name: String, _ args: [String: Value], journal: PlayGoalJournal,
+                             scope: PlayGoalScope) async throws -> (text: String, display: String) {
+        do {
+            return try await useJournal(name, args, journal: journal, scope: scope)
+        } catch CropFieldReport.InvalidReport.future(let stamp) {
+            let display = AdviceLanguage.player.tools("This field report is dated in the future (%@). Check the time before saving it.", stamp)
+            return (CropFieldReport.InvalidReport.future(stamp).localizedDescription, display)
+        } catch let error as CropFieldReport.InvalidReport {
+            throw MCPError.invalidParams(error.localizedDescription)
+        }
+    }
+
     private static func useJournal(_ toolName: String, _ args: [String: Value], journal: PlayGoalJournal,
-                                   scope: PlayGoalScope) async throws -> String {
+                                   scope: PlayGoalScope) async throws -> (text: String, display: String) {
         guard scope.role != nil else { throw MCPError.invalidParams("Open the planet that owns this field report.") }
+        let copy = AdviceLanguage.player
+        let missing = "No field report with that ID on this planet."
+        let noReport = copy.tools("I couldn’t find that saved field report on this planet.")
+        func summary(_ report: CropFieldReport.Saved) -> String {
+            "\(report.name) · \(report.playerProvenance)"
+        }
         switch toolName {
         case history.name:
             guard args.keys.allSatisfy({ $0 == "report_id" }) else { throw MCPError.invalidParams("Use an exact field report UUID.") }
             let reports = try await journal.read(scope).cropFields.reversed()
             if let value = args["report_id"] {
                 let id = try uuid(value)
-                guard let report = reports.first(where: { $0.id == id }) else { return "No field report with that ID on this planet." }
-                return String(decoding: try JSONEncoder().encode(report), as: UTF8.self)
+                guard let report = reports.first(where: { $0.id == id }) else { return (missing, noReport) }
+                let tiles = report.field.tiles.map { tile in
+                    let state = switch tile.state {
+                    case .empty: copy.tools("Empty")
+                    case .growing: copy.tools("Growing")
+                    case .ripe: copy.tools("Ripe")
+                    case .untilled: copy.tools("Untilled")
+                    case .unknown: copy.tools("Unknown")
+                    }
+                    return ([tile.position.title(copy), state] + [tile.crop, tile.grade?.title(copy)].compactMap { $0 }).joined(separator: " · ")
+                }
+                return (String(decoding: try JSONEncoder().encode(report), as: UTF8.self),
+                        ([summary(report)] + tiles).joined(separator: "\n"))
             }
-            if reports.isEmpty { return "No saved Crown beds on this planet." }
-            return reports.map { "\($0.name) · \($0.provenance) · \($0.id.uuidString)" }.joined(separator: "\n")
+            if reports.isEmpty {
+                let message = "No saved Crown beds on this planet."
+                return (message, copy.tools(message))
+            }
+            return (reports.map { "\($0.name) · \($0.provenance) · \($0.id.uuidString)" }.joined(separator: "\n"),
+                    reports.map(summary).joined(separator: "\n"))
         case record.name:
             guard args.keys.allSatisfy({ ["report", "replacing"].contains($0) }) else {
                 throw MCPError.invalidParams("Give a confirmed field report and its exact previous snapshot for a correction.")
@@ -176,12 +209,20 @@ enum CropBreedingLookup {
             let report = try savedReport(args["report"])
             let previous = try args["replacing"].map { try savedReport($0) }
             try await journal.saveCropField(report, replacing: previous, in: scope)
-            return "Saved \(report.name) · \(report.provenance) · \(report.id.uuidString)"
+            let undo = if previous != nil {
+                copy.tools("Ask me to correct the report again if the layout or another detail was wrong.")
+            } else {
+                copy.tools("Ask me to remove this field report to take it back.")
+            }
+            return ("Saved \(report.name) · \(report.provenance) · \(report.id.uuidString)",
+                    copy.tools("Saved · %@", summary(report)) + "\n" + undo)
         case forget.name:
             guard args.keys.allSatisfy({ $0 == "report" }) else { throw MCPError.invalidParams("Give the exact field report to forget.") }
             let report = try savedReport(args["report"])
             let removed = try await journal.forgetCropField(report, in: scope)
-            return removed ? "Forgot \(report.name)." : "No field report with that ID on this planet."
+            return removed
+                ? ("Forgot \(report.name).", copy.tools("Removed the saved field report for %@. To add it again, describe the field you observed.", report.name))
+                : (missing, noReport)
         default:
             throw MCPError.invalidParams("Choose a Crown bed tool.")
         }

@@ -475,7 +475,8 @@ final class RemainingQuestionsTests: XCTestCase {
         let goal = PlayGoal(title: "Build the lantern path")
         try await journal.save(goal, in: planet)
         try await journal.save(goal, in: .personal)
-        let session = try await LocalPlanetSession.open(in: planet, readings: [], goals: journal, memories: book)
+        let session = try await LocalPlanetSession.open(in: planet, readings: [], goals: journal, memories: book,
+                                                        displayAdviceCards: true)
         let tools = try await session.catalogue()
         let finish = try await tools.reply("change_play_goal", argumentsJSON:
             #"{"action":"finish","title":"Build the lantern path"}"#)
@@ -488,6 +489,9 @@ final class RemainingQuestionsTests: XCTestCase {
         XCTAssertEqual(saved.pageIDs, [pageID])
         XCTAssertEqual(retried.pageIDs, saved.pageIDs)
         XCTAssertTrue(saved.text.contains("linked to the finished goal"), saved.text)
+        XCTAssertTrue(saved.text.contains("undo_journal_save"), saved.text)
+        XCTAssertFalse(saved.displayText.contains("undo_journal_save"), saved.displayText)
+        XCTAssertTrue(saved.displayText.contains("I finished the lantern path."), saved.displayText)
         let pages = try await book.pages(in: planet)
         let otherPages = try await book.pages(in: .personal)
         XCTAssertEqual(pages.map(\.id), [pageID])

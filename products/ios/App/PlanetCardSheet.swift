@@ -507,7 +507,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         let explicit = await explicitTask.value
         guard let second = explicit.readings?.first, second.observedAt > first.observedAt,
               second.counters != first.counters, retained === document, provider.opens == 1 else { return "Explicit check did not reuse a fresh Card" }
-        guard checkIn.contains("4 rewards claimed"), retained === document, provider.opens == 1 else { return "Check-in did not reuse the Card: \(checkIn)" }
+        guard checkIn.text.contains("4 rewards claimed"), retained === document, provider.opens == 1 else { return "Check-in did not reuse the Card: \(checkIn.text)" }
 
         let beforeMismatch = try await journal.readings(for: role)
         qualificationStage = "different displayed account"
@@ -791,8 +791,10 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
                   let latest = updated.first else {
                 return .init(receipt: String(localized: "The Card connection changed during the check. Use the last saved reading or tap Refresh Planet Card to review the connection."))
             }
+            let time = AdviceLanguage.player.stamp(latest.observedAt)
             return .init(receipt: String(localized: "Card checked. Latest saved reading: \(latest.observedAt.ISO8601Format()). The planet operations now use these readings.", locale: PlayerLanguage.locale),
-                         readings: includeNames ? updated : updated.map(\.withoutProfileNames))
+                         readings: includeNames ? updated : updated.map(\.withoutProfileNames),
+                         displayReceipt: String(localized: "Planet Card checked and saved · \(time). You can still open earlier readings."))
         } catch CardError.differentPlanet {
             return .init(receipt: String(localized: "HoYoLAB shows another planet or region. Tap Refresh Planet Card and open the planet for this journal on the game page."))
         } catch {
@@ -818,15 +820,18 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
     }
 
     /// A transient account-level read. It leaves the previously reviewed check-in alone.
-    static func checkInAction(in scope: PlayGoalScope, sample: Bool) -> (@Sendable () async -> String)? {
+    static func checkInAction(in scope: PlayGoalScope, sample: Bool) -> (@Sendable () async -> (text: String, display: String))? {
         guard scope == .personal, !sample else { return nil }
         return { await Self.checkInNow() }
     }
 
-    private static func checkInNow() async -> String {
+    private static func checkInNow() async -> (text: String, display: String) {
+        let interrupted = ("The live web check-in read was interrupted.",
+                           String(localized: "The live web check-in read was interrupted."))
         #if targetEnvironment(simulator)
         if qualificationFactory == nil, ProcessInfo.processInfo.environment["JOURNAL_TEST_PLANET_CARD"] != nil {
-            return "Live check-in is unavailable for this synthetic Card."
+            return ("Live check-in is unavailable for this synthetic Card.",
+                    String(localized: "Live check-in is unavailable for this synthetic Card."))
         }
         #endif
         // A status request during a Card read can use the document as soon as the read finishes.
@@ -836,10 +841,11 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         while automatic != nil, reviewing == nil, !clearing, sessionRevision == revision,
               ContinuousClock.now < waitDeadline {
             do { try await Task.sleep(for: .milliseconds(250)) }
-            catch { return "The live web check-in read was interrupted." }
+            catch { return interrupted }
         }
         guard sessionRevision == revision, let read = try? beginRead() else {
-            return "The Card is being checked, reviewed or disconnected. Try web check-in again shortly."
+            return ("The Card is being checked, reviewed or disconnected. Try web check-in again shortly.",
+                    String(localized: "The Card is being checked, reviewed or disconnected. Try web check-in again shortly."))
         }
         let browser = read.browser
         let permission = read.permission
@@ -852,7 +858,8 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
                 try Task.checkCancellation()
                 guard await allowed() else { throw CancellationError() }
                 if browser.notice != nil || ContinuousClock.now >= deadline {
-                    return "Couldn’t open the signed-in HoYoLAB Card. Open Web check-in rewards to check the connection."
+                    return ("Couldn’t open the signed-in HoYoLAB Card. Open Web check-in rewards to check the connection.",
+                            String(localized: "Couldn’t open the signed-in HoYoLAB Card. Open Web check-in rewards to check the connection."))
                 }
                 try await Task.sleep(for: .milliseconds(500))
             }
@@ -862,14 +869,18 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
             try Task.checkCancellation()
             guard await allowed() else { throw CancellationError() }
             reusable = true
-            return "Live status for the currently signed-in HoYoLAB account.\n" + reading.report
-                + "\nYour last reviewed saved reading is still available."
+            return ("Live status for the currently signed-in HoYoLAB account.\n" + reading.report
+                    + "\nYour last reviewed saved reading is still available.",
+                    String(localized: "Live status for the currently signed-in HoYoLAB account.") + "\n" + reading.playerReport
+                    + "\n" + String(localized: "Your last reviewed saved reading is still available."))
         } catch WebCheckInReading.Failure.signIn {
-            return "HoYoLAB needs sign-in. Open Web check-in rewards to reconnect."
+            return ("HoYoLAB needs sign-in. Open Web check-in rewards to reconnect.",
+                    String(localized: "HoYoLAB needs sign-in. Open Web check-in rewards to reconnect."))
         } catch is CancellationError {
-            return "The live web check-in read was interrupted."
+            return interrupted
         } catch {
-            return "Couldn’t read the current web check-in. Open Web check-in rewards to check the connection."
+            return ("Couldn’t read the current web check-in. Open Web check-in rewards to check the connection.",
+                    String(localized: "Couldn’t read the current web check-in. Open Web check-in rewards to check the connection."))
         }
     }
 }

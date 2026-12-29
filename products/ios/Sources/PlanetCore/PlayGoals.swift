@@ -232,7 +232,12 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     public var savedPlanDetail: String? { savedPlanDetail(names: .init()) }
 
     public func savedPlanDetail(names: GameNames, copy: AdviceLanguage = .tool) -> String? {
-        if let moveIn { return "Move-in wish · \(names.name(moveIn.id, fallback: moveIn.name)) · \(moveIn.savedAt.formatted(date: .abbreviated, time: .omitted))" }
+        if let moveIn {
+            if copy == .player {
+                return copy.core("Move-in wish · %@ · %@", names.playerName(moveIn.id, fallback: moveIn.name), copy.stamp(moveIn.savedAt))
+            }
+            return "Move-in wish · \(names.name(moveIn.id, fallback: moveIn.name)) · \(moveIn.savedAt.formatted(date: .abbreviated, time: .omitted))"
+        }
         if let request = neighborRequest { return "\(request.kind.label) · \(request.status.label) · \(request.provenance)" }
         if let setup {
             if copy.usesLocalizedProse && setup.items.count == 1 { return copy.core("Setup · one requirement") }
@@ -878,11 +883,17 @@ public actor PlayGoalJournal {
     @discardableResult
     public func recordRecipeBook(_ entries: [RecipeBookEntry], in scope: PlayGoalScope,
                                  confirmConflict: Bool = false) throws -> Int {
+        try recordRecipeBookMarks(entries, in: scope, confirmConflict: confirmConflict).count
+    }
+
+    /// Return the exact marks written, excluding stale or repeated observations.
+    public func recordRecipeBookMarks(_ entries: [RecipeBookEntry], in scope: PlayGoalScope,
+                                      confirmConflict: Bool = false) throws -> [RecipeBookEntry] {
         guard let role = scope.role, !entries.isEmpty,
               Set(entries.map(\.recipeID)).count == entries.count,
               entries.allSatisfy({ $0.valid(for: role) }) else { throw InputError.invalidRecipeBook }
         guard !entries.contains(where: \.isFutureObservation) else { throw InputError.futureRecipeBook }
-        var saved = 0
+        var saved: [RecipeBookEntry] = []
         _ = try update(scope) { plan in
             var rows = plan.recipeBookEntries
             for entry in entries {
@@ -893,7 +904,7 @@ public actor PlayGoalJournal {
                     if observed == previous && !confirmConflict { throw InputError.conflictingRecipeBook }
                     rows[index] = entry
                 } else { rows.append(entry) }
-                saved += 1
+                saved.append(entry)
             }
             plan.recipe_book_entries = rows.sorted { $0.recipeID < $1.recipeID }
         }
@@ -912,12 +923,18 @@ public actor PlayGoalJournal {
     @discardableResult
     public func recordMuseumDonations(_ entries: [MuseumDonation], in scope: PlayGoalScope,
                                       confirmConflict: Bool = false) throws -> Int {
+        try recordMuseumDonationMarks(entries, in: scope, confirmConflict: confirmConflict).count
+    }
+
+    /// Return the exact marks written, excluding stale or repeated observations.
+    public func recordMuseumDonationMarks(_ entries: [MuseumDonation], in scope: PlayGoalScope,
+                                          confirmConflict: Bool = false) throws -> [MuseumDonation] {
         guard let role = scope.role, !entries.isEmpty,
               Set(entries.map(\.id)).count == entries.count,
               entries.allSatisfy({ $0.valid(for: role) && ($0.instant ?? .distantFuture) <= Date.now.addingTimeInterval(120) }) else {
             throw InputError.invalidCollectionNote
         }
-        var saved = 0
+        var saved: [MuseumDonation] = []
         _ = try update(scope) { plan in
             var marks = plan.museumDonations
             for entry in entries {
@@ -928,7 +945,7 @@ public actor PlayGoalJournal {
                     if observed == previous && !confirmConflict { throw InputError.changedPlan }
                     marks[index] = entry
                 } else { marks.append(entry) }
-                saved += 1
+                saved.append(entry)
             }
             plan.museum_donations = marks.sorted { $0.id < $1.id }
         }
@@ -1805,11 +1822,19 @@ public actor PlayGoalJournal {
     /// Apply a confirmed page as one change, retaining the player's spelling and any earlier clues.
     public func recordPage(_ entries: [(name: String, id: String?)], category: CollectionNote.Category,
                            state: CollectionNote.State, in scope: PlayGoalScope) throws -> [String] {
+        try recordPageReceipt(entries, category: category, state: state, in: scope).lines
+    }
+
+    /// Word a collection batch from the notes examined and saved by its single update.
+    public func recordPageReceipt(_ entries: [(name: String, id: String?)], category: CollectionNote.Category,
+                                  state: CollectionNote.State, in scope: PlayGoalScope) throws -> (lines: [String], display: [String]) {
         guard scope.role != nil else { throw InputError.invalidCollectionNote }
         let now = Date.now
         var notes = try read(scope).collectionNotes
         var changes: [(before: CollectionNote?, after: CollectionNote)] = []
         var lines: [String] = []
+        var display: [String] = []
+        let copy = AdviceLanguage.player
         for entry in entries {
             let key = RecipeGuide.catalogueNameKey(entry.name)
             let matches = notes.filter {
@@ -1818,15 +1843,18 @@ public actor PlayGoalJournal {
             }
             guard matches.count <= 1 else {
                 lines.append("Choose which saved entry to update · " + entry.name)
+                display.append(copy.core("Which saved entry for %@ should I change?", entry.name))
                 continue
             }
             let prior = matches.first
             if let id = entry.id, let old = prior?.linkedID, old != id {
                 lines.append("Check the saved ID for \(entry.name). Nothing changed for this name.")
+                display.append(copy.core("Your saved entry for %@ points to a different item. I left it alone.", entry.name))
                 continue
             }
             if let prior, prior.reportedAt > now || (prior.state == state && (entry.id == nil || prior.catalogueID == entry.id)) {
                 lines.append("Kept · " + prior.description)
+                display.append(copy.core("Kept · %@", prior.description(names: .init(), copy: copy)))
                 continue
             }
             let link = CollectionNote.link(prior, to: entry.id)
@@ -1836,13 +1864,15 @@ public actor PlayGoalJournal {
             notes.insert(new, at: 0)
             changes.append((prior, new))
             lines.append("Saved · " + new.description)
+            display.append(copy.core("Saved · %@", new.description(names: .init(), copy: copy)))
         }
-        guard !changes.isEmpty else { return lines }
+        guard !changes.isEmpty else { return (lines, display) }
         _ = try update(scope) { $0.namedEntries = notes }
         let receipt = UUID()
         caught[receipt] = (scope, changes)
         lines.append("To undo this batch, use take_back_catch with undo_id \(receipt.uuidString).")
-        return lines
+        display.append(copy.core("Ask me to take back this group of entries while the app is open. Later edits stay."))
+        return (lines, display)
     }
 
     /// Reverse just the reports still identical to the ones in this receipt.

@@ -9,6 +9,36 @@ final class CalendarReminderTests: XCTestCase {
         XCTAssertEqual(ReminderRequest("Hilfe zu Erinnerungen", playerLanguage: "de"), .help)
         XCTAssertNil(ReminderRequest("Welche Erinnerungen habe ich?", playerLanguage: "en"))
         XCTAssertNil(ReminderRequest("Erinnere mich daran, was ich gestern schrieb", playerLanguage: "de"))
+        XCTAssertNil(ReminderRequest("Erinnere mich bitte daran, was ich gestern schrieb", playerLanguage: "de"))
+    }
+
+    func testGermanReminderCommandsRequireAnExplicitDayAndClockTime() {
+        XCTAssertEqual(ReminderRequest("Erinnere mich morgen um 19 Uhr an Beat Boogie", playerLanguage: "de-DE"),
+                       .scheduleOn(target: "beat boogie", day: .relative(1), hour: 19, minute: 0, changing: false))
+        XCTAssertEqual(ReminderRequest("Verschieb die Erinnerung an Beat Boogie auf 2028-02-29 um 18:30 Uhr", playerLanguage: "de"),
+                       .scheduleOn(target: "beat boogie", day: .date("2028-02-29"), hour: 18, minute: 30, changing: true))
+        XCTAssertEqual(ReminderRequest("Lösch die Erinnerung an den Markt", playerLanguage: "de"),
+                       .cancelNamed(target: "den markt"))
+        XCTAssertEqual(ReminderRequest.withoutArticle("den markt"), "markt")
+        XCTAssertNil(ReminderRequest.withoutArticle("beat boogie"))
+        XCTAssertEqual(ReminderRequest("Cancel my reminder for Lantern Walk", playerLanguage: "de"),
+                       .cancel(target: "lantern walk"))
+        for unclear in ["Erinnere mich morgen an Beat Boogie", "Erinnere mich um 19 Uhr an Beat Boogie",
+                        "Erinnere mich morgen um 25 Uhr an Beat Boogie", "Erinnere mich am 2027-02-29 um 19 Uhr an Beat Boogie",
+                        "Erinnere mich morgen um 19 Uhr", "Lösch die Erinnerung", "Verschieb die Erinnerung an den Markt"] {
+            XCTAssertEqual(ReminderRequest(unclear, playerLanguage: "de"), .help, unclear)
+        }
+        XCTAssertNil(ReminderRequest("Im Guide steht: Erinnere mich morgen um 19 Uhr an Beat Boogie", playerLanguage: "de"))
+    }
+
+    func testExplicitReminderDayRejectsSkippedAndRepeatedLocalTimes() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "Europe/Berlin"))
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2027-01-01T10:00:00Z"))
+        let occasion = try XCTUnwrap(ReminderOccasion(kind: .event, sourceID: "test", title: "Test", published: "2027-11-01"))
+        XCTAssertEqual(occasion.reminderOffset(on: .date("2027-10-30"), hour: 19, minute: 0, now: now, timeZone: zone), 2)
+        XCTAssertNil(occasion.reminderOffset(on: .date("2027-03-28"), hour: 2, minute: 30, now: now, timeZone: zone))
+        XCTAssertNil(occasion.reminderOffset(on: .date("2027-10-31"), hour: 2, minute: 30, now: now, timeZone: zone))
+        XCTAssertNil(occasion.reminderOffset(on: .date("2027-11-02"), hour: 19, minute: 0, now: now, timeZone: zone))
     }
 
     private func date(_ stamp: String) throws -> Date {

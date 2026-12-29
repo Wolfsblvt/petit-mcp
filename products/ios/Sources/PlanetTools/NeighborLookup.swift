@@ -261,7 +261,8 @@ enum NeighborLookup {
         annotations: .init(readOnlyHint: false, openWorldHint: true))
 
     static func recordCount(_ arguments: [String: Value], guide: NeighborGuide, journal: PlayGoalJournal,
-                            scope: PlayGoalScope) async throws -> String {
+                            scope: PlayGoalScope) async throws -> (text: String, display: String) {
+        let copy = AdviceLanguage.player
         guard arguments.count == 3, case .string(let slug) = arguments["slug"], !slug.isEmpty,
               case .string(let id) = arguments["gift_id"], !id.isEmpty,
               case .int(let quantity) = arguments["quantity"], quantity >= 0 else {
@@ -272,13 +273,23 @@ enum NeighborLookup {
         guard let choice = favorites.first(where: { $0.id == id }) else {
             throw MCPError.invalidParams("Choose a loved or liked gift from this Neighbor’s guide.")
         }
-        guard choice.canCount else { return "Couldn’t match the market grade. No count saved." }
+        guard choice.canCount else {
+            let message = "Couldn’t match the market grade. No count saved."
+            return (message, copy.tools(message))
+        }
         let updated = try await journal.countFavorite(choice, quantity: quantity, in: scope)
         let checked = visit.favorites(in: updated)
         let match = checked.first(where: \.canSuggest)
         let next = match.map { "Check \($0.gift.title) first." } ?? "No spare favorite confirmed."
         let recipe = checked.first { $0.id == id }?.neededForRecipe.map { " Keep this stack for \($0)." } ?? ""
-        return "Recorded \(quantity) × \(choice.gift.title) [\(id)].\(recipe) \(next) Gift visits unchanged."
+        var display = [copy.tools("Saved %@ × %@ in your Bag.", copy.number(quantity), choice.gift.title)]
+        if let recipe = checked.first(where: { $0.id == id })?.neededForRecipe {
+            display.append(copy.tools("Keep this stack for %@.", recipe))
+        }
+        display.append(match.map { copy.tools("Check %@ first.", $0.gift.title) } ?? copy.tools("No spare favorite confirmed."))
+        display.append(copy.tools("Gift visits are unchanged. Tell me the corrected count to change it."))
+        return ("Recorded \(quantity) × \(choice.gift.title) [\(id)].\(recipe) \(next) Gift visits unchanged.",
+                display.joined(separator: " "))
     }
 
     static let plan = Tool(name: "plan_neighbor_gift", title: "Plan a Neighbor gift visit",

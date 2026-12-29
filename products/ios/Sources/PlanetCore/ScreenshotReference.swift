@@ -121,8 +121,9 @@ extension ScreenshotText.SetupRequirement {
     public func label(copy: AdviceLanguage) -> String { copy.core("%@ × %@ required", name, quantity) }
 
     /// A setup label can refer to a category or variant. A selected public item uses its exact ID, otherwise compare names.
-    public func backpackComparison(in plan: PlayGoals, selected item: CatalogueReader.BackpackItem? = nil) -> String {
-        backpackComparison(in: plan, selectedID: item?.id, marketID: item?.marketGrade?.itemID, selectedName: item?.name, copy: .tool)
+    public func backpackComparison(in plan: PlayGoals, selected item: CatalogueReader.BackpackItem? = nil,
+                                   copy: AdviceLanguage = .tool) -> String {
+        backpackComparison(in: plan, selectedID: item?.id, marketID: item?.marketGrade?.itemID, selectedName: item?.name, copy: copy)
     }
 
     fileprivate func backpackComparison(in plan: PlayGoals, selectedID: String?, marketID: String?, selectedName: String?, copy: AdviceLanguage) -> String {

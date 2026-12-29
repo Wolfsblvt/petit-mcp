@@ -84,8 +84,10 @@ enum NeighborChatLookup {
             let previous = try args["replacing"].map { try decode($0) }
             do { _ = try await journal.recordNeighborChat(report, replacing: previous, in: scope, now: now) }
             catch let error as NeighborChatError { throw MCPError.invalidParams(error.localizedDescription) }
+            let undo = previous.map { player.tools("To take back the correction, ask me to put back this report: %@", $0.summary(copy: player)) }
+                ?? player.tools("Ask me to remove this report to take it back.")
             return ("Chat saved · \(report.summary) · \(report.id.uuidString)",
-                    showTranslation ? player.tools("Chat saved · %@ · %@", report.summary(copy: player), report.id.uuidString) : nil)
+                    showTranslation ? player.tools("Chat saved · %@", report.summary(copy: player)) + "\n" + undo : nil)
         case forget.name:
             guard args.count == 1 else { throw MCPError.invalidParams("Supply the exact chat ID.") }
             let id = try reportID(args["id"])
@@ -95,7 +97,7 @@ enum NeighborChatLookup {
             do { _ = try await journal.forgetNeighborChat(report, in: scope) }
             catch let error as NeighborChatError { throw MCPError.invalidParams(error.localizedDescription) }
             return ("Forgot the chat with \(report.name) · \(id.uuidString)",
-                    showTranslation ? player.tools("Forgot the chat with %@ · %@", report.name, id.uuidString) : nil)
+                    showTranslation ? player.tools("Removed the chat report for %@. To add it again, tell me when you spoke.", report.name) : nil)
         default: throw MCPError.invalidParams("Choose a Neighbor chat operation.")
         }
     }

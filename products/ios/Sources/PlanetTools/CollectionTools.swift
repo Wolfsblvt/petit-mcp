@@ -75,8 +75,14 @@ enum CollectionTools {
         annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false))
 
     static func recipeBook(_ operation: String, arguments: [String: Value], journal: PlayGoalJournal,
-                           scope: PlayGoalScope, names: GameNames = .init()) async throws -> String {
+                           scope: PlayGoalScope, names: GameNames = .init()) async throws -> (text: String, display: String) {
         guard let role = scope.role else { throw MCPError.invalidParams("Open the planet whose recipe book you want to use.") }
+        let copy = AdviceLanguage.player
+        func displayRow(_ row: RecipeBookEntry) -> String {
+            copy.tools(row.mark == .learned ? "%@ · Learned · %@" : "%@ · Locked · %@",
+                       names.playerName(row.recipeID, fallback: row.name),
+                       PlanetReading.instant(row.observedAt).map(copy.stamp) ?? row.observedAt)
+        }
         if operation == listBook.name {
             guard arguments.keys.allSatisfy(["uid", "server", "mark"].contains),
                   arguments["uid"] == .string(role.uid), arguments["server"] == .string(role.server) else {
@@ -93,15 +99,20 @@ enum CollectionTools {
                 RecipeBookEntry(uid: $0.uid, server: $0.server, recipeID: $0.recipeID,
                                 name: names.name($0.recipeID, fallback: $0.name), mark: $0.mark, observedAt: $0.observedAt)
             }
-            return String(decoding: try JSONEncoder().encode(rows), as: UTF8.self)
+            let display = rows.isEmpty ? copy.tools("No matching recipe marks are saved for this planet.")
+                : rows.map(displayRow).joined(separator: "\n")
+            return (String(decoding: try JSONEncoder().encode(rows), as: UTF8.self), display)
         }
         if operation == forgetBook.name {
             guard arguments.count == 3, arguments["uid"] == .string(role.uid), arguments["server"] == .string(role.server),
                   case .string(let id) = arguments["recipe_id"] else { throw MCPError.invalidParams("Use the selected planet and exact recipe ID.") }
             if let entry = try await journal.read(scope).recipeBookEntries.first(where: { $0.recipeID == id }) {
                 try await journal.removeRecipeBook(entry, in: scope)
+                return ("Recipe book observation absent.",
+                        copy.tools("Removed the saved mark for %@. To add it again, report the mark you see in the recipe book.",
+                                   names.playerName(id, fallback: entry.name)))
             }
-            return "Recipe book observation absent."
+            return ("Recipe book observation absent.", copy.tools("There was no saved recipe mark to remove."))
         }
         guard arguments.keys.allSatisfy(["entries", "confirm_conflicts"].contains),
               case .array(let values) = arguments["entries"], !values.isEmpty,
@@ -119,12 +130,18 @@ enum CollectionTools {
             return entry
         }
         do {
-            let count = try await journal.recordRecipeBook(entries, in: scope, confirmConflict: confirmed)
-            return "Saved \(count) recipe book observations. Newer observations were kept."
+            let saved = try await journal.recordRecipeBookMarks(entries, in: scope, confirmConflict: confirmed)
+            let count = saved.count
+            let text = "Saved \(count) recipe book observations. Newer observations were kept."
+            let display = copy.tools("Recipe marks saved: %@ of %@. Newer observations were kept.", copy.number(count), copy.number(entries.count))
+            let undo = count > 0 ? [copy.tools("Ask me to review the saved marks, then name the one you want to correct or remove.")] : []
+            return (text, ([display] + saved.map(displayRow) + undo).joined(separator: "\n"))
         } catch PlayGoalJournal.InputError.conflictingRecipeBook {
-            return "Contradictory marks at the same observation time. Confirm the correction with the player before retrying. Nothing saved."
+            return ("Contradictory marks at the same observation time. Confirm the correction with the player before retrying. Nothing saved.",
+                    copy.tools("Nothing saved. Two marks disagree for the same time. Which one should the journal keep?"))
         } catch PlayGoalJournal.InputError.futureRecipeBook {
-            return "Check your device clock. A reading cannot be more than two minutes in the future. Nothing saved."
+            let message = "Check your device clock. A reading cannot be more than two minutes in the future. Nothing saved."
+            return (message, copy.tools(message))
         }
     }
     private static let categorySchema: Value = [
@@ -173,10 +190,16 @@ enum CollectionTools {
         inputSchema: PlayGoalTools.undoSchema, annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false))
 
     static func recordPage(_ operation: String, args: [String: Value], journal: PlayGoalJournal,
-                           scope: PlayGoalScope, reader: CatalogueReader) async throws -> String {
+                           scope: PlayGoalScope, reader: CatalogueReader) async throws -> (text: String, display: String) {
+        let copy = AdviceLanguage.player
         if operation == undoCatch.name {
             let restored = try await journal.undoCatch(PlayGoalTools.undoID(args), in: scope)
-            return restored.isEmpty ? "Nothing to undo on this planet. Later edits stay." : "Restored · " + restored.joined(separator: ", ")
+            if restored.isEmpty {
+                let message = "Nothing to undo on this planet. Later edits stay."
+                return (message, copy.tools(message))
+            }
+            return ("Restored · " + restored.joined(separator: ", "),
+                    copy.tools("Took back the entries for %@. Later edits stay.", copy.names(restored)))
         }
         let catchReport = operation == catchNames.name
         let permitted = catchReport ? ["names", "language", "keep_as_said"] : ["names", "language", "entries", "state", "category"]
@@ -226,6 +249,7 @@ enum CollectionTools {
         let result = try await reader.matchNames(titles, kind: kinds[category], language: language, close: 5)
         var entries: [(name: String, id: String?)] = []
         var lines: [String] = []
+        var display: [String] = []
         for title in titles {
             if let exact = result.matched[title], ids[title] == nil || ids[title] == exact.id {
                 entries.append((exact.name, exact.id))
@@ -236,13 +260,16 @@ enum CollectionTools {
                     entries.append((title, nil))
                 } else {
                     lines.append("Choose a match for \(title) · " + open.candidates.map(\.line).joined(separator: ", "))
+                    display.append(open.candidates.isEmpty ? copy.tools("What name is shown in the game for %@?", title)
+                        : copy.tools("Which match for %@ did you mean? %@", title, copy.names(open.candidates.map(\.name))))
                 }
             } else {
                 lines.append("Check the ID for \(title). Nothing saved for this name.")
+                display.append(copy.tools("I couldn’t match %@ to the chosen item. Nothing was saved for that name.", title))
             }
         }
-        lines += try await journal.recordPage(entries, category: category, state: state, in: scope)
-        return lines.joined(separator: "\n")
+        let receipt = try await journal.recordPageReceipt(entries, category: category, state: state, in: scope)
+        return ((lines + receipt.lines).joined(separator: "\n"), (display + receipt.display).joined(separator: "\n"))
     }
 
     static let addNames = Tool(name: "add_collection_names", title: "Add several collection names",
@@ -317,7 +344,7 @@ enum CollectionTools {
     }
 
     static func add(_ arguments: [String: Value], journal: PlayGoalJournal,
-                    scope: PlayGoalScope) async throws -> (text: String, collection: CollectionNote.Category) {
+                    scope: PlayGoalScope) async throws -> (text: String, collection: CollectionNote.Category, display: String) {
         guard arguments.count == 3, case .array(let names) = arguments["names"], !names.isEmpty,
               case .string(let group) = arguments["category"], let category = CollectionNote.Category(rawValue: group),
               case .string(let status) = arguments["state"], let state = CollectionNote.State(rawValue: status) else {
@@ -333,6 +360,8 @@ enum CollectionTools {
         let plan = try await journal.read(scope)
         let page = CollectionPage(text: titles.joined(separator: "\n"), category: category, entries: plan.collectionNotes)
         var lines = ["Your \(group) notes · Official counts are unchanged."]
+        let copy = AdviceLanguage.player
+        var display = [copy.tools("Your collection notes. Official counts are unchanged.")]
         if !page.names.isEmpty {
             do {
                 try await journal.addCollectionPage(page, state: state, in: scope)
@@ -340,11 +369,14 @@ enum CollectionTools {
                 throw MCPError.invalidParams("A name was added elsewhere. Nothing saved. Check the latest notes first.")
             }
             lines.append("Added as \(status) · " + page.names.joined(separator: ", "))
+            display.append(copy.tools(state == .wanted ? "Saved as wanted · %@" : "Saved as discovered · %@", copy.names(page.names)))
+            display.append(copy.tools("To take an entry back, ask me to remove that named note."))
         }
         for entry in page.existing {
             lines.append("Kept \(entry.state.rawValue) · \(entry.name)")
+            display.append(copy.tools("Kept · %@", entry.description(names: .init(), copy: copy)))
         }
-        return (lines.joined(separator: "\n"), category)
+        return (lines.joined(separator: "\n"), category, display.joined(separator: "\n"))
     }
 
     static func selection(_ arguments: [String: Value]) throws
@@ -381,15 +413,15 @@ enum CollectionTools {
     }
 
     static func report(_ operation: String, arguments: [String: Value], journal: PlayGoalJournal,
-                       scope: PlayGoalScope, names: GameNames = .init(), copy: AdviceLanguage = .tool) async throws -> (text: String, nextOffset: Int?, outingQuery: String?) {
+                       scope: PlayGoalScope, names: GameNames = .init(), copy: AdviceLanguage = .tool) async throws -> (text: String, nextOffset: Int?, outingQuery: String?, display: String?) {
         if operation == list.name {
             let (search, stamp, offset, limit) = try selection(arguments)
             let notes = try await journal.read(scope).collectionNotes
-            if notes.isEmpty { return (copy.tools("No collection notes on this planet. Name something you want to find."), nil, nil) }
+            if notes.isEmpty { return (copy.tools("No collection notes on this planet. Name something you want to find."), nil, nil, nil) }
             let matches = search.matches(in: notes, names: names)
             let timing = stamp.map { copy.tools(" After %@. Edits count as reports.", $0) } ?? ""
-            if matches.isEmpty { return (copy.tools("No matching reports on this planet.") + timing, nil, nil) }
-            guard offset < matches.count else { return (copy.tools("No further matches.") + timing, nil, nil) }
+            if matches.isEmpty { return (copy.tools("No matching reports on this planet.") + timing, nil, nil, nil) }
+            guard offset < matches.count else { return (copy.tools("No further matches.") + timing, nil, nil, nil) }
             let end = offset + min(limit, matches.count - offset)
             let page = matches[offset..<end]
             let next = end < matches.count ? end : nil
@@ -398,7 +430,7 @@ enum CollectionTools {
                          copy.tools("%@ of %@", range, matches.count)]
             lines += page.map { $0.description(names: names, copy: copy) }
             let hasTarget = page.contains { $0.state == .wanted && $0.category == .creatures }
-            return (lines.joined(separator: "\n"), next, hasTarget ? search.query : nil)
+            return (lines.joined(separator: "\n"), next, hasTarget ? search.query : nil, nil)
         }
         guard arguments.keys.allSatisfy(["name", "category", "state", "note"].contains),
               case .string(let name) = arguments["name"], !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -414,6 +446,14 @@ enum CollectionTools {
         let previous = try await journal.read(scope).collectionEntry(named: name, category: category)
         let saved = try await journal.recordCollection(name, category: category, state: state, note: note,
                                                        replacing: previous, in: scope)
-        return ("Your report · \(saved.description)\nOfficial counts are unchanged.", nil, nil)
+        let player = AdviceLanguage.player
+        let undo = if let previous {
+            player.tools("To put the previous entry back, ask me to restore these details: %@", previous.description(names: names, copy: player))
+        } else {
+            player.tools("To take this entry back, ask me to remove this note.")
+        }
+        return ("Your report · \(saved.description)\nOfficial counts are unchanged.", nil, nil,
+                [player.tools("Saved · %@", saved.description(names: names, copy: player)),
+                 player.tools("Official counts are unchanged."), undo].joined(separator: "\n"))
     }
 }

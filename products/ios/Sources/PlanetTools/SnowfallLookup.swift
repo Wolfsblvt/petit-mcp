@@ -64,7 +64,7 @@ enum SnowfallLookup {
     static func run(_ name: String, _ args: [String: Value], reader: CatalogueReader,
                     journal: PlayGoalJournal, scope: PlayGoalScope, at now: Date = .now) async throws -> String {
         if journalTools.contains(where: { $0.name == name }) {
-            return try await useJournal(name, args, journal: journal, scope: scope, at: now)
+            return try await journalReply(name, args, journal: journal, scope: scope, at: now).text
         }
         func count(_ key: String) throws -> Int? {
             guard let value = args[key] else { return nil }
@@ -220,9 +220,15 @@ enum SnowfallLookup {
         return report
     }
 
-    private static func useJournal(_ name: String, _ args: [String: Value], journal: PlayGoalJournal,
-                                   scope: PlayGoalScope, at now: Date) async throws -> String {
+    static func journalReply(_ name: String, _ args: [String: Value], journal: PlayGoalJournal,
+                             scope: PlayGoalScope, at now: Date = .now) async throws -> (text: String, display: String) {
         guard scope.role != nil else { throw MCPError.invalidParams("Open the plan for the selected planet first.") }
+        let copy = AdviceLanguage.player
+        func display(_ report: SnowfallReport) -> String {
+            let date = report.instant.map(copy.stamp) ?? copy.tools("Observation time unknown")
+            return [report.neighbor, report.source.title(copy: copy) + " · " + date,
+                    report.evidence(copy: copy).joined(separator: " · ")].joined(separator: "\n")
+        }
         switch name {
         case record.name:
             guard args.keys.allSatisfy({ ["report", "replacing"].contains($0) }) else {
@@ -232,8 +238,11 @@ enum SnowfallLookup {
             let previous = try args["replacing"].map { try Self.report($0) }
             do { try await journal.saveSnowfall(report, replacing: previous, in: scope, now: now) }
             catch let error as SnowfallReportError { throw MCPError.invalidParams(error.localizedDescription) }
-            return "Saved Snowfall report \(report.id.uuidString) for \(report.neighbor).\n\(report.provenance)\n" +
+            let text = "Saved Snowfall report \(report.id.uuidString) for \(report.neighbor).\n\(report.provenance)\n" +
                 report.evidence.joined(separator: " · ")
+            let undo = previous.map { copy.tools("To take back the correction, ask me to put back this report: %@", display($0)) }
+                ?? copy.tools("Ask me to remove this report to take it back.")
+            return (text, [copy.tools("Snowfall report saved."), display(report), undo].joined(separator: "\n"))
         case reports.name:
             guard args.keys.allSatisfy({ ["neighbor", "report_id"].contains($0) }) else {
                 throw MCPError.invalidParams("Use a Neighbor name or an exact report UUID.")
@@ -242,21 +251,29 @@ enum SnowfallLookup {
             let id = try args["report_id"].map { try reportID($0) }
             let saved = try await journal.read(scope).snowfallReports
             let matches = saved.reversed().filter { (neighbor == nil || $0.neighbor == neighbor) && (id == nil || $0.id == id) }
-            guard !matches.isEmpty else { return "No saved Snowfall reports match in the selected planet." }
+            guard !matches.isEmpty else {
+                let message = "No saved Snowfall reports match in the selected planet."
+                return (message, copy.tools(message))
+            }
             let descriptions = matches.map {
                 "\($0.neighbor) · \($0.id.uuidString)\n\($0.provenance)\n" + $0.evidence.joined(separator: " · ")
             }.joined(separator: "\n\n")
-            guard id != nil, let match = matches.first else { return descriptions }
+            let displayed = matches.map(display).joined(separator: "\n\n")
+            guard id != nil, let match = matches.first else { return (descriptions, displayed) }
             let snapshot = try JSONEncoder().encode(match)
-            return descriptions + "\n\n" + String(decoding: snapshot, as: UTF8.self)
+            return (descriptions + "\n\n" + String(decoding: snapshot, as: UTF8.self), displayed)
         case forget.name:
             guard args.count == 1 else { throw MCPError.invalidParams("Give the exact Snowfall report UUID to forget.") }
             let id = try reportID(args["report_id"])
             let saved = try await journal.read(scope).snowfallReports
-            guard let report = saved.first(where: { $0.id == id }) else { return "That Snowfall report is already absent." }
+            guard let report = saved.first(where: { $0.id == id }) else {
+                let message = "That Snowfall report is already absent."
+                return (message, copy.tools(message))
+            }
             do { _ = try await journal.forgetSnowfall(report, in: scope) }
             catch let error as SnowfallReportError { throw MCPError.invalidParams(error.localizedDescription) }
-            return "Forgot Snowfall report \(id.uuidString) for \(report.neighbor)."
+            return ("Forgot Snowfall report \(id.uuidString) for \(report.neighbor).",
+                    copy.tools("Removed the Snowfall report. To add it again, ask me to save these details:") + "\n" + display(report))
         default: throw MCPError.invalidParams("Unknown Snowfall journal operation.")
         }
     }

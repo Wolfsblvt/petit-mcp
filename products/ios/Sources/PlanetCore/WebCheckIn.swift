@@ -24,6 +24,17 @@ public struct WebCheckInReading: Codable, Equatable, Sendable {
             "The website account has no planet ID here. Read again for current status. In-game tasks are separate."
     }
 
+    /// Word the observed account state for the screen without changing the saved or tool report.
+    public var playerReport: String {
+        let copy = AdviceLanguage.player
+        let source = copy.core(fromFile ? "Imported HoYoLAB web event" : "HoYoLAB web event")
+        let state = copy.core(checkedIn ? "Checked in at that reading." : "Not checked in at that reading.")
+        return [source + " · " + copy.stamp(observedAt), state,
+                copy.core("Rewards claimed: %@.", copy.number(daysClaimed)),
+                copy.core("This reading is for the website account. Check again for current status. In-game tasks are separate.")]
+            .joined(separator: "\n")
+    }
+
     public enum Failure: Error { case signIn, unavailable }
 
     /// Ask for only the status GET in the signed-in Card's isolated WebKit world.

@@ -73,7 +73,8 @@ enum MoveInLookup {
         return try MoveInGalaxy(name: name, observedAt: time(observed, now: now))
     }
 
-    static func record(_ args: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
+    static func record(_ args: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> (text: String, display: String) {
+        let copy = AdviceLanguage.player
         let now = Date.now
         let map = try galaxy(args["galaxy"], observed: args["galaxy"] == nil ? nil : args["observed_at"], now: now)
         var facts = args
@@ -82,12 +83,24 @@ enum MoveInLookup {
         guard map != nil || report != nil else { throw invalid }
         do { try await journal.recordMoveIn(report, galaxy: map, in: scope) }
         catch PlayGoalJournal.InputError.changedPlan {
-            return "A newer reading is saved. Check it before replacing it. Nothing changed."
+            let message = "A newer reading is saved. Check it before replacing it. Nothing changed."
+            return (message, copy.tools(message))
         }
         var lines = ["Saved on this device."]
-        if let map { lines.append("\(map.name) · \(map.observedAt.ISO8601Format())") }
-        if let report { lines.append("\(report.neighbor) · \(report.evidence)") }
-        return lines.joined(separator: "\n")
+        var display = [copy.tools("Move-in progress saved on this device.")]
+        if let map {
+            lines.append("\(map.name) · \(map.observedAt.ISO8601Format())")
+            display.append(copy.tools("Galaxy: %@ · %@", map.name, copy.stamp(map.observedAt)))
+        }
+        if let report {
+            lines.append("\(report.neighbor) · \(report.evidence)")
+            var facts = [report.neighbor, copy.stamp(report.observedAt)]
+            if let bond = report.bond { facts.append(copy.tools("Bond Level %@", copy.number(bond))) }
+            if let encounters = report.encounters { facts.append(copy.tools("Starsea encounters: %@", copy.number(encounters))) }
+            display.append(facts.joined(separator: " · "))
+        }
+        display.append(copy.tools("If a detail was wrong, tell me the corrected observation and when you saw it."))
+        return (lines.joined(separator: "\n"), display.joined(separator: "\n"))
     }
 
     static func compare(_ args: [String: Value], reader: CatalogueReader, readings: [PlanetReading],

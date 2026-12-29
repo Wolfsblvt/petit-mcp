@@ -17,7 +17,13 @@ enum OmnidexLookup {
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [:]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func save(_ args: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
+    static func display(_ report: OmnidexCount) -> String {
+        let copy = AdviceLanguage.player
+        return copy.tools("%@ · %@ of %@ · Your report · %@", CollectionVisit.playerCategory(report.track),
+                          copy.number(report.collected), copy.number(report.total), copy.stamp(report.observedAt))
+    }
+
+    static func save(_ args: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> (text: String, display: String) {
         guard args.keys.allSatisfy(["track", "collected", "total", "observed_at"].contains),
               case .string(let track) = args["track"], case .int(let count) = args["collected"],
               case .int(let total) = args["total"] else {
@@ -33,12 +39,15 @@ enum OmnidexLookup {
         let report = OmnidexCount(track: track, collected: count, total: total, observedAt: date)
         do {
             guard try await journal.recordOmnidexCount(report, in: scope) else {
-                return "Kept your newer \(track) report. Nothing changed."
+                return ("Kept your newer \(track) report. Nothing changed.",
+                        AdviceLanguage.player.tools("Kept your newer report for %@. Nothing changed.", CollectionVisit.playerCategory(track)))
             }
         } catch PlayGoalJournal.InputError.invalidCollectionNote {
             throw MCPError.invalidParams("Choose a listed track, a positive total and a count from zero to that total. Use a past or current date.")
         }
-        return "Saved · " + report.line + "\nOfficial readings take precedence for the same track."
+        return ("Saved · " + report.line + "\nOfficial readings take precedence for the same track.",
+                AdviceLanguage.player.tools("Saved · %@", display(report)) + "\n"
+                    + AdviceLanguage.player.tools("Official counts take precedence for the same track. Tell me the corrected count if this report was wrong."))
     }
 
     static let tool = Tool(name: "plan_omnidex_rewards", title: "Which Omnidex reward is closest?",

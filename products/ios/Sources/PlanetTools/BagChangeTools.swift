@@ -36,13 +36,13 @@ enum BagChangeTools {
         annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false))
 
     static func run(_ name: String, arguments: [String: Value], journal: PlayGoalJournal,
-                    scope: PlayGoalScope, reader: CatalogueReader) async throws -> String {
+                    scope: PlayGoalScope, reader: CatalogueReader) async throws -> (text: String, display: String) {
         guard case .string(let raw) = arguments["change_id"], let id = UUID(uuidString: raw) else {
             throw MCPError.invalidParams("Give the change_id as a UUID.")
         }
         if name == undo.name {
             guard arguments.count == 1 else { throw MCPError.invalidParams("Give only the change_id to take back.") }
-            return try await journal.undoBagChange(id, in: scope)
+            return try await journal.undoBagChangeReceipt(id, in: scope)
         }
         guard arguments.keys.allSatisfy(["change_id", "changes", "language"].contains),
               case .array(let rows) = arguments["changes"], (1...50).contains(rows.count) else {
@@ -58,7 +58,7 @@ enum BagChangeTools {
             }
             return BagChange(name: name, amount: direction == "used" ? -count : count)
         }
-        return try await journal.changeBag(changes, id: id, language: CatalogueLanguage.read(arguments["language"]),
-                                           reader: reader, in: scope)
+        return try await journal.changeBagReceipt(changes, id: id, language: CatalogueLanguage.read(arguments["language"]),
+                                                  reader: reader, in: scope)
     }
 }
