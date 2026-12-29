@@ -91,6 +91,7 @@ struct PlanetJournalView: View {
         case sprout(planet: FirstMoveView.Planet? = nil, focusDraft: Bool)
         case reading(FirstMoveView.Planet)
         case readingStatus
+        case about
         case sharedScreenshots
         case place(PlayGoalScope, String, String)
     }
@@ -628,6 +629,8 @@ struct PlanetJournalView: View {
                     .disabled(loading || clearingSignIn)
                 Button("Clear game website sign-ins", role: .destructive) { confirmingSignOut = true }
                     .disabled(clearingSignIn)
+                Button("About Dear Little Planet") { orbitDestination = .about }
+                    .accessibilityIdentifier("open-about")
         } label: {
             if compact {
                 Group {
@@ -1156,6 +1159,8 @@ struct PlanetJournalView: View {
                 .onAppear { recentPlanet = planet }
         case .readingStatus:
             readingStatus(planets: planets)
+        case .about:
+            JournalAboutView()
         case .sharedScreenshots:
             sharedScreenshotList(planets: planets)
         case .place(let scope, let name, let place):
