@@ -3158,17 +3158,6 @@
         }
       }
     },
-    "API chat": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "API-Chat"
-          }
-        }
-      }
-    },
     "About Dear Little Planet": {
       "extractionState": "manual",
       "localizations": {
@@ -8631,17 +8620,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wähle Planet %1$@ auf %2$@ aus, um diesen Plan zu öffnen."
-          }
-        }
-      }
-    },
-    "Choose provider": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anbieter auswählen"
           }
         }
       }
@@ -43932,17 +43910,6 @@
         }
       }
     },
-    "Apple Intelligence · On this device": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apple Intelligence · Auf diesem Gerät"
-          }
-        }
-      }
-    },
     "This page is kept on this device, and other players can’t see it. Sprout, the helper under Ask, can read it to answer your questions, also through an online model if you connect one. Turn this on to keep the page from Sprout.": {
       "extractionState": "manual",
       "localizations": {
@@ -44632,6 +44599,435 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mag %@"
+          }
+        }
+      }
+    },
+    "This device · Apple Intelligence": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Gerät · Apple Intelligence"
+          }
+        }
+      }
+    },
+    "Apple’s servers · Private Cloud Compute": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apples Server · Private Cloud Compute"
+          }
+        }
+      }
+    },
+    "Your own key · OpenAI": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eigener Schlüssel · OpenAI"
+          }
+        }
+      }
+    },
+    "Your own key · Claude": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eigener Schlüssel · Claude"
+          }
+        }
+      }
+    },
+    "OpenAI or Claude": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI oder Claude"
+          }
+        }
+      }
+    },
+    "Your own key · OpenAI or Claude": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eigener Schlüssel · OpenAI oder Claude"
+          }
+        }
+      }
+    },
+    "Answered on this device by Apple Intelligence": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem Gerät beantwortet von Apple Intelligence"
+          }
+        }
+      }
+    },
+    "Answered on Apple’s servers by Private Cloud Compute": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf Apples Servern beantwortet von Private Cloud Compute"
+          }
+        }
+      }
+    },
+    "Ask Sprout or write a note": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprout fragen oder Notiz schreiben"
+          }
+        }
+      }
+    },
+    "Sprout looks things up herself here, on this device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier schlägt Sprout selbst nach, auf diesem Gerät."
+          }
+        }
+      }
+    },
+    "I can’t answer that one by myself. Your question is still in the field.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das kann ich allein nicht beantworten. Deine Frage steht noch im Feld."
+          }
+        }
+      }
+    },
+    "What can I catch right now?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was kann ich jetzt fangen?"
+          }
+        }
+      }
+    },
+    "What do I need for …": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was brauche ich für …"
+          }
+        }
+      }
+    },
+    "How much do I get for …": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie viel bekomme ich für …"
+          }
+        }
+      }
+    },
+    "What should I give …": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was schenke ich …"
+          }
+        }
+      }
+    },
+    "Who can read my journal?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wer kann mein Tagebuch lesen?"
+          }
+        }
+      }
+    },
+    "Hi. I’m Sprout.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hallo. Ich bin Sprout."
+          }
+        }
+      }
+    },
+    "I’m a spirit, and I come along on your planet. Know what to ask? Lovely. If not, I’ve got a few.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich bin ein Geist und begleite dich auf deinem Planeten. Du hast schon eine Frage? Schön. Sonst hab ich ein paar dabei."
+          }
+        }
+      }
+    },
+    "Sprout answers this herself.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprout beantwortet das selbst."
+          }
+        }
+      }
+    },
+    "Puts the beginning in the field for you to finish.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setzt den Anfang ins Feld, damit du die Frage zu Ende schreibst."
+          }
+        }
+      }
+    },
+    "What is sent": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was gesendet wird"
+          }
+        }
+      }
+    },
+    "Your journal is kept on this device, and other players can’t see it. Sprout can read your pages to answer you, except the ones marked “Just for you”.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Tagebuch bleibt auf diesem Gerät, andere Spieler sehen es nicht. Sprout kann deine Seiten für Antworten lesen, außer denen mit „Nur für dich“."
+          }
+        }
+      }
+    },
+    "When Sprout answers on this device": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn Sprout auf diesem Gerät antwortet"
+          }
+        }
+      }
+    },
+    "Apple Intelligence runs on this device, and your messages with it stay in this chat. The answers Sprout looks up herself are worked out here too.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence läuft auf diesem Gerät, und deine Nachrichten bleiben in diesem Chat. Auch was Sprout selbst nachschlägt, entsteht hier."
+          }
+        }
+      }
+    },
+    "When you choose an online model": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn du ein Online-Modell wählst"
+          }
+        }
+      }
+    },
+    "Apple’s servers, OpenAI or Claude only receive a conversation you start with them. Each one lists what it receives before you start.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apples Server, OpenAI oder Claude erhalten nur ein Gespräch, das du mit ihnen beginnst. Vor dem Start steht dort jeweils, was sie erhalten."
+          }
+        }
+      }
+    },
+    "Look up “%@” in the recipe guide": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ im Rezeptführer nachschlagen"
+          }
+        }
+      }
+    },
+    "Look up “%@” in the Neighbor gift guide": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ bei den Geschenken für Nachbarn nachschlagen"
+          }
+        }
+      }
+    },
+    "I’m Sprout. I’m a spirit, and I come along on your planet. By myself I can look up a dish, a price, what’s out to catch and what to do first. For anything else I need a model to think with.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich bin Sprout. Ich bin ein Geist und begleite dich auf deinem Planeten. Allein kann ich ein Gericht nachschlagen, einen Preis, was sich gerade fangen lässt und womit du anfängst. Für alles andere brauche ich ein Modell zum Nachdenken."
+          }
+        }
+      }
+    },
+    "Your journal is kept on this device, and other players can’t see it. I can read your pages to answer you, except the ones marked “Just for you”. A question only goes to an online model if you pick Apple’s servers, OpenAI or Claude yourself.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Tagebuch bleibt auf diesem Gerät, andere Spieler sehen es nicht. Ich kann deine Seiten für Antworten lesen, außer denen mit „Nur für dich“. An ein Online-Modell geht eine Frage nur, wenn du selbst Apples Server, OpenAI oder Claude wählst."
+          }
+        }
+      }
+    },
+    "The gift guide knows what Neighbors like.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei den Geschenken für Nachbarn steht, wer was mag."
+          }
+        }
+      }
+    },
+    "Today’s prices are in the Market. I can’t open it from here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Preise von heute stehen im Markt. Von hier aus kann ich ihn nicht öffnen."
+          }
+        }
+      }
+    },
+    "Today’s prices are in the Market.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Preise von heute stehen im Markt."
+          }
+        }
+      }
+    },
+    "I looked that up myself.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das habe ich selbst nachgeschlagen."
+          }
+        }
+      }
+    },
+    "I didn’t get to look that up. Dishes are in the recipe guide.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Nachschlagen bin ich nicht gekommen. Gerichte stehen im Rezeptführer."
+          }
+        }
+      }
+    },
+    "I can’t tell what’s out right now, and I won’t guess. The catch guide can, once it knows the hour in your game.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich weiß gerade nicht, was unterwegs ist, und raten mag ich nicht. Der Fangratgeber weiß es, sobald er die Stunde im Spiel kennt."
+          }
+        }
+      }
+    },
+    "I didn’t get to look that price up.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Nachschlagen des Preises bin ich nicht gekommen."
+          }
+        }
+      }
+    },
+    "I didn’t get to read your plan.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Lesen deines Plans bin ich nicht gekommen."
+          }
+        }
+      }
+    },
+    "Looking it up…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich schlage nach …"
           }
         }
       }

@@ -141,6 +141,8 @@ struct JournalChatCapture: View {
     @Binding var words: String
     @Binding var busy: Bool
     let sendTitle: String
+    /// True where Sprout answers an everyday question herself, so a question can be sent without a model.
+    var answersAlone = false
     let send: () -> Void
     let appendExchange: (JournalMessage, JournalMessage, Int?) -> Void
     @State private var writing: Bool?
@@ -234,7 +236,7 @@ struct JournalChatCapture: View {
     }
 
     @ViewBuilder private var actions: some View {
-        if selected == nil && catalogue != nil {
+        if selected == nil && (catalogue != nil || answersAlone) {
             Button(MemoryBook.requestsMemory(words) ? String(localized: "Send and save") : sendTitle) {
                 if MemoryBook.requestsMemory(words) { remember(fromChat: true) }
                 else { send() }
@@ -251,7 +253,7 @@ struct JournalChatCapture: View {
             #endif
         }
         PhotosPicker("Picture", selection: $selected, matching: .images, preferredItemEncoding: .current)
-        if (catalogue == nil || !MemoryBook.requestsMemory(words)) && !MemoryBook.declinesMemory(words) {
+        if ((catalogue == nil && !answersAlone) || !MemoryBook.requestsMemory(words)) && !MemoryBook.declinesMemory(words) {
             Button(busy ? String(localized: "Saving…") : String(localized: "Remember this")) { remember() }
                 .disabled(loading || selected != loaded || (empty && photo == nil))
         }

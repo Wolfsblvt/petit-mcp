@@ -20,13 +20,22 @@ enum SproutEntry: String, CaseIterable, Identifiable {
 
     static let preferenceKey = "sproutHomeProvider"
     var id: String { rawValue }
-    var menuTitle: String { self == .device ? String(localized: "On device") : rawValue }
+
+    /// Where the question goes, then the provider's own name. The raw values stay as the saved choice.
+    var menuTitle: String {
+        switch self {
+        case .device: String(localized: "This device · Apple Intelligence")
+        case .appleCloud: String(localized: "Apple’s servers · Private Cloud Compute")
+        case .openAI: String(localized: "Your own key · OpenAI")
+        case .claude: String(localized: "Your own key · Claude")
+        }
+    }
 
     var title: String {
         switch self {
         case .device: String(localized: "Ask Sprout")
         case .appleCloud: rawValue
-        case .openAI, .claude: String(localized: "API chat")
+        case .openAI, .claude: String(localized: "OpenAI or Claude")
         }
     }
 }
@@ -36,7 +45,7 @@ private struct SproutProviderMenu: View {
     let choices: [SproutEntry]
 
     var body: some View {
-        Menu("Choose provider") {
+        Menu("Who answers") {
             ForEach(choices) { provider in
                 Button(provider.menuTitle) { selection = provider }
             }
@@ -62,6 +71,7 @@ struct PlanetChat: View {
     @State private var showingAnswer = false
     @State private var alternateEntry: SproutEntry?
     @State private var showingAPI = false
+    @State private var showingCloud = false
     @State private var connectedCards: [PlanetReading]?
     @State private var cardStatus: String?
     @Environment(\.scenePhase) private var phase
@@ -72,6 +82,14 @@ struct PlanetChat: View {
     private var cardCheck: BackgroundReadings.ForegroundCheckKey? {
         guard phase == .active, !sample, selectedEntry == .device else { return nil }
         return .init(scope: scope, revision: foregroundCardRevision)
+    }
+
+    /// Apple's servers can answer from iOS 27, in a build that knows them.
+    private var cloudOffered: Bool {
+        #if canImport(FoundationModels) && compiler(>=6.4)
+        if #available(iOS 27, *) { return true }
+        #endif
+        return false
     }
 
     private func applyConnectedCards(_ readings: [PlanetReading]) {
@@ -111,6 +129,14 @@ struct PlanetChat: View {
         return String(localized: "Using \(source), what should I sell \(whereToSell)? Compare \(harvest.harvestSummary).\(preference)", locale: PlayerLanguage.locale)
     }
 
+    /// Ask where no model can run: Sprout's hello, the questions that stand ready and her own answers.
+    private func answeringAlone(_ reason: String) -> some View {
+        SproutOwnChat(scope: scope, cards: currentCards, goals: goals, sample: sample, reason: reason,
+                      opening: openingQuestion) {
+            offlineAnswer
+        }
+    }
+
     private func unavailable(_ reason: String) -> some View {
         List {
             if !openingQuestion.isEmpty {
@@ -136,12 +162,13 @@ struct PlanetChat: View {
             if #available(iOS 26, *) {
                 ApplePlanetChat(scope: scope, cards: currentCards, goals: goals, sample: sample, provider: .device,
                                 offlineAnswer: offlineAnswer, savedGoal: savedGoal, clue: clue,
-                                focusDraftOnOpen: focusDraftOnOpen, draft: openingQuestion)
+                                focusDraftOnOpen: focusDraftOnOpen, cameWithQuestion: !openingQuestion.isEmpty,
+                                draft: openingQuestion)
             } else {
-                unavailable(String(localized: "On-device chat requires iOS 26 or later and Apple Intelligence. Planet questions work offline on this device."))
+                answeringAlone(String(localized: "On-device chat requires iOS 26 or later and Apple Intelligence. Planet questions work offline on this device."))
             }
             #else
-            unavailable(String(localized: "Build with the Foundation Models SDK to use Apple Intelligence. Planet questions are available in this build."))
+            answeringAlone(String(localized: "Build with the Foundation Models SDK to use Apple Intelligence. Planet questions are available in this build."))
             #endif
         case .openAI, .claude:
             APIChatSetup(scope: scope, cards: currentCards.map(\.withoutProfileNames), goals: goals, sample: sample,
@@ -194,7 +221,14 @@ struct PlanetChat: View {
                 }
                 if !sample { Button("Reminders") { showingReminderChat = true } }
                 if selectedEntry == .device {
-                    Button("API chat") { showingAPI = true }
+                    // The conversation on this device stays underneath either choice.
+                    Menu("Who answers") {
+                        Button { } label: { Label(SproutEntry.device.menuTitle, systemImage: "checkmark") }
+                        if cloudOffered {
+                            Button(SproutEntry.appleCloud.menuTitle) { showingCloud = true }
+                        }
+                        Button("Your own key · OpenAI or Claude") { showingAPI = true }
+                    }
                 } else if selectedEntry != .appleCloud {
                     // The API setup already has its own OpenAI / Claude picker.
                     SproutProviderMenu(selection: $alternateEntry, choices: [.device, .appleCloud])
@@ -228,10 +262,17 @@ struct PlanetChat: View {
                 }
             }
         }
+        #if canImport(FoundationModels) && compiler(>=6.4)
+        .navigationDestination(isPresented: $showingCloud) {
+            if #available(iOS 27, *) {
+                CloudConversation(scope: scope, cards: currentCards.map(\.withoutProfileNames), goals: goals, sample: sample)
+            }
+        }
+        #endif
         .sheet(isPresented: $showingAPI) {
             NavigationStack {
                 APIChatSetup(scope: scope, cards: currentCards.map(\.withoutProfileNames), goals: goals, sample: sample)
-                    .navigationTitle("API chat").navigationBarTitleDisplayMode(.inline)
+                    .navigationTitle("OpenAI or Claude").navigationBarTitleDisplayMode(.inline)
                     .toolbar { Button("Done") { showingAPI = false } }
             }
         }
@@ -328,6 +369,8 @@ struct JournalMessage: Identifiable {
     var permitsJournalSave = true
     var localReminder = false
     var playerText: String?
+    /// Where an answer Sprout gave without a model leads.
+    var place: SproutPlace?
 
     var displayText: String {
         if let playerText { return playerText }
@@ -398,6 +441,14 @@ struct JournalMessage: Identifiable {
         return readings.flatMap(\.displayCards).filter { seen.insert($0).inserted }
     }
 
+    /// The guide this message already leads to by name. Its plain link is not repeated.
+    var placeAsCardAction: [AnswerCard.Action] {
+        switch place {
+        case .recipe?: [.openRecipes]
+        default: []
+        }
+    }
+
     /// A saved page keeps the looked-up answer with the words about it.
     var noteForJournal: String {
         ([text] + answerCards.map { $0.plainText(date: AnswerCardView.readable) })
@@ -416,10 +467,16 @@ struct JournalMessageRow: View {
     let cards: [PlanetReading]
     let goals: PlayGoalJournal
     let sample: Bool
+    /// True on the Ask page, where the words stand on the journal's ground. The controls keep the system's tint,
+    /// because the sheets of a message hang inside it and would take a tint with them.
+    var onPaper = false
+
+    private var ink: Color { onPaper && GuideLook.ask ? GuidePagePalette.ink : .primary }
+    private var quietInk: Color { onPaper && GuideLook.ask ? GuidePagePalette.quiet : .secondary }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(message.displaySpeaker).font(.caption).foregroundStyle(.secondary)
+            Text(message.displaySpeaker).font(.caption).foregroundStyle(quietInk)
             if !message.priceChecks.isEmpty {
                 JournalPriceAdvice(checks: message.priceChecks, catalogue: catalogue, sample: sample,
                                    scope: scope, readings: cards, goals: goals)
@@ -435,12 +492,16 @@ struct JournalMessageRow: View {
                         showsActions: !guidesOnly)
                 .disabled(busy)
             if !message.displayText.isEmpty {
-                Text(message.displayText).textSelection(.enabled)
+                Text(message.displayText).foregroundStyle(ink).textSelection(.enabled)
             } else if message.picturePreview == nil && (message.originalPicture != nil || message.savedPageID != nil) {
                 Text("Picture")
             }
             if message.localReminder && message.speaker == "Sprout" {
                 NavigationLink("Open Reminders") { CalendarRemindersView() }.disabled(busy)
+            }
+            if let place = message.place {
+                SproutPlaceLink(place: place, scope: scope, cards: cards, goals: goals, sample: sample)
+                    .disabled(busy)
             }
             if !sample && !guidesOnly && message.speaker != "Journal", let pageID = message.savedPageID ?? savedFromMessage {
                 RecalledPages(scope: scope, ids: [pageID]).disabled(busy)
@@ -449,7 +510,9 @@ struct JournalMessageRow: View {
                     .disabled(busy)
             }
             if !message.readings.isEmpty {
-                if message.speaker != "Journal" {
+                // Evidence that only repeats the words above it is left out.
+                if message.speaker != "Journal",
+                   message.displayText != message.readings.map(\.displayText).joined(separator: "\n") {
                     DisclosureGroup("Journal evidence") {
                         ForEach(message.readings, id: \.self) { Text($0.displayText).font(.footnote).textSelection(.enabled) }
                     }
@@ -494,7 +557,8 @@ struct JournalMessageRow: View {
                                        observations: message.observations, goalLinks: message.goalLinks,
                                        matchingBags: message.matchingBags,
                                        journalPageLinks: message.journalPageLinks,
-                                       onCard: AnswerCards.offered(message.answerCards, scope: scope, sample: sample))
+                                       onCard: AnswerCards.offered(message.answerCards, scope: scope, sample: sample)
+                                           + message.placeAsCardAction)
                         .disabled(busy)
                 }
             }
@@ -1130,7 +1194,7 @@ private struct AppleChatProvider {
     let unavailable: () -> String?
     let makeSession: ([any FoundationModels.Tool], String, Transcript?) -> LanguageModelSession
 
-    static let device = Self(name: String(localized: "Apple Intelligence · On this device"), isCloud: false, unavailable: {
+    static let device = Self(name: String(localized: "Answered on this device by Apple Intelligence"), isCloud: false, unavailable: {
         switch SystemLanguageModel.default.availability {
         case .unavailable(.deviceNotEligible): return String(localized: "This device doesn’t support Apple Intelligence. You can still use Planet questions.")
         case .unavailable(.appleIntelligenceNotEnabled): return String(localized: "Turn on Apple Intelligence in Settings to chat on this device.")
@@ -1146,7 +1210,7 @@ private struct AppleChatProvider {
     #if compiler(>=6.4)
     @available(iOS 27, *)
     static func cloud(_ model: PrivateCloudComputeLanguageModel) -> Self {
-        Self(name: "Apple · Private Cloud Compute", isCloud: true, unavailable: {
+        Self(name: String(localized: "Answered on Apple’s servers by Private Cloud Compute"), isCloud: true, unavailable: {
             let limit = String(localized: "You’ve reached Apple’s daily cloud limit. Try another provider or come back later.")
             #if targetEnvironment(simulator)
             if ProcessInfo.processInfo.environment["JOURNAL_TEST_CLOUD_LIMIT"] == "1" { return limit }
@@ -1248,9 +1312,15 @@ private struct ApplePlanetChat: View {
     var savedGoal: PlayGoal?
     var clue: CollectionSearch?
     var focusDraftOnOpen = false
+    /// The chat was opened from a goal, a note, a visit or a harvest, with its question already written.
+    var cameWithQuestion = false
     @FocusState private var draftFocused: Bool
     @Environment(\.gameNames) private var gameNames
     @State private var openedDraft = false
+    /// Opened for Sprout's own answers while no model chat is connected.
+    @State private var ownSession: LocalPlanetSession?
+    @State private var aloneNotice: String?
+    @State private var showingSentList = false
     @State private var connection: LocalPlanetSession?
     @State private var catalogue: LocalPlanetSession.Catalogue?
     @State private var connectionCards: [PlanetReading] = []
@@ -1271,6 +1341,11 @@ private struct ApplePlanetChat: View {
 
     private typealias Message = JournalMessage
     private var canKeepJournalPage: Bool { !guidesOnly && !sample && !provider.isCloud }
+    /// On this device Sprout answers an everyday question herself when no model does.
+    /// A cloud conversation gets no such answer, because its messages go to the provider.
+    private var answersAlone: Bool { !provider.isCloud && !guidesOnly }
+    private var showsComposer: Bool { catalogue != nil || canKeepJournalPage || answersAlone }
+    private var desk: SproutOwnDesk { .init(scope: scope, cards: cards, goals: goals, sample: sample) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -1278,7 +1353,7 @@ private struct ApplePlanetChat: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         messageHistory
-                        if textSize.isAccessibilitySize && (catalogue != nil || canKeepJournalPage) {
+                        if textSize.isAccessibilitySize && showsComposer {
                             Divider()
                             composer
                         }
@@ -1288,23 +1363,18 @@ private struct ApplePlanetChat: View {
                     if let latest { scroll.scrollTo(latest, anchor: .bottom) }
                 }
             }
-            if !textSize.isAccessibilitySize && (catalogue != nil || canKeepJournalPage) {
+            if !textSize.isAccessibilitySize && showsComposer {
                 Divider()
                 composer.padding()
             }
         }
-        #if compiler(>=6.4)
-        .toolbar {
-            if #available(iOS 27, *), !provider.isCloud {
-                ToolbarItem(placement: .bottomBar) {
-                    NavigationLink("Private Cloud Compute") {
-                        CloudConversation(scope: scope, cards: cards.map(\.withoutProfileNames), goals: goals, sample: sample)
-                    }
-                    .disabled(response != nil)
-                }
+        .sproutAskGround()
+        // Attached to the page and not to a line of it, so the list keeps the system's colours.
+        .sheet(isPresented: $showingSentList) {
+            NavigationStack {
+                SproutSentList().toolbar { Button("Done") { showingSentList = false } }
             }
         }
-        #endif
         .task(id: attempt) { await connect() }
         .onChange(of: catalogue != nil) { _, available in
             guard available, focusDraftOnOpen, !openedDraft else { return }
@@ -1314,56 +1384,85 @@ private struct ApplePlanetChat: View {
         .onDisappear {
             response?.cancel()
             if let connection { Task { await connection.close() } }
+            if let ownSession { Task { await ownSession.close() } }
             connection = nil
             catalogue = nil
+            ownSession = nil
         }
     }
 
     private var messageHistory: some View {
         LazyVStack(alignment: .leading, spacing: 16) {
+            if messages.isEmpty, answersAlone, let offlineAnswer {
+                // A question that came with the page is already in the field. The everyday ones step aside.
+                SproutHello(starters: cameWithQuestion ? [] : SproutStarter.everyday, choose: choose) {
+                    offlineAnswer.buttonStyle(SproutRowButtonStyle())
+                }
+                .disabled(response != nil)
+            }
             ForEach(messages) { message in
                 JournalMessageRow(message: message, catalogue: catalogue, busy: response != nil,
-                                  guidesOnly: guidesOnly, scope: scope, cards: cards, goals: goals, sample: sample)
+                                  guidesOnly: guidesOnly, scope: scope, cards: cards, goals: goals, sample: sample,
+                                  onPaper: true)
             }
-            if catalogue == nil && !canKeepJournalPage && !draft.isEmpty {
-                Text("Unsent question").font(.caption).foregroundStyle(.secondary)
-                Text(draft).textSelection(.enabled)
-            }
-            if let notice { Text(notice).foregroundStyle(.secondary) }
-            if let offlineAnswer, transcript == nil, !deviceStarted, response == nil {
-                if let savedGoal {
-                    Text("Your first question includes the latest journal entry for “\(savedGoal.title)” on this device.")
-                        .font(.footnote)
-                } else if let clue {
-                    Text("Your first question includes up to \(LocalPlanetSession.collectionPageSize) current notes matching “\(clue.query)” on this planet, even if you edit the question.")
-                        .font(.footnote)
+            // None of these lines presents a sheet, so they can take the journal's ink.
+            Group {
+                if catalogue == nil && !showsComposer && !draft.isEmpty {
+                    Text("Unsent question").font(.caption).foregroundStyle(.secondary)
+                    Text(draft).textSelection(.enabled)
                 }
-                offlineAnswer.buttonStyle(.bordered)
-                Text("The offline answer uses your journal. It leaves the chat draft unsent.")
-                    .font(.footnote).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if let notice { Text(notice).foregroundStyle(.secondary) }
+                if let aloneNotice { Text(aloneNotice).foregroundStyle(.secondary) }
+                if let offlineAnswer, transcript == nil, !deviceStarted, response == nil {
+                    if let savedGoal {
+                        Text("Your first question includes the latest journal entry for “\(savedGoal.title)” on this device.")
+                            .font(.footnote)
+                    } else if let clue {
+                        Text("Your first question includes up to \(LocalPlanetSession.collectionPageSize) current notes matching “\(clue.query)” on this planet, even if you edit the question.")
+                            .font(.footnote)
+                    }
+                    // On an empty page the offline answer is the first of Sprout's ready questions.
+                    if !messages.isEmpty || !answersAlone { offlineAnswer.buttonStyle(.bordered) }
+                    if cameWithQuestion || !messages.isEmpty || !answersAlone {
+                        Text("The offline answer uses your journal. It leaves the chat draft unsent.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                if catalogue == nil && notice != nil { Button("Check availability again") { attempt += 1 } }
+                if catalogue == nil && notice == nil { ProgressView("Opening chat…") }
+                if response != nil { ProgressView("Reading your question…") }
             }
-            if catalogue == nil && notice != nil { Button("Check availability again") { attempt += 1 } }
-            if catalogue == nil && notice == nil { ProgressView("Opening chat…") }
-            if response != nil { ProgressView("Reading your question…") }
+            .sproutAskInk()
         }
     }
 
+    /// No model is here to answer. The field still takes a question for Sprout, and a note where a page can be kept.
+    private var modelMissing: Bool { catalogue == nil && notice != nil }
+
     private var draftPrompt: String {
-        if catalogue == nil { return String(localized: "Write a journal note") }
+        if catalogue == nil {
+            guard answersAlone else { return String(localized: "Write a journal note") }
+            return canKeepJournalPage ? String(localized: "Ask Sprout or write a note") : String(localized: "Ask Sprout")
+        }
         return guidesOnly ? String(localized: "Ask about a public guide") : String(localized: "Ask about this planet")
+    }
+
+    /// Who answers and where the question goes, in one line.
+    private var whereItGoes: String {
+        if answersAlone && modelMissing {
+            return String(localized: "Sprout looks things up herself here, on this device.")
+        }
+        return guidesOnly ? String(localized: "\(provider.name) · Public guides only") : provider.name
     }
 
     // At large sizes this scrolls with the conversation, leaving space to reach every action.
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(guidesOnly ? String(localized: "\(provider.name) · Public guides only") : provider.name).font(.caption).foregroundStyle(.secondary)
-            if catalogue != nil {
-                Text("Catalogue lookups send the recipe or Neighbor name or slug to Miracle Parade. Web rewards use HoYoLAB’s public calendar without sending your count to HoYoLAB.").font(.caption).foregroundStyle(.secondary)
-            }
+            SproutWhereItGoes(line: whereItGoes, showingList: $showingSentList)
             if needsFreshQuestion {
                 Text("This conversation is too long for the model. Earlier messages stay visible. Check any completed changes above, then ask a shorter question that stands on its own.")
-                    .font(.footnote)
+                    .font(.footnote).sproutAskInk()
             }
             TextField(draftPrompt, text: $draft, axis: .vertical)
                 .accessibilityLabel(draftPrompt)
@@ -1374,7 +1473,8 @@ private struct ApplePlanetChat: View {
             if let response { Button("Stop response") { response.cancel() } }
             else if canKeepJournalPage {
                 JournalChatCapture(scope: scope, catalogue: catalogue, words: $draft, busy: $captureBusy,
-                                   sendTitle: needsFreshQuestion ? String(localized: "Send as new question") : String(localized: "Send"), send: send) { question, answer, revision in
+                                   sendTitle: needsFreshQuestion ? String(localized: "Send as new question") : String(localized: "Send"),
+                                   answersAlone: answersAlone, send: send) { question, answer, revision in
                     if let revision {
                         if let previous = memoryRevision, revision != previous.opened {
                             contextStart = messages.count
@@ -1670,14 +1770,80 @@ private struct ApplePlanetChat: View {
                 }
                 return
             }
-            if draft.isEmpty { draft = prompt }
-            notice = ranOut
+            let failure = ranOut
                 ? String(localized: "This question didn’t fit on this device. Your draft is still here. Try asking about one part.")
                 : responseFailure(error)
+            // An everyday question gets Sprout's own answer in place of the apology.
+            if await fallBack(on: prompt) { return }
+            if draft.isEmpty { draft = prompt }
+            notice = failure
         }
     }
 
     private enum DeviceChatLimit: Error { case question }
+
+    @MainActor
+    private func sessionForOwnAnswers() async -> LocalPlanetSession? {
+        if let connection { return connection }
+        if ownSession == nil { ownSession = try? await desk.open() }
+        return ownSession
+    }
+
+    /// The model stopped or failed without an answer. Sprout answers the question herself, or leads to the page
+    /// that can. True when the question is answered. Otherwise it belongs back in the field.
+    @MainActor
+    private func fallBack(on prompt: String) async -> Bool {
+        guard answersAlone,
+              let signpost = SproutSignpost(prompt, playerLanguage: PlayerLanguage.identifier) else { return false }
+        // After a stop nothing more is looked up. The fixed answers and the places need no lookup.
+        let session = Task.isCancelled ? nil : await sessionForOwnAnswers()
+        let outcome = await desk.answer(signpost, session: session)
+        messages.append(outcome.message)
+        return outcome.answered
+    }
+
+    /// No model takes this question. Sprout answers what she can look up herself.
+    @MainActor
+    private func askAlone(_ prompt: String) {
+        guard let signpost = SproutSignpost(prompt, playerLanguage: PlayerLanguage.identifier) else {
+            // The words lead nowhere the app knows. They stay in the field.
+            aloneNotice = String(localized: "I can’t answer that one by myself. Your question is still in the field.")
+            return
+        }
+        answerAlone(prompt, signpost)
+    }
+
+    @MainActor
+    private func answerAlone(_ question: String, _ signpost: SproutSignpost) {
+        guard response == nil else { return }
+        aloneNotice = nil
+        if draft.trimmingCharacters(in: .whitespacesAndNewlines) == question { draft = "" }
+        messages.append(Message(speaker: "You", text: question, permitsJournalSave: false))
+        response = Task { @MainActor in
+            defer { response = nil }
+            let session = await sessionForOwnAnswers()
+            let outcome = await desk.answer(signpost, session: session)
+            guard !Task.isCancelled else {
+                if draft.isEmpty { draft = question }
+                return
+            }
+            messages.append(outcome.message)
+            // Led to a place without an answer: the question goes back into the field.
+            if !outcome.answered, draft.isEmpty { draft = question }
+        }
+    }
+
+    /// A ready question was tapped. Sprout answers hers at once, and a beginning goes into the field.
+    @MainActor
+    private func choose(_ starter: SproutStarter) {
+        switch starter.tap {
+        case .begin:
+            draft = starter.beginning
+            draftFocused = true
+        case .ask(let signpost):
+            answerAlone(starter.words, signpost)
+        }
+    }
 
     @MainActor
     private func send() {
@@ -1693,8 +1859,16 @@ private struct ApplePlanetChat: View {
             }
             return
         }
-        guard catalogue != nil else { return }
-        if let reason = provider.unavailable() { notice = reason; return }
+        guard catalogue != nil else {
+            if answersAlone { askAlone(prompt) }
+            return
+        }
+        if let reason = provider.unavailable() {
+            notice = reason
+            if answersAlone { askAlone(prompt) }
+            return
+        }
+        aloneNotice = nil
         if needsFreshQuestion {
             // Keep the entire visible conversation. The selector and answer must restart together.
             messages.append(Message(speaker: "Journal", text: String(localized: "New question · Earlier messages stay here for reference.")))

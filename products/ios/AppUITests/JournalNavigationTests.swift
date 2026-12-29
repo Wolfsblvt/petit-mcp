@@ -5285,7 +5285,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(app.buttons["Stop response"].exists)
         #if compiler(>=6.4)
         if #available(iOS 27, *) {
-            app.buttons["Private Cloud Compute"].tap()
+            chooseWhoAnswers("Apple’s servers · Private Cloud Compute", in: app)
             let include = app.switches["Include this journal"]
             XCTAssertTrue(include.waitForExistence(timeout: 5))
             XCTAssertEqual(include.value as? String, "0")
@@ -7302,6 +7302,109 @@ final class JournalNavigationTests: XCTestCase {
         return app
     }
 
+    /// Ask's bottom bar names who answers. The conversation on this device stays underneath either other choice.
+    private func chooseWhoAnswers(_ choice: String, in app: XCUIApplication) {
+        let menu = app.buttons["Who answers"].firstMatch
+        guard menu.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        menu.tap()
+        let item = app.buttons[choice].firstMatch
+        guard item.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        item.tap()
+    }
+
+    private struct SproutPageWords {
+        var askSprout = "Ask Sprout"
+        var hello = "Hi. I’m Sprout."
+        var whoReads = "Who can read my journal?"
+        var keptHere = "kept on this device"
+        var alone = "Sprout looks things up herself here, on this device."
+        var giftQuestion = "What does Glenn like?"
+        var giftLink = "Look up “Glenn” in the Neighbor gift guide"
+        var send = "Send"
+        var done = "Done"
+
+        static let german = SproutPageWords(
+            askSprout: "Sprout fragen", hello: "Hallo. Ich bin Sprout.", whoReads: "Wer kann mein Tagebuch lesen?",
+            keptHere: "bleibt auf diesem Gerät", alone: "Hier schlägt Sprout selbst nach, auf diesem Gerät.",
+            giftQuestion: "Was mag Glenn?", giftLink: "„Glenn“ bei den Geschenken für Nachbarn nachschlagen",
+            send: "Senden", done: "Fertig")
+    }
+
+    /// Ask on its first open, a tapped question and a typed one that no model answers, each kept as a picture.
+    @MainActor private func photographSproutsHello(_ label: String, language: String, locale: String,
+                                                   appearance: XCUIDevice.Appearance = .light,
+                                                   words: SproutPageWords = .init()) {
+        continueAfterFailure = false
+        executionTimeAllowance = 300
+        addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
+        XCUIDevice.shared.appearance = appearance
+        let app = isolatedPhoneApp()
+        app.launchArguments += ["-sproutHomeProvider", "On device", "-AppleLanguages", "(\(language))", "-AppleLocale", locale]
+        app.launch()
+        func keep(_ name: String) {
+            let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            picture.name = "Ask · \(name) · \(label)"
+            picture.lifetime = .keepAlways
+            add(picture)
+        }
+        func shown(_ words: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+        }
+
+        let ask = app.buttons[words.askSprout].firstMatch
+        guard ask.waitForExistence(timeout: 45) else { return XCTFail(app.debugDescription) }
+        ask.tap()
+        // First open: her hello, and the questions that stand ready under it.
+        XCTAssertTrue(shown(words.hello).waitForExistence(timeout: 15), app.debugDescription)
+        let whoReads = app.buttons["sprout-starter-privacy"]
+        XCTAssertTrue(whoReads.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(whoReads.label, words.whoReads)
+        for starter in ["catch", "recipe", "price", "gift"] {
+            XCTAssertTrue(app.buttons["sprout-starter-\(starter)"].exists, starter)
+        }
+        keep("first open")
+
+        // The exact list of what is sent is one tap from the line that says where a question goes.
+        app.buttons["sprout-what-is-sent"].firstMatch.tap()
+        XCTAssertTrue(shown("Miracle Parade").waitForExistence(timeout: 5), app.debugDescription)
+        keep("what is sent")
+        app.buttons[words.done].firstMatch.tap()
+
+        // A tapped question is answered by the app, with or without a model.
+        if !whoReads.isHittable { app.swipeUp() }
+        whoReads.tap()
+        XCTAssertTrue(shown(words.keptHere).waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(shown(words.hello).exists)
+        keep("tapped question")
+
+        // Without a model a typed question leads to the page that has the answer, and stays in the field.
+        guard app.staticTexts[words.alone].exists else { return keep("a model is here, so typing goes to it") }
+        let field = app.descendants(matching: .any)["planet-chat-draft"].firstMatch
+        field.tap()
+        field.typeText(words.giftQuestion)
+        app.buttons[words.send].firstMatch.tap()
+        let guide = app.buttons[words.giftLink].firstMatch
+        XCTAssertTrue(guide.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(field.value as? String, words.giftQuestion)
+        keep("no model, led to the gift guide")
+        guide.tap()
+        let left = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: field)
+        XCTAssertEqual(XCTWaiter.wait(for: [left], timeout: 10), .completed, app.debugDescription)
+        keep("the gift guide with the name filled in")
+    }
+
+    @MainActor func testSproutSaysHelloAndLeadsSomewhere() {
+        photographSproutsHello("English", language: "en", locale: "en_US")
+    }
+
+    @MainActor func testSproutSaysHelloAndLeadsSomewhereInGerman() {
+        photographSproutsHello("German", language: "de", locale: "de_DE", words: .german)
+    }
+
+    @MainActor func testSproutSaysHelloAtNight() {
+        photographSproutsHello("English at night", language: "en", locale: "en_US", appearance: .dark)
+    }
+
     private func isolatedPhoneApp() -> XCUIApplication {
         let app = isolatedPlayPlanApp()
         app.launchArguments += ["-ReviewSampleBoard", "-viewedPlanetCardJournal", UUID().uuidString,
@@ -7606,9 +7709,7 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments += ["-ReviewAPIContinuation"]
         openSampleGuide("Chat on this device", in: app)
-        let api = app.buttons["API chat"]
-        XCTAssertTrue(api.waitForExistence(timeout: 10))
-        api.tap()
+        chooseWhoAnswers("Your own key · OpenAI or Claude", in: app)
         let sample = app.buttons["Try sample conversation"]
         XCTAssertTrue(sample.waitForExistence(timeout: 10))
         sample.tap()
@@ -7687,7 +7788,7 @@ final class JournalNavigationTests: XCTestCase {
         let greeting = app.staticTexts["orbit-planet-name"]
         let saved = expectation(for: NSPredicate(format: "label CONTAINS %@", "Lantern Grove"), evaluatedWith: greeting)
         wait(for: [saved], timeout: 15)
-        selectProvider("Claude")
+        selectProvider("Your own key · Claude")
         app.terminate()
         app.launch()
         openPlanetChat()
@@ -7701,7 +7802,7 @@ final class JournalNavigationTests: XCTestCase {
         goBack(in: app)
         goBack(in: app)
 
-        selectProvider("Private Cloud Compute")
+        selectProvider("Apple’s servers · Private Cloud Compute")
         app.terminate()
         app.launch()
         openPlanetChat()
@@ -7719,8 +7820,8 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(answer.waitForExistence(timeout: 10), app.debugDescription)
         app.buttons["Close answer"].tap()
         app.buttons["Done"].tap()
-        app.buttons["Choose provider"].tap()
-        app.buttons["On device"].tap()
+        app.buttons["Who answers"].tap()
+        app.buttons["This device · Apple Intelligence"].tap()
         XCTAssertTrue(offline.waitForExistence(timeout: 10), app.debugDescription)
         goBack(in: app)
         goBack(in: app)
@@ -7728,7 +7829,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(reason.waitForExistence(timeout: 10), app.debugDescription)
         goBack(in: app)
         goBack(in: app)
-        selectProvider("On device")
+        selectProvider("This device · Apple Intelligence")
         app.terminate()
         app.launch()
         openPlanetChat()
@@ -7742,9 +7843,7 @@ final class JournalNavigationTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         openSampleGuide("Chat on this device", in: app)
-        let api = app.buttons["API chat"]
-        guard api.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-        api.tap()
+        chooseWhoAnswers("Your own key · OpenAI or Claude", in: app)
         let include = app.switches["Include this journal"]
         guard include.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         XCTAssertEqual(include.value as? String, "0")
@@ -7763,7 +7862,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(savePage.waitForExistence(timeout: 5))
         app.segmentedControls.buttons["OpenAI"].tap()
         XCTAssertEqual(include.value as? String, "0")
-        app.navigationBars["API chat"].buttons["Done"].tap()
+        app.navigationBars["OpenAI or Claude"].buttons["Done"].tap()
         XCTAssertTrue(app.buttons["Plan my next move offline"].waitForExistence(timeout: 10))
     }
 
@@ -7771,7 +7870,7 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         openSampleGuide("Chat on this device", in: app)
         XCTAssertTrue(app.navigationBars["Ask Sprout"].waitForExistence(timeout: 10))
-        let available = app.staticTexts["Apple Intelligence · On this device"]
+        let available = app.staticTexts["Answered on this device by Apple Intelligence"]
         let unavailable = app.buttons["Check availability again"]
         let settled = NSPredicate { _, _ in available.exists || unavailable.exists }
         let availability = XCTNSPredicateExpectation(predicate: settled, object: nil)
@@ -7794,9 +7893,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(app.buttons["Stop response"].exists)
         #if compiler(>=6.4)
         if #available(iOS 27, *) {
-            let cloud = app.buttons["Private Cloud Compute"]
-            XCTAssertTrue(cloud.waitForExistence(timeout: 5))
-            cloud.tap()
+            chooseWhoAnswers("Apple’s servers · Private Cloud Compute", in: app)
             let disclosure = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Your on-device messages stay")).firstMatch
             XCTAssertTrue(disclosure.waitForExistence(timeout: 5), app.debugDescription)
             XCTAssertFalse(app.buttons["Send"].exists)

@@ -685,6 +685,9 @@ enum GuideLook {
     static let conditionsTwoByTwo = true
     /// `false` removes the small stamp in front of a row. The headings above the rows keep saying the same.
     static let rowStamps = true
+    /// `false` gives Ask its plain page back: no ground behind the conversation and the system's ink for its words.
+    /// Sprout's hello keeps its slip of paper.
+    static let ask = true
 }
 
 private struct GuideConditionsInGridKey: EnvironmentKey {

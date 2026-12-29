@@ -4,7 +4,7 @@
 
 The app's guide pages share the journal's look: a native list on dotted paper under a small piece of night sky, section headings in the journal's handwriting, one honey note for the answer and one honey button for the main action. In the dark appearance the paper becomes the night sky and the ink becomes paper. This note says how a page is put together from the shared blocks in [`products/ios/App/GuidePage.swift`](../products/ios/App/GuidePage.swift), so a new page follows without another design round.
 
-Every page a player opens to look something up or plan a visit is built this way. The working rooms of the book, which are the journal, the play plan, the Market and the pages they open, stand on the same ground without the sky card. [A room is a list on the same ground](#a-room-is-a-list-on-the-same-ground) says how. Today, the Orbit home, Ask Sprout's conversations, sign-in, and the sheets and share forms that come up over a page keep their own look.
+Every page a player opens to look something up or plan a visit is built this way. The working rooms of the book, which are the journal, the play plan, the Market and the pages they open, stand on the same ground without the sky card. [A room is a list on the same ground](#a-room-is-a-list-on-the-same-ground) says how. Ask Sprout stands on the same ground too, with Sprout's hello on a slip of paper. [Ask is a conversation on the same ground](#ask-is-a-conversation-on-the-same-ground) says what it takes from the look and what it leaves. Today, the Orbit home, sign-in, and the sheets and share forms that come up over a page keep their own look.
 
 ## A page is a list with a kind and a title
 
@@ -101,6 +101,17 @@ The sample planet is a room under the opening screen's sky. Its parts are in [`S
 - **Try a 15-minute visit** is the one honey button. The two ways to a planet of one's own follow it, as on the opening screen. Both leave the sample.
 - Every tool follows in the Almanac's groups. A plan or checklist the visitor makes leads the page, and an entry they want joins **Collect**. Reading differences and saved readings close the page.
 - A made-up dish leads on. Its cooking page ends with **Look up any dish**, which searches every dish in the game, and with the way to the Almanac, whose guides work without a planet.
+
+## Ask is a conversation on the same ground
+
+Ask Sprout is a scrolling conversation over a text field, not a list, so it takes the look in parts. The parts are in `SproutHello.swift`.
+
+- `sproutAskGround()` puts the room's ground behind the conversation and the field.
+- An empty conversation opens with `SproutHello`: Sprout's mark, one handwritten line, one sentence, and a `GuidePaper` slip whose rows are the questions that stand ready. The first row is the offline answer the page always had. It keeps its label and opens the same sheet. `SproutRowButtonStyle` draws a button as such a row.
+- Words take the ink: `sproutAskInk()` on a line that presents no sheet, and `onPaper: true` on a `JournalMessageRow` for a message's speaker and text.
+- Controls in the conversation keep the system's tint. A message, its recalled pages, its price advice and the picture row under the field each present their own sheets from inside, and a sheet takes the colours of the view that presents it. Moving those sheets out to the page would let the conversation take the journal's tint as well.
+- The list behind **What is sent** is a plain sheet attached to the page.
+- `GuideLook.ask` set to `false` takes the ground and the ink away again. Sprout's hello keeps its slip.
 
 ## What keeps a page fast to read
 

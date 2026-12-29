@@ -28,5 +28,90 @@
     "datedNameTemplates": [
       "%@ am %@"
     ]
+  },
+  "signposts": {
+    "whoReads": [
+      "^wer (?:kann|darf|könnte) (?:mein tagebuch|das tagebuch|dieses tagebuch|meine seiten|meine notizen|meine fragen|meine frage|meine daten|meinen text|meine bilder|das|das alles|hier)(?: alles)? (?:lesen|sehen|mitlesen|einsehen)$",
+      "^wer liest(?: hier)? (?:mit|mein tagebuch|meine seiten|meine fragen|meine frage)$",
+      "^wohin (?:geht|gehen|wird|werden) (?:meine frage|meine fragen|mein text|mein tagebuch|meine daten|meine seiten|meine bilder|das)(?: geschickt| gesendet| übertragen)?$",
+      "^wo (?:liegt|liegen|landet|landen|wird|werden|ist|sind) (?:mein text|mein tagebuch|meine seiten|meine daten|meine fragen|meine frage|meine bilder)(?: gespeichert| abgelegt)?$",
+      "^(?:ist|bleibt|sind|bleiben) (?:mein tagebuch|meine seiten|meine daten|meine fragen|das|das alles) (?:privat|sicher|geheim|auf (?:dem|meinem|diesem) (?:handy|gerät|iphone))$",
+      "^was (?:wird|wurde) (?:gesendet|geschickt|übertragen|verschickt|weitergegeben)$",
+      "^(?:was )?verlässt(?: etwas| irgendwas| mein tagebuch| das)? (?:das|mein|dieses) (?:handy|gerät|iphone)$"
+    ],
+    "whoIsSprout": [
+      "^(?:wer|was) (?:ist|bist) (?:sprout|du)$",
+      "^was kann ich(?: dich| hier| sprout)? fragen$",
+      "^was kannst du(?: alles)?$",
+      "^hilfe$"
+    ],
+    "recipe": [
+      "^(?:was|welche zutaten) (?:brauche|brauch|benötige) ich für (?<name>.+)$",
+      "^was (?:brauche|brauch|benötige) ich um (?<name>.+?) zu (?:kochen|machen|backen)$",
+      "^was (?:kommt|gehört|muss) in (?<name>.+?)(?: rein| hinein)?$",
+      "^(?:welche )?zutaten (?:für|von) (?<name>.+)$",
+      "^wie (?:koche|koch|mache|mach|backe|back) ich (?!geld|moneten|freunde)(?<name>.+)$",
+      "^(?:das )?rezept (?:für|von) (?<name>.+)$",
+      "^(?<name>.+) rezept$"
+    ],
+    "price": [
+      "^(?:was|wie viel|wieviel|wie viele moneten|wie viel geld) (?:bringt|bringen) (?<name>.+?)(?: ein| im verkauf| beim verkauf)?$",
+      "^(?:was|wie viel|wieviel) (?:ist|sind) (?<name>.+?) wert$",
+      "^(?:was|wie viel|wieviel|wie viele moneten) (?:bekomme|bekomm|kriege|krieg) ich für (?<name>.+)$",
+      "^für wie viel (?:verkaufe ich|kann ich) (?<name>.+?)(?: verkaufen)?$",
+      "^(?:was ist der |der )?(?:verkaufs)?preis (?:für|von) (?<name>.+)$"
+    ],
+    "gifts": [
+      "^was (?:mag|möchte|liebt|wünscht sich) (?<name>.+?)(?: gern| gerne| am liebsten| als geschenk)?$",
+      "^was (?:schenke|schenk|gebe|geb) ich (?<name>.+)$",
+      "^was (?:kann|soll|könnte|sollte) ich (?<name>.+?) (?:schenken|geben|mitbringen)$",
+      "^(?:ein |welches )?(?:geschenk|geschenke|geschenkideen) für (?<name>.+)$",
+      "^worüber freut sich (?<name>.+)$"
+    ],
+    "catchNow": [
+      "^was (?:kann|könnte|soll) (?:ich|man)(?: jetzt| gerade| heute abend| heute| im moment)* (?:fangen|angeln|fischen)$",
+      "^was beißt(?: gerade| jetzt| heute abend| heute)*(?: an)?$",
+      "^welche (?:fische|käfer|insekten|tiere) (?:kann ich|gibt es)(?: jetzt| gerade| heute abend| heute)*(?: fangen| angeln)?$"
+    ],
+    "firstMove": [
+      "^(?:womit|wo) (?:soll|kann|sollte) ich (?:anfangen|beginnen)(?: ich habe(?: nur)? (?<minutes>[0-9]{1,3}) min(?:uten|ute)?(?: zeit)?)?$",
+      "^was (?:soll|kann|könnte|sollte) ich(?: jetzt| heute| als nächstes| als erstes| zuerst| hier)* (?:tun|machen)(?: ich habe(?: nur)? (?<minutes>[0-9]{1,3}) min(?:uten|ute)?(?: zeit)?)?$",
+      "^ich habe(?: nur)? (?<minutes>[0-9]{1,3}) min(?:uten|ute)?(?: zeit)?(?: was (?:soll|kann) ich (?:tun|machen))?$",
+      "^was (?:steht|kommt) (?:als nächstes|jetzt)(?: an)?$"
+    ],
+    "market": [
+      "^wo (?:soll|kann|sollte) ich(?: das| meine ernte| mein obst| meine sachen)? verkaufen$",
+      "^wo verkaufe ich(?: das| meine ernte| am besten)*$",
+      "^wie (?:sind|stehen) die preise(?: heute| gerade)?$",
+      "^(?:zeig mir |öffne )?(?:den )?markt$"
+    ],
+    "articles": [
+      "eine ",
+      "einen ",
+      "einem ",
+      "ein ",
+      "die ",
+      "der ",
+      "den ",
+      "dem ",
+      "das ",
+      "meine ",
+      "meinen ",
+      "mein "
+    ],
+    "notNames": [
+      "ich",
+      "du",
+      "man",
+      "es",
+      "das",
+      "dies",
+      "sie",
+      "wir",
+      "alle",
+      "jeder",
+      "mir",
+      "mich"
+    ]
   }
 }

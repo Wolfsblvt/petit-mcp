@@ -719,6 +719,28 @@ def language_rules(path: Path) -> tuple[str, ...]:
             if set(regex.groupindex) != names or regex.groups != len(names):
                 expected = ', '.join(sorted(names)) or 'no fields'
                 raise ValueError(f'reminders.{command} must capture {expected}.')
+    if (signposts := data.get('signposts')) is not None:
+        for field in ('articles', 'notNames'):
+            if not isinstance(signposts[field], list) or not all(isinstance(item, str) and item.strip() for item in signposts[field]):
+                raise ValueError(f'signposts.{field} must be a list of non-empty strings.')
+        if not all(article.endswith(' ') for article in signposts['articles']):
+            raise ValueError('signposts.articles must each end with a space.')
+        for kind, names, required in (
+            ('whoReads', set(), False), ('whoIsSprout', set(), False), ('recipe', {'name'}, True),
+            ('price', {'name'}, True), ('gifts', {'name'}, True), ('catchNow', set(), False),
+            ('firstMove', {'minutes'}, False), ('market', set(), False),
+        ):
+            patterns = signposts[kind]
+            if not isinstance(patterns, list) or not patterns:
+                raise ValueError(f'signposts.{kind} must list at least one pattern.')
+            for pattern in patterns:
+                if not isinstance(pattern, str) or not pattern.startswith('^') or not pattern.endswith('$'):
+                    raise ValueError(f'signposts.{kind} must hold anchored patterns.')
+                regex = re.compile(re.sub(r'\(\?<([A-Za-z][A-Za-z0-9]*)>', r'(?P<\1>', pattern))
+                found = set(regex.groupindex)
+                if regex.groups != len(found) or (found != names if required else not found <= names):
+                    expected = ', '.join(sorted(names)) or 'no fields'
+                    raise ValueError(f'signposts.{kind} may capture only {expected}: {pattern}')
     return tuple(categories)
 
 
@@ -786,6 +808,7 @@ def prepare_language(language: str, categories: list[str], project: str, draft: 
         'pluralCategories': categories,
         'addressInstruction': None,
         'reminders': None,
+        'signposts': None,
     })}
     for name in CATALOGUES:
         data = read_json(IOS / name)
