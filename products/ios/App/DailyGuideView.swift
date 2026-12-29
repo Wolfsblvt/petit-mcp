@@ -162,7 +162,7 @@ struct DailyGuideView: View {
                     if board == .bazaar {
                         TextField("First tasks completed", text: $completed).keyboardType(.numberPad)
                         if let count = Int(completed), count >= 0 {
-                            Text(guide.bazaarProgress(completed: count))
+                            Text(guide.bazaarProgress(completed: count, copy: .player))
                         } else if !completed.isEmpty {
                             Text("Enter a whole number, starting at zero.")
                         }
@@ -268,7 +268,7 @@ struct DailyGuideView: View {
                     if saved.contains(activity.id) {
                         Text("Added to your play plan").foregroundStyle(.secondary)
                     } else {
-                        Button("Plan “\(activity.action)”") { draft = activity }
+                        Button("Plan “\(activity.tasks.first.map { guide.playerAction($0, gameLanguage: gameNames.language) } ?? activity.action)”") { draft = activity }
                             .buttonStyle(.borderless)
                     }
                 }

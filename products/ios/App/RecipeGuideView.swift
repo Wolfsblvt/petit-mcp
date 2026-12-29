@@ -217,8 +217,8 @@ struct CookingPlanView: View {
 
         var title: String {
             switch self {
-            case .progress: "Plan Chef progress"
-            case .quest: "Identify a quest dish"
+            case .progress: String(localized: "Plan Chef progress")
+            case .quest: String(localized: "Identify a quest dish")
             }
         }
     }
@@ -559,7 +559,7 @@ private struct RecipeDetailView: View {
 
     var body: some View {
         let recipe = full ?? summary
-        let planName = scope.role == nil ? "My play plan" : "This planet’s plan"
+        let planName = scope.role == nil ? String(localized: "My play plan") : String(localized: "This planet’s plan")
         GuidePage(.cooking, title: gameNames.playerName(recipe.id, fallback: recipe.title)) {
             Section {
                 if let station = recipe.station { LabeledContent("Cooked in", value: station) }
@@ -763,8 +763,8 @@ struct TravelingRecipeView: View {
             }
             problem = nil
         } catch {
-            problem = received == nil ? "Enter a version name and the ingredients you used."
-                                      : "Enter a version name and one ingredient that’s different."
+            problem = received == nil ? String(localized: "Enter a version name and the ingredients you used.")
+                                      : String(localized: "Enter a version name and one ingredient that’s different.")
         }
     }
 }
@@ -1253,7 +1253,7 @@ struct PantryView: View {
             ForEach(choice.dish.mealEffects.indices, id: \.self) { index in
                 Text(choice.dish.mealEffects[index].report(copy: .player)).font(.footnote)
             }
-            Text(choice.packing.nextAction).font(.footnote).foregroundStyle(.secondary)
+            Text(choice.packing.playerNextAction).font(.footnote).foregroundStyle(.secondary)
             if choice.showsSaleComparison {
                 Text(choice.saleComparison(language: gameNames.code, copy: .player)).font(.footnote)
             }

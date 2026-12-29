@@ -7,15 +7,19 @@ extension PlanetReading {
     static func displayCounterLabel(_ key: String) -> String {
         let prefix = "omnidex.categories."
         guard AdviceLanguage.player.usesLocalizedProse, key.hasPrefix(prefix),
-              let separator = key.lastIndex(of: ".") else { return counterLabel(key) }
+              let separator = key.lastIndex(of: ".") else { return displayedCounter(key) }
         let start = key.index(key.startIndex, offsetBy: prefix.count)
-        guard start < separator else { return counterLabel(key) }
+        guard start < separator else { return displayedCounter(key) }
         let category = CollectionVisit.displayCategory(String(key[start..<separator]))
         switch key[key.index(after: separator)...] {
         case "collected": return String(localized: "Omnidex · \(category) · Collected")
         case "total": return String(localized: "Omnidex · \(category) · Total")
-        default: return counterLabel(key)
+        default: return displayedCounter(key)
         }
+    }
+
+    private static func displayedCounter(_ key: String) -> String {
+        AdviceLanguage.player.usesLocalizedProse ? playerCounterLabel(key) : counterLabel(key)
     }
 }
 import UIKit
@@ -613,7 +617,7 @@ struct PlanetJournalView: View {
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("game-language")
                 Picker("Sprout chat provider", selection: $sproutEntry) {
-                    ForEach(SproutEntry.allCases) { provider in Text(provider.rawValue).tag(provider) }
+                    ForEach(SproutEntry.allCases) { provider in Text(provider.menuTitle).tag(provider) }
                 }
                 .pickerStyle(.menu)
                 Button("Manage saved data") { managingData = true }
@@ -752,7 +756,7 @@ struct PlanetJournalView: View {
                 PlanetInbox(planet: planet, journal: planet.origin == .planetCard ? cardJournal : journal,
                             shared: batch, inBook: true, close: close)
             } else {
-                ScreenshotInbox(scope: .personal, name: "Personal journal", shared: batch, inBook: true, close: close)
+                ScreenshotInbox(scope: .personal, name: String(localized: "Personal journal"), shared: batch, inBook: true, close: close)
             }
         }
     }
@@ -1502,7 +1506,7 @@ struct PlanetJournalView: View {
             GuideRoom {
                 Section {
                     Picker("Sprout chat provider", selection: $sproutEntry) {
-                        ForEach(SproutEntry.allCases) { provider in Text(provider.rawValue).tag(provider) }
+                        ForEach(SproutEntry.allCases) { provider in Text(provider.menuTitle).tag(provider) }
                     }
                     .accessibilityIdentifier("planet-overview-provider")
                 } footer: {
@@ -2851,7 +2855,7 @@ private struct PlanetTimeline: View {
                 if let packing = agenda.packingGoals.first, let role = cards.first?.role {
                     GuideSection("Pack for this visit") {
                         if packing.id != nextGoal.id { Text(gameNames.goal(packing)).font(.headline) }
-                        Text(plan.packRecipes(agenda.recipeOrders, giftGoals: agenda.giftGoals, names: gameNames).nextAction)
+                        Text(plan.packRecipes(agenda.recipeOrders, giftGoals: agenda.giftGoals, names: gameNames).playerNextAction)
                         RecipeIngredientLink(agenda: agenda, journal: goals, scope: .init(journalID: journalID, role: role),
                                              sample: sample) { self.plan = $0 }
                     }
@@ -2875,7 +2879,7 @@ private struct PlanetTimeline: View {
                     if let visit = category {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Open \(CollectionVisit.displayCategory(visit.category)) in your Omnidex").font(.headline)
-                            Text("\(visit.collected) of \(visit.total) recorded · \(focus.title)")
+                            Text("\(visit.collected) of \(visit.total) recorded · \(focus.playerTitle)")
                             Text("\(visit.source) · \(visit.observedAt.formatted())")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
@@ -3046,7 +3050,7 @@ private struct CounterChanges: View {
         if progress.changes.isEmpty {
             Text(progress.comparable.isEmpty ? String(localized: "No counters appeared in both readings.") : String(localized: "The comparable counters stayed the same."))
         }
-        if let note = progress.comparisonNote { Text(note).font(.footnote).foregroundStyle(.secondary) }
+        if let note = progress.playerComparisonNote { Text(note).font(.footnote).foregroundStyle(.secondary) }
         ForEach(progress.changes, id: \.field) { change in
             LabeledContent(PlanetReading.displayCounterLabel(change.field), value: "\(change.before) → \(change.after)")
         }
@@ -3405,7 +3409,7 @@ struct NeighborRoundView: View {
                     if let first = gifts.first {
                         Section {
                             let packing = plan.packRecipes([], giftGoals: gifts)
-                            Text(AdviceLanguage.player.usesLocalizedProse ? packing.playerNextAction : packing.nextAction)
+                            Text(packing.playerNextAction)
                             NavigationLink("Check gifts for this round") {
                                 RecipeBagView(goalID: first, journal: journal, scope: scope, sample: sample,
                                               countsChanged: update, include: Array(gifts.dropFirst()))
@@ -3786,7 +3790,7 @@ private struct JournalAnswer: View {
                             Picker("Collection focus", selection: $options.focus) {
                                 Text("Usual focus").tag(nil as CollectionFocus?)
                                 ForEach(CollectionFocus.allCases, id: \.self) { focus in
-                                    Text(focus.title).tag(Optional(focus))
+                                    Text(focus.playerTitle).tag(Optional(focus))
                                 }
                             }
                         }
@@ -3966,7 +3970,7 @@ struct JournalAnswerLinks: View {
 
     private func outingTitle(_ selection: CreatureOutingSelection) -> String {
         let conditions = selection.conditions
-        var parts = ["Plan a creature outing"]
+        var parts = [String(localized: "Plan a creature outing")]
         if !selection.query.isEmpty { parts.append("“\(selection.query)”") }
         return (parts + conditions.labels(copy: .player)).joined(separator: " · ")
     }

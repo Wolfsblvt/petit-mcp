@@ -434,9 +434,9 @@ private struct NeighborWardrobeView: View {
 
         var title: String {
             switch self {
-            case .clothing: "Give clothing"
-            case .outfits: "Suggest an outfit"
-            case .dye: "Dye hair or furniture"
+            case .clothing: String(localized: "Give clothing")
+            case .outfits: String(localized: "Suggest an outfit")
+            case .dye: String(localized: "Dye hair or furniture")
             }
         }
     }
@@ -797,7 +797,7 @@ struct ResidentBirthdayView: View {
                 let gifts = week.giftGoalIDs
                 if let first = gifts.first {
                     Section {
-                        Text(plan.packRecipes([], giftGoals: gifts).nextAction)
+                        Text(plan.packRecipes([], giftGoals: gifts, names: gameNames).playerNextAction)
                         NavigationLink("Check birthday gifts in my bag") {
                             RecipeBagView(goalID: first, journal: journal, scope: scope, sample: sample,
                                           countsChanged: { updated in
@@ -1076,7 +1076,7 @@ private struct NeighborBondSection: View {
                         } label: {
                             VStack(alignment: .leading) {
                                 Text("Bond \(report.bondLevel)")
-                                Text(report.source.title + " · " + (report.instant?.formatted() ?? report.observedAt))
+                                Text(report.source.title(copy: .player) + " · " + (report.instant?.formatted() ?? report.observedAt))
                                     .foregroundStyle(.secondary)
                             }
                         }
@@ -1135,7 +1135,7 @@ private struct NeighborBondEditor: View {
                     DatePicker("Seen at", selection: $date, in: ...Date.now)
                     Picker("Source", selection: $source) {
                         ForEach(SnowfallReport.Source.allCases, id: \.self) { source in
-                            Text(source.title).tag(source)
+                            Text(source.title(copy: .player)).tag(source)
                         }
                     }
                 }
