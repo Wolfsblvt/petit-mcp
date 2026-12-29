@@ -61,27 +61,17 @@ enum JournalAlbum {
             }
             try append("</article>")
         }
-        let voices: String
-        switch voice {
-        case .all: voices = copy.text("your words and the assistant’s notes")
-        case .player: voices = copy.text("your own words")
-        case .agent: voices = copy.text("the assistant’s notes")
-        }
-        let footer: String
+        // A book is often a gift, so its last words speak to whoever opens it. They only mention what is in this book.
         let created = copy.date(.now)
-        if let locale = presentationLocale {
-            let count = pages.count.formatted(.number.locale(locale))
-            footer = copy.text("From your Dear Little Planet journal: \(voices). Pages: \(count). Made \(created).")
-        } else {
-            let count = pages.count == 1 ? "1 page" : "\(pages.count) pages"
-            footer = "\(count) from your Dear Little Planet journal, with \(voices). Made \(created)."
+        let count = presentationLocale.map { pages.count.formatted(.number.locale($0)) } ?? String(pages.count)
+        let origin = copy.text("From a Dear Little Planet journal about the game Petit Planet. Pages: \(count). Made \(created).")
+        try append("<footer class=\"colophon\"><p>\(escape(origin))</p>")
+        if voice != .player, pages.contains(where: { !$0.agentNote.isEmpty }) {
+            try append("<p>\(escape(copy.text("Words marked as an assistant’s were written by an AI assistant. Everything else is by the person who keeps the journal.")))</p>")
         }
-        try append("<footer class=\"colophon\"><p>\(escape(footer))</p>")
-        try append("<p>\(escape(copy.text("Words marked as an assistant’s were written by an assistant. Everything else is yours.")))</p>")
-        if pages.allSatisfy(\.allowsRecall) {
-            try append("<p>\(escape(copy.text("Pages you keep just for yourself never go into a book an assistant makes.")))</p>")
-        }
-        try append("<p>\(escape(copy.text("This file opens offline in any browser and prints from there. It needs no app, account or service.")))</p></footer></main></body></html>")
+        try append("<p>\(escape(copy.text("This file opens in any browser, without an app, an account or the internet.")))</p>")
+        try append("<p class=\"on-screen\">\(escape(copy.text("To print it on a phone, tap Share, then Print. On a computer, use the browser’s menu.")))</p>")
+        try append("</footer></main></body></html>")
     }
 
     /// Only the on-screen and printed edition opts into the app language.
@@ -228,6 +218,7 @@ enum JournalAlbum {
       img { max-height: 150mm; box-shadow: none; }
       .voice.assistant { background: none; border-inline-start-width: 2px; }
       .colophon { break-before: page; }
+      .on-screen { display: none; }
     }
     """
 }
