@@ -3,13 +3,11 @@
 import asyncio
 from collections import Counter
 from datetime import UTC, date, datetime
-import json
-from pathlib import Path
 import re
 
 from pydantic import BaseModel
 
-from . import bag_names, catalogue, cooking_progress, ingredient_groups, neighbor_reports, recipe_book, recipes, reference_tables, sample, visits
+from . import bag_names, catalogue, cooking_progress, ingredient_groups, neighbor_reports, recipe_book, recipes, reference_tables, sample, shared_files, visits
 from .collection import Name
 from .harvest import ConflictingHarvest
 from .ingredients import PlanetRole, compare_stock, reserve_checks
@@ -70,12 +68,7 @@ class GiftGiven(BaseModel):
 
 def category_hints(slug: str) -> dict | None:
     """Use the same dated community notes as Planet Journal, never for packing."""
-    path = Path(__file__).with_name("gift-hints.json")
-    if not path.exists():  # Editable installs read the Swift package resource directly.
-        path = path.parents[2] / "ios/Sources/PlanetCore/gift-hints.json"
-    if not path.is_file():
-        return None
-    notes = json.loads(path.read_text(encoding="utf-8"))
+    notes = shared_files.read("gift-hints.json")
     if row := notes["neighbors"].get(slug):
         return {**row, "checked": row.get("checked", notes["checked"]), "sources": [notes["guide"], notes["wiki"] + slug + "/"],
                 "coverage": "Dated community guide notes. Empty means unknown. Never infer an individual item's reaction from a category."}
