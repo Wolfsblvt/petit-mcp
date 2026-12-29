@@ -13,6 +13,7 @@ extension CatchGuide.Answer {
         let unmarked = rows.filter { $0.status == nil || $0.status == .unknown }.prefix(3)
         let owned = rows.filter { $0.status == .discovered || $0.status == .donated }.prefix(3)
         var cautions = [String(localized: "Listed windows are possibilities. Check conditions and access in game.", bundle: .module)]
+        cautions += currentConditionNotes(copy: .player)
         if !rows.isEmpty || nextOffset != nil || offset > 0 {
             cautions.append(String(localized: "Excerpt · See the written answer or guide for more.", bundle: .module))
         }
@@ -54,6 +55,9 @@ extension CatchGuide.Answer {
             ?? (question.wholeYear ? String(localized: "Whole year", bundle: .module) : nil)
         let time = question.hour.map { hour in
             let clock = "\(hour):00"
+            if let server = question.clock?.server {
+                return String(localized: "\(clock) in game · \(server.displayName)", bundle: .module)
+            }
             return String(localized: "\(clock) in game", bundle: .module)
         }
         return [kind, question.habitat.map(CreatureGuide.habitatTitle), question.region?.title,

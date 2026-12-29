@@ -327,9 +327,10 @@ private struct APIConversation: View {
                                                                marketRefresh: marketRefresh,
                                                                cardRefresh: cardRefresh,
                                                                checkInRefresh: PlanetCardBrowser.checkInAction(in: scope, sample: sample),
-                                                               displayAdviceCards: true)
+                                                               displayAdviceCards: true,
+                                                               catchServer: { [scope, sample] in sample ? nil : GameServerChoice.saved(for: scope) })
                 } else {
-                    opened = try await LocalPlanetSession.openGuides()
+                    opened = try await LocalPlanetSession.openGuides(catchServer: { GameServerChoice.saved(for: .personal) })
                 }
                 do {
                     let tools = try await opened.catalogue()

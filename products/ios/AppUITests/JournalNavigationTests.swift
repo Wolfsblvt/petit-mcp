@@ -7245,6 +7245,38 @@ final class JournalNavigationTests: XCTestCase {
         }
     }
 
+    func testCatchGuideUsesTheSavedServerHour() {
+        continueAfterFailure = false
+        let app = isolatedPhoneApp()
+        app.launchArguments += ["-gameServer.personal", "europe",
+                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        var clock = Calendar(identifier: .gregorian)
+        clock.timeZone = TimeZone(secondsFromGMT: 3600)!
+        let hour = clock.component(.hour, from: .now)
+        let start = (hour + 22) % 24
+        let end = (hour + 3) % 24
+        app.launchEnvironment["JOURNAL_TEST_GUIDE_TABLES"] = """
+        {"critter":[
+          {"kind":"critter","id":"critter.1","category":"fish","habitat":"Sea","name":{"eng":"Clock Fish"},
+           "spawn":[{"hours":[[\(start),\(end)]]}]},
+          {"kind":"critter","id":"critter.2","category":"fish","habitat":"Sea","name":{"eng":"Other Hour Fish"},
+           "spawn":[{"hours":[[\(end),\(start)]]}]}
+        ]}
+        """
+        app.launch()
+        openJournalRow("Almanac", in: app)
+        openAlmanacGuide("What can I catch?", in: app)
+        let list = app.collectionViews.firstMatch
+        let shownHour = app.staticTexts["catch-clock-hour"]
+        scrollIntoView(shownHour, of: list, in: app)
+        let currentHour = clock.component(.hour, from: .now)
+        XCTAssertTrue(shownHour.label.contains("\(currentHour):00"), app.debugDescription)
+        XCTAssertFalse(app.staticTexts["catch-choose-server"].exists)
+        let fish = app.staticTexts["Clock Fish"]
+        scrollIntoView(fish, of: list, in: app)
+        XCTAssertFalse(app.staticTexts["Other Hour Fish"].exists)
+    }
+
     func testCatchPageTellsApartWhatTheSamplePlanetStillNeeds() {
         continueAfterFailure = false
         let app = isolatedPlayPlanApp()

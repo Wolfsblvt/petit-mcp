@@ -2539,3 +2539,6 @@
 "No endings listed since that day." = "Seit diesem Tag sind keine beendeten Events verzeichnet.";
 "Still open" = "Noch offen";
 "No open events listed." = "Es sind keine laufenden Events verzeichnet.";
+"%@ in game · %@" = "%@ im Spiel · %@";
+"Your season is unknown." = "Deine Jahreszeit ist unbekannt.";
+"Your weather is unknown." = "Dein Wetter ist unbekannt.";

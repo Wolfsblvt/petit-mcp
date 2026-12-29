@@ -8,6 +8,9 @@ struct CatchGuideView: View {
     let scope: PlayGoalScope
     let sample: Bool
     @State private var question: CatchGuide.Question
+    @State private var hourChoice: HourChoice?
+    @State private var server: BeforeResetGuide.Server?
+    @State private var answered: Asked?
     @State private var hideMine = false
     @State private var head: CatchGuide.Answer?
     @State private var rows: [CatchGuide.Row] = []
@@ -20,15 +23,33 @@ struct CatchGuideView: View {
     /// Everything that changes the answer. A new value starts the list again from its first page.
     private struct Asked: Equatable {
         let question: CatchGuide.Question
+        let needsServer: Bool
         let hideMine: Bool
-        let language: String
         let attempt: Int
     }
 
-    private var asked: Asked {
+    private enum HourChoice: Hashable {
+        case now, hour(Int)
+    }
+
+    private var planetServer: BeforeResetGuide.Server? {
+        scope.role.flatMap { BeforeResetGuide.Server(region: $0.server) }
+    }
+
+    private func asked(at date: Date) -> Asked {
         var question = question
         question.language = gameNames.code
-        return Asked(question: question, hideMine: hideMine, language: gameNames.code, attempt: attempt)
+        switch hourChoice {
+        case .now?:
+            // All supported servers are whole hours from UTC. Keep the question stable within the hour.
+            let hourStart = Date(timeIntervalSince1970: floor(date.timeIntervalSince1970 / 3600) * 3600)
+            question.clock = (planetServer ?? server).map { BeforeResetGuide.Clock($0, at: hourStart) }
+            question.hour = question.clock?.hour
+        case .hour(let hour)?: question.hour = hour
+        case nil: question.hour = nil
+        }
+        return Asked(question: question, needsServer: hourChoice == .now && question.clock == nil,
+                     hideMine: hideMine, attempt: attempt)
     }
 
     init(journal: PlayGoalJournal, scope: PlayGoalScope, sample: Bool, question: CatchGuide.Question = .init()) {
@@ -36,12 +57,37 @@ struct CatchGuideView: View {
         self.scope = scope
         self.sample = sample
         _question = State(initialValue: question)
+        _hourChoice = State(initialValue: question.hour.map(HourChoice.hour) ?? (sample || question.season != nil ? nil : .now))
+        _server = State(initialValue: sample ? nil : GameServerChoice.saved(for: scope))
     }
 
     var body: some View {
-        GuidePage(.catching, title: "What can I catch?") {
+        TimelineView(.everyMinute) { context in
+            page(for: asked(at: context.date))
+        }
+    }
+
+    private func page(for asked: Asked) -> some View {
+        let needsServer = asked.needsServer
+        return GuidePage(.catching, title: "What can I catch?") {
             Section {
                 GuideConditions {
+                    GuideCondition("In-game hour", selection: $hourChoice, unset: "Any",
+                                   choices: (sample ? [] : [.now]) + (0..<24).map(HourChoice.hour)) { choice in
+                        switch choice {
+                        case .now: Text("Now")
+                        case .hour(let hour): Text("\(hour):00")
+                        }
+                    }
+                    .accessibilityIdentifier("catch-hour")
+                    if hourChoice == .now, planetServer == nil {
+                        GuideCondition("Game server", selection: $server, unset: "Choose your server",
+                                       choices: BeforeResetGuide.Server.allCases) { server in
+                            Text(serverTitle(server))
+                        }
+                        .accessibilityIdentifier("catch-server")
+                        .onChange(of: server) { GameServerChoice.save($0, for: scope) }
+                    }
                     // The practice creatures name no kind.
                     if !sample {
                         GuideCondition("Kind", selection: $question.kind, unset: "Any",
@@ -57,24 +103,36 @@ struct CatchGuideView: View {
                         .accessibilityIdentifier("catch-season")
                     GuideCondition("Weather", selection: $question.weather, unset: "Any",
                                    choices: CreatureGuide.Weather.allCases) { Text($0.displayTitle) }
-                    GuideCondition("In-game hour", selection: $question.hour, unset: "Any",
-                                   choices: Array(0..<24)) { hour in Text("\(hour):00") }
                 }
             } header: {
-                GuideHeading(sample ? String(localized: "Sample conditions") : String(localized: "In your game right now"))
+                GuideHeading(sample ? String(localized: "Sample conditions") : String(localized: "Catch conditions"))
             } footer: {
                 Text("Leave a choice on Any when you are not sure. Your choices are compared on this device.")
             }
-            if let failure {
+            if needsServer {
+                Text("Choose your game server to see what’s listed for now.")
+                    .accessibilityIdentifier("catch-choose-server")
+            } else if let failure, answered == asked {
                 Section {
                     Text(failure)
                     Button("Reload") { attempt += 1 }
                 }
             }
-            if let head {
+            if !needsServer, answered == asked, let head {
                 if !sample, let notice = head.notice(copy: .player) { Text(notice.withPlainDates).font(.footnote) }
                 Section {
                     GuideAnswer(summary(head)) {
+                        if let clock = head.question.clock {
+                            let time = "\(clock.hour):00"
+                            Text("\(time) in game · \(serverTitle(clock.server))")
+                                .accessibilityIdentifier("catch-clock-hour")
+                        } else if let hour = head.question.hour {
+                            let time = "\(hour):00"
+                            Text("\(time) in game").accessibilityIdentifier("catch-clock-hour")
+                        }
+                        if !sample, head.question.season == nil || head.question.weather == nil {
+                            Text("Choose your season and weather to narrow this down.")
+                        }
                         if let planet = planetCounts(head) { Text(planet) }
                     }
                     if head.unmatchedNotes > 0 {
@@ -116,7 +174,7 @@ struct CatchGuideView: View {
                     }
                 }
                 if nextOffset != nil {
-                    Button(loadingMore ? String(localized: "Reading more…") : String(localized: "Show more creatures"), action: more)
+                    Button(loadingMore ? String(localized: "Reading more…") : String(localized: "Show more creatures")) { more(asked) }
                         .disabled(loadingMore)
                         .accessibilityIdentifier("catch-more")
                 }
@@ -135,20 +193,25 @@ struct CatchGuideView: View {
                 if !sample {
                     Link("Community data from Miracle Parade", destination: URL(string: "https://miracleparade.com")!)
                 }
-            } else if failure == nil {
+            } else if !needsServer && (answered != asked || failure == nil) {
                 ProgressView("Reading the creature list…")
             }
         }
         .task(id: asked) {
+            guard !needsServer else { return }
             failure = nil
             do {
                 let answer = try await read(asked, offset: 0)
                 try Task.checkCancellation()
+                answered = asked
                 head = answer
                 rows = answer.rows
                 nextOffset = answer.nextOffset
             } catch {
-                if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.") }
+                guard !Task.isCancelled else { return }
+                answered = asked
+                head = nil
+                failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.")
             }
         }
     }
@@ -190,20 +253,29 @@ struct CatchGuideView: View {
                                            skipOnesIHave: asked.hideMine && plan != nil, offset: offset)
     }
 
-    private func more() {
+    private func more(_ asking: Asked) {
         guard let offset = nextOffset, !loadingMore else { return }
-        let asking = asked
         loadingMore = true
         Task { @MainActor in
             defer { loadingMore = false }
             do {
                 let answer = try await read(asking, offset: offset)
-                guard asking == asked else { return }
+                guard asking == answered, asking == asked(at: .now) else { return }
                 rows += answer.rows
                 nextOffset = answer.nextOffset
             } catch {
+                guard asking == answered, asking == asked(at: .now) else { return }
                 failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.")
             }
+        }
+    }
+
+    private func serverTitle(_ server: BeforeResetGuide.Server) -> String {
+        switch server {
+        case .america: String(localized: "America")
+        case .europe: String(localized: "Europe")
+        case .asia: String(localized: "Asia")
+        case .twHKMO, .heartOfLuca: server.displayName
         }
     }
 

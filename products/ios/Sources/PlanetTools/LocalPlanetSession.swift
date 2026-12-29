@@ -810,7 +810,8 @@ public struct LocalPlanetSession: Sendable {
                             marketRefresh: (@Sendable () async -> String)? = nil,
                             cardRefresh: (@Sendable () async -> CardRefreshResult)? = nil,
                             checkInRefresh: (@Sendable () async -> (text: String, display: String))? = nil,
-                            resetAdviceLanguage: AdviceLanguage = .tool, displayAdviceCards: Bool = false) async throws -> Self {
+                            resetAdviceLanguage: AdviceLanguage = .tool, displayAdviceCards: Bool = false,
+                            catchServer: (@Sendable () -> BeforeResetGuide.Server?)? = nil) async throws -> Self {
         try await connect(in: scope, readings: readings, goals: goals, recipes: recipes, homeShop: homeShop,
                           neighbors: neighbors, gradeReader: gradeReader, samplePrices: samplePrices, guidesOnly: false,
                           deviceMoveIn: deviceMoveIn && !samplePrices,
@@ -821,15 +822,16 @@ public struct LocalPlanetSession: Sendable {
                           priceNoticeSettings: samplePrices ? nil : priceNoticeSettings,
                           marketRefresh: samplePrices ? nil : marketRefresh, cardRefresh: samplePrices ? nil : cardRefresh,
                           checkInRefresh: scope == .personal && !samplePrices && checkIn != nil ? checkInRefresh : nil,
-                          resetAdviceLanguage: resetAdviceLanguage, displayAdviceCards: displayAdviceCards)
+                          resetAdviceLanguage: resetAdviceLanguage, displayAdviceCards: displayAdviceCards, catchServer: catchServer)
     }
 
     /// Public lookups use an empty in-memory plan, without a handle to any saved journal or shop.
     public static func openGuides(gradeReader: CatalogueReader = .shared, recipes: RecipeGuide = .shared, webSession: URLSession = .shared,
-                                  displayAdviceCards: Bool = false) async throws -> Self {
+                                  displayAdviceCards: Bool = false,
+                                  catchServer: (@Sendable () -> BeforeResetGuide.Server?)? = nil) async throws -> Self {
         try await connect(in: .personal, readings: [], goals: PlayGoalJournal(), recipes: recipes, homeShop: nil,
                           neighbors: .shared, gradeReader: gradeReader, samplePrices: false, guidesOnly: true,
-                          webSession: webSession, displayAdviceCards: displayAdviceCards)
+                          webSession: webSession, displayAdviceCards: displayAdviceCards, catchServer: catchServer)
     }
 
     private static func connect(in scope: PlayGoalScope, readings: [PlanetReading], goals: PlayGoalJournal, recipes: RecipeGuide,
@@ -842,7 +844,8 @@ public struct LocalPlanetSession: Sendable {
                                 marketRefresh: (@Sendable () async -> String)? = nil,
                                 cardRefresh: (@Sendable () async -> CardRefreshResult)? = nil,
                                 checkInRefresh: (@Sendable () async -> (text: String, display: String))? = nil,
-                                resetAdviceLanguage: AdviceLanguage = .tool, displayAdviceCards: Bool = false) async throws -> Self {
+                                resetAdviceLanguage: AdviceLanguage = .tool, displayAdviceCards: Bool = false,
+                                catchServer: (@Sendable () -> BeforeResetGuide.Server?)? = nil) async throws -> Self {
         let useDisplayCards = displayAdviceCards
         let readingState = ReadingState(readings.filter { $0.role == scope.role }.sorted(by: Self.newestFirst))
         let pageReceipts = JournalPageReceipts()
@@ -1821,7 +1824,12 @@ public struct LocalPlanetSession: Sendable {
             if request.name == CatchAndGiveLookup.catchTool.name {
                 // Marks belong to a planet. The personal plan still knows the galaxy.
                 let plan = guidesOnly ? nil : try await goals.read(scope)
-                let report = try await CatchAndGiveLookup.catchReport(request.arguments ?? [:], plan: plan,
+                var arguments = request.arguments ?? [:]
+                if arguments["game_server"] == nil, ShoppingLookup.gameServer(scope.role) == nil,
+                   let saved = catchServer?() {
+                    arguments["game_server"] = .string(saved.rawValue)
+                }
+                let report = try await CatchAndGiveLookup.catchReport(arguments, plan: plan,
                                                                       hasPlanet: scope.role != nil, reader: gradeReader,
                                                                       sample: samplePrices, readings: selected, role: scope.role, display: showTranslatedCards)
                 presentation.text = report.displayText

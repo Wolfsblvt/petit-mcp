@@ -2539,3 +2539,6 @@
 "No endings listed since that day." = "No endings listed since that day.";
 "Still open" = "Still open";
 "No open events listed." = "No open events listed.";
+"%@ in game · %@" = "%@ in game · %@";
+"Your season is unknown." = "Your season is unknown.";
+"Your weather is unknown." = "Your weather is unknown.";
