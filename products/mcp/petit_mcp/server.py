@@ -513,14 +513,14 @@ async def make_journal_book(title: book.Title, planet: PlanetRole | None = None,
 @mcp.tool(title="Make a postcard or greeting card", meta=BOOK_META, annotations=MAKE_FILE, description=book.POSTCARD_DESCRIPTION)
 async def make_journal_postcard(picture_pages: Annotated[list[UUID], Field(max_length=2)] | None = None,
                                  caption: book.Caption = "", reply_caption: book.Caption = "",
-                                 planet: PlanetRole | None = None) -> CallToolResult:
+                                 planet: PlanetRole | None = None, language: book.BookLanguage = "en") -> CallToolResult:
     def make():
         began = books.begin()
         source = journal()
         selection = book.select_postcard(pages.book_rows(source, planet), picture_pages or [])
         originals = pages.book_pictures(source, planet, selection.picture_ids)
         made = book.make_postcard(selection, originals, books, "local", caption=caption, reply_caption=reply_caption,
-                                  folder=book_folder, since=began)
+                                  folder=book_folder, since=began, language=language)
         return books.result("local", made)
 
     async with making_books.turn():
@@ -1735,7 +1735,6 @@ async def resolve_quest_dish(dish_clue: Name, uid: PlanetUid | None = None, serv
 
 
 @mcp.tool(title="Discover a dish", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
-@week.optional_planet_tool(lambda: journal().planning_roles())
 async def plan_dish_discoveries(uid: PlanetUid | None = None, server: Region | None = None, chef_level: recipes.ChefLevel | None = None,
                                 cookware: recipes.Cookware | None = None, language: Language = "eng",
                                 limit: Annotated[int, Field(ge=1, le=25)] = 8, offset: Annotated[int, Field(ge=0)] = 0,
@@ -1748,12 +1747,18 @@ async def plan_dish_discoveries(uid: PlanetUid | None = None, server: Region | N
     by food group (fish, seafood, grains, vegetables, fruit, mushroom), exact ingredient name or ID, or meal effect.
     An unrecorded dish may already be known in game. A gift effect is separate from the Neighbor's reaction.
     Set best_paid_first to put the dearest listed dishes first. Check ingredient labels against plan_recipe before assuming a grade fits. Without chef_level, each dish is
-    compared with the Chef Level saved in this planet's latest cooking report; chef_level_evidence names that report."""
+    compared with the Chef Level saved in this planet's latest cooking report; chef_level_evidence names that report.
+    With no planet specified, use the only saved planet or show the public menu if none is saved."""
     book = journal()
-    states = book.recipe_planning_evidence(uid, server)
-    return await recipes.dish_page(states, None, uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
-                                   category=category, dish_type=dish_type, meal_effect=meal_effect, best_paid_first=best_paid_first,
-                                   chef_evidence=cooking_progress.chef_level_evidence(chef_level, book.cooking_reports(uid, server)))
+    uid, server, used = week.default_planet(uid, server, book.planning_roles() if uid is None and server is None else [])
+    if uid is None and used:
+        return {"status": "choose_planet", **used}
+    states = book.recipe_planning_evidence(uid, server) if uid else {}
+    reports = book.cooking_reports(uid, server) if uid else []
+    page = await recipes.dish_page(states, None, uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
+                                  category=category, dish_type=dish_type, meal_effect=meal_effect, best_paid_first=best_paid_first,
+                                  chef_evidence=cooking_progress.chef_level_evidence(chef_level, reports))
+    return {**page, **used}
 
 
 @mcp.tool(title="Craft from my bag", description=crafting.DESCRIPTION, annotations=READ_SOURCE)

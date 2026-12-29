@@ -48,6 +48,7 @@ BOOK_COPY_BYTES = 72 * 1024
 PAGES_LISTED = 60
 DOCUMENT_END = "</body></html>\n"
 POSTCARD_PIXELS = 1200
+CARD_PICTURE_BYTES = 240_000
 POSTCARD_QUALITY = 88
 # Decoding a picture near this limit can take hundreds of megabytes. Keep that work inside Making.
 MAX_POSTCARD_SOURCE_PIXELS = 64_000_000
@@ -530,24 +531,30 @@ def render(title: str, pages: list[dict], voice: Voice, **options) -> str:
     return "".join(book_html(title, pages, voice, **options))
 
 
-def postcard(copies: list[bytes], caption: str, reply_caption: str = "") -> str:
+def postcard(copies: list[bytes], caption: str, reply_caption: str = "", *, language: BookLanguage = "en") -> str:
     """Up to two prepared pictures and the player's words, for a friend without the app. Words alone make a card too.
     No journal details travel with it."""
     if len(copies) > 2:
         raise BookProblem("A postcard holds at most two pictures. Nothing was made.")
     if not copies and not caption.strip():
         raise BookProblem("A postcard without a picture needs words. Give the player's message as caption. Nothing was made.")
-    pictures = "".join(picture_tag("image/jpeg", copy, f"Picture {number}") for number, copy in enumerate(copies, 1))
-    message = caption.strip() or "A postcard for you"
-    words = f'<p class="caption">{text(message)}</p>'
+    picture = "Bild" if language == "de" else "Picture"
+    pictures = "".join(picture_tag("image/jpeg", copy, f"{picture} {number}") for number, copy in enumerate(copies, 1))
+    words = f'<p class="caption" dir="auto">{text(caption)}</p>' if caption else ""
     if reply_caption.strip():
-        words += f'<p class="reply">{text(reply_caption.strip())}</p>'
+        words += f'<p class="reply" dir="auto">{text(reply_caption.strip())}</p>'
     if copies:
         body = f'<main class="postcard"><div class="pictures{" two" if len(copies) == 2 else ""}">{pictures}</div>{words}'
     else:
         body = f'<main class="postcard"><div class="words"><div class="planet" aria-hidden="true"></div>{words}</div>'
-    body += '<p class="stamp">Sent from a little planet. This postcard opens in any browser, without an app.</p></main>'
-    return document(message.splitlines()[0][:80], POSTCARD_STYLE + LITTLE_PLANET, body)
+    stamp = ("Von einem kleinen Planeten. Diese Postkarte öffnet sich ohne App in jedem Browser."
+             if language == "de" else "Sent from a little planet. This postcard opens in any browser, without an app.")
+    body += f'<p class="stamp">{stamp}</p></main>'
+    return document(postcard_title(language), POSTCARD_STYLE + LITTLE_PLANET, body, lang=language)
+
+
+def postcard_title(language: BookLanguage) -> str:
+    return "Postkarte" if language == "de" else "Postcard"
 
 
 def summary(kind: str, title: str, html: str | bytes, pages: list[dict], skipped: list[str], voice: Voice | None,
@@ -719,13 +726,26 @@ def select_postcard(rows: Iterable[dict], pages: list[UUID]) -> Selection:
 
 
 def make_postcard(selection: Selection, originals: dict[str, bytes], shelf: "Shelf", owner, *, caption: str,
-                  reply_caption: str = "", folder: Path | None = None, since: float | None = None) -> dict:
+                  reply_caption: str = "", folder: Path | None = None, since: float | None = None,
+                  language: BookLanguage = "en") -> dict:
     """Make new copies of the pictures, so the original photos' capture details stay behind."""
     copies = [prepared_copy(original(page, originals.get(page["entry_id"].lower()))) for page in selection.pages]
-    html = postcard(copies, caption, reply_caption)
-    title = (caption.strip() or "A postcard for you").splitlines()[0][:60]
-    result = summary("postcard", title, html, selection.pages, [], None)
-    return deliver(shelf, owner, result, html, folder, page_keys=selection.page_keys, since=since)
+    caption = caption.strip()
+    html = postcard(copies, caption, reply_caption, language=language)
+    result = summary("postcard", postcard_title(language), html, selection.pages, [], None)
+    result["picture_count"] = len(copies)
+    if language != "en":
+        result["language"] = language
+    result = deliver(shelf, owner, result, html, folder, page_keys=selection.page_keys, since=since)
+    result["postcard_preview"] = {"caption": caption,
+                                  "pictures": [base64.b64encode(copy).decode("ascii") for copy in card_copies(copies)]}
+    return result
+
+
+def card_copies(copies: list[bytes]) -> list[bytes]:
+    """The same pictures, small enough to travel with the answer. A chat may refuse an answer of several megabytes."""
+    budget = CARD_PICTURE_BYTES // max(1, len(copies))
+    return [copy if len(copy) <= budget else prepared_copy(copy, byte_budget=budget) for copy in copies]
 
 
 def deliver(shelf: "Shelf", owner, result: dict, html: str | bytes, folder: Path | None, *,
@@ -903,6 +923,9 @@ class Shelf:
                                 "shows cards. If no card appears, tell the player plainly that they cannot collect it here, "
                                 "and suggest trying in an app that shows cards. Never paste the file or invent a link.")
         meta = {"book_id": handle}
+        if "postcard_preview" in made:
+            meta["postcard_preview"] = made.pop("postcard_preview")
+            made["handover"] += " Where supported, the card can also save a picture for the player to send."
         if len(made.get("pages", [])) > PAGES_LISTED:
             meta["pages"] = made["pages"]
             made["pages"] = made["pages"][:PAGES_LISTED]
@@ -958,12 +981,12 @@ Follow handover and tell the player whether the pictures are originals or print 
 returned dates and page counts, explain the pages are spread over those files, then use the exact returned
 pages_in_order for a combined volume (or first_page and last_page for a single-journal volume).
 Repeat the other choices. Never paste the file or invent a link."""
-POSTCARD_DESCRIPTION = """On request, make a postcard or greeting card a friend can open without the app, as one HTML file: the
+POSTCARD_DESCRIPTION = """On request, make a postcard or greeting card a friend can open without the app: the
 player's own words as caption, with up to two pictures from journal pages. Pass the page IDs whose pictures the player
 chose and the same planet, or leave picture_pages out for a card with words alone. When the player asks you to write the
-words, show them and let the player agree before making the card. reply_caption is an optional second line in the player's words. No dates, places, notes or other
+words, show them and let the player agree before making the card. reply_caption is an optional line on the web page only. No dates, places, notes or other
 journal details travel with it. The pictures are new copies without the original photos' capture details, such as
-where and when they were taken. The postcard card lets the player save the file. The answer's handover says how the
+where and when they were taken. The card previews the picture and lets the player save it where supported. The answer's handover says how the
 player gets it. Tell them that, and never paste the file or invent a link."""
 
 

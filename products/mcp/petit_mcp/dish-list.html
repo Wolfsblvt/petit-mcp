@@ -18,15 +18,16 @@
     const leadLabels = {recipe_link: "Cooking link", ingredient_label: "Ingredient label only",
       listed_alternative: "Listed ingredient option", unconfirmed: "Check the ingredient in game"};
 
-    function readDishMenu(role, menu, receive) {
+    function readDishMenu(role, menu, receive, said = {}) {
       const {compare_bag, ...filters} = menu;
       const operation = compare_bag ? "find_dishes_from_my_bag" : "plan_dish_discoveries";
-      callCardTool(operation, {...role, ...filters}, data => {
-        if (samePlanet(data?.role, role) && data.status === "choose_ingredient") {
+      callCardTool(operation, {...role, ...filters, ...(compare_bag ? said : {})}, data => {
+        const matches = data && (role ? samePlanet(data.role, role) : data.role?.uid == null && data.role?.server == null);
+        if (matches && data.status === "choose_ingredient") {
           receive(data);
           return;
         }
-        if (!samePlanet(data?.role, role) || !data.menu ||
+        if (!matches || !data.menu ||
             !["ok", "needs_bag_counts", "needs_learned_recipes", "meal_effects_unavailable"].includes(data.status) ||
             Object.entries(menu).some(([key, value]) => data.menu[key] !== value &&
               !(key === "ingredient_id" && value && !isFoodID(value) && data.ingredient?.item?.id === data.menu[key]))) {
@@ -127,10 +128,10 @@
     function batchView(dish, role, menu, lead, cooking) {
       const form = element("form", "");
       const field = element("fieldset", "", "options goal-choice");
-      const label = element("label", "Crafts ");
+      const label = element("label", "Make ");
       const count = document.createElement("input");
       Object.assign(count, {type: "number", inputMode: "numeric", min: "1", step: "1", required: true, value: "1"});
-      count.setAttribute("aria-label", "Crafts for " + (dish.name || dish.recipe_id));
+      count.setAttribute("aria-label", "How many batches of " + (dish.name || "this dish"));
       label.append(count);
       const check = element("button", "Check my bag");
       check.setAttribute("aria-label", "Check my bag for " + (dish.name || dish.recipe_id));
@@ -176,7 +177,7 @@
           const requirements = result.requirements.map((row, i) => ({...row, stock: stock.slots[i]}));
           appendSlots(output, stock, requirements);
           const capacity = stock.batch_capacity;
-          if (capacity) output.append(element("p", "Crafts from counted stacks · " + capacity.crafts_from_counted_stacks));
+          if (capacity) output.append(element("p", "Batches from these counts · " + capacity.crafts_from_counted_stacks));
           offerCountPreview(output, requirements, countsForCheck, next => {
             countsForCheck = next;
             compareBatch(false);
@@ -259,7 +260,28 @@
       return parts.join(" · ");
     }
 
-    function appendDishes(rows, dishes, role, menu, editable, cooking) {
+    function dishIngredients(dish) {
+      if (!dish.slots?.length) return dish.listed_ingredients || "Check the ingredient list in game.";
+      const names = new Map((dish.counts_used ?? []).map(count => [count.item_id, count.name]));
+      // Two slots filled with the same ingredient are one amount to put in the pot.
+      const amounts = new Map();
+      const add = (name, count) => amounts.set(name, count == null ? amounts.get(name) ?? null : (amounts.get(name) ?? 0) + count);
+      for (const slot of dish.slots) {
+        const label = slot.ingredient || "Ingredient";
+        const grade = dish.check_grades_for?.find(check => check.ingredient === label)?.grade;
+        const graded = name => grade ? name + " (" + grade + ")" : name;
+        const picked = Object.entries(slot.use ?? {});
+        if (slot.unfilled === 0 && picked.length && picked.every(([id]) => names.get(id))) {
+          for (const [id, count] of picked) add(graded(names.get(id)), count);
+        } else {
+          add(graded(label), slot.needed);
+        }
+      }
+      const ingredients = [...amounts].map(([name, count]) => count == null ? name : count + " × " + name);
+      return new Intl.ListFormat(undefined, {style: "short"}).format(ingredients);
+    }
+
+    function appendDishes(rows, dishes, role, menu, editable, cooking, saidCounts) {
       for (const dish of dishes) {
         const row = element("details", "");
         const evidence = dish.recipe_evidence;
@@ -268,16 +290,34 @@
         const state = {wanted: "Wanted", discovered: learned ? "Learned" : "Discovered", pending: "Check recipe time",
           unrecorded: "Unrecorded", locked: "Observed locked", conflicting: "Conflicting marks"}[dish.journal_state];
         const title = element("summary", "");
-        title.append(element("strong", dish.name || dish.recipe_id));
-        title.append(element("span", [state, dish.chef_level && "Chef Lv. " + dish.chef_level, dish.cookware].filter(Boolean).join(" · ")));
+        title.append(element("strong", dish.name || "Unnamed dish"));
+        title.append(element("span", dishIngredients(dish)));
+        const assume = new Set(saidCounts?.assumed_amounts?.items);
+        const estimated = dish.counts_used?.some(count => assume.has(count.item_id));
+        const stock = {
+          covered_by_recorded_counts: estimated ? "Check the assumed amounts" : "Enough to make this once",
+          check_recent_gifts: "Recount after gifting",
+          check_ingredient_grades: "Enough counted · check grades",
+          check_unrecorded_counts: "Some ingredient counts are unknown",
+          need_more_ingredients: "The counts are short",
+          incomplete_recipe: "The published recipe is incomplete",
+          recipe_unavailable: "Recipe unavailable",
+        }[dish.stock_status];
+        if (stock) title.append(element("span", stock));
+        row.append(title);
+        for (const count of dish.counts_used ?? []) {
+          const detail = assume.has(count.item_id) ? "Amount assumed for this check"
+            : [count.quantity == null ? "" : count.quantity + " counted", countEvidence(count)].filter(Boolean).join(" · ");
+          row.append(element("p", (count.name || "Ingredient") + " · " + detail, "source"));
+        }
+        const conditions = [state, dish.chef_level && "Chef Lv. " + dish.chef_level, dish.cookware].filter(Boolean);
+        if (conditions.length) row.append(element("p", conditions.join(" · "), "source"));
         for (const effect of dish.meal_effects ?? []) {
-          title.append(element("span", [effect.name, effect.when === "gifted" ? "When gifted" : "When eaten",
+          row.append(element("p", [effect.name, effect.when === "gifted" ? "When gifted" : "When eaten",
             Number.isFinite(effect.chance_percent) ? effect.chance_percent + "% chance" : null].filter(Boolean).join(" · ")));
         }
         const price = dishPrice(dish);
-        if (price) title.append(element("span", price));
-        if (dish.stock_status) title.append(element("span", "One craft · " + (stockLabels[dish.stock_status] ?? "Check ingredients")));
-        row.append(title);
+        if (price) row.append(element("p", price, "source"));
         if (evidence?.recipe_book && !later.includes("recipe_book")) {
           row.append(element("p", "Recipe book · " + evidence.recipe_book.mark + " · " + seenAt(evidence.recipe_book.observed_at), "source"));
         }
@@ -293,7 +333,6 @@
         const lead = element("p", leadLabels[dish.ingredient_match] ?? "Check this ingredient in game.");
         if (isFoodID(menu.ingredient_id)) row.append(lead);
         if (dish.slug && editable) row.append(batchView(dish, role, menu, lead, cooking));
-        if (dish.slug) row.append(element("p", "Recipe · " + dish.slug, "source"));
         rows.append(row);
       }
     }
