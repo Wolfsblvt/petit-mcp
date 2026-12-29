@@ -63,6 +63,7 @@ extension VoyageGuide {
         public let plan: Plan
         public let choices: [Choice]
         public let warnings: [String]
+        public let chartStops: [Destination]
     }
 
     /// Wood, sap or fibre from a tree the islet table lists.
@@ -78,12 +79,12 @@ extension VoyageGuide {
                          reader: CatalogueReader, language: String, home: HomeGalaxy) async -> (rows: [Chopped], notes: [String]) {
         let wanted = Set((report.want ?? []).map(Self.key))
         guard !wanted.isEmpty || !needed.isEmpty,
-              let goods = try? await reader.read([CatalogueValue].self, path: "forage", route: "forage-table",
-                                                 params: [], language: language) else { return ([], []) }
+              let table = try? await reader.wholeTable([CatalogueValue].self, path: "forage", route: "forage-table",
+                                                       language: language) else { return ([], []) }
         let listed = Set(destinations.flatMap(\.islet.specialties).map { Self.key($0.english ?? $0.title) })
         var rows: [Chopped] = []
         var notes: [String] = []
-        for row in goods {
+        for row in table.table {
             guard let id = row["id"]?.string,
                   let sources = row.facts(["Dropped when chopping"], language: "eng").first else { continue }
             let names = Set([row["name"]?.localized(language), row["name"]?.label, id].compactMap { $0 }.map(Self.key))
@@ -93,7 +94,7 @@ extension VoyageGuide {
             let name = row["name"]?.localized(language) ?? id
             rows.append(Chopped(id: id, name: name, names: names, trees: trees))
             guard asked || crafting.contains(id), listed.isDisjoint(with: trees) else { continue }
-            let locations = HomeGalaxy.treePlaces(goods, sources: trees)
+            let locations = HomeGalaxy.treePlaces(table.table, sources: trees)
             let places = Set(locations.values.flatMap { $0 })
             let from = row.facts(["Dropped when chopping"], language: language).first ?? sources
             if let region = home.region, places.contains(region) {
@@ -124,6 +125,7 @@ extension VoyageGuide {
                                                  weather: asked.weather).resolvingSeason(using: reader)
         var report = asked.changing(season: question.season)
         var base = try plan(report, at: now)
+        let expandedSearch = base.destinations.isEmpty && report.destination != nil
         if base.destinations.isEmpty, let resource = report.destination {
             // A resource can come from a listed tree without appearing on the map itself.
             report = report.changing(season: report.season, wanting: resource)
@@ -289,7 +291,10 @@ extension VoyageGuide {
         let choices = Array(options.prefix(3))
         if choices.isEmpty { warnings.append("Check the chart or change the target before spending an anchor.") }
         let selected = try plan(report, at: now, preferred: choices.map(\.destination.id), choosing: true)
-        return Tonight(plan: selected, choices: choices, warnings: warnings)
+        // A resource search may open the whole map to find its tree. Only show its matches on the page.
+        var stops = expandedSearch ? choices.map(\.destination) : selected.destinations
+        if report.dockableIslets != nil { stops.removeAll { $0.access != .reportedDockable } }
+        return Tonight(plan: selected, choices: choices, warnings: warnings, chartStops: stops)
     }
 }
 
@@ -314,7 +319,7 @@ public struct VoyageGuide: Sendable {
         public var label: String { rawValue.capitalized }
     }
 
-    public struct Report: Decodable, Sendable {
+    public struct Report: Decodable, Sendable, Equatable {
         public let want: [String]?
         public let craft: String?
         public let season: CreatureGuide.Season?
@@ -442,6 +447,7 @@ public struct VoyageGuide: Sendable {
     public let zones: [Zone]
     public let islets: [Islet]
     public let isletsAvailable, skillsAvailable: Bool
+    public let notices: [String]
     private let people: [CrewMember]
 
     /// Fetch fixed public tables independently so a missing reference leaves other advice usable.
@@ -454,6 +460,9 @@ public struct VoyageGuide: Sendable {
     }
 
     public init(islets: ReferenceTable?, skills: ReferenceTable?) {
+        notices = [CatalogueReader.savedNotice("Islets", dates: [islets?.savedAt], check: "Check your chart."),
+                   CatalogueReader.savedNotice("Companions", dates: [skills?.savedAt], check: "Check the crew picker.")]
+            .compactMap { $0 }
         isletsAvailable = islets != nil
         skillsAvailable = skills != nil
         let rows = islets?.matches() ?? []

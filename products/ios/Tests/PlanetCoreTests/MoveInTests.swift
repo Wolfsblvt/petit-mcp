@@ -95,6 +95,17 @@ final class MoveInTests: XCTestCase {
         XCTAssertTrue(SproutVoice.gameplayInstructions(in: tools, selected: ["plan_neighbor_bonds"]).contains("Glenn"))
         let answer = try await tools.perform("plan_neighbor_bonds", argumentsJSON:
             #"{"language":"deu","progress":[{"neighbor":"シダ","bond_level":7}]}"#)
+        let comparison = try await NeighborBonds.compare(
+            progress: [.init(neighbor: "シダ", bond: 7)], language: "deu", readings: [card],
+            plan: journal.read(scope), reader: reader())
+        XCTAssertEqual(comparison.visitOrder.map(\.name), ["Fern", "Tal", "Glenn"])
+        XCTAssertTrue(comparison.visitOrder[0].details.contains { $0.contains("Final song") })
+        XCTAssertTrue(comparison.visitOrder[1].details.contains { $0.contains("First song") })
+        XCTAssertFalse(comparison.text.contains("Second song"))
+        XCTAssertTrue(comparison.unmatched.first?.contains("Unmatched") == true)
+        let withoutReport = try await NeighborBonds.compare(language: "deu", readings: [card],
+            plan: journal.read(scope), reader: reader())
+        XCTAssertNil(withoutReport.residents.first(where: { $0.name == "Fern" })?.bond)
         for expected in ["Fern · Fewest levels", "Tal · Favor 8 · Bond 2", "Fern · Favor 0 · Bond 7",
                          "First song", "Final song", "Blue Coat · Bond 8 · 6 levels left · owned",
                          "ownership unknown", "Glenn", "No rows listed", "Unmatched", "Miracle Parade"] {

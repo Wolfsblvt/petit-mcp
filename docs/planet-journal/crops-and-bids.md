@@ -2,7 +2,7 @@
 
 ## Meaning
 
-Choose what to plant, check your seed budget and compare the home shop with a trip to one buyer. A saved price is a dated observation. Check the current bid in the game before you leave.
+Choose what to plant, check your seed budget, find a shop price and compare the home shop with a trip to one buyer. A saved price is a dated observation. Check the current bid in the game before you leave.
 
 ## Compare prices and plan a sale
 
@@ -118,6 +118,12 @@ If you’ve cleared the shop or restored a plan without prices, open **My play p
 
 ## Crop care and seed shopping
 
+Open **Almanac → What should I plant?** or the same page on a planet or in **Crop care**. The highest regular selling price comes first, then the earliest next featured day. Compare seed cost, purchase limit, watering stages, regular and Dreamcrown prices and the regular Greenmarket range. Featured weeks use the game server’s clock when known. If the calendar is unavailable, you can still compare prices and stages.
+
+Enter the seeds you counted beside each crop. Leave the field blank for an unchecked stack and enter **0** for none. Mark **Already planted** for crops you put in the ground. On a planet, saved beds show their own seed counts and named growing or ripe crops with the observation time if known. Your entries last for this comparison. **Plan seed shopping** starts a list with one seed of that crop. Change the quantity to what you need to buy.
+
+The page and Sprout use the same comparison. The phone checks the whole public crop and calendar tables and shows the date of a saved copy when offline. The sample planet uses its fictional seed table.
+
 Ask Sprout “What should I plant if I only log in once a day?” Each seedling stage needs watering. A crop with fewer stages needs fewer waterings, but the public guide gives no growing hours. Check the timer on your plot before planning a harvest for a featured week.
 
 Tell Sprout which seeds you counted and what you already planted. `compare_crops_to_plant` compares every crop’s seed price and limit with the regular and Dreamcrown selling prices for one harvested crop. It also shows the regular Greenmarket range and current or next featured week. If the calendar is unavailable, you can still compare prices and stages. The phone reads the public tables and adds your reports on the device.
@@ -159,5 +165,13 @@ Ask Sprout “What hair color can I dye with my flowers?” or “How do I get l
 ## Grow a flower
 
 Ask Sprout “Can I breed a Black Velvet Lily with the flowers I have?” or “What new colors can I make from my bag?” The `plan_flower_breeding` tool checks your open planet’s dated counts and keeps supplies for saved goals. It shows the seeds and crosses in order, or asks which flower you mean when several share a color. For a color sold as seed, check the shop and any unlock requirements in game. Count any unchecked flowers before buying. The community guide lists pairs without odds, and breeding can take several tries. [Flower breeding](https://miracleparade.com/data/flower-breeding)
+
+## Where do I buy it?
+
+Open **Almanac → Where do I buy it?**, or the same link on a planet. The page lists every shop shelf with its currencies and its cheapest priced listing. Tap a shelf to see its offers. Standing offers come first. Temporary and introductory offers stay in their own group.
+
+Type an item name to find it across shops, or choose **Kind** for furniture, clothing, outfits or seeds. If several items share the name, choose one. To see what an amount buys, choose **Pay with**, type the amount and tap **Show offers**. An amount is compared with one offer at a time and buys from one currency. On a planet, **Use the count saved on this planet** uses your dated count for that currency. A count that needs a fresh look asks you to count again or type an amount.
+
+**Plan seed shopping** opens the seed list described under [Crop care and seed shopping](#crop-care-and-seed-shopping). The page uses the same planner as Sprout’s `browse_shops`. Only the fixed public shop and currency tables are requested. Offline, it uses the table the phone saved earlier and shows its date. Prices and limits are catalogue references. Check stock in game.
 
 [Dear Little Planet guide](README.md) · [Plan a visit](README.md#plan-the-first-move-on-your-phone)

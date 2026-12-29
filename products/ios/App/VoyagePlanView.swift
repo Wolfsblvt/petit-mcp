@@ -3,8 +3,17 @@ import SwiftUI
 
 /// Prepare a departure with the player's current chart and crew choices.
 struct VoyagePlanView: View {
+    let context: TonightContext
+    @Environment(\.gameNames) private var gameNames
     @State private var guide = VoyageGuide(islets: nil, skills: nil)
-    @State private var loading = true
+    @State private var visit: TonightVisit?
+    @State private var answer: VoyageGuide.Tonight?
+    @State private var failure: String?
+    @State private var attempt = 0
+    @State private var season: CreatureGuide.Season?
+    @State private var weather: CreatureGuide.Weather?
+    @State private var hour: Int? = 22
+    @FocusState private var typing: Bool
     @State private var unlocked: Bool?
     @State private var anchors = ""
     @State private var landings = "1"
@@ -18,6 +27,18 @@ struct VoyagePlanView: View {
 
     var body: some View {
         List {
+            if context.sample { Text("Sample planet · fictional islets and crew").font(.footnote) }
+            if let notice = visit?.notice { Text(notice).font(.footnote) }
+            if let error = reportError {
+                Text(error)
+            } else if let failure {
+                Text(failure)
+                Button("Try again") { attempt += 1 }
+            } else if let answer {
+                choices(answer)
+            } else {
+                ProgressView("Checking the map and skills…")
+            }
             Section("Departure") {
                 Picker("Voyage unlocked?", selection: $unlocked) {
                     Text("Unsure").tag(Bool?.none)
@@ -26,6 +47,20 @@ struct VoyagePlanView: View {
                 }
                 number("Star Anchors on hand", value: $anchors)
                 number("Planned dockings", value: $landings)
+            }
+            Section("In your game tonight") {
+                Picker("In-game hour", selection: $hour) {
+                    Text("Unsure").tag(Int?.none)
+                    ForEach(0..<24, id: \.self) { Text("\($0):00").tag(Optional($0)) }
+                }
+                Picker("Season", selection: $season) {
+                    Text("Unsure").tag(CreatureGuide.Season?.none)
+                    ForEach(CreatureGuide.Season.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
+                }
+                Picker("Weather", selection: $weather) {
+                    Text("Unsure").tag(CreatureGuide.Weather?.none)
+                    ForEach(CreatureGuide.Weather.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
+                }
             }
             Section {
                 Picker("Current chart zone", selection: $zone) {
@@ -38,7 +73,7 @@ struct VoyagePlanView: View {
             } header: {
                 Text("Chart")
             } footer: {
-                Text("If you list more than one dockable islet, separate the names with commas.")
+                Text("Separate dockable islets with commas. Leave blank if you’re unsure. Your entries stay on this device.")
             }
             Section {
                 Picker("Gathering skill", selection: $skill) {
@@ -52,12 +87,7 @@ struct VoyagePlanView: View {
             } footer: {
                 Text("Separate names with commas. Leave this blank if you’re unsure who can come.")
             }
-            switch result {
-            case .success(let plan):
-                Section("Your next move") {
-                    Text(plan.anchorSummary).font(.headline)
-                    ForEach(plan.actions.indices, id: \.self) { Text(plan.actions[$0]) }
-                }
+            if let plan = answer?.plan {
                 if let skill = plan.skill {
                     Section(plan.crewIsReported ? "\(skill.label) crew" : "\(skill.label) talents to check") {
                         if let place = plan.crewFor { Text(place).font(.subheadline) }
@@ -70,52 +100,91 @@ struct VoyagePlanView: View {
                         }
                     }
                 }
-                if !plan.destinations.isEmpty {
+                let stops = answer?.chartStops ?? []
+                if !stops.isEmpty {
                     Section("Islets to check") {
-                        ForEach(plan.destinations.prefix(6)) { stop in isletRow(stop) }
-                        if plan.destinations.count > 6 {
-                            Text("Showing 6 of \(plan.destinations.count). Enter the name or resource to narrow the list.")
+                        ForEach(stops.prefix(6)) { stop in isletRow(stop) }
+                        if stops.count > 6 {
+                            Text("Showing 6 of \(stops.count). Enter the name or resource to narrow the list.")
                         }
                     }
-                } else if !loading, guide.isletsAvailable, !destination.isEmpty {
-                    Text("No matching islets in the selected catalogue zone.")
+                } else if guide.isletsAvailable, !dockable.isEmpty {
+                    Text("Check the listed islet names against your chart and zone.")
                 }
-            case .failure(let error):
-                Text(error.localizedDescription)
             }
-            if loading { ProgressView("Opening the map and skills…") }
-            else if !guide.isletsAvailable || !guide.skillsAvailable {
+            if visit != nil && (!guide.isletsAvailable || !guide.skillsAvailable) {
                 Text("Part of the public catalogue is unavailable. Use the voyage chart to check unconfirmed details.")
             }
             Section {
                 Text("Allow one Star Anchor per docking, including a return to the same islet. Published tiers describe islet variants.")
-                Link("Voyage preparation", destination: VoyageGuide.preparation)
-                Link("Miracle Parade · Starsea map", destination: VoyageGuide.map)
-                Link("Miracle Parade · Companion skills", destination: VoyageGuide.skillsSource)
+                if !context.sample {
+                    Link("Voyage preparation", destination: VoyageGuide.preparation)
+                    Link("Miracle Parade · Starsea map", destination: VoyageGuide.map)
+                    Link("Miracle Parade · Companion skills", destination: VoyageGuide.skillsSource)
+                }
             }
         }
         .navigationTitle("Starsea voyage")
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { typing = false } }
+        }
         .scrollDismissesKeyboard(.immediately)
         .onChange(of: zone) { _ in distinctLandings = "" }
-        .task { await load() }
+        .task(id: [gameNames.code, String(attempt)]) { await load() }
+        .task(id: report) { await planTrip() }
         .refreshable { await load() }
     }
 
-    private var result: Result<VoyageGuide.Plan, Error> {
+    private var reportError: String? {
+        if case .failure(let error) = input { return error.localizedDescription }
+        return nil
+    }
+
+    private var report: VoyageGuide.Report? { try? input.get() }
+
+    private var input: Result<VoyageGuide.Report, Error> {
         Result {
             let names = split(companions)
             let access = split(dockable)
-            return try guide.plan(.init(voyageUnlocked: unlocked, anchors: count(anchors),
+            return try VoyageGuide.Report(voyageUnlocked: unlocked, anchors: count(anchors),
                 plannedLandings: count(landings), zone: zone.isEmpty ? nil : zone,
                 destination: splitQuery(destination), dockableIslets: access.isEmpty ? nil : access,
                 distinctLandings: zone.isEmpty ? nil : count(distinctLandings),
-                companions: names.isEmpty && !crewChecked ? nil : names, skill: skill))
+                companions: names.isEmpty && !crewChecked ? nil : names, skill: skill,
+                season: season, weather: weather, planetHour: hour)
+        }
+    }
+
+    @ViewBuilder private func choices(_ answer: VoyageGuide.Tonight) -> some View {
+        Section("Your next move") {
+            Text(answer.plan.anchorSummary).font(.headline)
+            ForEach(answer.plan.actions.indices, id: \.self) { Text(answer.plan.actions[$0]) }
+            ForEach(guide.notices, id: \.self) { Text($0.withPlainDates).font(.footnote) }
+        }
+        ForEach(answer.choices.indices, id: \.self) { index in
+            let choice = answer.choices[index]
+            let stop = choice.destination
+            Section(index == 0 ? "First choice" : "Alternative") {
+                Text(stop.islet.displayName).font(.headline)
+                Text(stop.islet.zone.title + " · " + stop.access.label)
+                if let end = stop.seasonEnd { Text("Season ends \(end.formatted()).") }
+                ForEach(choice.reasons.indices, id: \.self) { Text(choice.reasons[$0].withPlainDates) }
+                Text("Bring one Star Anchor, \(choice.bring) and free bag space.").font(.subheadline.bold())
+                if destination != stop.islet.displayName {
+                    Button("Plan this stop") { destination = stop.islet.displayName }
+                        .buttonStyle(.borderless)
+                }
+            }
+        }
+        Section {
+            ForEach(answer.warnings.indices, id: \.self) { Text(answer.warnings[$0].withPlainDates) }
+            Text("Listed finds are leads. Unmarked creatures and uncounted stacks are unknown.").font(.footnote)
         }
     }
 
     private func isletRow(_ stop: VoyageGuide.Destination) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(stop.islet.name).font(.headline)
+            Text(stop.islet.displayName).font(.headline)
             Text(stop.islet.zone.title + " · " + stop.access.label)
             if let unlock = stop.islet.unlock { Text(unlock) }
             if let end = stop.seasonEnd { Text("Season ends \(end.formatted()).") }
@@ -123,9 +192,9 @@ struct VoyagePlanView: View {
             if !stop.islet.specialties.isEmpty { Text("Specialties · " + stop.islet.specialties.map(\.title).joined(separator: ", ")) }
             if !stop.islet.creatures.isEmpty { Text("Featured creatures · " + stop.islet.creatures.map(\.title).joined(separator: ", ")) }
             if !stop.islet.encounters.isEmpty { Text("Encounter leads · " + stop.islet.encounters.map(\.title).joined(separator: ", ")) }
-            if destination != stop.islet.name {
+            if destination != stop.islet.displayName {
                 Button("Plan this stop") {
-                    destination = stop.islet.name
+                    destination = stop.islet.displayName
                 }
                 .buttonStyle(.borderless)
             }
@@ -133,7 +202,7 @@ struct VoyagePlanView: View {
     }
 
     private func number(_ title: String, value: Binding<String>) -> some View {
-        TextField(title, text: value).keyboardType(.numberPad)
+        NumberField(title: title, text: value, typing: $typing)
     }
 
     private func splitQuery(_ value: String) -> String? {
@@ -152,8 +221,34 @@ struct VoyagePlanView: View {
     }
 
     private func load() async {
-        loading = true
-        defer { loading = false }
-        if let latest = try? await VoyageGuide.load() { guide = latest }
+        answer = nil
+        visit = nil
+        failure = nil
+        do {
+            let opened = try await context.open()
+            let map = try await VoyageGuide.load(using: opened.reader, language: gameNames.code)
+            try Task.checkCancellation()
+            visit = opened
+            guide = map
+            await planTrip()
+        } catch {
+            if !Task.isCancelled { failure = error.localizedDescription }
+        }
+    }
+
+    private func planTrip() async {
+        answer = nil
+        guard let visit, let report else { return }
+        failure = nil
+        do {
+            try await Task.sleep(for: .milliseconds(300))
+            let result = try await guide.tonight(report, saved: visit.plan, reader: visit.reader,
+                                                language: gameNames.code, at: .now,
+                                                home: HomeGalaxy(plan: visit.plan, readings: context.readings))
+            try Task.checkCancellation()
+            if report == self.report { answer = result }
+        } catch {
+            if !Task.isCancelled, report == self.report { failure = error.localizedDescription }
+        }
     }
 }

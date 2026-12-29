@@ -35,75 +35,69 @@ public struct FurniturePlan: Sendable {
     }
 
     /// A recipe whose published output is this exact piece.
-    struct CraftingOption: Sendable {
-        let slug: String
-        let title: String
+    public struct CraftingOption: Sendable, Identifiable {
+        public let slug: String
+        public let title: String
         /// Nil when the yield is missing or the catalogue lists conflicting yields.
-        let outputPerCraft: Int?
-        let craftsForQuantity: Int?
+        public let outputPerCraft: Int?
+        public let craftsForQuantity: Int?
+        public var id: String { slug }
+
+        /// How much one craft makes and how many crafts the wanted pieces take.
+        public func yieldNote(quantity: Int) -> String {
+            guard let yield = outputPerCraft, let crafts = craftsForQuantity else { return "output per craft not listed" }
+            return "\(yield) per craft · \(crafts) \(crafts == 1 ? "craft" : "crafts") for \(quantity)"
+        }
+
+        func line(quantity: Int) -> String { "\(title) [\(slug)] · " + yieldNote(quantity: quantity) }
     }
 
     /// Materials for the only recipe with a known yield, scaled to the crafts needed.
-    struct Materials: Sendable {
-        let slug: String
-        let title: String
-        let crafts: Int
-        let expectedOutput: Int?
+    public struct Materials: Sendable {
+        public let slug: String
+        public let title: String
+        public let crafts: Int
+        public let expectedOutput: Int?
         let requirements: [RecipeRequirement]
-    }
 
-    let id: String
-    let name: String
-    let quantity: Int
-    let clues: [String]
-    let prices: [FurniturePrice]
-    /// Nil when the public recipe list could not be read.
-    let craftingOptions: [CraftingOption]?
-    let materials: Materials?
-    let materialsUnavailable: Bool
-    let giftarium: ReferenceTable.FurnitureOffer?
-    let unreadOffers: [String]
-
-    public var report: String {
-        var lines = ["\(name) [\(id)] · \(quantity) wanted"]
-        lines.append(clues.isEmpty ? "The catalogue lists no acquisition clue for this piece."
-                                   : "Catalogue clues: " + clues.joined(separator: " · "))
-        for price in prices where !price.temporary { lines.append(price.line(quantity: quantity)) }
-        if prices.allSatisfy(\.temporary) && giftarium == nil && unreadOffers.isEmpty {
-            lines.append("No standing shop price listed here.")
+        public var heading: String {
+            var heading = "Materials for \(crafts) × \(title)"
+            if let output = expectedOutput { heading += " · makes \(output)" }
+            return heading
         }
-        for price in prices where price.temporary { lines.append(price.line(quantity: quantity)) }
-        if !prices.isEmpty { lines.append(ReferenceTable.source("shops").absoluteString) }
-        if let options = craftingOptions {
-            if options.isEmpty {
-                lines.append("No published recipe makes this piece. Other sources remain possible.")
-            } else {
-                lines.append("Recipes that make it")
-                for option in options {
-                    var line = "  \(option.title) [\(option.slug)]"
-                    if let yield = option.outputPerCraft, let crafts = option.craftsForQuantity {
-                        line += " · \(yield) per craft · \(crafts) \(crafts == 1 ? "craft" : "crafts") for \(quantity)"
-                    } else {
-                        line += " · output per craft not listed"
-                    }
-                    lines.append(line)
-                }
+
+        /// One material slot: the amount for every craft together and the items that can fill it.
+        public struct Slot: Sendable, Identifiable {
+            public let id: Int
+            /// Nil when the recipe does not give a usable quantity.
+            public let amount: Int?
+            public let label: String
+            /// Item names that say more than the slot's own label.
+            public let choices: [String]
+            /// The catalogue lists only some of the eligible items.
+            public let partial: Bool
+        }
+
+        public var slots: [Slot] {
+            requirements.enumerated().map { index, slot in
+                Slot(id: index, amount: total(slot), label: slot.label,
+                     choices: slot.choices.map(\.name).filter { $0 != slot.label }, partial: slot.partial)
             }
-        } else {
-            lines.append("The public recipe list could not be read. Crafting options are unknown.")
         }
-        if let materials {
-            var heading = "Materials for \(materials.crafts) × \(materials.title)"
-            if let output = materials.expectedOutput { heading += " · makes \(output)" }
-            lines.append(heading)
-            if materials.requirements.isEmpty { lines.append("  The recipe lists no materials. Check it in game.") }
-            for slot in materials.requirements {
-                let amount = slot.quantity.flatMap { per -> Int? in
-                    let (total, overflow) = per.multipliedReportingOverflow(by: materials.crafts)
-                    return overflow || total <= 0 ? nil : total
-                }
+
+        private func total(_ slot: RecipeRequirement) -> Int? {
+            slot.quantity.flatMap { per -> Int? in
+                let (total, overflow) = per.multipliedReportingOverflow(by: crafts)
+                return overflow || total <= 0 ? nil : total
+            }
+        }
+
+        /// One line per material slot, with the amount for every craft together.
+        public var lines: [String] {
+            requirements.map { slot -> String in
+                let amount = total(slot)
                 let items = slot.choices.map { $0.name == $0.id ? $0.id : "\($0.name) [\($0.id)]" }
-                var line = "  " + (amount.map { "\($0) × " } ?? "Check the quantity of ") + slot.label
+                var line = (amount.map { "\($0) × " } ?? "Check the quantity of ") + slot.label
                 if let only = slot.choices.first, slot.choices.count == 1 {
                     if only.name == slot.label, only.id != slot.label { line += " [\(only.id)]" }
                     else if only.name != slot.label { line += " — " + items[0] }
@@ -111,8 +105,58 @@ public struct FurniturePlan: Sendable {
                     line += " — options: " + items.joined(separator: ", ")
                 }
                 if slot.partial { line += " · check eligible items in game" }
-                lines.append(line)
+                return line
             }
+        }
+    }
+
+    public let id: String
+    public let name: String
+    public let quantity: Int
+    public let clues: [String]
+    public let prices: [FurniturePrice]
+    /// Nil when the public recipe list could not be read.
+    public let craftingOptions: [CraftingOption]?
+    public let materials: Materials?
+    public let materialsUnavailable: Bool
+    let giftarium: ReferenceTable.FurnitureOffer?
+    public let unreadOffers: [String]
+    /// Set when a saved copy of a table answered instead of the source.
+    public let notice: String?
+
+    /// Omni-Vouchers for one piece at the Giftarium, when the catalogue points there and lists a price.
+    public var giftariumPrice: Int? { giftarium?.unitPrice }
+
+    /// Every table was read and none lists a standing price for this piece.
+    public var noStandingPrice: Bool {
+        prices.allSatisfy(\.temporary) && giftarium == nil && unreadOffers.isEmpty
+    }
+
+    public static let closing = "Check today’s shelf, price and recipe unlock in game."
+
+    public var report: String {
+        var lines = ["\(name) [\(id)] · \(quantity) wanted"]
+        lines.append(clues.isEmpty ? "The catalogue lists no acquisition clue for this piece."
+                                   : "Catalogue clues: " + clues.joined(separator: " · "))
+        for price in prices where !price.temporary { lines.append(price.line(quantity: quantity)) }
+        if noStandingPrice { lines.append("No standing shop price listed here.") }
+        for price in prices where price.temporary { lines.append(price.line(quantity: quantity)) }
+        if !prices.isEmpty { lines.append(ReferenceTable.source("shops").absoluteString) }
+        if let options = craftingOptions {
+            if options.isEmpty {
+                lines.append("No published recipe makes this piece. Other sources remain possible.")
+            } else {
+                lines.append("Recipes that make it")
+                lines += options.map { "  " + $0.line(quantity: quantity) }
+            }
+        } else {
+            lines.append("The public recipe list could not be read. Crafting options are unknown.")
+        }
+        if let materials {
+            lines.append(materials.heading)
+            let slots = materials.lines
+            if slots.isEmpty { lines.append("  The recipe lists no materials. Check it in game.") }
+            lines += slots.map { "  " + $0 }
             lines.append("To compare these materials with a planet’s counted bag, open the planet and use plan_crafting_session with \(materials.slug): \(materials.crafts).")
         } else if materialsUnavailable {
             lines.append("The recipe’s materials could not be read. Try again later.")
@@ -126,7 +170,8 @@ public struct FurniturePlan: Sendable {
         if !unreadOffers.isEmpty {
             lines.append("Published prices could not be read for " + unreadOffers.joined(separator: " and ") + ".")
         }
-        lines.append("Check today’s shelf, price and recipe unlock in game.")
+        if let notice { lines.append(notice) }
+        lines.append(Self.closing)
         return lines.joined(separator: "\n")
     }
 }
@@ -149,6 +194,30 @@ extension RecipeGuide {
                     options: .regularExpression) != nil
     }
 
+    /// One furniture piece by name, so a screen can offer the catalogue's pieces instead of asking for an exact name.
+    public struct FurnitureName: Sendable, Identifiable {
+        public let id, name: String
+        let english: String
+        public let kind: String
+        public let set: String?
+
+        /// Compare what the player typed with the game-language and English names, on this device.
+        public func matches(_ query: String) -> Bool {
+            let wanted = RecipeGuide.catalogueNameKey(query).split(separator: " ")
+            guard !wanted.isEmpty else { return false }
+            return [name, english].map(RecipeGuide.catalogueNameKey).contains { key in wanted.allSatisfy { key.contains($0) } }
+        }
+    }
+
+    /// The whole public furniture table as names. Nothing the player types is sent.
+    public func furnitureNames(language: String = "eng") async throws -> (names: [FurnitureName], notice: String?) {
+        let table = try await reader.furnitureTable(language: language)
+        let names = table.pieces.map {
+            FurnitureName(id: $0.id, name: $0.name, english: $0.english, kind: $0.kind, set: $0.displayTheme ?? $0.theme)
+        }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+        return (names, CatalogueReader.savedNotice("Furniture and shops", dates: [table.savedAt], check: "Check prices and recipes in game."))
+    }
+
     /// Resolve one piece by exact name or furniture ID, then gather its published crafting and shop information.
     public func furniture(_ item: String, quantity: Int, language: String = "eng") async throws -> FurniturePlan.Resolution {
         let typed = item.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -169,10 +238,12 @@ extension RecipeGuide {
         }
         let key = entity.id
 
+        var saved = [table.savedAt]
         var options: [FurniturePlan.CraftingOption]?
         var indexMaterials: [String: [Recipe.Material]] = [:]
         do {
-            let index = try await reader.read([CraftLead].self, path: "recipe", route: "recipe-list", params: [], language: language)
+            let (index, date) = try await reader.wholeTable([CraftLead].self, path: "recipe", route: "recipe-list", language: language)
+            saved.append(date)
             var bySlug: [String: (title: String, yield: Int?, conflicting: Bool)] = [:]
             var order: [String] = []
             for lead in index where lead.outputID == key
@@ -232,6 +303,8 @@ extension RecipeGuide {
         }
         return .found(FurniturePlan(id: key, name: entity.name, quantity: quantity, clues: entity.sources,
                                     prices: entity.prices, craftingOptions: options, materials: materials,
-                                    materialsUnavailable: materialsUnavailable, giftarium: giftarium, unreadOffers: unread))
+                                    materialsUnavailable: materialsUnavailable, giftarium: giftarium, unreadOffers: unread,
+                                    notice: CatalogueReader.savedNotice("Furniture and shops", dates: saved,
+                                                                        check: "Check prices and recipes in game.")))
     }
 }

@@ -127,6 +127,15 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(answer.contains("First choice · Pebble Pond Islet"), answer)
         XCTAssertTrue(answer.contains("Blue fin · wanted") && answer.contains("Leaving after summer"), answer)
         XCTAssertTrue(answer.contains("fishing rod") && answer.contains("Alternative · Moon Ore Islet"), answer)
+        let guide = try await VoyageGuide.load(using: reader)
+        let trip = try await guide.tonight(.init(voyageUnlocked: true, anchors: 0,
+            dockableIslets: ["Moon Ore Islet"], companions: ["Nim"], season: .summer, weather: .rain, planetHour: 22),
+            saved: journal.read(scope), reader: reader, language: "eng", at: .now)
+        XCTAssertEqual(trip.choices.map(\.destination.islet.name), ["Moon Ore Islet"])
+        XCTAssertEqual(trip.chartStops.map(\.islet.name), ["Moon Ore Islet"])
+        XCTAssertEqual(trip.choices.first?.bring, "mattock")
+        XCTAssertEqual(trip.plan.shortage, 1)
+        XCTAssertEqual(trip.plan.crew.map(\.name), ["Nim"])
         await session.close()
     }
 

@@ -183,7 +183,7 @@ public struct BiggerProject: Sendable {
     public static func answer(_ question: Question, role: PlanetReading.Role?, readings: [PlanetReading], plan: PlayGoals?,
                               reader: CatalogueReader) async throws -> String {
         var missing: [String] = []
-        let evidence = try await AchievementGuide.evidence(readings: readings, plan: plan, said: question.said, reader: reader)
+        let evidence = try await AchievementGuide.evidence(readings: readings, plan: plan, said: question.said, reader: reader).counts
         let tiers = try await optional("achievements", missing: &missing) {
             try await AchievementGuide.nextTiers(evidence, atLeast: question.days, language: question.language, reader: reader)
         } ?? [:]

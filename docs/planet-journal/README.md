@@ -311,11 +311,16 @@ Tap **Finish and plan for 10 min** after watering. The planner leaves enough tim
 | Find something to do in the next 15 minutes | [First move](#plan-the-first-move-on-your-phone) |
 | Connect my own planet or see what changed | [Planet Cards and saved readings](saved-data.md#connect-a-planet-or-import-readings) |
 | Do one activity for two boards or bring a gift | [Daily tasks and Neighbor visits](tasks-and-neighbors.md) |
+| Find out who would like something in my bag | [Who would like this?](tasks-and-neighbors.md#who-would-like-this) |
 | Look up a general mechanic, Bond level or feature | **Game guides** from the journal home |
 | Choose a collection, find a creature or check rewards | [Omnidex](omnidex.md) |
-| Discover a dish or check what I can make | [Discover a dish](cooking-and-crafting.md#discover-a-dish) |
+| Discover a dish or check what I can make | [Cooking, crafting and packing](cooking-and-crafting.md) |
+| See what I can catch in this season, weather or hour | [What can I catch?](omnidex.md#what-can-i-catch) |
 | Buy seeds, compare prices or sell a harvest | [Crops and bids](crops-and-bids.md) |
 | Set or change an event, season or birthday reminder | [Calendar reminders](#calendar-reminders) |
+| Compare crops with the seeds I counted and the crops I planted | [Crop care and seed shopping](crops-and-bids.md#crop-care-and-seed-shopping) |
+| Find a shop, a price or what an amount buys | [Where do I buy it?](crops-and-bids.md#where-do-i-buy-it) |
+| Decorate, get a furniture piece, plan an outfit or craft from my bag | [Make it mine](cooking-and-crafting.md#make-it-mine) |
 | Ask a question with or without Apple Intelligence | [Ask the journal](#ask-the-journal) |
 | Change accounts, export a plan or remove saved data | [Manage saved data](saved-data.md#switch-accounts-or-remove-local-data) |
 
@@ -331,7 +336,12 @@ Open **Almanac → Redeem codes** to check Miracle Parade’s last reported veri
 
 Ask Sprout “Which islet is worth visiting tonight and what should I bring?” She can compare your wanted creatures, donation marks and open goals, or go by what you tell her. Give the in-game hour and weather to narrow the catches. Sprout uses the published season unless you name another. If on-device picture chat is available, show her your chart or departure screen.
 
-Open **Almanac → Plan a Starsea voyage** to budget one Star Anchor per docking and check islets against your current chart. Enter a material, creature, Neighbor or islet name to find published leads. Name the islets you can dock at and the Neighbors you can select to get a plan based on your actual choices. Leave either list blank if you are unsure. Published tiers describe islet variants. Confirm encounters and resources in game. Seasonal move-in has its own check under **Season of Snowfall**.
+Open **Tonight** in the **Almanac** for public guides, or on a planet to include its saved counts, marks and roster. Your entries on these pages clear when you leave. The sample planet has fictional tables for practice.
+
+- **Plan a Starsea voyage** opens with a first choice, alternatives and what to bring. Check the in-game hour, season and weather. Enter an islet, material, creature or Neighbor to narrow the trip. List the islets you can dock at and the Neighbors you can select, separated by commas. Leave either list blank if you’re unsure. Budget one Star Anchor per docking. Published tiers describe islet variants. Confirm encounters and resources in game. Seasonal move-in has its own check under **Season of Snowfall**.
+- **Earn Dough tonight** shows what to keep for your plans and what you could sell, catch or gather. Open **Conditions and counts** to check one stack or change the game conditions. Compare a dish with selling its ingredients. Prices are per item. Catch rates and the evening’s total are unknown.
+- **Whose friendship first?** puts a suggested visit first and explains why. Open **Check Bond Levels or a Neighbor** to enter levels from Starcove and see the next listed unlock. Card favor alone leaves Bond unknown.
+- **Close achievements** uses dated counts and saved marks. A lower bound on progress gives an upper bound on what’s left. Enter a name and a count for one goal to check its next tier. Check earned tiers in game.
 
 Check the two free introductory anchors during Travel Preparations. Loomix Mart sells up to three per day, and your bag holds ten. Check today’s remaining stock before planning a longer trip. [Star Anchor prices and limits](https://miracleparade.com/guides/star-anchors)
 

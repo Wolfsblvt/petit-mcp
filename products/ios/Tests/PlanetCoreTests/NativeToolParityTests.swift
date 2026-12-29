@@ -229,6 +229,16 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
     }
 }
 
+/// A phone with no connection. Only a copy already on the device can answer.
+private final class NoConnection: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+    }
+}
+
 final class NativeToolParityTests: XCTestCase {
     private func guide() -> RecipeGuide {
         let config = URLSessionConfiguration.ephemeral
@@ -261,6 +271,12 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertTrue(tools.selectionIndex.contains("plan_achievements · Close or easy achievements tonight"))
         XCTAssertTrue(SproutVoice.gameplayInstructions(in: tools).contains("For easy achievements tonight"))
         let shortlist = try await tools.perform("plan_achievements", argumentsJSON: #"{"language":"deu"}"#)
+        let achievements = try await AchievementGuide.shortlist(query: "", count: nil, language: "deu",
+            readings: [card], plan: journal.read(scope), reader: reader())
+        XCTAssertEqual(achievements.text, shortlist)
+        XCTAssertEqual(achievements.rows.map(\.rank), [.measured, .bounded, .unknown, .unknown])
+        XCTAssertTrue(achievements.rows[0].details.contains("1 left"))
+        XCTAssertTrue(achievements.rows[1].details.contains("at most 4 left"))
         XCTAssertTrue(shortlist.hasPrefix("Home Decor Star"), shortlist)
         XCTAssertTrue(shortlist.contains("1 left"))
         XCTAssertTrue(shortlist.contains("At least 1"))
@@ -312,6 +328,14 @@ final class NativeToolParityTests: XCTestCase {
         await session.close()
     }
 
+    func testDoughKeepsMissingPricesDistinctFromNoMatches() async throws {
+        let reader = CatalogueReader(sampleTables: ["forage": Data("[]".utf8)])
+        let plan = try await reader.doughPlan(plan: nil, question: .init(hour: 22), shop: nil, priceTime: .now)
+        XCTAssertEqual(plan.unavailable, ["critter"])
+        XCTAssertTrue(plan.checks.contains { $0.contains("Unavailable tables") })
+        XCTAssertEqual(plan.gathering, ["No priced gathering clues matched."])
+    }
+
     func testDoughUsesOneBagForTheEveningAndLeavesItUnsaved() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "one"))
         let journal = PlayGoalJournal()
@@ -322,6 +346,19 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertTrue(SproutVoice.gameplayInstructions(in: tools, selected: [name]).contains("what sells best right now"))
         let answer = try await tools.perform(name, argumentsJSON:
             #"{"minutes":45,"language":"deu","season":"winter","planet_hour":"tonight","said_counts":[{"name":"Birne","quantity":4}],"keep_in_bag":{"crop.1":1}}"#)
+        var question = CatchGuide.Question(season: .winter, hour: 22)
+        question.language = "deu"
+        let plan = try await reader().doughPlan(plan: journal.read(scope), said: [.init(crop: "Birne", quantity: 4)],
+            keep: ["crop.1": 1], question: question, minutes: 45, shop: nil, priceTime: .now)
+        // The two independent checks can stamp a held stack on opposite sides of a second.
+        let stamp = #"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"#
+        XCTAssertEqual(plan.text.replacingOccurrences(of: stamp, with: "", options: .regularExpression),
+                       answer.replacingOccurrences(of: stamp, with: "", options: .regularExpression))
+        XCTAssertTrue(plan.holds.contains { $0.contains("1 for your reserve") })
+        XCTAssertTrue(plan.sales.contains { $0.contains("3 spare Birne") })
+        XCTAssertTrue(plan.catches.contains { $0.contains("Aal") })
+        XCTAssertTrue(plan.gathering.contains { $0.contains("Erz") })
+        XCTAssertTrue(plan.cooking.contains { $0.contains("Kuchen") })
         for expected in ["45 min", "Miracle Parade", "Sell 3 spare Birne", "unsaved", "Catch Aal", "90 Moneten",
                          "Gather Erz", "Compare cooking · Kuchen", "Raw · 10 Moneten", "Cooked ≈ 10–12 Moneten",
                          "Difference ≈ 0 to +2 Moneten", "check card", "weather"] {
@@ -345,7 +382,7 @@ final class NativeToolParityTests: XCTestCase {
         let saved = try await journal.read(scope)
         XCTAssertTrue(saved.ingredientBag.isEmpty)
         let next = try await tools.perform(name, argumentsJSON: #"{"language":"deu"}"#)
-        XCTAssertTrue(next.contains("Tell me your counts"), next)
+        XCTAssertTrue(next.contains("No counts yet"), next)
         XCTAssertTrue(next.contains("Assumed winter"), next)
         XCTAssertFalse(next.contains("Summer bug"), next)
         let year = try await tools.perform(name, argumentsJSON: #"{"language":"deu","season":"year"}"#)
@@ -573,6 +610,16 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertTrue(instructions.contains(name) && instructions.contains("Moneten") && instructions.contains("Sous"))
         let answer = try await tools.perform(name, argumentsJSON:
             #"{"language":"deu","game_server":"europe","seed_counts":{"Weizen":0,"Private crop":3},"planted":["Tomate"]}"#)
+        let comparison = try await reader().plantingComparison(language: "deu", server: .europe)
+        let page = comparison.reporting(seedCounts: ["Weizen": 0, "Private crop": 3], planted: ["Tomate"])
+        XCTAssertEqual(page.text, answer)
+        XCTAssertEqual(page.rows.map(\.english), ["Moonberry", "Tomato", "Wheat", "Sunbean"])
+        let wheat = try XCTUnwrap(page.rows.first { $0.english == "Wheat" })
+        XCTAssertEqual(wheat.reports, ["You counted 0 seeds"])
+        XCTAssertTrue(wheat.facts.contains("Greenmarket 5–20 Moneten"))
+        XCTAssertTrue(wheat.facts.contains("Dreamcrown 100 Moneten"))
+        XCTAssertEqual(page.rows.first { $0.name == "Tomate" }?.reports, ["You reported planting this"])
+        XCTAssertTrue(comparison.rows.allSatisfy { $0.reports.isEmpty })
         let crops = answer.components(separatedBy: "\n").filter { $0.contains(" · Seed ") }
         XCTAssertEqual(crops.map { String($0.prefix(while: { $0 != " " })) }, ["Mondbeere", "Tomate", "Weizen", "Sunbean"])
         XCTAssertTrue(answer.contains("Europe game time") && answer.contains("No public source gives growing hours"), answer)
@@ -604,11 +651,31 @@ final class NativeToolParityTests: XCTestCase {
 
     func testPlantingKeepsTheNextWeekWhenACropIsAlreadyFeatured() async throws {
         let now = try XCTUnwrap(PlanetReading.instant("2026-03-08T05:30:00Z"))
+        let crops = try await reader().plantingComparison(server: .america, at: now)
+        let featured = try XCTUnwrap(crops.rows.first { $0.featuredThrough == "2026-03-08T05:59:59" })
+        XCTAssertTrue(featured.nextWeek?.start.hasPrefix("2026-05-01") == true)
         let america = try await reader().compareCropsToPlant(server: .america, at: now)
         XCTAssertTrue(america.contains("Featured now · through 2026-03-08T05:59:59 · Next featured · 2026-05-01"), america)
         let europe = try await reader().compareCropsToPlant(server: .europe, at: now)
         XCTAssertFalse(europe.contains("through 2026-03-08T05:59:59"), europe)
         XCTAssertTrue(europe.contains("Featured now · through 2026-03-15T05:59:59"), europe)
+    }
+
+    func testPlantingShowsWhatWasInTheBedApartFromWhatIJustCounted() async throws {
+        let comparison = try await reader().plantingComparison()
+        let field = CropFieldReport(tiles: [
+            .init(position: .init(row: 0, column: 0), state: .growing, crop: "Tomato"),
+            .init(position: .init(row: 0, column: 1), state: .unknown)
+        ], source: .playerReport, observedAt: "2026-03-02T10:00:00Z", seedsOnHand: 3)
+        let bed = CropFieldReport.Saved(name: "West bed", crop: "Wheat", target: .dreamcrown, field: field)
+        let page = comparison.reporting(seedCounts: ["Wheat": 0], planted: [], fields: [bed])
+        let wheat = try XCTUnwrap(page.rows.first { $0.english == "Wheat" })
+        XCTAssertEqual(wheat.reports, ["You counted 0 seeds"])
+        XCTAssertEqual(wheat.savedFields, ["3 seeds counted · West bed · Player report · 2026-03-02T10:00:00Z"])
+        let tomato = try XCTUnwrap(page.rows.first { $0.english == "Tomato" })
+        XCTAssertEqual(tomato.savedFields, ["Planted · West bed · Player report · 2026-03-02T10:00:00Z"])
+        XCTAssertTrue(tomato.reports.isEmpty)
+        XCTAssertTrue(page.unmatched.isEmpty)
     }
 
     func testShopAndDecoratingNamesUseTheGameLanguage() async throws {
@@ -617,7 +684,7 @@ final class NativeToolParityTests: XCTestCase {
         let shop = try await tools.perform("browse_shops", argumentsJSON:
             #"{"language":"deu","item":"Lake Curls","currency":"Spuren","budget":400}"#)
         XCTAssertTrue(shop.contains("Seelocken") && shop.contains("400 Spuren each"), shop)
-        XCTAssertTrue(shop.contains("The Giftarium and its Omni-Voucher prices could not be read"), shop)
+        XCTAssertTrue(shop.contains("Giftarium · https://miracleparade.com/data/neighbor-services"), shop)
         for (kind, language, piece) in [("Seating", "eng", "furniture.1"), ("bed", "eng", "furniture.9"),
                                         ("lamps", "eng", "furniture.8"), ("Beleuchtung", "deu", "furniture.8")] {
             let sold = try await tools.perform("browse_shops", argumentsJSON:
@@ -1071,5 +1138,172 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertEqual(personalPlan.minutes, 10)
         XCTAssertNil(planetPlan.minutes)
         await personal.close()
+    }
+
+    func testAnswerPagesGetTheRowsSproutSays() async throws {
+        let reader = reader()
+        let shelves = try await reader.shopAnswer(shop: "Loomix", item: nil, kind: nil, currency: nil, budget: nil,
+                                                  affordable: false, plan: nil, limit: 20, offset: 0)
+        guard case .shelves(let rows) = shelves.kind else { return XCTFail(shelves.text) }
+        XCTAssertEqual(rows.map(\.id), ["loomix", "loomix-event", "loomix-hairstyles"])
+        let hair = try XCTUnwrap(rows.first { $0.id == "loomix-hairstyles" })
+        XCTAssertEqual(hair.listings, 2)
+        XCTAssertEqual(hair.cheapest.map(\.name), ["Lake Curls"])
+        XCTAssertEqual(hair.cheapest.map(\.amount), [400])
+        XCTAssertEqual(shelves.currencies, ["Footprint"])
+        XCTAssertTrue(shelves.text.contains("Cheapest · Lake Curls · 400 Footprint"), shelves.text)
+
+        let offers = try await reader.shopAnswer(shop: nil, item: nil, kind: nil, currency: "Footprints", budget: 500,
+                                                 affordable: false, plan: nil, limit: 20, offset: 0)
+        guard case .offers = offers.kind else { return XCTFail(offers.text) }
+        XCTAssertEqual(offers.standing.map(\.name), ["Lake Curls", "Cloud Fringe"])
+        XCTAssertEqual(offers.conditional.map(\.name), ["Berry Hat"])
+        XCTAssertEqual(offers.standing.first?.price.terms, ["up to 1 per purchase"])
+        XCTAssertEqual(offers.budget?.amount, 500)
+        XCTAssertNil(offers.notice)
+        for offer in offers.standing + offers.conditional { XCTAssertTrue(offers.text.contains(offer.name), offers.text) }
+        let mixed = try await reader.shopAnswer(shop: nil, item: nil, kind: nil, currency: nil, budget: 500,
+                                                affordable: false, plan: nil, limit: 20, offset: 0)
+        guard case .chooseCurrency(let options) = mixed.kind else { return XCTFail(mixed.text) }
+        XCTAssertEqual(options, ["Dough", "Footprint", "Omni-Voucher"])
+        var unread = ShopAnswer(.noListing)
+        unread.giftariumRead = false
+        XCTAssertTrue(unread.text.contains(ShopAnswer.giftariumMissing), unread.text)
+
+        var look = DecoratingGuide.Question()
+        look.setName = "hearthside"
+        look.pieces = ["Wicker Chair"]
+        look.have = ["Sample Bench"]
+        look.place = "room"
+        look.maxSize = .init(text: "1x2")
+        look.budget = .init(amount: 40, currency: "Dough")
+        let opened = try await DecoratingGuide.answer(look, using: reader)
+        let set = try XCTUnwrap(opened.look, opened.text)
+        XCTAssertEqual(set.set, "Hearthside")
+        XCTAssertEqual([set.setPieces, set.fitting, set.missing], [4, 3, 2])
+        let leftOut = set.entries.compactMap { entry -> String? in
+            if case .leftOut(_, let name, let reason) = entry { return "\(name) · \(reason)" }
+            return nil
+        }
+        XCTAssertEqual(leftOut, ["Hearthside Bed · too big", "Garden Pond · suits a garden"])
+        let owned = set.entries.compactMap { entry -> String? in
+            if case .piece(let piece, true) = entry { return piece.id }
+            return nil
+        }
+        XCTAssertEqual(owned, ["furniture.1"])
+        XCTAssertEqual(set.costs?.totals.map { "\($0.amount) \($0.currency)" }, ["50 Dough", "700 Footprint"])
+        XCTAssertEqual(set.costs?.coverage?.covered, [])
+        XCTAssertEqual(set.costs?.coverage?.beyond, ["Sample Lamp"])
+        for line in set.costs?.lines ?? [] { XCTAssertTrue(opened.text.contains(line), opened.text) }
+
+        let catalogue = guide()
+        guard case .found(let bench) = try await catalogue.furniture("furniture.1", quantity: 3) else {
+            return XCTFail("The bench has one furniture ID")
+        }
+        XCTAssertEqual(bench.prices.map(\.amount), [300])
+        XCTAssertEqual(bench.prices.first?.total(for: 3), 900)
+        XCTAssertEqual(bench.craftingOptions?.map { $0.yieldNote(quantity: 3) }, ["2 per craft · 2 crafts for 3"])
+        XCTAssertEqual(bench.materials?.slots.map(\.amount), [6])
+        XCTAssertEqual(bench.materials?.slots.map(\.label), ["Fixture wood"])
+        XCTAssertNil(bench.notice)
+        let names = try await catalogue.furnitureNames()
+        XCTAssertEqual(names.names.filter { $0.matches("sample be") }.map(\.id), ["furniture.1"])
+        XCTAssertEqual(names.names.first { $0.id == "furniture.1" }?.set, "Hearthside")
+
+        // The practice planet's creature rows name no kind. They still count as creatures.
+        let practice = try JSONDecoder().decode([CatalogueValue].self, from: Data(
+            #"[{"id":"critter.1","name":{"eng":"Blue fin"},"habitat":"InlandRiver"}]"#.utf8))
+        let unmarked = CatchGuide.answer(.init(), table: practice, plan: nil, skipOnesIHave: false, limit: 20, offset: 0, notice: nil)
+        XCTAssertTrue(unmarked.rows.isEmpty)
+        let listed = CatchGuide.answer(.init(), table: practice.map(CatchGuide.asCreature), plan: nil, skipOnesIHave: false,
+                                       limit: 20, offset: 0, notice: nil)
+        XCTAssertEqual(listed.rows.map(\.name), ["Blue fin"])
+    }
+
+    func testSavedTablesAnswerThePagesOffline() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [NoConnection.self]
+        let cache = URLCache(memoryCapacity: 1_000_000, diskCapacity: 0, directory: nil)
+        config.urlCache = cache
+        let headers = ["Cache-Control": "public, max-age=60", "Date": "Mon, 02 Mar 2026 10:00:00 GMT"]
+        let tables = [
+            "datasets/shops": #"""
+            {"sections":[{"id":"corner-shop","title":{"eng":"Corner Shop"},"rows":[
+              {"item":[{"ref":"furniture.1"}],"price":300,"currency":{"eng":"Dough"}},
+              {"item":[{"ref":"furniture.2"}],"price":80,"currency":{"eng":"Dough"}}]},
+              {"id":"trail-stand","title":{"eng":"Trail Stand"},"rows":[
+              {"item":[{"ref":"furniture.2"}],"price":40,"currency":{"eng":"Footprint"}}]}]}
+            """#,
+            "furniture": #"""
+            [{"id":"furniture.1","name":{"eng":"Sample Bench"},"setTheme":{"value":"Hearthside"},"subCategory":"Seating",
+              "colors":{"value":["color:brown"]},"materials":{"value":["material:wood"]}},
+             {"id":"furniture.2","name":{"eng":"Sample Lamp"},"setTheme":{"value":"Hearthside"},"subCategory":"Lighting",
+              "colors":{"value":["color:brown"]},"materials":{"value":["material:wood"]}}]
+            """#,
+            "recipe": #"""
+            [{"id":"recipe.50","slug":"bench","name":{"eng":"Bench"},"output":{"id":"furniture.1","kind":"furniture"},"outputQty":1,
+              "materials":[{"qty":3,"item":{"id":"forage.1","name":{"eng":"Wood"}}}]}]
+            """#,
+            "forage": #"[{"id":"forage.1","name":{"eng":"Wood"}}]"#,
+            "critter": #"[{"id":"critter.1","name":{"eng":"Pond Beetle"}}]"#,
+            "datasets/crop-grades": #"{"sections":[{"id":"crops","rows":[{"crop":{"eng":"Wheat"},"seed_price":2}]}]}"#,
+            "neighbor": #"[{"id":"neighbor.1","kind":"neighbor","name":{"eng":"Aster"},"likedGifts":[{"id":"crop.1"}]}]"#,
+            "crop": #"[{"id":"crop.1","kind":"crop","name":{"eng":"Wheat"}}]"#,
+            "search-index": #"[{"id":"crop.1","kind":"crop","name":"Wheat"}]"#
+        ]
+        for (path, body) in tables {
+            let query = path == "search-index" ? "lang=eng&langs=eng" : "langs=eng"
+            let url = try XCTUnwrap(URL(string: "https://api.miracleparade.com/v1/\(path)?\(query)"))
+            let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: headers))
+            cache.storeCachedResponse(CachedURLResponse(response: response, data: Data(body.utf8)), for: URLRequest(url: url))
+        }
+        let session = URLSession(configuration: config)
+        let reader = CatalogueReader(session: session)
+        let stamp = "Saved reference from 2026-03-02T10:00:00Z"
+
+        let crops = try await reader.plantingComparison()
+        XCTAssertEqual(crops.rows.first?.facts.first, "Seed 2 Dough")
+        XCTAssertEqual(crops.notice, "Crops and Greenmarket · \(stamp). Check prices and featured weeks in game.")
+        XCTAssertTrue(crops.text.contains("Greenmarket calendar unavailable"))
+        let gift = try await GiftFinder.lookup("Wheat", using: reader, planet: nil)
+        XCTAssertEqual(gift.notice, "Gift guide · \(stamp). Check preferences in game.")
+        guard case .matches(let result) = gift.outcome else { return XCTFail(gift.text) }
+        XCTAssertEqual(result.others.first?.reaction, .liked)
+
+        // The German table was never saved. The older English copy still answers, and says how old it is.
+        let shelves = try await reader.shopAnswer(shop: nil, item: nil, kind: nil, currency: nil, budget: nil,
+                                                  affordable: false, plan: nil, limit: 20, offset: 0, language: "deu")
+        guard case .shelves(let rows) = shelves.kind else { return XCTFail(shelves.text) }
+        XCTAssertEqual(rows.map(\.shop), ["Corner Shop", "Trail Stand"])
+        XCTAssertEqual(shelves.notice, "Shops · \(stamp). Check prices and stock in game.")
+        XCTAssertTrue(shelves.text.contains(stamp), shelves.text)
+
+        var cozy = DecoratingGuide.Question()
+        cozy.feel = "cozy cottage"
+        let ideas = try await DecoratingGuide.answer(cozy, using: reader)
+        XCTAssertEqual(ideas.sets.map(\.name), ["Hearthside"])
+        XCTAssertEqual(ideas.notice, "Furniture and shops · \(stamp). Check prices and shelves in game.")
+
+        var wood = CraftGuide.Question()
+        wood.said = [("Wood", 4)]
+        let crafts = try await CraftGuide.answer(wood, using: reader, plan: nil)
+        XCTAssertEqual(crafts.covered.map(\.name), ["Sample Bench"])
+        XCTAssertEqual(crafts.covered.first?.materials.map(\.have), [4])
+        XCTAssertEqual(crafts.covered.first?.maximum, 1)
+        XCTAssertEqual(crafts.notice, "Designs and materials · \(stamp). Check your Inspo Cards in game.")
+        XCTAssertTrue(crafts.text.contains("Covered · 1") && crafts.text.contains(stamp), crafts.text)
+
+        guard case .found(let lamp) = try await RecipeGuide(session: session).furniture("furniture.2", quantity: 2) else {
+            return XCTFail("The lamp has one furniture ID")
+        }
+        XCTAssertEqual(lamp.prices.map(\.amount).sorted(), [40, 80])
+        XCTAssertEqual(lamp.craftingOptions?.count, 0)
+        XCTAssertTrue(lamp.notice?.contains(stamp) == true, lamp.report)
+
+        // Nothing saved, nothing invented: a table this phone never read stays an error.
+        do {
+            _ = try await OutfitGuide.answer(.init(), using: reader, plan: nil)
+            XCTFail("No clothing table was saved")
+        } catch {}
     }
 }

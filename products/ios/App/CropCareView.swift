@@ -25,6 +25,9 @@ struct CropCareView: View {
 
     var body: some View {
         List {
+            NavigationLink("What should I plant?") {
+                PlantingView(journal: journal, scope: scope, sample: sample)
+            }
             NavigationLink("Plan a Crown bed") {
                 CropFieldPlanView(crop: crop, grade: grade, skill: level, watered: watered, pests: pests,
                                   journal: journal, scope: scope, sample: sample, sampleGuide: sample ? guide : nil)
@@ -103,13 +106,13 @@ struct CropCareView: View {
         .task(id: [String(attempt), gameNames.code]) {
             failure = nil
             do {
-                if sample { guide = try example("sample-farming") }
+                if sample { guide = try Self.example("sample-farming") }
                 else {
                     let result = try await FarmingGuide.load(language: gameNames.code)
                     try Task.checkCancellation()
                     guide = result
                 }
-                if sample { table = try example("sample-seeds") }
+                if sample { table = try Self.sampleSeeds() }
                 else { table = try await CropTable.load(language: gameNames.code) }
             } catch {
                 if !Task.isCancelled {
@@ -126,7 +129,9 @@ struct CropCareView: View {
         }
     }
 
-    private func example<T: Decodable>(_ name: String) throws -> T {
+    static func sampleSeeds() throws -> CropTable { try example("sample-seeds") }
+
+    private static func example<T: Decodable>(_ name: String) throws -> T {
         guard let file = Bundle.main.url(forResource: name, withExtension: "json") else {
             throw CocoaError(.fileNoSuchFile)
         }
@@ -154,7 +159,8 @@ struct CropCareView: View {
     }
 }
 
-private struct SeedShoppingView: View {
+/// Also opened from the shop page, which reads the seed table itself.
+struct SeedShoppingView: View {
     let table: CropTable
     let sample: Bool
     let journal: PlayGoalJournal

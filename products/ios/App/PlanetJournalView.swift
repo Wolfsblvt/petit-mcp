@@ -1007,16 +1007,22 @@ struct PlanetJournalView: View {
         Section {
             Button("Your planet", action: openPlanetOverview)
         }
+        TonightLinks(context: TonightContext())
         Section("Cook and give") {
             NavigationLink("Recipe guide") { RecipeGuideView() }
             NavigationLink("Neighbor gift guide") { NeighborGuideView() }
+            NavigationLink("Who would like this?") {
+                GiftFinderView(journal: .device, scope: .personal, sample: false, readings: [])
+            }
         }
         Section("Plans") {
             NavigationLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
-            NavigationLink("Plan a Starsea voyage") { VoyagePlanView() }
             if includeOuting { outingLink(planets: planets, initial: initial) }
         }
         Section("Grow") {
+            NavigationLink("What should I plant?") {
+                PlantingView(journal: .device, scope: .personal, sample: false)
+            }
             NavigationLink("Crop care") {
                 CropCareView(journal: .device, scope: .personal, sample: false)
             }
@@ -1037,10 +1043,17 @@ struct PlanetJournalView: View {
             NavigationLink("Web check-in rewards") { WebCheckInView() }
         }
         Section("Collect") {
+            NavigationLink("What can I catch?") {
+                CatchGuideView(journal: .device, scope: .personal, sample: false)
+            }
             NavigationLink("What did I see?") { CreatureSightingView(journal: .device, scope: .personal) }
             NavigationLink("Omnidex rewards") {
                 RewardVisit(readings: [], journal: .device, scope: .personal, sample: false)
             }
+        }
+        Section("Shop and make") {
+            NavigationLink("Where do I buy it?") { ShopGuideView(journal: .device, scope: .personal) }
+            NavigationLink("Make it mine") { MakeItMineView(journal: .device, scope: .personal) }
         }
         Section("Look it up") {
             NavigationLink("Game guides") { GameGuidesView() }
@@ -2867,6 +2880,8 @@ private struct PlanetTimeline: View {
                         }
                     }
                 }
+                TonightLinks(context: TonightContext(journal: goals, scope: .init(journalID: journalID, role: role),
+                                                     sample: sample, readings: cards))
                 NavigationLink("Ask about this planet") {
                     PlanetQuestions(scope: .init(journalID: journalID, role: role), cards: cards, goals: goals, sample: sample)
                 }
@@ -2884,6 +2899,10 @@ private struct PlanetTimeline: View {
                     NeighborGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample,
                                       rosterCard: cards.first { $0.roster != nil }, readings: cards)
                 }
+                NavigationLink("Who would like this?") {
+                    GiftFinderView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample, readings: cards)
+                        .id(role)
+                }
                 NavigationLink("Game guides") {
                     GameGuidesView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
                 }
@@ -2895,6 +2914,22 @@ private struct PlanetTimeline: View {
                 }
                 NavigationLink("Crop care") {
                     CropCareView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+                }
+                NavigationLink("What should I plant?") {
+                    PlantingView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+                        .id(role)
+                }
+                NavigationLink("What can I catch?") {
+                    CatchGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+                }
+                // The practice planet has no shop, furniture or clothing tables of its own.
+                if !sample {
+                    NavigationLink("Where do I buy it?") {
+                        ShopGuideView(journal: goals, scope: .init(journalID: journalID, role: role))
+                    }
+                    NavigationLink("Make it mine") {
+                        MakeItMineView(journal: goals, scope: .init(journalID: journalID, role: role))
+                    }
                 }
             }
         }
@@ -3881,6 +3916,38 @@ struct JournalAnswerLinks: View {
                                    "compare_crop_bids", "assess_home_crop_bids", "refresh_market"]) {
             NavigationLink("Open home crop bids") { HomeShopView() }
         }
+        if used.contains("find_what_to_catch") {
+            NavigationLink("What can I catch?") {
+                CatchGuideView(journal: goals, scope: scope, sample: sample)
+            }
+        }
+        if used.contains("compare_crops_to_plant") {
+            NavigationLink("What should I plant?") {
+                PlantingView(journal: goals, scope: scope, sample: sample)
+            }
+        }
+        if used.contains("find_who_likes_item") {
+            NavigationLink("Who would like this?") {
+                GiftFinderView(journal: goals, scope: scope, sample: sample, readings: cards)
+            }
+        }
+        if !sample {
+            if used.contains("browse_shops") {
+                NavigationLink("Where do I buy it?") { ShopGuideView(journal: goals, scope: scope) }
+            }
+            if used.contains("plan_decorating") {
+                NavigationLink("Decorate a room or garden") { DecorateView(journal: goals, scope: scope) }
+            }
+            if used.contains("plan_furniture") {
+                NavigationLink("How do I get this piece?") { FurnitureFinderView(journal: goals, scope: scope) }
+            }
+            if used.contains("plan_outfit") {
+                NavigationLink("Plan an outfit") { OutfitPlanView(journal: goals, scope: scope) }
+            }
+            if used.contains("find_crafts_from_my_bag") {
+                NavigationLink("What can my bag craft?") { BagCraftsView(journal: goals, scope: scope) }
+            }
+        }
         if used.contains("lookup_cooking_recipe"), !onCard.contains(.openRecipes) {
             NavigationLink("Open recipe guide") {
                 RecipeGuideView(journal: goals, scope: scope, sample: sample)
@@ -3933,7 +4000,9 @@ struct JournalAnswerLinks: View {
             NavigationLink("Open redeem codes") { RedeemCodesView() }
         }
         if used.contains("plan_starsea_voyage") {
-            NavigationLink("Open the Starsea planner") { VoyagePlanView() }
+            NavigationLink("Open the Starsea planner") {
+                VoyagePlanView(context: TonightContext(journal: goals, scope: scope, sample: sample, readings: cards))
+            }
         }
         if !used.isDisjoint(with: ["lookup_game_reference", "plan_vignette", "save_vignette_goal"]) {
             NavigationLink("Browse reference tables") { ReferenceTablesView(journal: goals, scope: scope, sample: sample) }
