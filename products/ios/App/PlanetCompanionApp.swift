@@ -17,6 +17,14 @@ extension EnvironmentValues {
     }
 }
 
+extension View {
+    /// Show these names, and open Miracle Parade's pages in the same language.
+    func gameNames(_ names: GameNames) -> some View {
+        environment(\.gameNames, names)
+            .environment(\.openURL, OpenURLAction { .systemAction(names.language.page(for: $0)) })
+    }
+}
+
 private struct PageOnSkyKey: EnvironmentKey {
     static let defaultValue = false
 }
@@ -145,7 +153,7 @@ struct PlanetCompanionApp: App {
     private func journal(_ language: GameLanguage) -> some View {
         PlanetJournalView()
             .environment(\.locale, PlayerLanguage.locale)
-            .environment(\.gameNames, names)
+            .gameNames(names)
             // A number pad has no Return key. Every form inherits this way to close it.
             .scrollDismissesKeyboard(.interactively)
             .task(id: language) {

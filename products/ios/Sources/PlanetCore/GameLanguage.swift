@@ -45,6 +45,16 @@ public enum GameLanguage: String, CaseIterable, Codable, Sendable {
         }
     }
 
+    /// The same Miracle Parade page in this language. The site puts our language code in front of the path, except for English.
+    public func page(for url: URL) -> URL {
+        guard self != .eng, url.host?.lowercased() == "miracleparade.com",
+              var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        let path = parts.percentEncodedPath
+        if let first = path.split(separator: "/").first, Self(rawValue: String(first)) != nil { return url }
+        parts.percentEncodedPath = "/" + rawValue + (path == "/" ? "" : path)
+        return parts.url ?? url
+    }
+
     /// Use the first supported device preference. An explicit Chinese script wins over the region.
     public static func preferred(_ identifiers: [String]) -> Self {
         for identifier in identifiers {

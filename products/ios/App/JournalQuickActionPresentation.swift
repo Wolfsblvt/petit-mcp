@@ -98,7 +98,7 @@ private struct QuickJournalPage: View {
                 }
             }
         }
-        .environment(\.gameNames, names)
+        .gameNames(names)
         .background(Color(uiColor: .systemBackground).ignoresSafeArea())
     }
 }
