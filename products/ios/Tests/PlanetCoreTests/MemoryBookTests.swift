@@ -451,6 +451,34 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertEqual(planetPages, [copy])
     }
 
+    func testCombinedBookReadsEveryJournalWithoutConfusingIdenticalPageIDs() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let planet = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "fixture"))
+        let sharedID = UUID()
+        let earlier = Date(timeIntervalSince1970: 1_798_000_000)
+        _ = try await book.save(id: sharedID, in: .personal, playerText: "Personal memory", happenedAt: earlier)
+        _ = try await book.save(id: sharedID, in: planet, playerText: "Planet memory", happenedAt: earlier.addingTimeInterval(60))
+        _ = try await book.save(id: UUID(), in: planet, playerText: "Private memory", allowsRecall: false)
+        let request = try JournalBookRequest(["title": "My year", "all_journals": true, "opening_words": "For Mum"])
+        XCTAssertTrue(request.includesAllJournals)
+        let reviewed = try await book.keepsakePages(in: nil, recallOnly: true)
+        let chosen = request.pages(from: reviewed)
+        XCTAssertEqual(chosen.map(\.scope), [.personal, planet])
+        XCTAssertEqual(Set(chosen.map(\.id)).count, 2)
+        let file = directory.appendingPathComponent("Combined.html")
+        try await book.writeKeepsake(to: file, in: nil, name: request.title, openingWords: request.openingWords ?? "",
+                                     matching: reviewed, order: chosen.map(\.id),
+                                     sourceLabels: [.personal: "Personal journal", planet: "Planet 42"],
+                                     includePrivate: false, voice: .all, recallOnly: true, locale: Locale(identifier: "en"))
+        let html = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(html.contains("Personal journal"))
+        XCTAssertTrue(html.contains("Planet 42"))
+        XCTAssertTrue(html.contains("For Mum"))
+        XCTAssertFalse(html.contains("Private memory"))
+    }
+
     func testWinterBookReviewUsesOnlyCurrentRecallablePagesAndRefusesAWithdrawal() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

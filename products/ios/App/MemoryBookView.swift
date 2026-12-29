@@ -1355,16 +1355,44 @@ struct JournalKeepsakeView: View {
     // Chat opens a separate review with no access to the journal editor's saved draft or private switch.
     let request: JournalBookRequest?
     private let place: String?
+    @State private var allJournals = false
     init(scope: PlayGoalScope, request: JournalBookRequest? = nil, place: String? = nil) {
         self.scope = scope
         self.request = request
         self.place = place
     }
 
+    var body: some View {
+        let combined = request?.includesAllJournals ?? allJournals
+        VStack(spacing: 0) {
+            if request == nil && place == nil {
+                Picker("Journals in the book", selection: $allJournals) {
+                    Text("This journal").tag(false)
+                    Text("All journals").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .padding()
+                .guideRoomGround()
+            }
+            KeepsakeEditor(scope: scope, request: request, place: place, allJournals: combined)
+                .id(combined)
+        }
+    }
+}
+
+private struct KeepsakeEditor: View {
+    let scope: PlayGoalScope
+    let request: JournalBookRequest?
+    let place: String?
+    let allJournals: Bool
+
     private var usesSavedDraft: Bool { request == nil && place == nil }
+    private var selectedScope: PlayGoalScope? { allJournals ? nil : scope }
 
     @Environment(\.calendar) private var calendar
-    @State private var reviewed: [MemoryPage]?
+    @State private var reviewed: [PlayGoalScope: [MemoryPage]]?
+    @State private var journalNames: [PlayGoalScope: String] = [:]
+    @State private var loadID: UUID?
     @State private var draft = KeepsakeDraft()
     @State private var loadedDraft: KeepsakeDraft?
     @State private var checkpoint: KeepsakeDraft?
@@ -1374,6 +1402,29 @@ struct JournalKeepsakeView: View {
     @State private var presentation: KeepsakePresentation?
     @State private var busy = false
     @State private var message: String?
+    @State private var volumes: [Volume] = []
+    @State private var selectedVolume = 0
+
+    private struct Volume {
+        let number: String
+        let pages: [KeepsakePage.ID]
+    }
+
+    private var order: [KeepsakePage.ID] {
+        get { allJournals ? draft.scopedOrder ?? [] : draft.order.map { KeepsakePage.ID(scope: scope, pageID: $0) } }
+        nonmutating set {
+            if allJournals { draft.scopedOrder = newValue }
+            else { draft.order = newValue.map(\.pageID) }
+        }
+    }
+
+    private var omitted: Set<KeepsakePage.ID> {
+        get { allJournals ? draft.scopedOmitted ?? [] : Set(draft.omitted.map { KeepsakePage.ID(scope: scope, pageID: $0) }) }
+        nonmutating set {
+            if allJournals { draft.scopedOmitted = newValue }
+            else { draft.omitted = Set(newValue.map(\.pageID)) }
+        }
+    }
 
     private var dates: Range<Date>? {
         guard draft.chooseDates, let last = calendar.dateInterval(of: .day, for: draft.end)?.end else { return nil }
@@ -1384,15 +1435,26 @@ struct JournalKeepsakeView: View {
     var body: some View {
         GuideRoom {
             if let reviewed {
-                let selectedIDs = Set(draft.order)
-                let eligible = MemoryBook.albumPages(from: reviewed, includePrivate: draft.includePrivate, within: dates)
-                    .filter { $0.hasBookContent(draft.voice) }
+                let selectedIDs = Set(order)
+                let eligible = KeepsakePage.chronological(reviewed.mapValues {
+                    MemoryBook.albumPages(from: $0, includePrivate: draft.includePrivate, within: dates)
+                }).filter { $0.page.hasBookContent(draft.voice) }
                 let byID = Dictionary(uniqueKeysWithValues: eligible.map { ($0.id, $0) })
-                let included = draft.order.filter { !draft.omitted.contains($0) }.compactMap { byID[$0] }
-                let excluded = draft.order.filter { draft.omitted.contains($0) }.compactMap { byID[$0] }
+                let included = order.filter { !omitted.contains($0) }.compactMap { byID[$0] }
+                let excluded = order.filter { omitted.contains($0) }.compactMap { byID[$0] }
+                let journalIsEmpty = reviewed.values.allSatisfy(\.isEmpty)
+                let labels = allJournals ? sourceLabels(Array(reviewed.keys)) : [:]
+                let volume = volumes.indices.contains(selectedVolume) ? volumes[selectedVolume] : nil
+                let exportPages = volume.map { part in
+                    part.pages.filter { !omitted.contains($0) }.compactMap { byID[$0] }
+                } ?? included
                 GuideSection("Cover") {
+                    if allJournals, request != nil { Text("All journals").font(.subheadline) }
                     TextField("Title", text: $draft.title, prompt: Text("Dear Little Planet"))
                         .accessibilityIdentifier("keepsake-title")
+                    TextField("Opening note", text: Binding(get: { draft.openingWords ?? "" },
+                                                           set: { draft.openingWords = $0.isEmpty ? nil : $0 }),
+                              axis: .vertical)
                     Picker("Voices", selection: $draft.voice) {
                         Text("Both").tag(MemoryPage.Voice.all)
                         Text("Mine").tag(MemoryPage.Voice.player)
@@ -1412,8 +1474,8 @@ struct JournalKeepsakeView: View {
                         DatePicker("From", selection: $draft.start, in: ...draft.end, displayedComponents: .date)
                         DatePicker("Through", selection: $draft.end, in: draft.start..., displayedComponents: .date)
                     }
-                    if request == nil, reviewed.contains(where: {
-                        !$0.allowsRecall && (place == nil || selectedIDs.contains($0.id))
+                    if request == nil, KeepsakePage.chronological(reviewed).contains(where: {
+                        !$0.page.allowsRecall && (place == nil || selectedIDs.contains($0.id))
                     }) {
                         Toggle("Include pages kept just for me", isOn: $draft.includePrivate)
                     }
@@ -1425,39 +1487,59 @@ struct JournalKeepsakeView: View {
                         Text("Draft saved on this device").font(.footnote).foregroundStyle(.secondary)
                     }
                 }
-                .disabled(reviewed.isEmpty)
+                .disabled(journalIsEmpty)
                 Section {
-                    ForEach(included) { page in pageRow(page) }
+                    ForEach(included) { item in pageRow(item.page, scope: item.scope, source: labels[item.scope]) }
                         .onMove { from, to in reorder(included, from: from, to: to) }
-                        .onDelete { rows in draft.omitted.formUnion(rows.map { included[$0].id }) }
+                        .onDelete { rows in omitted.formUnion(rows.map { included[$0].id }) }
                     if included.isEmpty {
-                        Text(emptySelectionMessage(journalIsEmpty: reviewed.isEmpty)).foregroundStyle(.secondary)
+                        Text(emptySelectionMessage(journalIsEmpty: journalIsEmpty)).foregroundStyle(.secondary)
+                    }
+                    if let requested = request?.requestedPageCount, requested > order.count {
+                        Text("Some requested pages aren’t available for this book. Review the selection or ask for different pages.")
+                            .font(.footnote)
                     }
                 } header: {
-                    let pictures = included.reduce(0) { $0 + $1.pictures.count }
+                    let pictures = included.reduce(0) { $0 + $1.page.pictures.count }
                     Text("Pages in order · \(included.count) · \(pictures) pictures")
                 } footer: {
                     Text("Expand a page to see its words and pictures. Tap Edit to reorder or remove pages.")
                 }
                 if !excluded.isEmpty {
                     GuideSection("Left out") {
-                        ForEach(excluded) { page in
+                        ForEach(excluded) { item in
                             Button {
-                                draft.omitted.remove(page.id)
+                                omitted.remove(item.id)
                             } label: {
-                                Label(heading(page), systemImage: "plus.circle")
+                                Label(heading(item.page), systemImage: "plus.circle")
                             }
-                            .accessibilityLabel("Put back \(heading(page))")
+                            .accessibilityLabel("Put back \(heading(item.page))")
                         }
                     }
                 }
                 Section {
-                    Button("Make book to share") { export(reviewed, pages: included, action: .share) }
+                    if !volumes.isEmpty {
+                        Text("This book is too large to preview in one piece. Choose a part to preview or export.")
+                        Picker("Part to make", selection: $selectedVolume) {
+                            ForEach(volumes.indices, id: \.self) { index in
+                                let part = volumes[index]
+                                let pages = part.pages.compactMap { byID[$0]?.page }
+                                Text(volumeLabel(part.number, pages: pages)).tag(index)
+                            }
+                        }
+                    }
+                    Button("Make book to share") { export(reviewed, pages: exportPages, labels: labels, action: .share) }
+                        .disabled(exportPages.isEmpty || busy)
+                    Button("Preview printable book") { export(reviewed, pages: exportPages, labels: labels, action: .preview) }
+                        .disabled(exportPages.isEmpty || busy)
+                    Button("Export printable album") { export(reviewed, pages: exportPages, labels: labels, action: .save) }
+                        .disabled(exportPages.isEmpty || busy)
+                    if !volumes.isEmpty {
+                        Button("Export whole book to Files") {
+                            export(reviewed, pages: included, labels: labels, action: .save, wholeBook: true)
+                        }
                         .disabled(included.isEmpty || busy)
-                    Button("Preview printable book") { export(reviewed, pages: included, action: .preview) }
-                        .disabled(included.isEmpty || busy)
-                    Button("Export printable album") { export(reviewed, pages: included, action: .save) }
-                        .disabled(included.isEmpty || busy)
+                    }
                     if let message { Text(message).foregroundStyle(.secondary) }
                     if busy { ProgressView("Preparing keepsake…") }
                     if checkpoint != nil {
@@ -1465,7 +1547,11 @@ struct JournalKeepsakeView: View {
                             .disabled(savingDraft)
                     }
                 } footer: {
-                    Text("One offline HTML file. Check the words and pictures before sharing. Originals can include names and location metadata.")
+                    if volumes.isEmpty {
+                        Text("One offline HTML file. Check the words and pictures before sharing. Originals can include names and location metadata.")
+                    } else {
+                        Text("Each part opens offline. Check the words and pictures before sharing. Originals can include names and location metadata.")
+                    }
                 }
             } else if let message {
                 Text(message)
@@ -1479,19 +1565,25 @@ struct JournalKeepsakeView: View {
         .disabled(busy)
         .task { if reviewed == nil { await load() } }
         .onReceive(NotificationCenter.default.publisher(for: MemoryBook.recallDidChange).receive(on: RunLoop.main)) { change in
-            guard change.object as? PlayGoalScope == scope, reviewed != nil else { return }
+            guard allJournals || change.object as? PlayGoalScope == scope, reviewed != nil else { return }
             presentation = nil
+            volumes = []
+            selectedVolume = 0
             draft.includePrivate = false
             Task { await load() }
         }
-        .onChange(of: draft) { _ in checkpointDraft() }
+        .onChange(of: draft) { _ in
+            volumes = []
+            selectedVolume = 0
+            checkpointDraft()
+        }
         .confirmationDialog("Start a new keepsake draft?", isPresented: $confirmingReset, titleVisibility: .visible) {
             Button("Discard this draft", role: .destructive) { resetDraft() }
         }
         .sheet(item: $presentation) { item in
             switch item.content {
-            case .preview(let edition, let readingCopy):
-                KeepsakeBookPreview(edition: edition, readingCopy: readingCopy)
+            case .preview(let edition):
+                KeepsakeBookPreview(edition: edition)
             case .share(let edition):
                 NavigationStack {
                     Form {
@@ -1531,7 +1623,29 @@ struct JournalKeepsakeView: View {
         return String(localized: "No pages selected. Change the dates, voice or put a page back.")
     }
 
-    private func pageRow(_ page: MemoryPage) -> some View {
+    private func sourceLabels(_ scopes: [PlayGoalScope]) -> [PlayGoalScope: String] {
+        let planets = scopes.filter { $0.role != nil }.sorted {
+            ($0.role?.server ?? "", $0.role?.uid ?? "", $0.journalID?.uuidString ?? "")
+                < ($1.role?.server ?? "", $1.role?.uid ?? "", $1.journalID?.uuidString ?? "")
+        }
+        var result: [PlayGoalScope: String] = [.personal: String(localized: "Personal journal")]
+        for (index, source) in planets.enumerated() {
+            let label = String(localized: "Planet \(index + 1)")
+            result[source] = journalNames[source].map { "\($0) · \(label)" } ?? label
+        }
+        return result
+    }
+
+    private func volumeLabel(_ part: String, pages: [MemoryPage]) -> String {
+        let count = pages.count
+        let format = Date.FormatStyle(date: .abbreviated, time: .omitted).locale(PlayerLanguage.locale)
+        guard let start = pages.map(\.date).min()?.formatted(format),
+              let end = pages.map(\.date).max()?.formatted(format) else { return String(localized: "Part \(part)") }
+        let span = start == end ? start : "\(start) – \(end)"
+        return String(localized: "Part \(part) · \(span) · Pages: \(count)")
+    }
+
+    private func pageRow(_ page: MemoryPage, scope: PlayGoalScope, source: String?) -> some View {
         DisclosureGroup {
             if let place = page.place, place != heading(page) { Text(place) }
             if draft.voice == .all, let card = page.keptCardText {
@@ -1562,6 +1676,7 @@ struct JournalKeepsakeView: View {
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(heading(page)).font(.headline)
+                    if let source { Text(source).font(.footnote).foregroundStyle(.secondary) }
                     let date = page.date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(PlayerLanguage.locale))
                     let caption = page.happenedAt == nil ? String(localized: "Saved \(date)") : date
                     Text(page.allowsRecall ? caption : String(localized: "\(caption) · Just for you"))
@@ -1572,33 +1687,49 @@ struct JournalKeepsakeView: View {
         }
     }
 
-    private func reorder(_ pages: [MemoryPage], from: IndexSet, to: Int) {
+    private func reorder(_ pages: [KeepsakePage], from: IndexSet, to: Int) {
         var moved = pages.map(\.id)
         moved.move(fromOffsets: from, toOffset: to)
         let movedIDs = Set(moved)
-        draft.order = moved + draft.order.filter { !movedIDs.contains($0) }
+        order = moved + order.filter { !movedIDs.contains($0) }
     }
 
     @MainActor private func load(reopen: Bool = false) async {
+        let revision = UUID()
+        loadID = revision
         do {
+            let current = try await MemoryBook.device.keepsakePages(in: selectedScope, recallOnly: request != nil)
+            if allJournals {
+                var names: [PlayGoalScope: String] = [:]
+                for source in current.keys where source.role != nil {
+                    if let readings = try? await DeviceJournal.savedReadings(in: source, limit: 1) {
+                        names[source] = readings.first?.planetName
+                    }
+                }
+                guard loadID == revision, !Task.isCancelled else { return }
+                journalNames = names
+            }
+            guard loadID == revision, !Task.isCancelled else { return }
             if let request {
-                let current = try await MemoryBook.device.recall("", in: scope)
+                let requested = request.pages(from: current).map(\.id)
                 if reviewed == nil {
                     var next = KeepsakeDraft()
                     next.title = request.title
                     next.voice = request.voice
-                    next.order = request.pages(from: current).map(\.id)
+                    next.openingWords = request.openingWords
                     draft = next
+                    order = requested
                 } else {
-                    let available = Set(request.pages(from: current).map(\.id))
-                    draft.order.removeAll { !available.contains($0) }
+                    let available = Set(requested)
+                    order = order.filter(available.contains)
+                    omitted.formIntersection(available)
                 }
                 reviewed = current
                 return
             }
-            let current = try await MemoryBook.device.pages(in: scope)
+            let local = current[scope] ?? []
             if let place {
-                let story = JournalPlaceStory(named: place, in: current)
+                let story = JournalPlaceStory(named: place, in: local)
                 let order = story?.pages.map(\.id) ?? []
                 if reviewed == nil {
                     var next = KeepsakeDraft()
@@ -1614,23 +1745,46 @@ struct JournalKeepsakeView: View {
                 return
             }
             if reviewed == nil || reopen {
-                let stored = try await MemoryBook.device.keepsake(in: scope)
+                let stored = try await MemoryBook.device.keepsake(in: scope, allJournals: allJournals)
+                guard loadID == revision, !Task.isCancelled else { return }
                 var next = stored ?? KeepsakeDraft()
                 next.includePrivate = false
-                if stored == nil, let first = current.map(\.date).min(), let last = current.map(\.date).max() {
+                let pages = current.values.flatMap { $0 }
+                if stored == nil, let first = pages.map(\.date).min(), let last = pages.map(\.date).max() {
                     next.start = calendar.startOfDay(for: first)
                     next.end = calendar.startOfDay(for: last)
                 }
-                next.reconcile(with: current, includeNew: stored == nil)
+                reconcile(&next, with: current, includeNew: stored == nil)
                 checkpoint = stored
                 loadedDraft = next
                 draft = next
                 draftIssue = nil
             } else {
-                draft.reconcile(with: current, includeNew: false)
+                var next = draft
+                reconcile(&next, with: current, includeNew: false)
+                draft = next
             }
             reviewed = current
-        } catch { message = String(localized: "Couldn’t read this journal.") }
+        } catch {
+            guard loadID == revision, !Task.isCancelled else { return }
+            message = String(localized: "Couldn’t read this journal.")
+        }
+    }
+
+    private func reconcile(_ draft: inout KeepsakeDraft, with current: [PlayGoalScope: [MemoryPage]], includeNew: Bool) {
+        guard allJournals else {
+            draft.reconcile(with: current[scope] ?? [], includeNew: includeNew)
+            return
+        }
+        let refs = KeepsakePage.chronological(current).map(\.id)
+        let existing = draft.scopedOrder ?? []
+        let known = Set(existing)
+        let available = Set(refs)
+        let added = refs.filter { !known.contains($0) }
+        draft.scopedOrder = existing.filter(available.contains) + added
+        var excluded = (draft.scopedOmitted ?? []).intersection(available)
+        if !includeNew { excluded.formUnion(added) }
+        draft.scopedOmitted = excluded
     }
 
     private func checkpointDraft() {
@@ -1642,7 +1796,8 @@ struct JournalKeepsakeView: View {
             do {
                 while checkpoint != draft {
                     let edits = draft
-                    try await MemoryBook.device.keepKeepsake(edits, replacing: checkpoint, in: scope)
+                    try await MemoryBook.device.keepKeepsake(edits, replacing: checkpoint, in: scope,
+                                                             allJournals: allJournals)
                     checkpoint = edits
                 }
                 draftIssue = nil
@@ -1657,7 +1812,8 @@ struct JournalKeepsakeView: View {
         Task { @MainActor in
             defer { busy = false }
             do {
-                try await MemoryBook.device.keepKeepsake(nil, replacing: checkpoint, in: scope)
+                try await MemoryBook.device.keepKeepsake(nil, replacing: checkpoint, in: scope,
+                                                         allJournals: allJournals)
                 await load(reopen: true)
             } catch { draftIssue = String(localized: "Couldn’t discard this draft. Reload the saved copy and try again.") }
         }
@@ -1665,39 +1821,48 @@ struct JournalKeepsakeView: View {
 
     private enum BookAction { case preview, share, save }
 
-    private func export(_ reviewed: [MemoryPage], pages: [MemoryPage], action: BookAction) {
+    private func export(_ reviewed: [PlayGoalScope: [MemoryPage]], pages: [KeepsakePage],
+                        labels: [PlayGoalScope: String], action: BookAction, wholeBook: Bool = false) {
         let name = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let selection = pages.map(\.id)
         let edits = draft
-        let range = dates
+        let part = !wholeBook && volumes.indices.contains(selectedVolume) ? volumes[selectedVolume].number : nil
         busy = true
         message = nil
         Task {
             defer { busy = false }
             do {
-                let heading = name.isEmpty ? "Dear Little Planet" : name
-                let file = try StagedJournalExport(filename: "Dear Little Planet keepsake.html")
-                try await MemoryBook.device.writeAlbum(to: file.url, in: scope, name: heading,
-                    matching: reviewed, includePrivate: request == nil && edits.includePrivate, within: range,
-                    order: selection, voice: edits.voice, recallOnly: request != nil)
-                let edition = KeepsakeEdition(title: heading, file: file, scope: scope, reviewed: reviewed,
+                let title = name.isEmpty ? "Dear Little Planet" : name
+                let heading = part.map { String(localized: "\(title) · Part \($0)") } ?? title
+                let filename = part.map { String(localized: "Dear Little Planet keepsake · Part \($0).html") }
+                    ?? "Dear Little Planet keepsake.html"
+                let file = try StagedJournalExport(filename: filename)
+                try await MemoryBook.device.writeKeepsake(to: file.url, in: selectedScope, name: heading,
+                    openingWords: edits.openingWords ?? "", matching: reviewed, order: selection, sourceLabels: labels,
+                    includePrivate: request == nil && edits.includePrivate, voice: edits.voice, recallOnly: request != nil,
+                    locale: PlayerLanguage.locale, limitPreviewSize: action == .preview)
+                let edition = KeepsakeEdition(title: heading, file: file, scope: selectedScope, reviewed: reviewed,
                                               recallOnly: request != nil)
-                let readingCopy: StagedJournalExport?
-                if action == .preview, PlayerLanguage.locale.language.languageCode?.identifier != "en" {
-                    let preview = try StagedJournalExport(filename: "Dear Little Planet keepsake.html")
-                    try await MemoryBook.device.writeAlbum(to: preview.url, in: scope, name: heading,
-                        matching: reviewed, includePrivate: request == nil && edits.includePrivate, within: range,
-                        order: selection, voice: edits.voice, recallOnly: request != nil,
-                        presentationLocale: PlayerLanguage.locale)
-                    readingCopy = preview
-                } else {
-                    readingCopy = nil
-                }
                 guard try await edition.isCurrent() else { throw MemoryBook.Problem.changed }
                 switch action {
-                case .preview: presentation = KeepsakePresentation(content: .preview(edition, readingCopy))
+                case .preview: presentation = KeepsakePresentation(content: .preview(edition))
                 case .share: presentation = KeepsakePresentation(content: .share(edition))
                 case .save: presentation = KeepsakePresentation(content: .export(file))
+                }
+            } catch MemoryBook.KeepsakeProblem.tooLarge {
+                if selection.count == 1 {
+                    message = String(localized: "This page is too large to preview here. Export it to Files to keep the page and its pictures.")
+                } else {
+                    let middle = selection.count / 2
+                    let prefix = part.map { "\($0)." } ?? ""
+                    let parts = [Volume(number: prefix + "1", pages: Array(selection[..<middle])),
+                                 Volume(number: prefix + "2", pages: Array(selection[middle...]))]
+                    if part != nil, volumes.indices.contains(selectedVolume) {
+                        volumes.replaceSubrange(selectedVolume...selectedVolume, with: parts)
+                    } else {
+                        volumes = parts
+                        selectedVolume = 0
+                    }
                 }
             } catch {
                 message = String(localized: "Couldn’t prepare the reviewed pages. Check the selection and try again.")
@@ -1709,7 +1874,7 @@ struct JournalKeepsakeView: View {
 
 private struct KeepsakePresentation: Identifiable {
     enum Content {
-        case preview(KeepsakeEdition, StagedJournalExport?)
+        case preview(KeepsakeEdition)
         case share(KeepsakeEdition)
         case export(StagedJournalExport)
     }
@@ -1776,13 +1941,12 @@ private struct KeepsakeEdition: Identifiable, Transferable {
     let id = UUID()
     let title: String
     let file: StagedJournalExport
-    let scope: PlayGoalScope
-    let reviewed: [MemoryPage]
+    let scope: PlayGoalScope?
+    let reviewed: [PlayGoalScope: [MemoryPage]]
     let recallOnly: Bool
 
     func isCurrent() async throws -> Bool {
-        let current = recallOnly ? try await MemoryBook.device.recall("", in: scope)
-                                 : try await MemoryBook.device.pages(in: scope)
+        let current = try await MemoryBook.device.keepsakePages(in: scope, recallOnly: recallOnly)
         return current == reviewed
     }
 
@@ -1796,7 +1960,6 @@ private struct KeepsakeEdition: Identifiable, Transferable {
 
 private struct KeepsakeBookPreview: View {
     let edition: KeepsakeEdition
-    let readingCopy: StagedJournalExport?
     @Environment(\.dismiss) private var dismiss
     @State private var webPage: WKWebView?
     @State private var previewError = false
@@ -1805,7 +1968,7 @@ private struct KeepsakeBookPreview: View {
 
     var body: some View {
         NavigationStack {
-            KeepsakeWebPage(file: readingCopy ?? edition.file) { page in
+            KeepsakeWebPage(file: edition.file) { page in
                 webPage = page
                 previewError = page == nil
             }

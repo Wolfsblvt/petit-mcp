@@ -147,6 +147,40 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// A keepsake page retains its source, even if a restored copy elsewhere has the same page ID.
+public struct KeepsakePage: Identifiable, Sendable {
+    public struct ID: Codable, Hashable, Sendable {
+        public let scope: PlayGoalScope
+        public let pageID: UUID
+
+        public init(scope: PlayGoalScope, pageID: UUID) {
+            self.scope = scope
+            self.pageID = pageID
+        }
+    }
+
+    public let scope: PlayGoalScope
+    public let page: MemoryPage
+    public var id: ID { ID(scope: scope, pageID: page.id) }
+
+    public init(scope: PlayGoalScope, page: MemoryPage) {
+        self.scope = scope
+        self.page = page
+    }
+
+    public static func chronological(_ journals: [PlayGoalScope: [MemoryPage]]) -> [KeepsakePage] {
+        journals.flatMap { scope, pages in pages.map { KeepsakePage(scope: scope, page: $0) } }
+            .sorted {
+                ($0.page.date, $0.page.recordedAt, $0.page.id.uuidString, $0.sourceOrder)
+                    < ($1.page.date, $1.page.recordedAt, $1.page.id.uuidString, $1.sourceOrder)
+            }
+    }
+
+    private var sourceOrder: String {
+        "\(scope.role?.server ?? "")/\(scope.role?.uid ?? "")/\(scope.journalID?.uuidString ?? "")"
+    }
+}
+
 /// One local keepsake draft. References are resolved against the journal each time it opens.
 public struct KeepsakeDraft: Codable, Equatable, Sendable {
     public var title = ""
@@ -157,6 +191,9 @@ public struct KeepsakeDraft: Codable, Equatable, Sendable {
     public var chooseDates = false
     public var start = Date.now
     public var end = Date.now
+    public var openingWords: String?
+    public var scopedOrder: [KeepsakePage.ID]?
+    public var scopedOmitted: Set<KeepsakePage.ID>?
 
     public init() {}
 
@@ -226,24 +263,36 @@ public actor MemoryBook {
         revisions[scope, default: 0] += 1
     }
 
-    public func keepsake(in scope: PlayGoalScope) throws -> KeepsakeDraft? {
-        try open().setting(KeepsakeDraft.self, key: "keepsake", in: scope)
+    public func keepsake(in scope: PlayGoalScope, allJournals: Bool = false) throws -> KeepsakeDraft? {
+        try open().setting(KeepsakeDraft.self, key: allJournals ? "keepsake-all" : "keepsake",
+                           in: allJournals ? .personal : scope)
     }
 
     /// Only replace the version this editor opened. Backups and assistant recall read separate rows.
-    public func keepKeepsake(_ draft: KeepsakeDraft?, replacing previous: KeepsakeDraft?, in scope: PlayGoalScope) throws {
+    public func keepKeepsake(_ draft: KeepsakeDraft?, replacing previous: KeepsakeDraft?, in scope: PlayGoalScope,
+                             allJournals: Bool = false) throws {
         let store = try open()
-        guard try store.setting(KeepsakeDraft.self, key: "keepsake", in: scope) == previous else { throw Problem.changed }
+        let destination = allJournals ? .personal : scope
+        let key = allJournals ? "keepsake-all" : "keepsake"
+        guard try store.setting(KeepsakeDraft.self, key: key, in: destination) == previous else { throw Problem.changed }
         if let draft {
-            let ids = Set(draft.order)
-            guard ids.count == draft.order.count, draft.omitted.isSubset(of: ids), draft.start <= draft.end else {
-                throw Problem.changed
-            }
-            if previous == nil, try !store.read(scope).contains(where: { ids.contains($0.id) }) {
-                throw Problem.changed
+            guard draft.start <= draft.end else { throw Problem.changed }
+            if allJournals {
+                let order = draft.scopedOrder ?? []
+                let ids = Set(order)
+                guard ids.count == order.count, (draft.scopedOmitted ?? []).isSubset(of: ids) else { throw Problem.changed }
+                if previous == nil, try !order.contains(where: { try store.page($0.pageID, in: $0.scope) != nil }) {
+                    throw Problem.changed
+                }
+            } else {
+                let ids = Set(draft.order)
+                guard ids.count == draft.order.count, draft.omitted.isSubset(of: ids) else { throw Problem.changed }
+                if previous == nil, try !store.read(scope).contains(where: { ids.contains($0.id) }) {
+                    throw Problem.changed
+                }
             }
         }
-        try store.writeSetting(draft, key: "keepsake", in: scope)
+        try store.writeSetting(draft, key: key, in: destination)
     }
 
     public func landmarks(in scope: PlayGoalScope) throws -> [JournalLandmark] {
@@ -1280,6 +1329,58 @@ extension MemoryBook {
                            includePrivate: Bool, within dates: Range<Date>? = nil,
                            order: [UUID]? = nil, voice: MemoryPage.Voice = .all, recallOnly: Bool = false,
                            presentationLocale: Locale? = nil) throws {
+        try writeStagedAlbum(to: destination) { write in
+            try renderAlbum(in: scope, name: name, matching: reviewed, includePrivate: includePrivate,
+                            within: dates, order: order, voice: voice, recallOnly: recallOnly,
+                            presentationLocale: presentationLocale, write: write)
+        }
+    }
+
+    public enum KeepsakeProblem: Error { case tooLarge }
+
+    /// Fetch current journal snapshots together so a review can check the same source set at export.
+    public func keepsakePages(in scope: PlayGoalScope?, recallOnly: Bool) throws -> [PlayGoalScope: [MemoryPage]] {
+        let scopes: [PlayGoalScope]
+        if let scope { scopes = [scope] }
+        else { scopes = try savedPageScopes() }
+        var result: [PlayGoalScope: [MemoryPage]] = [:]
+        for source in scopes {
+            let current = recallOnly ? try recall("", in: source) : try pages(in: source)
+            if scope != nil || !current.isEmpty { result[source] = current }
+        }
+        return result
+    }
+
+    /// Use the same printable album for every selection, resolving each picture inside its own journal.
+    public func writeKeepsake(to destination: URL, in scope: PlayGoalScope?, name: String, openingWords: String,
+                              matching reviewed: [PlayGoalScope: [MemoryPage]], order: [KeepsakePage.ID],
+                              sourceLabels: [PlayGoalScope: String], includePrivate: Bool,
+                              voice: MemoryPage.Voice, recallOnly: Bool, locale: Locale,
+                              limitPreviewSize: Bool = false) throws {
+        guard !recallOnly || !includePrivate,
+              try keepsakePages(in: scope, recallOnly: recallOnly) == reviewed else { throw Problem.changed }
+        let available = Dictionary(uniqueKeysWithValues: Self.keepsakeSelection(from: reviewed,
+            includePrivate: includePrivate).map { ($0.id, $0) })
+        let included = order.compactMap { available[$0] }
+        guard !included.isEmpty, included.count == order.count, Set(order).count == order.count else {
+            throw Problem.changed
+        }
+        let byteLimit = scope == nil && limitPreviewSize ? 40 * 1024 * 1024 : nil
+        try writeStagedAlbum(to: destination, byteLimit: byteLimit) { write in
+            try JournalAlbum.render(name: name, pages: included.map(\.page), voice: voice,
+                                    presentationLocale: locale, openingWords: openingWords,
+                                    sourceLabels: included.map { sourceLabels[$0.scope] },
+                                    picture: { index, key in try original(key, in: included[index].scope) }, write: write)
+        }
+    }
+
+    private static func keepsakeSelection(from journals: [PlayGoalScope: [MemoryPage]],
+                                          includePrivate: Bool) -> [KeepsakePage] {
+        KeepsakePage.chronological(journals.mapValues { albumPages(from: $0, includePrivate: includePrivate, within: nil) })
+    }
+
+    private func writeStagedAlbum(to destination: URL, byteLimit: Int? = nil,
+                                  writeContents: ((Data) throws -> Void) throws -> Void) throws {
         var options: Data.WritingOptions = [.withoutOverwriting]
         #if os(iOS)
         options.insert(.completeFileProtection)
@@ -1288,9 +1389,12 @@ extension MemoryBook {
         do {
             let file = try FileHandle(forWritingTo: destination)
             do {
-                try renderAlbum(in: scope, name: name, matching: reviewed, includePrivate: includePrivate,
-                                within: dates, order: order, voice: voice, recallOnly: recallOnly,
-                                presentationLocale: presentationLocale) { try file.write(contentsOf: $0) }
+                var written = 0
+                try writeContents { data in
+                    if let byteLimit, data.count > byteLimit - written { throw KeepsakeProblem.tooLarge }
+                    try file.write(contentsOf: data)
+                    written += data.count
+                }
                 try Task.checkCancellation()
                 try file.close()
             } catch {
@@ -1323,7 +1427,7 @@ extension MemoryBook {
         guard !included.isEmpty else { throw Problem.empty }
         try JournalAlbum.render(name: name, pages: included, voice: voice,
                                 presentationLocale: presentationLocale,
-                                picture: { try original($0, in: scope) }, write: write)
+                                picture: { _, key in try original(key, in: scope) }, write: write)
     }
 
     /// The date and privacy selection used by both preview and export.
