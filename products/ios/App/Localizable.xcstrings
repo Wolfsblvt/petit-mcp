@@ -45097,6 +45097,28 @@
           }
         }
       }
+    },
+    "This is only what’s out at %@. More may leave that come at other hours.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist nur, was um %@ Uhr da ist. Zu anderen Uhrzeiten können weitere Tiere da sein, die auch verschwinden."
+          }
+        }
+      }
+    },
+    "Show every hour": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Uhrzeiten zeigen"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

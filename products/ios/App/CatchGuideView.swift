@@ -135,6 +135,14 @@ struct CatchGuideView: View {
                         }
                         if let planet = planetCounts(head) { Text(planet) }
                     }
+                    // “What leaves?” asks about the whole season, and the page still looks at one hour.
+                    if head.question.goneNextSeason, head.question.season != nil, let hour = head.question.hour {
+                        let time = "\(hour):00"
+                        Text("This is only what’s out at \(time). More may leave that come at other hours.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        Button("Show every hour") { hourChoice = nil }
+                            .accessibilityIdentifier("catch-every-hour")
+                    }
                     if head.unmatchedNotes > 0 {
                         Text("\(head.unmatchedNotes) creature notes on this planet have a name the catalogue cannot place.")
                             .font(.footnote).foregroundStyle(.secondary)
