@@ -269,7 +269,8 @@
       for (const slot of dish.slots) {
         const label = slot.ingredient || "Ingredient";
         const grade = dish.check_grades_for?.find(check => check.ingredient === label)?.grade;
-        const graded = name => grade ? name + " (" + grade + ")" : name;
+        // A slot such as "Fish (Stellar)" already says which grade it takes.
+        const graded = name => grade && !name.endsWith(")") ? name + " (" + grade + ")" : name;
         const picked = Object.entries(slot.use ?? {});
         if (slot.unfilled === 0 && picked.length && picked.every(([id]) => names.get(id))) {
           for (const [id, count] of picked) add(graded(names.get(id)), count);
