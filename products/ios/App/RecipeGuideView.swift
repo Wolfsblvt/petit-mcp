@@ -938,7 +938,7 @@ private struct CookingIngredientPicker: View {
                 }
             }
         }
-        .searchable(text: $search, prompt: Text("Ingredient name or ID"))
+        .searchable(text: $search, prompt: Text("Ingredient name"))
         .task(id: [String(attempt), gameNames.code]) {
             failure = nil
             do {

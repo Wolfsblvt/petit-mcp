@@ -3731,7 +3731,7 @@ private struct JournalAnswer: View {
         }
         if !countedGrades.isEmpty || options.marketID != nil {
             Picker("Search by", selection: $options.marketID) {
-                Text("Words or catalogue ID").tag(nil as String?)
+                Text("Words").tag(nil as String?)
                 Section("Counted grades") {
                     ForEach(countedGrades) { crop in
                         Text(gameNames.playerStack(crop)).tag(Optional(crop.itemID))
@@ -3801,7 +3801,7 @@ private struct JournalAnswer: View {
                     case "list_play_goals" where goalID == nil:
                         goalFilters
                     case "find_shop_stock":
-                        TextField("Item name or ID", text: $options.stockQuery)
+                        TextField("Item name", text: $options.stockQuery)
                             .focused($editingAnswer)
                             .submitLabel(.done)
                             .onSubmit { editingAnswer = false }

@@ -150,7 +150,7 @@ struct SavedCropPriceIntent: AppIntent {
     static let description = IntentDescription("Read the latest home crop bid saved on this device. The answer includes its date.")
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
 
-    @Parameter(title: "Crop or exact grade ID", requestValueDialog: "Which crop?")
+    @Parameter(title: "Crop", requestValueDialog: "Which crop?")
     var crop: String
 
     static var parameterSummary: some ParameterSummary {

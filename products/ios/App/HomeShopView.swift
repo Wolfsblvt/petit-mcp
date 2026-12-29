@@ -200,7 +200,7 @@ private struct ShopShelvesView: View {
             GuideSection("Seed board") {
                 if let board = reading.seedBoard {
                     if let id = board.filterItemID { LabeledContent("Requested item filter", value: id) }
-                    TextField("Seed name or item ID", text: $query)
+                    TextField("Seed name", text: $query)
                     SeedListings(board: board, query: query)
                 } else {
                     Text("To save visit codes, open Starmigo and turn on Include seed board and listed visit codes.")
@@ -573,7 +573,7 @@ private struct HomeBidAssessmentView: View {
             }
         }
         .navigationTitle("Published price ranges")
-        .searchable(text: $query, prompt: Text("Crop name or item ID"))
+        .searchable(text: $query, prompt: Text("Crop name"))
         .task(id: [String(attempt), gameNames.code]) {
             loadFailed = false
             do {
@@ -622,7 +622,7 @@ private struct HomePriceHistoryView: View {
         let points = reading.priceHistory(itemID: grade, language: .player)
         GuideRoom {
             if crops.isEmpty {
-                Text("No home bids with a grade ID were saved.")
+                Text("None of the saved home bids could be matched to a crop.")
             } else {
                 Section {
                     Picker("Crop grade", selection: Binding(get: { grade }, set: { selected = $0 })) {
@@ -711,7 +711,7 @@ struct PriceWatchesView: View {
                 } else if reading == nil {
                     Text("Open a shop display to check bids or set a new target.")
                 } else {
-                    Text("No crops with a market ID in this display.")
+                    Text("None of the crops in this display could be recognized.")
                 }
                 if let failure { Text(failure) }
             } footer: {
@@ -1012,7 +1012,7 @@ private struct HarvestView: View {
                 ForEach($others) { $other in
                     let id = other.id
                     VStack(alignment: .leading, spacing: 8) {
-                        TextField("Crop name or item ID", text: $other.crop)
+                        TextField("Crop name", text: $other.crop)
                             .focused($editing, equals: .extraCrop(id))
                         TextField("Units to sell", text: $other.amount).keyboardType(.numberPad)
                             .focused($editing, equals: .extraQuantity(id))

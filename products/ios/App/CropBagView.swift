@@ -759,7 +759,7 @@ private struct ScreenshotGradePicker: View {
                     }
                 }
             }
-            .searchable(text: $query, prompt: Text("Crop name or market ID"))
+            .searchable(text: $query, prompt: Text("Crop name"))
             .navigationTitle("Add a crop grade")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }

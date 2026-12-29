@@ -34,7 +34,7 @@ struct CropGradePicker: View {
             }
         }
         .navigationTitle("Miracle Parade crops")
-        .searchable(text: $query, prompt: Text("Crop name or grade ID"))
+        .searchable(text: $query, prompt: Text("Crop name"))
         .task(id: gameNames.code) { await load() }
     }
 
