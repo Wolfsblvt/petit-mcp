@@ -11,6 +11,11 @@ enum GameServerChoice {
         UserDefaults.standard.string(forKey: key(scope)).flatMap(BeforeResetGuide.Server.init(rawValue:))
     }
 
+    /// The player's own choice, or the server a reading of this planet names.
+    static func known(for scope: PlayGoalScope) -> BeforeResetGuide.Server? {
+        saved(for: scope) ?? scope.role.flatMap { BeforeResetGuide.Server(region: $0.server) }
+    }
+
     static func save(_ server: BeforeResetGuide.Server?, for scope: PlayGoalScope) {
         UserDefaults.standard.set(server?.rawValue, forKey: key(scope))
     }

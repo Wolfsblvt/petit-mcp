@@ -91,7 +91,7 @@ private struct QuickJournalPage: View {
                 WriteMemoryPage(scope: .personal, name: "Personal journal", close: close) { _ in }
             case .catches:
                 NavigationStack {
-                    PlanetShortcutDestination(route: .init(page: .catches, hour: Calendar.current.component(.hour, from: .now)))
+                    PlanetShortcutDestination(route: .init(page: .catches))
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) { Button("Close", action: close) }
                         }
