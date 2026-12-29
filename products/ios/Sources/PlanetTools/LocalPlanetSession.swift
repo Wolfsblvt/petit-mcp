@@ -92,6 +92,7 @@ public struct LocalPlanetSession: Sendable {
     private static let goalKey = "planet-journal/goal"
     private static let pageKey = "planet-journal/pages"
     private static let neighborPagesKey = "planet-journal/neighbor-pages"
+    private static let historyPagesKey = "planet-journal/history-pages"
     private static let placeStoryKey = "planet-journal/place-story-page"
     private static let pageSaveKey = "planet-journal/saved-at"
     private static let bookKey = "planet-journal/book"
@@ -233,10 +234,11 @@ public struct LocalPlanetSession: Sendable {
         }
     }
 
-    /// A page found by Neighbor recall, addressed within the book that owns it.
-    public struct NeighborPageLink: Hashable, Sendable {
+    /// A recalled page, addressed within the book that owns it.
+    public struct JournalPageLink: Hashable, Sendable {
         public let pageID: UUID
         public let scope: PlayGoalScope
+        public let previewFirstPicture: Bool
     }
 
     /// Only the local operation selects a destination. Text from players and models stays text.
@@ -255,7 +257,7 @@ public struct LocalPlanetSession: Sendable {
         public let goal: GoalLink?
         public let matchingBag: BagLink?
         public let pageIDs: [UUID]
-        public let neighborPages: [NeighborPageLink]
+        public let journalPageLinks: [JournalPageLink]
         /// A recalled pictured page that anchors an exact place in this journal.
         public let placeStoryPageID: UUID?
         /// Local save receipt only. A search result or an ID in answer text cannot invite a picture.
@@ -308,6 +310,7 @@ public struct LocalPlanetSession: Sendable {
                 case "plan_bigger_project": cue = "Days off, a weekend or holiday, something bigger to work towards, split over days. What do I unlock next on my planet?"
                 case "plan_my_week": cue = "A checklist for this week to tick off, what not to miss, events ending and birthdays"
                 case "find_what_is_special": cue = "The most special thing about my planet, what to show someone"
+                case ReadingReport.timeline.name: cue = "How did my progress change? What did my planet look like a year ago? Earlier journal pages"
                 case "plan_neighbor_bonds": cue = "Whose friendship to raise first? What do I unlock from Glenn next? Bond Memos, BFF outfits and Secret Recipes"
                 case "search_game_guides": cue = "Guide tips, Bond, progression, events, first days, what to spend a currency on"
                 case "list_neighbor_visits": cue = "Earlier visits, visit notes and what I wrote about one Neighbor"
@@ -611,7 +614,7 @@ public struct LocalPlanetSession: Sendable {
         var goal: GoalLink?
         var matchingBag: BagLink?
         var pageIDs: [UUID] = []
-        var neighborPages: [NeighborPageLink] = []
+        var journalPageLinks: [JournalPageLink] = []
         var placeStoryPageID: UUID?
         var pageSavedAt: Date?
         var book: JournalBookRequest?
@@ -637,11 +640,17 @@ public struct LocalPlanetSession: Sendable {
                     if let id = UUID(uuidString: value) { pageIDs.append(id) }
                 }
             }
-            if name == "list_neighbor_visits", case .array(let rows) = metadata?[Self.neighborPagesKey] {
-                neighborPages = rows.compactMap { row in
+            let pageLinksKey: String? = switch name {
+            case "list_neighbor_visits": Self.neighborPagesKey
+            case ReadingReport.timeline.name: Self.historyPagesKey
+            default: nil
+            }
+            if let pageLinksKey, case .array(let rows) = metadata?[pageLinksKey] {
+                journalPageLinks = rows.compactMap { row in
                     guard case .object(let fields) = row, case .string(let raw) = fields["id"],
                           let id = UUID(uuidString: raw), case .bool(let personal) = fields["personal"] else { return nil }
-                    return NeighborPageLink(pageID: id, scope: personal ? .personal : scope)
+                    return JournalPageLink(pageID: id, scope: personal ? .personal : scope,
+                                           previewFirstPicture: fields["preview_picture"] == .bool(true))
                 }
             }
             if name == JournalSearch.tool.name, case .string(let value) = metadata?[Self.placeStoryKey] {
@@ -703,7 +712,7 @@ public struct LocalPlanetSession: Sendable {
         return Reply(operation: name, text: text, collection: collection,
                      wantedCategory: wantedCategory, search: search, nextOffset: nextOffset,
                      outing: outing, sighting: sighting, priceCheck: check, observations: observations,
-                     goal: goal, matchingBag: matchingBag, pageIDs: pageIDs, neighborPages: neighborPages, placeStoryPageID: placeStoryPageID,
+                     goal: goal, matchingBag: matchingBag, pageIDs: pageIDs, journalPageLinks: journalPageLinks, placeStoryPageID: placeStoryPageID,
                      pageSavedAt: pageSavedAt, book: book, cards: cards,
                      localizedCards: AdviceLanguage.player.usesLocalizedProse ? presentation.cards : [], localizedText: shown)
     }
@@ -789,11 +798,12 @@ public struct LocalPlanetSession: Sendable {
 
     /// A personal plan can be opened before a player has connected or imported a planet.
     /// A shop journal supplies the latest saved display to each market operation during chat.
+    /// Progress history can read its older pages without opening the full journal tool catalogue.
     public static func open(in scope: PlayGoalScope, readings: [PlanetReading], goals: PlayGoalJournal, recipes: RecipeGuide = .shared,
                             homeShop: HomeShopReading? = nil, neighbors: NeighborGuide = .shared,
                             gradeReader: CatalogueReader = .shared, samplePrices: Bool = false, deviceMoveIn: Bool = true,
                             checkIn: WebCheckInJournal? = nil, memories: MemoryBook? = nil,
-                            pageWriter: MemoryBook? = nil,
+                            pageWriter: MemoryBook? = nil, historyMemories: MemoryBook? = nil,
                             shopJournal: HomeShopJournal? = nil,
                             priceNoticeSettings: (@Sendable () async -> PriceNoticeSettings)? = nil,
                             marketRefresh: (@Sendable () async -> String)? = nil,
@@ -805,6 +815,7 @@ public struct LocalPlanetSession: Sendable {
                           deviceMoveIn: deviceMoveIn && !samplePrices,
                           checkIn: scope == .personal && !samplePrices ? checkIn : nil,
                           memories: samplePrices ? nil : memories, pageWriter: samplePrices ? nil : pageWriter,
+                          historyMemories: samplePrices ? nil : (historyMemories ?? memories),
                           shopJournal: samplePrices ? nil : shopJournal,
                           priceNoticeSettings: samplePrices ? nil : priceNoticeSettings,
                           marketRefresh: samplePrices ? nil : marketRefresh, cardRefresh: samplePrices ? nil : cardRefresh,
@@ -824,7 +835,7 @@ public struct LocalPlanetSession: Sendable {
                                 homeShop: HomeShopReading?, neighbors: NeighborGuide, gradeReader: CatalogueReader,
                                 samplePrices: Bool, guidesOnly: Bool, deviceMoveIn: Bool = false, webSession: URLSession = .shared,
                                 checkIn: WebCheckInJournal? = nil, memories: MemoryBook? = nil,
-                                pageWriter: MemoryBook? = nil,
+                                pageWriter: MemoryBook? = nil, historyMemories: MemoryBook? = nil,
                                 shopJournal: HomeShopJournal? = nil,
                                 priceNoticeSettings: (@Sendable () async -> PriceNoticeSettings)? = nil,
                                 marketRefresh: (@Sendable () async -> String)? = nil,
@@ -2076,13 +2087,36 @@ public struct LocalPlanetSession: Sendable {
                 let arguments = request.arguments ?? [:]
                 let history = request.name == ReadingReport.timeline.name
                 let reports = try ReadingReport.reports(selected, arguments: arguments, history: history)
-                if showTranslatedCards {
-                    presentation.text = try ReadingReport.reports(selected, arguments: arguments, history: history, copy: .player)
-                        .map(\.text).joined(separator: "\n")
+                var content: [Tool.Content] = []
+                if history, let historyMemories,
+                   let gap = try ReadingReport.earlierPageWindow(selected, arguments: arguments) {
+                    do {
+                        if let pages = try await JournalRecap.earlierPages(near: gap.near, before: gap.before,
+                                                                         scope: scope, memories: historyMemories) {
+                            let links: [Value] = pages.entries.enumerated().map { index, entry in
+                                .object(["id": .string(entry.page.id.uuidString), "personal": .bool(entry.scope == .personal),
+                                         "preview_picture": .bool(pages.pictured.contains(index))])
+                            }
+                            content.append(.text(text: pages.text(copy: .tool), annotations: nil,
+                                                 _meta: Metadata(additionalFields: [Self.historyPagesKey: .array(links)])))
+                            if showTranslatedCards { presentation.text = pages.text(copy: .player) }
+                        }
+                    } catch {
+                        try Task.checkCancellation()
+                        let message = "Journal pages could not be checked."
+                        content.append(.text(text: message, annotations: nil, _meta: nil))
+                        if showTranslatedCards { presentation.text = player.tools(message) }
+                    }
                 }
-                return .init(content: reports.map { report in
+                if showTranslatedCards {
+                    let pages = presentation.text.map { $0 + "\n\n" } ?? ""
+                    let readings = try ReadingReport.reports(selected, arguments: arguments, history: history, copy: .player)
+                    presentation.text = pages + readings.map(\.text).joined(separator: "\n")
+                }
+                content += reports.map { report in
                     .text(text: report.text, annotations: nil, _meta: Self.readingMetadata(report, readings: selected))
-                })
+                }
+                return .init(content: content)
             }
             guard ["plan_play_session", "get_recorded_wallet", "get_home_crop_bids", "find_seed_listings", "find_shop_stock", "get_shop_stock_changes", "check_price_watches", "change_price_watch", "compare_neighbor_rosters",
                    "plan_neighbor_round", "set_neighbor_visited", "list_neighbor_visits", PlayGoalTools.list.name, PlayGoalTools.addTask.name, PlayGoalTools.setTask.name, PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
@@ -3100,7 +3134,7 @@ extension LocalPlanetSession.Reply {
     public init(operation: String, text: String) {
         self.init(operation: operation, text: text, collection: nil, wantedCategory: nil, search: nil,
                   nextOffset: nil, outing: nil, sighting: nil, priceCheck: nil, observations: [], goal: nil,
-                  matchingBag: nil, pageIDs: [], neighborPages: [], placeStoryPageID: nil, pageSavedAt: nil, book: nil,
+                  matchingBag: nil, pageIDs: [], journalPageLinks: [], placeStoryPageID: nil, pageSavedAt: nil, book: nil,
                   cards: [], localizedCards: [], localizedText: nil)
     }
 }

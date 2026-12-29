@@ -170,7 +170,7 @@ A phone without a language model reaches these answers from the Almanac and from
 | Fresh Planet Card | `refresh_player_data` | `refresh_planet_card` | Same ability |
 | Battle Chronicle profile through the SDK | `get_planet_snapshot` | Planet Card and account readers | No phone meaning: the phone reads its own sources and does not ship the Python SDK |
 | Compare readings | `get_observed_changes` | `compare_planet_readings` | Same ability |
-| Progress timeline, coverage, returning brief | `get_progress_timeline`, `get_reading_coverage`, `get_returning_player_brief` | Same names | Both add a separate game recap with `away_days` or `include_game`, even without a comparison reading. The phone uses `offset` for more collection reports |
+| Progress timeline, coverage, returning brief | `get_progress_timeline`, `get_reading_coverage`, `get_returning_player_brief` | Same names | When no reading covers the requested start, both can preview up to four recallable pages from the selected planet and personal journal, with up to two picture references and a count of the older pages. The phone opens the original pages from progress history. Both add a separate game recap with `away_days` or `include_game`. The phone uses `offset` for more collection reports |
 | Sources and refresh options | `get_connection_status` | `get_reading_coverage` and the account screen | Same ability |
 | Residents and favor | `get_observed_neighbors` | `get_resident_roster`, `compare_neighbor_rosters` | Same ability |
 | Achievement tiers | `plan_achievements` | Same name | Both use the dated Omnidex count and saved recipe and donation marks. Home Rating is available from a local record card or a count you give the assistant. The hosted card omits Home Rating |

@@ -3596,6 +3596,7 @@ struct PlanetQuestions: View {
                 catch { failure = String(localized: "Couldn’t read the home shop. Other planet questions are available.") }
                 let opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals, homeShop: shop,
                                                                samplePrices: sample, checkIn: .device,
+                                                               historyMemories: .device,
                                                                shopJournal: sample ? nil : .appDisplay,
                                                                priceNoticeSettings: { await PriceWatchAlerts.settings() },
                                                                displayAdviceCards: true)
@@ -3649,6 +3650,7 @@ private struct JournalAnswer: View {
     @State private var observations: [LocalPlanetSession.ReadingEvidence] = []
     @State private var goalLink: LocalPlanetSession.GoalLink?
     @State private var matchingBag: LocalPlanetSession.BagLink?
+    @State private var journalPageLinks: [LocalPlanetSession.JournalPageLink] = []
     @State private var answerCards: [AnswerCard] = []
     private var isTimeline: Bool { question.id == "get_progress_timeline" }
     private var isCatchAndGive: Bool { question.id == "plan_catch_and_give" }
@@ -3854,6 +3856,7 @@ private struct JournalAnswer: View {
                                    searches: question.id == "list_collection_entries" ? [options.search] : [],
                                    observations: observations, goalLinks: goalLink.map { [$0] } ?? [],
                                    matchingBags: matchingBag.map { [$0] } ?? [],
+                                   journalPageLinks: journalPageLinks,
                                    onCard: AnswerCards.offered(answerCards, scope: scope, sample: sample))
             }
             // Refresh on return from an edit while preserving this answer’s visit settings.
@@ -3877,6 +3880,7 @@ private struct JournalAnswer: View {
                 observations = []
                 goalLink = nil
                 matchingBag = nil
+                journalPageLinks = []
                 answerCards = []
                 guard validMinutes(options.minutes) else {
                     answer = String(localized: "Enter a whole number from 1 to 1440 minutes.")
@@ -3898,6 +3902,7 @@ private struct JournalAnswer: View {
                         observations = result.observations
                         goalLink = result.goal
                         matchingBag = result.matchingBag
+                        journalPageLinks = result.journalPageLinks
                         answerCards = result.displayCards
                         guard let change = result.nextPriceChange else { break }
                         try await Task.sleep(for: .seconds(max(0, change.timeIntervalSinceNow)))
@@ -3951,6 +3956,7 @@ struct JournalAnswerLinks: View {
     var observations: [LocalPlanetSession.ReadingEvidence] = []
     var goalLinks: [LocalPlanetSession.GoalLink] = []
     var matchingBags: [LocalPlanetSession.BagLink] = []
+    var journalPageLinks: [LocalPlanetSession.JournalPageLink] = []
     /// Destinations an answer card above already offers. They are not repeated as plain links.
     var onCard: [AnswerCard.Action] = []
 
@@ -3963,6 +3969,11 @@ struct JournalAnswerLinks: View {
 
     var body: some View {
         let used = Set(operations)
+        if !sample {
+            ForEach(journalPageLinks, id: \.self) { link in
+                RecalledPages(scope: link.scope, ids: [link.pageID], previewFirstPicture: link.previewFirstPicture)
+            }
+        }
         if let role = scope.role {
             ForEach(observations, id: \.self) { evidence in
                 if evidence.latest.role == role {
