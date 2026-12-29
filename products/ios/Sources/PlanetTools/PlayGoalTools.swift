@@ -180,13 +180,16 @@ enum PlayGoalTools {
     }
 
     static func listGoals(_ arguments: [String: Value], plan: PlayGoals, onPlanet: Bool,
-                          includeMoveIn: Bool = false, names: GameNames = .init(), copy: AdviceLanguage = .tool) throws -> (text: String, links: [PlayGoal]) {
+                          includeMoveIn: Bool = false, names: GameNames = .init(), copy: AdviceLanguage = .tool,
+                          vignetteNames: [String: String] = [:]) throws -> (text: String, links: [PlayGoal]) {
         func summary(_ goal: PlayGoal) -> String {
-            guard includeMoveIn, goal.moveIn != nil, let detail = goal.savedPlanDetail(names: names, copy: copy) else { return describe(goal, names: names, copy: copy) }
+            let title = goal.setup?.referenceName == goal.title ? vignetteNames[goal.title] : nil
+            let description = describe(goal, names: names, copy: copy, displayTitle: title)
+            guard includeMoveIn, goal.moveIn != nil, let detail = goal.savedPlanDetail(names: names, copy: copy) else { return description }
             let check = if !goal.isOpen { "" }
                 else if copy == .player { copy.tools(" · Ask me to check your move-in progress.") }
                 else { " · Check progress with plan_neighbor_invitation, goal_id " + goal.id.uuidString }
-            return describe(goal, names: names, copy: copy) + "\n" + detail + check
+            return description + "\n" + detail + check
         }
         if let value = arguments["goal_id"] {
             guard arguments.count == 1, case .string(let raw) = value, let id = UUID(uuidString: raw) else {
@@ -263,7 +266,13 @@ enum PlayGoalTools {
             $0.clues == goal.bookmark?.text ? "" : "\n" + language.tools("Saved sighting: %@", $0.clues)
         } ?? ""
         let request = goal.neighborRequest.map { "\n" + $0.summary } ?? ""
-        return bookmark + (goal.note.map { "\n" + language.tools("Your note: %@", $0) } ?? "") + sighting + request
+        let note = goal.note.map { text -> String in
+            if !language.isTool, let published = goal.setup?.publishedVignetteNote(text, copy: language) {
+                return "\n" + published
+            }
+            return "\n" + language.tools("Your note: %@", text)
+        } ?? ""
+        return bookmark + note + sighting + request
     }
 
     static func changeGuidance(_ arguments: [String: Value]) -> String {
@@ -279,7 +288,8 @@ enum PlayGoalTools {
         }
     }
 
-    static func describe(_ goal: PlayGoal, names: GameNames = .init(), copy: AdviceLanguage = .tool) -> String {
+    static func describe(_ goal: PlayGoal, names: GameNames = .init(), copy: AdviceLanguage = .tool,
+                         displayTitle: String? = nil) -> String {
         let estimate = goal.minutes.map { "\($0) min" } ?? copy.tools("no estimate")
         let status = goal.isPutAway ? copy.tools("put away · excluded from visits and packing") : (goal.completed ? copy.tools("completed") : copy.tools("open"))
         let batch = goal.batchSize > 1 ? copy.toolsCount(" × %1$lld crafts", goal.batchSize) : ""
@@ -297,7 +307,7 @@ enum PlayGoalTools {
             case .guess: copy.tools("\nPlayer's guess (saved %@): %@", date, entry.text)
             }
         }
-        let title = copy == .player ? names.playerGoal(goal) : names.goal(goal)
+        let title = copy.isTool ? names.goal(goal) : displayTitle ?? names.playerGoal(goal)
         let summary = copy.isTool
             ? "\(title) · \(status) · priority \(goal.priority)/5 · \(estimate) · ID \(goal.id.uuidString)"
             : copy.tools("%@ · %@ · priority %@/5 · %@", title, status, goal.priority, estimate)

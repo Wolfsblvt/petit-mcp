@@ -33,6 +33,10 @@ public struct SavedSetup: Codable, Equatable, Sendable {
 
         /// Keep the recorded requirement and the confirmed item distinguishable.
         public func label(copy: AdviceLanguage, names: GameNames = .init()) -> String {
+            if !copy.isTool, let selectedID, name == selectedName {
+                let title = names.playerName(selectedID, fallback: name)
+                return copy.core("%@ × %@ required", title, copy.number(quantity))
+            }
             let identity = selectedID.map { id in
                 if copy == .player { return " · " + names.playerName(id, fallback: selectedName ?? id) }
                 return " · \(selectedName ?? id) [\(id)]"
@@ -94,7 +98,10 @@ public struct SavedSetup: Codable, Equatable, Sendable {
 
     /// Show the requirement checklist without changing its saved source or selections.
     public func report(copy: AdviceLanguage, names: GameNames = .init()) -> String {
-        return ([copy.core("Saved setup checklist · %@", sourceLabel(copy: copy))] + items.map { $0.label(copy: copy, names: names) }).joined(separator: "\n")
+        let heading = !copy.isTool && referenceURL == ReferenceTable.source("vignettes")
+            ? copy.core("Saved Vignette checklist · %@", sourceLabel(copy: copy))
+            : copy.core("Saved setup checklist · %@", sourceLabel(copy: copy))
+        return ([heading] + items.map { $0.label(copy: copy, names: names) }).joined(separator: "\n")
     }
 
     public var sourceLabel: String { sourceLabel(copy: .tool) }
@@ -112,6 +119,24 @@ public struct SavedSetup: Codable, Equatable, Sendable {
         ([copy.core("Current saved bag comparison")] + items.map {
             $0.label(copy: copy, names: names) + " · " + $0.comparison(in: plan, copy: copy)
         }).joined(separator: "\n")
+    }
+
+    /// Older snapshots contain source wording as a note. Keep that evidence dated and attributed.
+    public func publishedVignetteNote(_ note: String, copy: AdviceLanguage) -> String? {
+        guard referenceURL == ReferenceTable.source("vignettes") else { return nil }
+        let footer = "\n" + ReferenceTable.Match.vignetteNote
+        let excerpt: String
+        if note == ReferenceTable.Match.vignetteNote {
+            excerpt = ""
+        } else if note.hasSuffix(footer) {
+            excerpt = note.dropLast(footer.count).split(separator: "\n").compactMap { line -> String? in
+                if line.hasPrefix("No.: ") || line.hasPrefix("Number: ") || line.hasPrefix("Id: ") { return nil }
+                return String(line).replacingOccurrences(of: #" \[[a-z][a-z-]*\.[a-zA-Z0-9._-]+\]"#,
+                                                         with: "", options: .regularExpression)
+            }.joined(separator: "\n")
+        } else { return nil }
+        let guidance = copy.core("Check the current Vignette checklist and confirm flexible items before building.")
+        return excerpt.isEmpty ? guidance : copy.core("Saved guide excerpt (original wording):\n%@\n%@", excerpt, guidance)
     }
 }
 

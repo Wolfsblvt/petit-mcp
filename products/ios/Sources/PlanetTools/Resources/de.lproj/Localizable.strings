@@ -971,3 +971,17 @@
 "Open Review book to choose the pages and make the offline file on this phone." = "Öffne „Buch prüfen“, um die Seiten auszuwählen und die Offline-Datei auf diesem iPhone zu erstellen.";
 "%@ · %@ · priority %@/5 · %@" = "%1$@ · %2$@ · Priorität %3$@/5 · %4$@";
 "Miracle Parade · public uses" = "Miracle Parade · öffentlich bekannte Verwendungen";
+"%@ · Verify the output quantity in game." = "%@ · Prüfe im Spiel, wie viele Stück du beim Herstellen erhältst.";
+"Ask Sprout for more matching Vignettes." = "Frag Sprout nach weiteren passenden Szenen.";
+"Check this exact requirement: %@" = "Prüfe diese konkrete Vorgabe: %@";
+"Choose a Vignette: %@" = "Wähle eine Szene: %@";
+"Couldn’t match this setup you mentioned: “%@”" = "Diese erwähnte Szene lässt sich nicht eindeutig zuordnen: „%@“";
+"Crafting options use the same bag separately. Recipe unlock and current access require confirmation." = "Jede Herstellungsoption geht vom selben Rucksackbestand aus. Prüfe im Spiel, ob das Rezept freigeschaltet ist und du es gerade herstellen kannst.";
+"Crafts for the recorded shortage · %@" = "Herstellungsvorgänge für den erfassten Fehlbestand · %@";
+"Crafts if none are in the bag · %@" = "Herstellungsvorgänge, falls du nichts davon im Rucksack hast · %@";
+"Each Vignette is compared with the same dated bag on its own. Check flexible items and placement in game. Ask Sprout where to get the items." = "Jede Szene wird einzeln mit demselben gespeicherten Rucksackbestand verglichen. Prüfe flexible Vorgaben und die Platzierung im Spiel. Frag Sprout, wo du die Objekte bekommst.";
+"Matching published Vignette checklists · %@" = "Passende veröffentlichte Checklisten für Szenen · %@";
+"No matching published Vignette." = "Keine passende veröffentlichte Szene gefunden.";
+"The crafting guide is unavailable. You can still check the list and where to get the items." = "Der Guide zur Herstellung ist nicht verfügbar. Die Checkliste und Hinweise zu Fund- und Kauforten kannst du weiterhin lesen.";
+"Use the checklist on your current screenshot if it differs. Confirm flexible items and placement in game." = "Falls die Checklisten voneinander abweichen, gilt die auf deinem aktuellen Screenshot. Prüfe flexible Vorgaben und die Platzierung im Spiel.";
+"Your saved reports disagree about whether this setup is finished." = "Deine gespeicherten Berichte widersprechen sich dazu, ob diese Szene fertig ist.";

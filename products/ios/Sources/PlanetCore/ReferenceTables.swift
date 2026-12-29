@@ -15,6 +15,7 @@ public struct ReferenceTable: Decodable, Sendable {
         public let id, label, value: String
         public var items: [ItemReference] = []
         var translated: String? = nil
+        var translatedLabel: String? = nil
     }
 
     public struct ItemReference: Decodable, Sendable {
@@ -37,6 +38,16 @@ public struct ReferenceTable: Decodable, Sendable {
             let identity = ref.map { " [\($0)]" } ?? ""
             return quantity + title + identity
         }
+
+        /// Display public names and quantities without showing the catalogue locator.
+        public func playerReport(language: String, copy: AdviceLanguage) -> String {
+            let quantity = qty.map { $0.formatted(.number.locale(PlayerLanguage.locale)) + " × " } ?? ""
+            return quantity + playerName(language: language, copy: copy)
+        }
+
+        public func playerName(language: String, copy: AdviceLanguage) -> String {
+            name?.gameName(language) ?? copy.core("Unnamed item")
+        }
     }
 
     public struct Match: Identifiable, Sendable {
@@ -44,6 +55,44 @@ public struct ReferenceTable: Decodable, Sendable {
         public let fields: [Field]
         var translatedSection: String? = nil
         public var report: String { fields.map { "\($0.label): \($0.value)" }.joined(separator: " · ") }
+
+        public var displaySection: String { translatedSection ?? sectionTitle }
+        public var displayName: String? {
+            fields.first { $0.id == "name" }.map { $0.translated ?? $0.value }
+        }
+
+        /// The row number is a source locator. Stars, dimensions and required quantities are game facts.
+        public func vignetteReport(language: String, copy: AdviceLanguage) -> String {
+            let visible: Set<String> = ["name", "stars", "size", "items", "other", "rules", "attracts", "reward", "neighbor"]
+            return fields.filter { visible.contains($0.id) }.map { field in
+                let label = field.translatedLabel ?? Self.vignetteLabel(field.id, copy: copy)
+                let value: String
+                if !field.items.isEmpty {
+                    value = copy.names(field.items.map { $0.playerReport(language: language, copy: copy) })
+                } else if let translated = field.translated {
+                    value = translated
+                } else if field.id == "size" || field.id == "stars" {
+                    value = field.value
+                } else {
+                    value = copy.core("“%@”", field.value)
+                }
+                return label + " · " + value
+            }.joined(separator: "\n")
+        }
+
+        private static func vignetteLabel(_ field: String, copy: AdviceLanguage) -> String {
+            switch field {
+            case "name": copy.core("Vignette")
+            case "stars": copy.core("Stars")
+            case "size": copy.core("Setup area")
+            case "items": copy.core("Specific items needed")
+            case "other": copy.core("Any item of a kind")
+            case "rules": copy.core("Placement rules")
+            case "attracts": copy.core("Attracts")
+            case "reward": copy.core("Reward")
+            default: copy.core("Idea from")
+            }
+        }
 
         /// Build a draft from a named Vignette row while retaining source and unresolved categories.
         public func vignetteGoal(readAt: Date) -> PlayGoal? {
@@ -78,9 +127,11 @@ public struct ReferenceTable: Decodable, Sendable {
             var goal = PlayGoal(title: name)
             goal.setup = setup
             let notes = fields.filter { $0.id != "name" }.map { "\($0.label): \($0.value)" }
-            goal.setNote((notes + ["Published reference. Check the actual setup checklist and confirm flexible or unresolved requirements before building."]).joined(separator: "\n"))
+            goal.setNote((notes + [Self.vignetteNote]).joined(separator: "\n"))
             return goal
         }
+
+        static let vignetteNote = "Published reference. Check the actual setup checklist and confirm flexible or unresolved requirements before building."
     }
 
     public struct VignetteLead: Identifiable, Sendable {
@@ -97,6 +148,7 @@ public struct ReferenceTable: Decodable, Sendable {
         public let unresolved: Int
         public let flexible: Bool
         public let evidence: [String]
+        public let playerEvidence: [String]
         public var id: String { match.id }
         public var name: String { match.fields.first { $0.id == "name" }?.value ?? match.id }
         fileprivate var stars: Int { match.fields.first { $0.id == "stars" }.flatMap { Int($0.value) } ?? 0 }
@@ -111,18 +163,26 @@ public struct ReferenceTable: Decodable, Sendable {
                 (flexible ? " · Flexible items to confirm" : "") +
                 (unresolved > 0 ? " · Requirements unclear" : "")
         }
+
+        public func summary(copy: AdviceLanguage) -> String {
+            copy.core("%@ of %@ specific items covered · %@ still needed · %@ to check",
+                      copy.number(available), copy.number(required), copy.number(missing), copy.number(unknown)) +
+                (flexible ? copy.core(" · Flexible items to confirm") : "") +
+                (unresolved > 0 ? copy.core(" · Requirements unclear") : "")
+        }
         fileprivate var hasCounts: Bool { required > unknown }
         fileprivate var share: Double { Double(available) / Double(max(1, required)) }
     }
 
-    public func vignetteCandidates(in plan: PlayGoals, query: String = "") -> [VignetteCandidate] {
+    public func vignetteCandidates(in plan: PlayGoals, query: String = "", player: PlayerPassage? = nil) -> [VignetteCandidate] {
         let now = Date.now
+        let copy = player.map(AdviceLanguage.passage)
         return matches(query: query).compactMap { match -> VignetteCandidate? in
             guard match.section != "decorating-skill", match.fields.contains(where: { $0.id == "name" }) else { return nil }
             let field = match.fields.first { $0.id == "items" }
             let flexible = match.fields.contains { $0.id == "other" }
             guard field != nil || flexible else { return nil }
-            var targets: [String: (name: String, quantity: Int)] = [:]
+            var targets: [String: (item: ItemReference, quantity: Int)] = [:]
             var unresolved = field.map { $0.items.isEmpty ? 1 : 0 } ?? 0
             for item in field?.items ?? [] {
                 guard let id = item.ref, RecipeGuide.isGatheringItemID(id),
@@ -132,25 +192,31 @@ public struct ReferenceTable: Decodable, Sendable {
                 }
                 let sum = (targets[id]?.quantity ?? 0).addingReportingOverflow(quantity)
                 guard !sum.overflow else { return nil }
-                targets[id] = (item.title, sum.partialValue)
+                targets[id] = (item, sum.partialValue)
             }
             var available = 0, missing = 0, unknown = 0, required = 0
             var evidence: [String] = []
+            var playerEvidence: [String] = []
             for (id, target) in targets.sorted(by: { $0.key < $1.key }) {
                 let total = required.addingReportingOverflow(target.quantity)
                 guard !total.overflow else { return nil }
                 required = total.partialValue
                 let markets = plan.cropBag.filter { $0.catalogueItemID == id }
                 let market = markets.count == 1 ? markets.first?.itemID : nil
-                let count = plan.count(for: RecipeIngredient(id: id, name: target.name), marketID: market)
-                let label = "\(target.name) [\(id)] · \(target.quantity) required"
+                let name = target.item.title
+                let count = plan.count(for: RecipeIngredient(id: id, name: name), marketID: market)
+                let label = "\(name) [\(id)] · \(target.quantity) required"
+                let shown = copy.map {
+                    $0.core("%@ · %@ required", target.item.playerName(language: language, copy: $0), $0.number(target.quantity))
+                }
                 guard let count else {
                     unknown += target.quantity
                     evidence.append(label + " · No exact count saved")
+                    if let shown, let copy { playerEvidence.append(shown + " · " + copy.core("No exact count saved")) }
                     continue
                 }
                 let dated = "\(count.quantity) counted · \(count.sourceLabel) · \(count.observedAt.ISO8601Format())"
-                if let warning = plan.countWarning(count, ingredientID: id, ingredientName: target.name, at: now) {
+                if let warning = plan.countWarning(count, ingredientID: id, ingredientName: name, at: now) {
                     unknown += target.quantity
                     evidence.append(label + " · " + dated + " · " + warning)
                 } else {
@@ -159,9 +225,15 @@ public struct ReferenceTable: Decodable, Sendable {
                     missing += target.quantity - covered
                     evidence.append(label + " · " + dated)
                 }
+                if let shown, let copy {
+                    let dated = copy.core("%@ counted · %@ · %@", copy.number(count.quantity), count.sourceLabel(copy: copy), copy.stamp(count.observedAt))
+                    let warning = plan.countWarning(count, ingredientID: id, ingredientName: name, at: now, copy: copy)
+                    playerEvidence.append(([shown, dated] + (warning.map { [$0] } ?? [])).joined(separator: " · "))
+                }
             }
             return VignetteCandidate(match: match, available: available, missing: missing, unknown: unknown,
-                                     required: required, unresolved: unresolved, flexible: flexible, evidence: evidence)
+                                     required: required, unresolved: unresolved, flexible: flexible,
+                                     evidence: evidence, playerEvidence: playerEvidence)
         }.sorted { a, b in
             if a.hasCounts != b.hasCounts { return a.hasCounts }
             if (a.unresolved == 0) != (b.unresolved == 0) { return a.unresolved == 0 }
@@ -228,6 +300,7 @@ public struct ReferenceTable: Decodable, Sendable {
     private let title, intro: [String: String]?
     private enum CodingKeys: CodingKey { case title, intro, sections }
     fileprivate var language = "eng"
+    fileprivate var canonicalItems = false
     var savedAt: Date?
     private let sections: [Section]
     public var name: String { title?["eng"] ?? "Reference table" }
@@ -241,12 +314,13 @@ public struct ReferenceTable: Decodable, Sendable {
                     guard let cell = row[column.key], let value = cell.report else { return nil }
                     let items = cell.itemReferences.map { item in
                         var localized = item
-                        localized.language = language
+                        localized.language = canonicalItems ? "eng" : language
                         return localized
                     }
                     let display = items.isEmpty ? value : items.map(\.report).joined(separator: ", ")
                     var field = Field(id: column.key, label: column.label?["eng"] ?? column.key, value: display, items: items)
                     if case .words(let words) = cell { field.translated = words[language] }
+                    field.translatedLabel = column.label?[language]
                     return field
                 }
                 for key in ["start", "end", "href", "id", "untilClaimed"] where !fields.contains(where: { $0.id == key }) {
@@ -255,6 +329,7 @@ public struct ReferenceTable: Decodable, Sendable {
                 guard !fields.isEmpty, fields.contains(where: { field in
                     Self.contains(query, in: "\(field.id) \(field.label) \(field.value)")
                         || field.items.contains { Self.contains(query, in: $0.english ?? "") }
+                        || (canonicalItems && (field.translated.map { Self.contains(query, in: $0) } ?? false))
                 }) else { return nil }
                 return Match(id: "\(group.id)-\(index)", section: group.id, sectionTitle: group.title?["eng"] ?? group.id,
                              fields: fields, translatedSection: group.title?[language])
@@ -303,6 +378,18 @@ public struct ReferenceTable: Decodable, Sendable {
 
     public static func validKey(_ key: String) -> Bool {
         key.range(of: #"^[a-z0-9][a-z0-9-]{0,119}$"#, options: .regularExpression) != nil
+    }
+
+    /// Saved goals identify a Vignette by its original title. Only an unambiguous title can be renamed for display.
+    public var vignetteDisplayNames: [String: String] {
+        let names = matches().filter { $0.section != "decorating-skill" }.compactMap { row -> (String, String)? in
+            guard let field = row.fields.first(where: { $0.id == "name" }) else { return nil }
+            return (field.value, field.translated ?? field.value)
+        }
+        return Dictionary(grouping: names, by: { $0.0 }).compactMapValues { entries in
+            let translations = Set(entries.map { $0.1 })
+            return translations.count == 1 ? translations.first : nil
+        }
     }
 
     /// Requirements for the next listed Bond step, joined by exact public Neighbor ID.
@@ -365,13 +452,14 @@ extension CatalogueReader {
         return listings
     }
 
-    public func referenceTable(_ key: String, language: String = "eng") async throws -> ReferenceTable {
+    public func referenceTable(_ key: String, language: String = "eng", canonicalItems: Bool = false) async throws -> ReferenceTable {
         guard ReferenceTable.validKey(key) else { throw Failure.invalidSlug }
         let result = try await wholeTable(ReferenceTable.self, path: "datasets/" + key, route: "datasets",
                                           language: language)
         var table = result.table
         table.savedAt = result.savedAt
         table.language = language
+        table.canonicalItems = canonicalItems
         return table
     }
 }

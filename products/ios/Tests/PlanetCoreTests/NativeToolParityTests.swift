@@ -630,6 +630,32 @@ final class NativeToolParityTests: XCTestCase {
         await session.close()
     }
 
+    func testBagRarityAndValueUseCountedItemsEvenWhenReserved() async throws {
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "one"))
+        let counted = Date(timeIntervalSince1970: 1)
+        _ = try await journal.recordCrop(itemID: "critter.2", name: "Summer bug", quantity: 1, in: scope, now: counted)
+        _ = try await journal.recordCrop(itemID: "critter.1", name: "Eel", quantity: 1, in: scope, now: counted)
+        _ = try await journal.recordCrop(itemID: "crop.1", name: "Pear", quantity: 99, in: scope, now: counted)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: reader(),
+                                                       displayAdviceCards: true)
+        let tools = try await session.catalogue()
+        XCTAssertTrue(tools.selectionIndex.contains("what’s my rarest thing"))
+        let args = #"{"language":"deu","keep_in_bag":{"critter.2":1}}"#
+        let first = try await tools.reply("review_bag_space", argumentsJSON: args)
+        XCTAssertTrue(first.text.contains("Summer bug · 120 Moneten each"), first.text)
+        XCTAssertTrue(first.text.contains("rare · Summer bug"), first.text)
+        XCTAssertTrue(first.text.contains("0 spare · Listed normal price"), first.text)
+        XCTAssertFalse(first.displayText.contains("critter.2"), first.displayText)
+        try await journal.recordGift(.init(name: "Fern", gift: "critter.2", timing: .instant(.now)), in: scope)
+        let after = try await tools.reply("review_bag_space", argumentsJSON: args)
+        XCTAssertTrue(after.text.contains("Aal · 90 Moneten each"), after.text)
+        XCTAssertTrue(after.text.contains("Listed normal price · 120 Moneten each"), after.text)
+        XCTAssertTrue(after.text.contains("No counted creature with a usable count has a listed rarity"), after.text)
+        XCTAssertFalse(after.text.contains("rare · Summer bug"), after.text)
+        await session.close()
+    }
+
     func testWhatToPlantUsesTheGameLanguageAndKeepsReportsOnThePhone() async throws {
         let session = try await LocalPlanetSession.openGuides(gradeReader: reader())
         let tools = try await session.catalogue()

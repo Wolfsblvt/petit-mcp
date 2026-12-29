@@ -349,6 +349,50 @@ struct BagReview {
 
     func name(_ id: String) -> String? { items[id]?["name"]?.localized(language) }
 
+    private func unitSellPrice(_ id: String) -> Int? {
+        guard let price = items[id]?["sellPrice"] ?? items[id]?["sell_price"],
+              let amount = (price["value"] ?? price["game"] ?? price).whole, amount >= 0 else { return nil }
+        return amount
+    }
+
+    private func listedRarity(_ id: String) -> String? {
+        guard id.hasPrefix("critter."), let item = items[id] else { return nil }
+        return CatchGuide.rarity(of: item)
+    }
+
+    /// Compare the whole current bag before paging, using units counted before reservations.
+    private func valuables(in held: [BagCrop], copy: AdviceLanguage) -> [String] {
+        let priced = held.compactMap { row -> (name: String, price: Int)? in
+            let id = row.catalogueItemID ?? row.itemID
+            guard let price = unitSellPrice(id) else { return nil }
+            return (name(id) ?? row.label, price)
+        }
+        let creatures = held.compactMap { row -> (name: String, rarity: String)? in
+            let id = row.catalogueItemID ?? row.itemID
+            guard let rarity = listedRarity(id) else { return nil }
+            return (name(id) ?? row.label, rarity)
+        }
+        var lines: [String] = []
+        if let highest = priced.map(\.price).max() {
+            let names = priced.filter { $0.price == highest }.map(\.name)
+            lines.append(copy.core("Highest listed normal price in the checked counts · %@ · %@ %@ each",
+                                   copy.names(names), copy.number(highest), GameMoney.name("Dough", language: language)))
+        } else {
+            lines.append(copy.core("No normal price is listed for an item with a usable count."))
+        }
+        let rare = creatures.filter { $0.rarity == "rare" }.map(\.name)
+        let uncommon = creatures.filter { $0.rarity == "uncommon" }.map(\.name)
+        if !rare.isEmpty {
+            lines.append(copy.core("Rarest listed creatures in the checked counts · rare · %@", copy.names(rare)))
+        } else if !uncommon.isEmpty {
+            lines.append(copy.core("Rarest listed creatures in the checked counts · uncommon · %@", copy.names(uncommon)))
+        } else {
+            lines.append(copy.core("No counted creature with a usable count has a listed rarity."))
+        }
+        lines.append(copy.core("Only creatures are rated for rarity here. Unlisted prices, unrecorded items and counts that need checking can change the answer."))
+        return lines
+    }
+
     private func gifts(for id: String, copy: AdviceLanguage = .tool) -> String? {
         guard let item = items[id] else { return nil }
         let tags = GiftFinder.itemTags(item)
@@ -472,6 +516,7 @@ struct BagReview {
 
         let grouped = Dictionary(grouping: stacks) { $0.catalogueItemID ?? $0.itemID }
         var counts: [String: Int] = [:]
+        var held: [BagCrop] = []
         var recount: [String: String] = [:]
         for (id, rows) in grouped {
             guard let latest = rows.max(by: { $0.observedAt < $1.observedAt }) else { continue }
@@ -487,6 +532,7 @@ struct BagReview {
                 recount[id] = copy.core("Recount after gift")
             } else {
                 counts[id] = latest.quantity
+                if latest.quantity > 0 { held.append(latest) }
             }
         }
         let allocation = allocate(needs.map(\.slot), needed: needs.map(\.amount), counts: counts)
@@ -525,6 +571,7 @@ struct BagReview {
                      : copy.coreCount("Your bag · %1$lld stacks. These are the units left after your saved plans. Check before giving away or selling anything.",
                          stacks.count),
                      copy.core("Check counts, grades, recipes and other uses. Gifts, dishes and normal prices are alternatives.")]
+        if offset == 0 { lines += valuables(in: held.sorted { $0.itemID < $1.itemID }, copy: copy) }
         if let card { lines.append(copy.core("Neighbors · %@", copy.stamp(card.observedAt))) }
         else { lines.append(copy.core("No dated roster for gifts.")) }
         lines += checks.prefix(5)
@@ -532,8 +579,11 @@ struct BagReview {
         var shown = Set<String>()
         for row in page {
             let id = row.catalogueItemID ?? row.itemID
-            let label = name(id) ?? row.label
-            var parts = [copy.core("%@ [%@] ×%@ · %@", label, id, copy.number(row.quantity), copy.stamp(row.observedAt))]
+            let label = name(id) ?? (copy.isTool || row.name != nil ? row.label : copy.core("Unnamed item"))
+            let stamp = copy.stamp(row.observedAt)
+            var parts = [copy.isTool ? "\(label) [\(id)] ×\(row.quantity) · \(stamp)"
+                         : copy.core("%@ ×%@ · %@", label, copy.number(row.quantity), stamp)]
+            var showedUnitPrice = false
             if row.origin == .thisCheck { parts.append(copy.core("said now, unsaved")) }
             else if row.origin != nil { parts.append(row.sourceLabel(copy: copy)) }
             if let warning = recount[id] { parts.append(warning) }
@@ -550,9 +600,9 @@ struct BagReview {
                 parts.append(remainder)
                 if amount > 0 {
                     let item = items[id]
-                    let price = item?["sellPrice"] ?? item?["sell_price"]
-                    if let value = price?.listedPrice ?? price?["game"]?.listedPrice, value > 0 {
-                        parts.append(copy.core("%@ %@ each, %@ total", value.formatted(), unit, (value * Double(amount)).formatted()))
+                    if let value = unitSellPrice(id), value > 0 {
+                        parts.append(copy.core("%@ %@ each, %@ total", value.formatted(), unit, (Double(value) * Double(amount)).formatted()))
+                        showedUnitPrice = true
                     }
                     if let gift = gifts(for: id, copy: copy) { parts.append(gift) }
                     let links = Set((item?["cooksInto"]?.array ?? []).compactMap { $0["id"]?.string })
@@ -567,6 +617,16 @@ struct BagReview {
                     }
                     if options.count > 3 { parts.append(copy.coreCount("+%1$lld dishes", options.count - 3)) }
                     if parts.last == remainder { parts.append(copy.core("uses unknown")) }
+                }
+            }
+            if !showedUnitPrice, let value = unitSellPrice(id) {
+                parts.append(copy.core("Listed normal price · %@ %@ each", copy.number(value), unit))
+            }
+            if id.hasPrefix("critter.") {
+                switch listedRarity(id) {
+                case "rare": parts.append(copy.core("Listed rarity · rare"))
+                case "uncommon": parts.append(copy.core("Listed rarity · uncommon"))
+                default: parts.append(copy.core("No rarity listed"))
                 }
             }
             lines.append(parts.joined(separator: " · "))

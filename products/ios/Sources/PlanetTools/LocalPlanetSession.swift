@@ -54,7 +54,7 @@ public struct LocalPlanetSession: Sendable {
         CollectionTools.compareBook.name, CatalogueLookup.chefProgress.name, HairDyeLookup.tool.name, "get_web_check_in_calendar",
         DailyLookup.launchRewards.name, JournalOutingTool.tool.name, SnowfallLookup.keepsake.name, SnowfallLookup.invitation.name,
         JournalRecap.tool.name, ReadingReport.returning.name, CatalogueLookup.reference.name, JournalBookRequest.tool.name,
-        ArborLookup.tool.name,
+        ArborLookup.tool.name, FlowerBreedingLookup.tool.name, CatalogueLookup.vignette.name, CatalogueLookup.vignetteCandidates.name,
     ]
     /// Changes write once. Their receipt is worded from that one result and never by running them again.
     static let playerWordedChanges: Set<String> = [
@@ -301,6 +301,7 @@ public struct LocalPlanetSession: Sendable {
                 case "find_what_to_catch": cue = "Missing fish together tonight, one place and time, bugs or shore catches"
                 case "identify_what_i_found": cue = "What is this thing I found? Name it from color, shape or a picture, worth keeping or not"
                 case "plan_earn_dough": cue = "Earn the most Dough tonight, what sells best now, spare bag, catches, gathering and cooking"
+                case "review_bag_space": cue = "Full bag, what to keep or spare, what’s my rarest thing, what’s worth the most per item"
                 case "plan_friend_visit": cue = "A friend is coming over, get my planet ready, or what to bring when I visit a friend"
                 case "plan_bigger_project": cue = "Days off, a weekend or holiday, something bigger to work towards, split over days. What do I unlock next on my planet?"
                 case "plan_my_week": cue = "A checklist for this week to tick off, what not to miss, events ending and birthdays"
@@ -1378,8 +1379,10 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == FlowerBreedingLookup.tool.name {
                 let plan = scope.role == nil ? nil : try await goals.read(scope)
-                let report = try await FlowerBreedingLookup.report(request.arguments ?? [:], reader: gradeReader, plan: plan)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                let report = try await FlowerBreedingLookup.report(request.arguments ?? [:], reader: gradeReader,
+                                                                  plan: plan, showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if CropBreedingLookup.journalTools.contains(where: { $0.name == request.name }) {
                 let report = try await CropBreedingLookup.journalReply(request.name, request.arguments ?? [:], journal: goals, scope: scope)
@@ -1719,8 +1722,10 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == CatalogueLookup.vignetteCandidates.name {
-                let report = try await CatalogueLookup.rankedVignettes(request.arguments ?? [:], reader: gradeReader, plan: goals.read(scope))
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                let report = try await CatalogueLookup.rankedVignettes(request.arguments ?? [:], reader: gradeReader,
+                                                                      plan: goals.read(scope), showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == MuseumLookup.preview.name {
                 guard let role = scope.role else { throw MCPError.invalidParams("Open the planet you want to review.") }
@@ -1743,16 +1748,18 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == CatalogueLookup.vignette.name {
                 let report = try await CatalogueLookup.vignetteReport(request.arguments ?? [:], reader: gradeReader,
-                    recipes: recipes, goals: goals, scope: scope, sample: samplePrices)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                    recipes: recipes, goals: goals, scope: scope, sample: samplePrices, showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == CatalogueLookup.saveVignette.name {
-                let goal = try await CatalogueLookup.saveVignetteGoal(request.arguments ?? [:], reader: gradeReader,
-                    journal: goals, scope: scope)
+                let saved = try await CatalogueLookup.saveVignetteGoal(request.arguments ?? [:], reader: gradeReader,
+                    journal: goals, scope: scope, showPlayer: showTranslatedCards)
+                let goal = saved.goal
                 if showTranslatedCards {
                     let names = await gradeReader.displayNames()
                     presentation.text = AdviceLanguage.player.tools("Saved in this play plan.") + "\n"
-                        + PlayGoalTools.describe(goal, names: names, copy: .player) + "\n"
+                        + PlayGoalTools.describe(goal, names: names, copy: .player, displayTitle: saved.displayTitle) + "\n"
                         + AdviceLanguage.player.tools("Ask me to remove the goal to take it back.")
                 }
                 return .init(content: [.text(text: "Saved in this play plan.\n" + PlayGoalTools.describe(goal),
@@ -2304,8 +2311,17 @@ public struct LocalPlanetSession: Sendable {
                 (answer, linkedGoals) = try PlayGoalTools.listGoals(request.arguments ?? [:], plan: plan,
                                                                      onPlanet: scope.role != nil, includeMoveIn: deviceMoveIn, names: names)
                 if showTranslatedCards {
+                    var vignetteNames: [String: String] = [:]
+                    let gameLanguage = GameLanguage.selected
+                    if gameLanguage != .eng, plan.goals.contains(where: {
+                        $0.setup?.referenceURL == ReferenceTable.source("vignettes") && $0.setup?.referenceName == $0.title
+                    }) {
+                        let table = try? await gradeReader.referenceTable("vignettes", language: gameLanguage.rawValue)
+                        try Task.checkCancellation()
+                        vignetteNames = table?.vignetteDisplayNames ?? [:]
+                    }
                     presentation.text = try PlayGoalTools.listGoals(request.arguments ?? [:], plan: plan, onPlanet: scope.role != nil,
-                                                              includeMoveIn: deviceMoveIn, names: names, copy: .player).text
+                        includeMoveIn: deviceMoveIn, names: names, copy: .player, vignetteNames: vignetteNames).text
                 }
             case PlayGoalTools.change.name:
                 let goal = try await PlayGoalTools.apply(request.arguments ?? [:], journal: goals, scope: scope, recipes: recipes, names: names)

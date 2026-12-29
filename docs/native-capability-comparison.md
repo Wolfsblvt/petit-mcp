@@ -128,11 +128,12 @@ A phone without a language model reaches these answers from the Almanac and from
 | Ability | Servers | Phone | Standing |
 | --- | --- | --- | --- |
 | Read dated bag counts | `list_ingredient_counts` | `get_crop_bag` | Same ability |
+| Find what’s rarest or worth most in the counted bag | `review_bag_space` | Same name | Both use listed creature rarity and normal Dough per item. Prices can still be known when a count needs checking |
 | Record or forget counts | `record_bag_counts`, `record_ingredient_count`, `forget_ingredient_count` | `change_crop_bag`, Backpack screen | Same ability |
 | Keep the bag up to date after gaining or using items | `change_bag_by_name`, `undo_bag_change` | Same names | Both use one change ID for the whole report. Uncounted stacks stay unknown. A gain preserves a pending gift recount. Undo leaves later edits alone. Receipts stay local to the journal and are omitted from exports |
 | Record counts by displayed name | `record_named_bag_counts` | Same name, plus the Backpack screenshot importer | A count the player reports is recorded as of now, so a screenshot needs its capture time. A newer count already on the planet is kept and reported instead of failing the whole batch |
 | Gathering trip | `plan_gathering_trip` | Same name | Same |
-| Vignettes | `discover_vignettes`, `plan_vignette` | Same names, plus `save_vignette_goal` | Same; the phone can also keep the checklist as a goal |
+| Vignettes | `discover_vignettes`, `plan_vignette` | Same names, plus `save_vignette_goal` | The phone can keep the checklist as a goal. Player wording follows the app language, and bag comparisons run on the device |
 | Wallet | `get_recorded_wallet` | Same name | Same |
 
 ### Market, shop and crops

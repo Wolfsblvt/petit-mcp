@@ -12,7 +12,7 @@ private final class SetupCatalogue: URLProtocol, @unchecked Sendable {
         let body: String
         switch request.url?.path {
         case "/v1/datasets/vignettes":
-            body = #"{"sections":[{"id":"eco","columns":[{"key":"name"},{"key":"items"}],"rows":[{"name":"Sample Garden","items":[{"name":{"eng":"Bench"},"ref":"furniture.1","qty":2}]}]}]}"#
+            body = #"{"sections":[{"id":"eco","columns":[{"key":"name"},{"key":"number"},{"key":"items"}],"rows":[{"name":{"eng":"Sample Garden","deu":"Muster-Garten"},"number":9001,"items":[{"name":{"eng":"Bench","deu":"Bank"},"ref":"furniture.1","qty":2}]}]}]}"#
         case "/v1/entities" where request.url?.query == "ids=furniture.1&langs=eng":
             body = #"[{"id":"furniture.1","name":{"eng":"Bench"}}]"#
         default:
@@ -48,11 +48,12 @@ final class GameplayParityTests: XCTestCase {
         let table = try await reader.referenceTable("vignettes")
         let setup = try XCTUnwrap(table.matches(query: "Sample Garden").first?.vignetteGoal(readAt: .now)?.setup)
         let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal,
-                                                       recipes: RecipeGuide(session: transport), gradeReader: reader)
+                                                       recipes: RecipeGuide(session: transport), gradeReader: reader,
+                                                       displayAdviceCards: true)
         let tools = try await local.catalogue()
         let trip = try await tools.perform("plan_gathering_trip", argumentsJSON: #"{"targets":{"furniture.1":2}}"#)
-        let ranked = try await tools.perform("discover_vignettes", argumentsJSON: "{}")
-        let named = try await tools.perform("plan_vignette", argumentsJSON: #"{"name":"Sample Garden"}"#)
+        let ranked = try await tools.reply("discover_vignettes", argumentsJSON: "{}")
+        let named = try await tools.reply("plan_vignette", argumentsJSON: #"{"name":"Sample Garden"}"#)
         let unavailable = try await RecipeGuide(session: transport).gathering(targets: ["furniture.1": 2], in: plan, sample: true)
         XCTAssertTrue(unavailable.contains("Check the item name against the later gift"), unavailable)
         XCTAssertFalse(unavailable.contains("covered by saved count"), unavailable)
@@ -65,8 +66,20 @@ final class GameplayParityTests: XCTestCase {
         XCTAssertTrue(unrelated.contains("covered by saved count"), unrelated)
         XCTAssertFalse(unrelated.contains("Recount"), unrelated)
         XCTAssertTrue(setup.comparisonReport(in: plan).contains("Recount"))
-        XCTAssertTrue(ranked.contains("0 of 2 exact units counted · 0 known short · 2 unchecked"), ranked)
-        for report in [trip, named] {
+        XCTAssertTrue(ranked.text.contains("0 of 2 exact units counted · 0 known short · 2 unchecked"), ranked.text)
+        for reply in [ranked, named] {
+            XCTAssertTrue(reply.text.contains("9001"), reply.text)
+            XCTAssertFalse(reply.displayText.contains("9001"), reply.displayText)
+            XCTAssertFalse(reply.displayText.contains("furniture.1"), reply.displayText)
+            XCTAssertFalse(reply.displayText.contains("plan_vignette"), reply.displayText)
+        }
+        let row = try XCTUnwrap(table.matches(query: "Sample Garden").first)
+        let german = try XCTUnwrap(PlayerPassage.render(identifier: "de", locale: Locale(identifier: "de_DE")) {
+            row.vignetteReport(language: "deu", copy: .passage($0))
+        })
+        XCTAssertTrue(german.contains("Szene") && german.contains("Bank"), german)
+        XCTAssertFalse(german.contains("furniture.1") || german.contains("9001"), german)
+        for report in [trip, named.text] {
             XCTAssertTrue(report.contains("Recount"), report)
             XCTAssertFalse(report.contains("covered by saved count"), report)
         }

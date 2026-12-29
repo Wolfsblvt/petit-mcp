@@ -9,7 +9,8 @@ enum FlowerBreedingLookup {
             "target": ["type": "string", "minLength": 1, "maxLength": 300], "language": CatalogueLanguage.schema]],
         annotations: .init(readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true))
 
-    static func report(_ arguments: [String: Value], reader: CatalogueReader, plan: PlayGoals?) async throws -> String {
+    static func report(_ arguments: [String: Value], reader: CatalogueReader, plan: PlayGoals?,
+                       showPlayer: Bool) async throws -> (text: String, display: String?) {
         guard arguments.keys.allSatisfy({ $0 == "target" || $0 == "language" }) else {
             throw MCPError.invalidParams("Give a flower or color and the game language.")
         }
@@ -21,6 +22,7 @@ enum FlowerBreedingLookup {
             }
             target = name
         }
-        return try await reader.flowerPlan(target: target, language: CatalogueLanguage.read(arguments["language"]), plan: plan)
+        return try await reader.flowerPlanAnswer(target: target, language: CatalogueLanguage.read(arguments["language"]),
+                                                plan: plan, showPlayer: showPlayer)
     }
 }
