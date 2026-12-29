@@ -614,6 +614,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("saved from you", owned["galaxy_basis"])
                 self.assertIn("Tell me", other["galaxy_basis"])
                 self.assertEqual(other["spots"][0]["unknown"], ["Eel", "Frost Trout"])
+                catalogue.tables["/critter"][0]["sellPrice"] = {"value": 220}
+                ranked = await self.call(self.token("player-one", READ), "find_what_to_catch", {
+                    **catch, "planet_hour": "tonight", "best_paid_first": True, "limit": 1})
+                paid = ranked["structuredContent"]
+                self.assertEqual(paid["creatures"][0]["sell_price"], 220)
+                self.assertEqual(paid["unknown_prices"], {"count": 1, "examples": ["Eel"]})
+                self.assertEqual(json.loads(ranked["content"][0]["text"]), paid)
                 del catalogue.tables["/critter"]
                 mine = await answer("player-one", "find_what_to_catch", catch)
                 self.assertNotIn("Frost Trout", str(mine["creatures"]))
@@ -1128,6 +1135,26 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(answers[1]["islet"], "Moon Ore Islet")
             self.assertIsNone(result["structuredContent"]["planet"])
             self.assertEqual(result["structuredContent"]["recommendation"]["first"]["islet"], "Pebble Pond Islet")
+
+    async def test_hosted_reset_returns_the_countdown_and_keeps_stale_tasks_conditional(self):
+        now = datetime(2026, 12, 27, 4, 41, tzinfo=UTC)
+        checklist = {"observed_at": (now - timedelta(days=1)).isoformat(),
+                     "tasks": [{"board": "footprints", "title": "Open catch", "done": False}]}
+        with patch("petit_mcp.catalogue.fetch", side_effect=reset_reference), \
+                patch("petit_mcp.before_reset.datetime", wraps=datetime) as planner_time:
+            planner_time.now.return_value = now
+            async with self.running():
+                result = await self.call(self.token("reader", READ), "plan_before_reset", {
+                    "clock": {"game_server": "europe"}, "minutes": 40,
+                    "checklist": checklist, "use_saved_plan": False})
+        self.assertFalse(result["isError"], result["content"])
+        answer = result["structuredContent"]
+        self.assertEqual(json.loads(result["content"][0]["text"]), answer)
+        self.assertEqual((answer["reset"]["seconds_until_reset"], answer["minutes_available"]), (19 * 60, 40))
+        self.assertEqual(answer["reset"]["display_clock"], "UTC (player time zone unknown)")
+        previous, = answer["actions"][0]["footprints_at_stake"]
+        self.assertTrue(previous["needs_recheck"])
+        self.assertEqual(previous["listed_rewards"][0]["name"], "Snowspring Archiboo")
 
     async def test_hosted_introduction_opens_with_tools_this_player_can_use(self):
         routes = {"list_planets", "find_what_to_catch", "find_creature_homes", "plan_earn_dough", "plan_achievements", "plan_neighbor_bonds", "what_should_i_do_next", "plan_neighbor_gift_round", "plan_cooking_progress",
