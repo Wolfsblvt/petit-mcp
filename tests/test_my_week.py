@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from petit_mcp import my_week, server
+from petit_mcp import my_week, server, week
 from petit_mcp.community import CommunityJournal, READ
 import test_community
 from test_personal_answers import call
@@ -20,6 +20,47 @@ EVENTS = [
     {"id": "later", "name": {"eng": "Later"}, "start": "2027-01-13", "end": "2027-02-24"}]
 NEIGHBORS = [{"kind": "neighbor", "id": f"neighbor.{number}", "slug": name.lower(), "name": {"eng": name}, "birthday": {"value": birthday}}
              for number, (name, birthday) in enumerate([("Cove", {"month": 12, "day": 31}), ("Dawn", {"month": 6, "day": 1}), ("Vale", None)])]
+
+
+class OptionalPlanetRead(unittest.TestCase):
+    def test_only_saved_planet_is_named_in_the_result(self):
+        @week.optional_planet_tool(lambda: [{"uid": "42", "server": "garden"}])
+        def read(uid=None, server=None):
+            return {"role": {"uid": uid, "server": server}}
+
+        result = read()
+
+        self.assertEqual(result["role"], {"uid": "42", "server": "garden"})
+        self.assertIn("UID 42, game server garden", result["planet_used"])
+
+    def test_multiple_planets_return_a_choice_without_using_either(self):
+        roles = [{"uid": "42", "server": "garden"}, {"uid": "43", "server": "hill"}]
+
+        @week.optional_planet_tool(lambda: roles)
+        def read(uid=None, server=None):
+            return {"role": {"uid": uid, "server": server}}
+
+        result = read()
+
+        self.assertEqual(result["status"], "choose_planet")
+        self.assertEqual(result["planets"], roles)
+
+    def test_no_saved_planet_returns_a_getting_started_action(self):
+        @week.optional_planet_tool(lambda: [])
+        def read(uid=None, server=None):
+            return {"role": {"uid": uid, "server": server}}
+
+        result = read()
+
+        self.assertEqual(result["status"], "no_saved_planet")
+        self.assertIn("Connect a planet", result["action"])
+
+    def test_explicit_planet_keeps_the_existing_result_shape(self):
+        @week.optional_planet_tool(lambda: self.fail("explicit planet should not read saved roles"))
+        def read(uid=None, server=None):
+            return {"role": {"uid": uid, "server": server}}
+
+        self.assertEqual(read("42", "garden"), {"role": {"uid": "42", "server": "garden"}})
 
 
 def roster(*names):

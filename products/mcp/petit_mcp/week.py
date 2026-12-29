@@ -2,6 +2,8 @@
 
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta
+from functools import wraps
+from inspect import isawaitable, iscoroutinefunction, signature
 from typing import Literal
 
 from .ingredients import PlanetRole
@@ -178,11 +180,87 @@ def default_planet(uid: str | None, server: str | None, roles: list[dict]) -> tu
         return uid, server, {}
     planet, ask = resolve_planet(None, roles)
     if planet:
-        return planet.uid, planet.server, {"planet_used": "The player's only saved planet. Its dated counts, marks and levels are included."}
+        return planet.uid, planet.server, {
+            "planet_used": f"The player's only saved planet: UID {planet.uid}, game server {planet.server}. "
+            "Its dated counts, marks and levels are included."
+        }
     if ask:
         return None, None, {"planets": ask["planets"], "planet_choice": "Several planets have saved records and none was used. "
                             "Ask which one, then call again with its uid and server to include its bag, marks and levels."}
     return None, None, {}
+
+
+def optional_read_planet(uid: str | None, server: str | None, roles: list[dict]) -> tuple[str | None, str | None, dict]:
+    """Resolve an optional read scope without guessing among saved planets."""
+    uid, server, used = default_planet(uid, server, roles)
+    if uid is not None:
+        return uid, server, used
+    if used:
+        return None, None, {"status": "choose_planet", **used}
+    return None, None, {
+        "status": "no_saved_planet",
+        "action": "No planet records are saved yet. Connect a planet or tell me its UID and game server, then try again.",
+    }
+
+
+def optional_planet_tool(roles):
+    """Resolve an omitted read scope at the tool boundary and name the planet in the result."""
+    def decorate(handler):
+        handler_signature = signature(handler)
+        original_doc = handler.__doc__ or ""
+        guidance = "Leave out uid and server to use the only saved planet. With several, the result lists them to ask about."
+
+        def bind_planet(args, kwargs):
+            bound = handler_signature.bind(*args, **kwargs)
+            bound.apply_defaults()
+            uid = bound.arguments.get("uid")
+            server = bound.arguments.get("server")
+            if uid is not None and server is not None:
+                return bound, None, False
+            if uid is not None or server is not None:
+                raise ValueError("Give both uid and server for a planet, or neither.")
+            return bound, None, True
+
+        def apply_planet(bound, planet_roles):
+            uid, server, context = optional_read_planet(bound.arguments.get("uid"), bound.arguments.get("server"), planet_roles)
+            if uid is None:
+                return None, context
+            bound.arguments["uid"] = uid
+            bound.arguments["server"] = server
+            return bound, context
+
+        if iscoroutinefunction(handler):
+            @wraps(handler)
+            async def resolved(*args, **kwargs):
+                bound, context, needs_planet = bind_planet(args, kwargs)
+                if needs_planet:
+                    bound, context = apply_planet(bound, await _resolve_roles(roles))
+                if bound is None:
+                    return context
+                result = await handler(*bound.args, **bound.kwargs)
+                return {**result, **context} if context else result
+        else:
+            @wraps(handler)
+            def resolved(*args, **kwargs):
+                bound, context, needs_planet = bind_planet(args, kwargs)
+                if needs_planet:
+                    bound, context = apply_planet(bound, roles())
+                if isawaitable(context):
+                    raise TypeError("Synchronous planet tools require synchronous saved-planet lookup.")
+                if bound is None:
+                    return context
+                result = handler(*bound.args, **bound.kwargs)
+                return {**result, **context} if context else result
+
+        resolved.__doc__ = f"{original_doc}\n\n{guidance}".strip()
+        return resolved
+
+    return decorate
+
+
+async def _resolve_roles(roles):
+    result = roles()
+    return await result if isawaitable(result) else result
 
 
 def check_stretch(since: datetime | None, before: datetime | None) -> tuple[datetime, datetime]:
