@@ -18,6 +18,25 @@ struct NormalSellPriceLink: View {
     }
 }
 
+/// When today's crop prices end. It needs no sign-in and no saved shop.
+struct CropPriceTimes: View {
+    let bags: NormalSellPriceBags?
+
+    /// Every saved planet on one server, or the server the player picked for a guide.
+    private var server: BeforeResetGuide.Server? {
+        let servers = Set(bags?.planets.map(\.role.server) ?? [])
+        return servers.count == 1 ? servers.first.flatMap { BeforeResetGuide.Server(region: $0) }
+            : servers.isEmpty ? GameServerChoice.saved(for: .personal) : nil
+    }
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            Text(BeforeResetGuide.priceChanges(server: server, at: context.date, copy: .player))
+                .accessibilityIdentifier("crop-price-times")
+        }
+    }
+}
+
 private struct NormalSellPriceView: View {
     private struct Lookup: Equatable {
         let item: NormalSellIndex.Item
