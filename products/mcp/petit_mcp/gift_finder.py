@@ -2,6 +2,7 @@
 
 import asyncio
 import re
+from dataclasses import dataclass
 from typing import Any
 
 from . import catalogue, neighbors, sample, visits
@@ -80,6 +81,10 @@ def item_tags(row: dict) -> dict[str, str]:
             tags.setdefault(tag, via)
     if creature := CREATURE_TAGS.get(row.get("category")) if row.get("kind") == "critter" else None:
         tags.setdefault(creature, "its kind of creature")
+    if row.get("kind") == "critter" and row.get("category") == "bug":
+        name = catalogue.localized(row.get("name"), "eng") or ""
+        if "beetle" in catalogue.name_key(name).split():
+            tags.setdefault("creature:beetle", "the catalogue names it as a beetle")
     return tags
 
 
@@ -212,6 +217,76 @@ def _line(entry: dict, language: str, verdict: dict, here: dict | None, gifted: 
 def _order(line: dict) -> tuple:
     exact = any(row["basis"].startswith("listed_") for row in line["why"])
     return REACTION_ORDER[line["reaction"]], not exact, line["name"] or ""
+
+
+@dataclass(frozen=True)
+class CatchGiftContext:
+    """Local evidence for a catch-and-gift question, possibly with no saved planet."""
+
+    roster: dict | None = None
+    gifted: visits.GiftCutoffs | None = None
+
+
+def _gift_priority(line: dict) -> int:
+    status = line.get("gift_today", {}).get("status")
+    return {"timing_uncertain": 1, "reported": 2}.get(status, 0)
+
+
+def catch_gift_order(catch: dict) -> tuple:
+    """Rank credible catches by usable gift, then resident, then strength of the preference."""
+    recipients = catch.get("gift_recipients", {})
+    best = min(((_gift_priority(line), group, *_order(line)[:2])
+                for group, key in enumerate(("on_your_planet", "other_neighbors"))
+                for line in recipients.get(key, [])), default=(3,))
+    return catch.get("fit") == "unconfirmed", best
+
+
+async def add_catch_recipients(catches: list[dict], rows: list, language: str, context: CatchGiftContext) -> dict:
+    """Attach positive reactions to the matching catches using one whole Neighbor table."""
+    reference, by_name, _ = await neighbors.neighbor_index(language)
+    if reference["status"] != "ok":
+        return reference
+    here, unmatched = on_planet(context.roster, by_name)
+    entries = unique_entries(by_name)
+    # A visit can be recorded before there is a Planet Card, or under a different language from the roster.
+    reported = {}
+    for name in context.gifted or {}:
+        ids = {entry.get("id") for entry, _ in by_name.get(catalogue.name_key(name), [])}
+        if len(ids) == 1:
+            neighbor_id = next(iter(ids))
+            today = _gift_today(name, context.gifted)
+            if neighbor_id not in reported or today["status"] == "reported":
+                reported[neighbor_id] = today
+
+    public_items = {row["id"]: row for row in rows if isinstance(row, dict) and isinstance(row.get("id"), str)}
+    for catch in catches:
+        tags = item_tags(public_items[catch["id"]])
+        local, other = [], []
+        for entry in entries:
+            verdict = reaction(entry, catch["id"], tags)
+            if verdict["reaction"] not in ("loved", "liked"):
+                continue
+            neighbor_id = entry.get("id")
+            mine = here.get(neighbor_id)
+            line = _line(entry, language, verdict, mine, context.gifted)
+            if neighbor_id in reported:
+                line["gift_today"] = reported[neighbor_id]
+            (local if mine is not None else other).append(line)
+        catch["gift_recipients"] = {
+            "on_your_planet": sorted(local, key=lambda line: (_gift_priority(line), *_order(line))),
+            "other_neighbors": sorted(other, key=lambda line: (_gift_priority(line), *_order(line))),
+        }
+
+    roster = context.roster or {}
+    return {**reference, "roster": {"status": roster.get("status", "no_planet_selected"),
+                                    "observed_at": roster.get("observed_at"), "names_not_matched": unmatched},
+            "no_preferences_published": sorted({
+                name for entry in entries if (entry.get("role") != "npc" or entry.get("id") in here)
+                and not has_preferences(entry) and (name := catalogue.localized(entry.get("name"), language))
+            }),
+            "coverage": "Exact gift listings and likely reactions from published traits are shown separately in why. "
+                        "Conflicting or missing preferences do not qualify as recommendations. Other Neighbors are public "
+                        "matches whose residence here is unconfirmed. No gift report is not proof that none was given."}
 
 
 async def bag_ideas(records: list[dict], language: str, reserves: dict[str, int] | None = None) -> dict[str, Any]:

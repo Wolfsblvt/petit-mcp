@@ -7,7 +7,7 @@ from typing import Annotated, Any, Literal, get_args
 
 from pydantic import BeforeValidator
 
-from . import before_reset, catalogue, galaxy, hunting, ingredient_groups
+from . import before_reset, catalogue, galaxy, gift_finder, hunting, ingredient_groups
 from .hunting import (Outing, PUBLIC_ID, REGION_NAMES, Habitat, Hour, Season, Weather, catch_clues,
                       hour_matches, place_name, weather_matches)
 
@@ -31,6 +31,8 @@ HOUR_WORDS = dict.fromkeys(("day", "daytime", "morning", "noon", "midday", "afte
 CREATURE_CHANGES = (6, 18)
 PAGE = 20
 DESCRIPTION = (
+    "List what you can catch: fish, insects and shore creatures. If the player also asks who would like the catch, "
+    "use plan_catch_and_give. "
     "Which missing fish share one spot tonight? Welche fehlenden Fische kann ich gleichzeitig am selben Ort fangen? "
     "Set same_spot=true, kind=fish, planet_hour=tonight and give the planet if known. Rank by needed kinds, "
     "keep unknowns apart and name what leaves. Otherwise list fish, bugs or shore creatures by season, hour, weather, region "
@@ -44,6 +46,14 @@ DESCRIPTION = (
     "Unmarked means unknown. Set skip_ones_i_have to hide discoveries and donations. "
     "For “Which fish sell for the most?” set best_paid_first; sell_price is the listed price of a one-star catch. "
     "To name something they describe, use identify_what_i_found. For a hint before names, use narrow_creature_sighting.")
+CATCH_AND_GIVE_DESCRIPTION = (
+    "What should I catch now or tonight, and who would like it? Was fange ich heute Abend am besten und wem schenke "
+    "ich es? In one answer show catch conditions and likely recipients for fish, insects and shore creatures. "
+    "Leave kind unset unless the player asks for a particular kind. Pass planet_hour=now for the game server's "
+    "current hour (choose a planet or give clock.game_server), or tonight for the 22:00 window. "
+    "Use the saved residents first and take gifts reported since reset into account. Without a roster, say these "
+    "are public matches and their residence is unknown. Show exact gift listings separately from trait matches. "
+    "For an ordinary catch question, use find_what_to_catch.")
 # Evidence strength of a creature's listed window, best first. A window that is listed beats one that is merely absent.
 FIT_ORDER = {"listed": 0, "open": 1, "unconfirmed": 2}
 # The rarer the chance, the earlier a creature is named: weather passes in hours, a season lasts months.
@@ -453,12 +463,13 @@ async def catchable(kind: Kind | None, habitat: Habitat | None, region: Region |
                     hour: int | None, weather: Weather | None, language: str, *, limit: int = PAGE, offset: int = 0,
                     skip_have: bool = False, best_paid_first: bool = False, collection: list[dict] | None = None,
                     donations: list[dict] | None = None, same_spot: bool = False, home: galaxy.Home = galaxy.Home(),
-                    current_hour: int | None = None) -> dict[str, Any]:
+                    current_hour: int | None = None, gift_context: gift_finder.CatchGiftContext | None = None) -> dict[str, Any]:
     """List catchable creatures for the asked conditions. Pass the player's saved rows to tell what is new to them.
 
-    Only the public creature table is requested. Marks never leave this host. Catalogue descriptions and trivia can
+    Ordinary catch questions read the public creature table. Marks never leave this host. Catalogue descriptions and trivia can
     contain the answer to a sighting mystery, so only the catch notes (shadow size, difficulty, islets, exhibit) are
-    kept, and this list takes no description of what the player saw."""
+    kept, and this list takes no description of what the player saw. Gift questions compare the matching creatures
+    with public Neighbor preferences before paging."""
     langs = "eng" if language == "eng" else f"{language},eng"
     season, basis = await resolve_season(season)
     source = await catalogue.fetch("/critter", langs=langs)
@@ -475,9 +486,32 @@ async def catchable(kind: Kind | None, habitat: Habitat | None, region: Region |
     if not isinstance(rows, list):
         return {**source, "status": "source_schema_changed"}
 
-    return from_table(rows, source, asked, language, limit=limit, offset=offset, skip_have=skip_have,
-                      best_paid_first=best_paid_first, collection=collection, donations=donations, same_spot=same_spot, home=home,
-                      current_hour=current_hour)
+    result = from_table(rows, source, asked, language, limit=len(rows) if gift_context else limit,
+                        offset=0 if gift_context else offset, skip_have=skip_have, best_paid_first=best_paid_first,
+                        collection=collection, donations=donations, same_spot=same_spot, home=home, current_hour=current_hour)
+    if gift_context is not None and not same_spot:
+        catches = result["creatures"]
+        if catches:
+            result["gift_reference"] = await gift_finder.add_catch_recipients(catches, rows, language, gift_context)
+            if result["gift_reference"]["status"] == "ok":
+                catches.sort(key=gift_finder.catch_gift_order)
+        page = catches[offset:offset + limit]
+        end = offset + len(page)
+        result.update(creatures=page, next_offset=end if end < len(catches) else None)
+    return result
+
+
+async def catch_and_give(kind: Kind | None, habitat: Habitat | None, region: Region | None, season: SeasonChoice | None,
+                         planet_hour: Hour | Literal["now"], weather: Weather | None, language: str,
+                         *, home: galaxy.Home, server: str | None, gifts: gift_finder.CatchGiftContext,
+                         limit: int, offset: int) -> dict:
+    """Find gift recipients before paging the matching catches. Use the same windows as an ordinary catch query."""
+    hour, clock, ask = resolve_now(planet_hour, server)
+    if ask:
+        return ask
+    result = await catchable(kind, habitat, region, season, hour, weather, language, home=home,
+                             gift_context=gifts, limit=limit, offset=offset)
+    return {**result, **clock}
 
 
 def from_table(rows: list, source: dict, asked: dict, language: str, *, limit: int, offset: int = 0,

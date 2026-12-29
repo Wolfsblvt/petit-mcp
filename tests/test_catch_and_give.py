@@ -64,6 +64,16 @@ INDEX = {"eng": [{"id": "crop.10", "kind": "crop", "slug": "sample-berry", "name
          "deu": [{"id": "crop.10", "kind": "crop", "slug": "sample-berry", "name": "Probebeere"}]}
 
 
+def catch_gift_neighbors():
+    return [
+        {**NEIGHBOR_TABLE[0], "lovedGifts": [{"id": "critter.5"}]},
+        {**NEIGHBOR_TABLE[1], "likedTags": {"value": ["creature:beetle"]}},
+        {**NEIGHBOR_TABLE[2], "likedTags": {"value": ["creature:aquatic-creature"]}},
+        NEIGHBOR_TABLE[3],
+        {**NEIGHBOR_TABLE[4], "likedGifts": [{"id": "critter.6"}]},
+    ]
+
+
 class Catalogue:
     """A public catalogue that records exactly what the companion asked it."""
 
@@ -540,6 +550,70 @@ class FindingThemFromTheirWords(unittest.IsolatedAsyncioTestCase):
                 self.assertIn(cue, tools[tool].description)
         for tool in ("find_what_to_catch", "find_who_likes_item"):
             self.assertTrue(tools[tool].annotations.readOnlyHint)
+        self.assertIn("plan_catch_and_give", tools["find_what_to_catch"].description)
+        self.assertTrue(tools["plan_catch_and_give"].annotations.readOnlyHint)
+
+
+class CatchAndGive(FixtureJournal):
+    def setUp(self):
+        super().setUp()
+        self.catalogue.tables["/neighbor"] = catch_gift_neighbors()
+
+    async def test_resident_preferences_rank_before_paging_and_count_todays_gifts(self):
+        now = datetime.now(UTC)
+        self.book.remember({"role": PLANET, "source": "Fixture Planet Card", "observed_at": (now - timedelta(days=1)).isoformat(),
+                            "facts": {"neighbors": {"entries": [{"name": "Astra", "favor_level": 4},
+                                                                 {"name": "Cove"}, {"name": "Dawn"}]}}})
+        await self.call("record_neighbor_visit", {**PLANET, "name": "Cove", "gift": "Private gift",
+                                                  "visited_at": (now - timedelta(minutes=10)).isoformat()})
+        args = {"season": "winter", "planet_hour": "tonight", "language": "deu", "clock": {
+            "next_reset_at": (now + timedelta(hours=5)).isoformat()}}
+        answer = await self.call("plan_catch_and_give", {**args, "limit": 1})
+        beetle, = answer["creatures"]
+        self.assertEqual((beetle["name"], beetle["kind"], beetle["habitat"]), ("Snow Beetle", "bug", "Trees"))
+        self.assertEqual(answer["asked"]["planet_hour"], 22)
+        self.assertEqual(answer["next_offset"], 1)
+        resident, = beetle["gift_recipients"]["on_your_planet"]
+        other, = beetle["gift_recipients"]["other_neighbors"]
+        self.assertEqual((resident["name"], resident["reaction"], resident["why"], resident["favor_level"]),
+                         ("Astra", "loved", [{"basis": "listed_loved"}], 4))
+        self.assertEqual(resident["gift_today"]["status"], "none_reported")
+        self.assertEqual((other["name"], other["why"][0]["basis"]), ("Brook", "liked_trait"))
+        self.assertEqual(answer["gift_reference"]["no_preferences_published"], ["Dawn"])
+        self.assertEqual(answer["role"], PLANET)
+        self.assertIn("gift_reset", answer)
+        self.assertEqual(self.catalogue.calls, [("/critter", {"langs": "deu,eng"}), ("/neighbor", {"langs": "deu,eng"})])
+
+        later = await self.call("plan_catch_and_give", {**args, "offset": 1})
+        self.assertEqual(later["creatures"][0]["name"], "Tide Crab")
+        fish = next(row for row in later["creatures"] if row["name"] == "Winter Eel")
+        self.assertEqual(fish["gift_recipients"]["on_your_planet"][0]["gift_today"]["status"], "reported")
+        for secret in ("Private gift", "Astra", "Cove", PLANET["server"], PLANET["uid"]):
+            self.assertNotIn(secret, self.public_requests())
+
+    async def test_no_roster_gives_public_matches_and_a_kind_filter_still_applies(self):
+        answer = await self.call("plan_catch_and_give", {"season": "winter", "planet": PLANET})
+        self.assertEqual(answer["gift_reference"]["roster"]["status"], "no_neighbor_observation")
+        self.assertEqual({row["kind"] for row in answer["creatures"]}, {"fish", "bug", "shore"})
+        self.assertTrue(all(not row["gift_recipients"]["on_your_planet"] for row in answer["creatures"]))
+        beetle = next(row for row in answer["creatures"] if row["name"] == "Snow Beetle")
+        self.assertEqual([x["name"] for x in beetle["gift_recipients"]["other_neighbors"]], ["Aster", "Brook"])
+        bugs = await self.call("plan_catch_and_give", {"season": "winter", "kind": "insects"})
+        self.assertEqual([row["name"] for row in bugs["creatures"]], ["Snow Beetle"])
+
+    async def test_now_uses_the_catch_clock_and_neighbor_failure_leaves_the_catches(self):
+        self.catalogue.tables["/neighbor"] = []
+        clock = catching.server_clock("europe", datetime.fromisoformat("2026-12-28T12:15+01:00"))
+        with patch("petit_mcp.catching.server_clock", return_value=clock):
+            answer = await self.call("plan_catch_and_give", {"season": "winter", "planet_hour": "now",
+                                                           "clock": {"game_server": "europe"}})
+        self.assertEqual(answer["server_clock"], clock)
+        self.assertEqual(answer["gift_reference"]["status"], "source_schema_changed")
+        self.assertIn("Frost Trout", [row["name"] for row in answer["creatures"]])
+        self.assertNotIn("Winter Eel", [row["name"] for row in answer["creatures"]])
+        self.assertNotIn("gift_recipients", answer["creatures"][0])
+        no_server = await self.call("plan_catch_and_give", {"planet_hour": "now"})
+        self.assertEqual(no_server["status"], "needs_game_server")
 
 
 if __name__ == "__main__":

@@ -2782,6 +2782,30 @@ def application(settings: CommunitySettings, keys=None):
                                           current_hour=clock["server_clock"]["planet_hour"] if clock else None)
         return {**result, **clock, **({"role": planet.model_dump()} if planet else {})}
 
+    @app.tool(title="What can I catch and give?", description=catching.CATCH_AND_GIVE_DESCRIPTION, annotations=READ_SOURCE)
+    async def plan_catch_and_give(planet_hour: catching.HourWord = 22, kind: catching.KindWord | None = None,
+                                  season: catching.SeasonChoice | None = None, weather: hunting.Weather | None = None,
+                                  region: catching.Region | None = None, habitat: catching.HabitatWord | None = None,
+                                  planet: PlanetRole | None = None, galaxy: galaxies.Galaxy | None = None,
+                                  clock: before_reset.ClockReport | None = None, language: Language = "eng",
+                                  limit: Annotated[int, Field(ge=1, le=50)] = catching.PAGE,
+                                  offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
+        player = player_subject()
+        planet, choice = week.resolve_planet(planet, await journal.planning_roles(player) if not planet else [])
+        clock = before_reset.clock_for(clock, planet.server if planet else None)
+        roster = gifted = None
+        timing = {}
+        if planet is not None:
+            roster = await journal.roster(player, planet.uid, planet.server)
+            if clock is not None and (clock.game_server or clock.next_reset_at):
+                gifted, timing = await neighbor_gifts_today(player, planet, clock)
+        result = await catching.catch_and_give(kind, habitat, region, season, planet_hour, weather, language,
+                                               home=await journal.home(player, planet, galaxy) if not region else galaxies.Home(),
+                                               server=clock.game_server if clock else None,
+                                               gifts=gift_finder.CatchGiftContext(roster, gifted), limit=limit, offset=offset)
+        return {**result, **timing, **({"role": planet.model_dump()} if planet else {}),
+                **({"planet_choice": choice} if choice else {})}
+
     @app.tool(title="Browse shops and check prices", annotations=READ_SOURCE,
               description=shopping.GUIDE + " Give shop_label for dated home sightings from a shared Starmigo display.",
               meta={"ui": {"resourceUri": SHOP_VIEW}})
@@ -2840,17 +2864,22 @@ def application(settings: CommunitySettings, keys=None):
     @app.tool(title="Who would like this?", description=gift_finder.DESCRIPTION, annotations=READ_SOURCE)
     async def find_who_likes_item(item: Name, planet: PlanetRole | None = None, language: Language = "eng",
                                   clock: before_reset.ClockReport | None = None) -> dict[str, Any]:
-        roster = gifted = timing = None
+        roster = gifted = None
+        timing = {}
         if planet is not None:
             player = player_subject()
             roster = await journal.roster(player, planet.uid, planet.server)
-            if (clock := before_reset.clock_for(clock, planet.server)) is not None:
-                since, timing = before_reset.gift_round_timing(clock, None, None)
-                gifted = await journal.gifted_neighbors_since(player, planet.uid, planet.server, since, at=datetime.now(UTC))
+            gifted, timing = await neighbor_gifts_today(player, planet, before_reset.clock_for(clock, planet.server))
         result = await gift_finder.who_likes(item, language, roster, gifted)
         if timing:
             result.update(timing)
         return {**result, "role": planet.model_dump()} if planet is not None else result
+
+    async def neighbor_gifts_today(player: str, planet: PlanetRole, clock: before_reset.ClockReport | None) -> tuple:
+        if clock is None:
+            return None, {}
+        since, timing = before_reset.gift_round_timing(clock, None, None)
+        return await journal.gifted_neighbors_since(player, planet.uid, planet.server, since, at=datetime.now(UTC)), timing
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def forget_collection_entry(uid: PlanetUid, server: Region, entry_id: ItemId) -> dict[str, Any]:
