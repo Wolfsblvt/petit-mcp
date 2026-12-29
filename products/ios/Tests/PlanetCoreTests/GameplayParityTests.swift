@@ -108,6 +108,19 @@ final class GameplayParityTests: XCTestCase {
         })
         XCTAssertTrue(german.contains("Szene") && german.contains("Bank"), german)
         XCTAssertFalse(german.contains("furniture.1") || german.contains("9001"), german)
+        let note = try XCTUnwrap(PlayerPassage.render(identifier: "de", locale: Locale(identifier: "de_DE")) { passage in
+            let goal = row.vignetteGoal(readAt: .now, language: "deu", copy: .passage(passage))
+            let note = goal?.note ?? ""
+            XCTAssertEqual(goal?.setup?.publishedVignetteNote(note, copy: .passage(passage)), note)
+            return note
+        })
+        XCTAssertTrue(note.contains("Bank") && note.contains("Prüfe vor dem Aufbau"), note)
+        XCTAssertFalse(note.contains("furniture.1") || note.contains("9001") || note.contains("Published reference"), note)
+        // The player switches the app to English afterwards. The note is still the guide's, not their own.
+        XCTAssertEqual(row.vignetteGoal(readAt: .now)?.setup?.publishedVignetteNote(note, copy: .tool), note)
+        XCTAssertNil(row.vignetteGoal(readAt: .now)?.setup?.publishedVignetteNote("Bench by the pond", copy: .tool))
+        let stored = try XCTUnwrap(row.vignetteGoal(readAt: .now)?.note)
+        XCTAssertTrue(stored.hasSuffix("before building."), stored)
         for report in [trip, named.text] {
             XCTAssertTrue(report.contains("Recount"), report)
             XCTAssertFalse(report.contains("covered by saved count"), report)

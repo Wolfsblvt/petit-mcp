@@ -81,8 +81,7 @@ struct CropCareView: View {
                                                 : String(localized: "Check the \(crop) plot for \(growth) growth"))
                         // Water and pest reports can be obsolete by the time the player starts the visit.
                         let source = sample ? String(localized: "Sample plot") : String(localized: "Miracle Parade · Check the current growth stage in game.")
-                        let savedTarget = guide.plan(grade: grade, skill: level, watered: watered, pests: pests, crop: crop).target
-                        goal.setNote((savedTarget + [source]).joined(separator: "\n"))
+                        goal.setNote((plan.target + [source]).joined(separator: "\n"))
                         draft = goal
                     }
                     if let saved { Text("In your plan · \(saved)").foregroundStyle(.secondary) }
