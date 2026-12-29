@@ -485,9 +485,8 @@ final class JournalNavigationTests: XCTestCase {
         openSamplePlanet(in: app)
         for (row, screen, content) in [
             ("Plan this planet visit", "Play plan", app.buttons["Add goal"]),
-            ("Recipe guide for this planet", "Recipe guide", app.buttons["Try a sample cooking goal"]),
             ("Memos and unlocks", "Memos and unlocks", app.buttons["Plan “Orchard ferry”"]),
-            ("Daily tasks", "Daily tasks", app.buttons["Add Footprints · Garden day · Set 1"])
+            ("Recipe guide for this planet", "Recipe guide", app.buttons["Try a sample cooking goal"])
         ] {
             openJournalRow(row, in: app)
             XCTAssertTrue(app.navigationBars[screen].waitForExistence(timeout: 10), app.debugDescription)
@@ -502,6 +501,11 @@ final class JournalNavigationTests: XCTestCase {
         capture("Neighbor gift guide", showing: app.buttons["gift-choice"]) {
             XCTAssertTrue(neighbor.isSelected && neighbor.isHittable, app.debugDescription)
         }
+        goBack(in: app)
+
+        openJournalRow("Daily tasks", in: app)
+        XCTAssertTrue(app.navigationBars["Daily tasks"].waitForExistence(timeout: 10), app.debugDescription)
+        capture("Daily tasks", showing: app.buttons["Add Footprints · Garden day · Set 1"])
         goBack(in: app)
         goBack(in: app)
 
@@ -4406,7 +4410,7 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts["Added to your play plan"].waitForExistence(timeout: 5))
         goBack(in: app)
-        // The memo guide opens at the bottom of the timeline. The saved goal is its first row.
+        // The memo guide opens further down the timeline. The saved goal is its first row.
         let goal = app.staticTexts["Unlock Orchard ferry"]
         for _ in 0..<4 where !goal.isHittable { app.collectionViews.firstMatch.swipeDown() }
         XCTAssertTrue(goal.waitForExistence(timeout: 5), app.debugDescription)
@@ -5227,9 +5231,7 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         openJournalRow("Explore a sample planet", in: app)
-        let bag = app.buttons["Crop bag"]
-        if !bag.isHittable { app.swipeUp() }
-        bag.tap()
+        openJournalRow("Crop bag", in: app)
         app.buttons["Record a crop count"].tap()
         app.buttons["Choose from shop"].tap()
         app.buttons["shop-grade-sample-wheat"].tap()
@@ -5349,9 +5351,7 @@ final class JournalNavigationTests: XCTestCase {
         executionTimeAllowance = 300
         let app = XCUIApplication()
         openSamplePlanet(in: app)
-        let bag = app.buttons["Crop bag"]
-        if !bag.isHittable { app.swipeUp() }
-        bag.tap()
+        openJournalRow("Crop bag", in: app)
         app.buttons["Record a crop count"].tap()
         app.buttons["Choose from shop"].tap()
         app.buttons["shop-grade-sample-wheat"].tap()
