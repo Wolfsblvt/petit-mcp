@@ -102,6 +102,42 @@ async def book_pictures(conn, owner: tuple[str, str], scope: str, entry_ids: lis
     return {row["entry_id"].lower(): bytes(row["image"]) for row in await result.fetchall()}
 
 
+async def combined_book_rows(conn, owner: tuple[str, str]) -> list[dict]:
+    """Read only this authenticated player's recallable pages and picture sizes across journals."""
+    result = await conn.execute("""
+        SELECT scope,entry_id,recorded_at,happened_at,title,place,player_text,agent_note,correction,recall,
+               image_format,image_sha256,octet_length(image) AS image_size,planet.name AS planet_name,
+               COALESCE((SELECT jsonb_agg(jsonb_build_object('position',position,'image_format',extra.image_format,
+                   'image_sha256',extra.image_sha256,'image_size',octet_length(extra.image)) ORDER BY position)
+                   FROM petit_journal_page_pictures AS extra
+                   WHERE (extra.issuer,extra.player,extra.scope,extra.entry_id) =
+                         (page.issuer,page.player,page.scope,page.entry_id)), '[]'::jsonb) AS book_extra_pictures
+        FROM petit_journal_pages AS page LEFT JOIN petit_told_planets AS planet
+          ON (planet.issuer,planet.player)=(page.issuer,page.player) AND page.scope=planet.server || '/' || planet.uid
+        WHERE page.issuer=%s AND page.player=%s AND page.recall""", owner)
+    rows = await result.fetchall()
+    for row in rows:
+        for field in ("recorded_at", "happened_at"):
+            if row[field]:
+                row[field] = row[field].astimezone(UTC).isoformat()
+    return rows
+
+
+async def combined_book_picture(conn, owner: tuple[str, str], picture: dict) -> bytes | None:
+    """Recheck recall with the issuer, player, journal and page on every original read."""
+    key = (*owner, picture["scope"], picture["entry_id"])
+    if "position" in picture:
+        result = await conn.execute("""SELECT extra.image FROM petit_journal_page_pictures AS extra
+            JOIN petit_journal_pages AS page USING (issuer,player,scope,entry_id)
+            WHERE page.issuer=%s AND page.player=%s AND page.scope=%s AND page.entry_id=%s AND page.recall
+            AND extra.position=%s""", (*key, picture["position"]))
+    else:
+        result = await conn.execute("""SELECT image FROM petit_journal_pages
+            WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s AND recall""", key)
+    row = await result.fetchone()
+    return bytes(row["image"]) if row and row["image"] is not None else None
+
+
 PRIVATE_PAGE_LIMIT = 20
 
 
@@ -370,26 +406,42 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
     @app.tool(title="Make a little book to keep", meta=view, annotations=made, description=book.BOOK_DESCRIPTION)
     async def make_journal_book(title: book.Title, planet: PlanetRole | None = None, since: AwareDatetime | None = None,
                                 before: AwareDatetime | None = None, voice: pages.Voice = "all",
-                                pages_in_order: Annotated[list[UUID], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
-                                leave_out: Annotated[list[UUID], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
-                                first_page: UUID | None = None, last_page: UUID | None = None,
+                                pages_in_order: Annotated[list[book.PageReference], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
+                                leave_out: Annotated[list[book.PageReference], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
+                                first_page: book.PageReference | None = None, last_page: book.PageReference | None = None,
                                 opening_words: book.Words = "", assistant_words: book.Words = "",
                                 assistant_name: book.AssistantName = "",
-                                time_zone: book.TimeZone | None = None) -> CallToolResult:
+                                time_zone: book.TimeZone | None = None, all_journals: bool = False,
+                                language: book.BookLanguage = "en") -> CallToolResult:
         player, scope = owner(), pages.scope(planet)
+        book.validate_scope(all_journals, planet, opening_words, assistant_words)
         async with making.turn():
             began = shelf.begin()
             async with journal.connect() as conn:
-                selection = book.select_book(await book_rows(conn, player, scope), voice, since=since, before=before,
+                rows = (book.combined_rows(await combined_book_rows(conn, player), language) if all_journals
+                        else await book_rows(conn, player, scope))
+                selection = book.select_book(rows, voice, since=since, before=before,
                                              order=pages_in_order, leave_out=leave_out,
                                              first_page=first_page, last_page=last_page, time_zone_name=time_zone)
-                also_in = {} if pages_in_order else pages.other_journals(
+                also_in = {} if all_journals or pages_in_order else pages.other_journals(
                     await records(conn, player), planet, "", voice, book.OTHER_JOURNALS_NOTE, since=since, before=before)
-                draft = book.BookDraft(selection, title, voice, opening_words, assistant_words, assistant_name, also_in)
+                draft = book.BookDraft(selection, title, voice, opening_words, assistant_words, assistant_name, also_in,
+                                       language=language)
                 mode = await making.run(draft.picture_mode)
                 if mode == "volumes":
                     return await making.run(draft.volumes, shelf, player, began)
-                if mode == "originals":
+                if all_journals:
+                    pictures = {}
+                    for picture in selection.pictures():
+                        data = await combined_book_picture(conn, player, picture)
+                        if mode == "originals":
+                            pictures[book.picture_key(picture)] = await making.run(book.original, picture, data)
+                        elif not await making.run(draft.add_copy, picture, data):
+                            return await making.run(draft.volumes, shelf, player, began)
+                        del data
+                    if mode == "copies":
+                        pictures = draft.copies
+                elif mode == "originals":
                     pictures = await book_pictures(conn, player, scope, selection.picture_ids)
                 else:
                     for page in selection.pages:

@@ -96,6 +96,53 @@ def journal_with_pages(root: Path) -> tuple[Journal, dict[str, str]]:
 
 
 class BookRendering(unittest.TestCase):
+    def test_all_journals_make_one_dated_book_with_scoped_pages_and_every_picture(self):
+        with TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state}):
+            journal, ids = journal_with_pages(Path(state))
+            entry = UUID(ids["bench"])
+            pages.save(journal, None, entry, "Kitchen", "A personal page.", "",
+                       datetime(2026, 9, 1, tzinfo=UTC), None, pictures_base64=[GREEN_PNG, PNG])
+            pages.save(journal, PlanetRole(uid="43", server="fixture"), entry, "Second planet", "A new coast.", "",
+                       datetime(2026, 9, 5, tzinfo=UTC), GREEN_PNG)
+            journal.tell_planet("42", "fixture", "My island")
+            made, book_id = handle(private_book("Mein Herbst", all_journals=True, language="de",
+                                                opening_words="Für Mama",
+                                                before=datetime(2026, 9, 7, tzinfo=UTC)))
+            self.assertEqual([page["scope"] for page in made["pages"]], ["personal", "fixture/42", "fixture/43"])
+            self.assertEqual(made["picture_count"], 4)
+            html = server.books.file("local", book_id)["text"]
+            self.assertEqual(html.count("Für Mama"), 1)
+            self.assertIn('<html lang="de">', html)
+            for label in ("Persönliches Tagebuch", "My island · Planet 1", "Planet 2"):
+                self.assertIn(label, html)
+            self.assertNotIn("fixture/42", html)
+            self.assertEqual(parsed(html).tags.count("img"), 4)
+            self.assertNotIn("Hidden hollow", html)
+            self.assertNotIn("also_in", made)
+            self.assertEqual([page["title"] for page in handle(private_book("Personal"))[0]["pages"]], ["Kitchen"])
+            with self.assertRaisesRegex(book.BookProblem, "more than one journal"):
+                private_book("Ambiguous", all_journals=True, pages_in_order=[entry])
+
+    def test_combined_volumes_keep_the_exact_requested_pages_and_check_withdrawal(self):
+        with TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state}), \
+                patch.object(book, "MAX_BOOK_PAGES", 2):
+            journal, ids = journal_with_pages(Path(state))
+            same = UUID(ids["bench"])
+            pages.save(journal, None, same, "Kitchen", "A personal page.", "",
+                       datetime(2026, 9, 1, tzinfo=UTC), None)
+            plan = private_book("All pages", all_journals=True).structuredContent
+            self.assertEqual(plan["status"], "needs_volumes")
+            self.assertEqual(sum(volume["page_count"] for volume in plan["volumes"]), plan["page_count"])
+            chosen = plan["volumes"][0]["pages_in_order"]
+            self.assertEqual(chosen, [f"personal:{same}", f"fixture/42:{same}"])
+            pages.save(journal, None, uuid4(), "Newly written old page", "A later addition.", "",
+                       datetime(2026, 9, 2, tzinfo=UTC), None)
+            made, book_id = handle(private_book("All pages", all_journals=True, pages_in_order=chosen))
+            self.assertEqual([page["reference"] for page in made["pages"]], chosen)
+            self.assertEqual(server.forget_journal_page(same, ROLE)["status"], "removed")
+            with self.assertRaises(book.BookProblem):
+                server.books.file("local", book_id)
+
     def test_phone_and_server_use_the_same_screen_and_print_rules(self):
         source = Path(__file__).resolve().parents[1] / "products/ios/Sources/PlanetCore/JournalAlbum.swift"
         style = source.read_text(encoding="utf-8").split('private static let style = """', 1)[1].split('"""', 1)[0]
@@ -611,7 +658,10 @@ class PrivateServerBook(unittest.IsolatedAsyncioTestCase):
                   "exp": datetime.now(UTC) + timedelta(minutes=5), "email": settings.email}
         admitted = {"Cf-Access-Jwt-Assertion": jwt.encode(claims, signing, algorithm="RS256")}
         with TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state, "PETIT_HOYOLAB_SESSION": ""}):
-            _, ids = journal_with_pages(Path(state))
+            journal, ids = journal_with_pages(Path(state))
+            personal = uuid4()
+            pages.save(journal, None, personal, "Kitchen", "A personal page.", "",
+                       datetime(2026, 9, 1, tzinfo=UTC), None)
             async with app.app.router.lifespan_context(app.app), httpx.AsyncClient(
                     transport=httpx.ASGITransport(app=app), base_url="https://planet.example.test",
                     headers={"Accept": "application/json, text/event-stream", **admitted}) as client:
@@ -624,6 +674,14 @@ class PrivateServerBook(unittest.IsolatedAsyncioTestCase):
                     card, = (await session.read_resource(maker.meta["ui"]["resourceUri"])).contents
                     self.assertIn('"ui/download-file"', card.text)
                     self.assertIn('id="book-save"', card.text)
+                    combined = await session.call_tool("make_journal_book", {
+                        "title": "Together", "all_journals": True,
+                        "pages_in_order": [f"personal:{personal}", f"fixture/42:{ids['bench']}"]})
+                    self.assertFalse(combined.isError, combined.content)
+                    self.assertEqual([page["title"] for page in combined.structuredContent["pages"]],
+                                     ["Kitchen", "First sunset"])
+                    self.assertTrue(combined.structuredContent["download_link"].startswith(
+                        "https://planet.example.test/mcp/books/"))
                     made = await session.call_tool("make_journal_book", {
                         "title": "Our first autumn", "planet": ROLE.model_dump(), "since": "2026-09-01T00:00:00+00:00",
                         "before": "2026-12-01T00:00:00+00:00", "opening_words": "For the slow evenings."})
@@ -793,6 +851,16 @@ class HostedBook(unittest.IsolatedAsyncioTestCase):
             personal = (await call(alice, "make_journal_book", {"title": "Everything"}))["structuredContent"]
             # Neither the hidden page nor Bob's page is counted.
             self.assertEqual(personal["also_in"], [{"planet": planet, "matching_pages": 1}])
+            combined = await call(alice, "make_journal_book", {"title": "One book", "all_journals": True})
+            self.assertFalse(combined["isError"], combined)
+            combined_id = combined["_meta"]["book_id"]
+            self.assertEqual({page["title"] for page in combined["structuredContent"]["pages"]}, {"Kitchen", "First sunset"})
+            self.assertNotIn("also_in", combined["structuredContent"])
+            self.assertTrue((await call(bob, "get_journal_book_file", {"book_id": combined_id}))["isError"])
+            combined_html = (await call(alice, "get_journal_book_file", {"book_id": combined_id}))["structuredContent"]["text"]
+            self.assertIn("Personal journal", combined_html)
+            self.assertNotIn("Bob's garden", combined_html)
+            self.assertNotIn("Hidden hollow", combined_html)
             other = await call(bob, "get_journal_book_file", {"book_id": handle})
             self.assertTrue(other["isError"])
             self.assertTrue((await call(bob, "get_journal_book_link", {"book_id": handle}))["isError"])

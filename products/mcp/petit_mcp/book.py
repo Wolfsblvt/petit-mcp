@@ -36,6 +36,9 @@ Words = Annotated[str, Field(max_length=4000)]
 Caption = Annotated[str, Field(max_length=600)]
 AssistantName = Annotated[str, Field(max_length=40)]
 TimeZone = Annotated[str, Field(max_length=64, description="IANA time zone for printed dates, such as Europe/Berlin")]
+ScopedPage = Annotated[str, Field(max_length=142, pattern=r"^(personal|[a-zA-Z0-9_-]{1,80}/[0-9]{1,24}):[0-9a-fA-F-]{36}$")]
+PageReference = UUID | ScopedPage
+BookLanguage = Literal["en", "de"]
 MAX_BOOK_PAGES = 400
 MAX_BOOK_BYTES = 40 * 1024 * 1024
 # Every volume a player is offered leaves at least this much for each picture's copy. A smaller book gives each one more.
@@ -70,6 +73,59 @@ class BookProblem(ValueError):
     pass
 
 
+def page_reference(page: dict) -> str:
+    return page.get("book_reference", page["entry_id"].lower())
+
+
+def book_pictures(page: dict) -> Iterable[dict]:
+    """Keep the original storage coordinates and integrity metadata for each picture."""
+    if page.get("image_size"):
+        yield page
+    for extra in page.get("book_extra_pictures", ()):
+        yield page | extra
+
+
+def picture_key(picture: dict) -> str:
+    ref = page_reference(picture)
+    return ref if "position" not in picture else f"{ref}/{picture['position']}"
+
+
+def combined_rows(rows: Iterable[dict], language: BookLanguage) -> list[dict]:
+    """Qualify page IDs for selection. Export labels use saved names and numbers, keeping account IDs out of the file."""
+    rows = list(rows)
+    planets = sorted({row["scope"] for row in rows if row["scope"] != "personal"})
+    numbers = {scope: number for number, scope in enumerate(planets, 1)}
+    personal = "Persönliches Tagebuch" if language == "de" else "Personal journal"
+    labels = {"personal": personal}
+    for row in rows:
+        scope = row["scope"]
+        if scope in labels:
+            continue
+        label = f"Planet {numbers[scope]}"
+        labels[scope] = f"{row['planet_name']} · {label}" if row.get("planet_name") else label
+    return [row | {"book_reference": f"{row['scope']}:{row['entry_id'].lower()}",
+                   "journal_label": labels[row["scope"]]} for row in rows]
+
+
+def validate_scope(all_journals: bool, planet, opening_words: str, assistant_words: str) -> None:
+    if all_journals and planet is not None:
+        raise BookProblem("Choose all journals or one planet.")
+    if all_journals and opening_words.strip() and assistant_words.strip():
+        raise BookProblem("Give the combined book one opening note, from the player or the assistant.")
+
+
+def private_note(language: BookLanguage) -> str:
+    return ("Seiten, die du nur für dich behältst, bleiben aus einem vom Assistenten erstellten Buch draußen."
+            if language == "de" else PRIVATE_NOTE)
+
+
+def picture_note(copies: bool, language: BookLanguage) -> str:
+    if language == "en":
+        return BOOK_COPIES_NOTE if copies else BOOK_ORIGINALS_NOTE
+    return ("Das Buch enthält Druckkopien ohne Aufnahmedaten. Die Originale bleiben im Tagebuch."
+            if copies else "Das Buch enthält deine Originalbilder. Sie können Aufnahmeort und -zeit enthalten.")
+
+
 def moment(page: dict, zone: ZoneInfo | None = None) -> datetime:
     stamp = datetime.fromisoformat(page["happened_at"] or page["recorded_at"])
     return stamp.astimezone(zone) if zone else stamp
@@ -94,17 +150,29 @@ def has_words(page: dict, voice: Voice) -> bool:
 
 
 def choose(rows: Iterable[dict], voice: Voice, *, since: datetime | None = None, before: datetime | None = None,
-           order: list[UUID] | None = None, leave_out: list[UUID] | None = None, first_page: UUID | None = None,
-           last_page: UUID | None = None) -> tuple[list[dict], list[str]]:
+           order: list[PageReference] | None = None, leave_out: list[PageReference] | None = None,
+           first_page: PageReference | None = None, last_page: PageReference | None = None) -> tuple[list[dict], list[str]]:
     """Pick the book's pages. An explicit order wins over the time span. Unknown IDs are reported, never explained.
     A volume is the stretch between two of the chosen pages, so a page written later never shifts it."""
     if since and before and since >= before:
         raise BookProblem("Choose a start earlier than the end of the span.")
-    available = {page["entry_id"].lower(): page for page in rows}
+    available = {page_reference(page): page for page in rows}
+    aliases: dict[str, list[str]] = {}
+    for ref, page in available.items():
+        aliases.setdefault(page["entry_id"].lower(), []).append(ref)
+
+    def resolve(value: PageReference) -> str:
+        scope, separator, entry = str(value).rpartition(":")
+        key = scope + separator + entry.lower()
+        matches = aliases.get(key, [])
+        if len(matches) > 1:
+            raise BookProblem("That page ID occurs in more than one journal. Use its journal-qualified reference.")
+        return matches[0] if matches else key
+
     skipped = []
     if order:
         chosen = []
-        for entry in dict.fromkeys(str(entry_id) for entry_id in order):
+        for entry in dict.fromkeys(resolve(entry_id) for entry_id in order):
             page = available.get(entry)
             if page is None or not has_words(page, voice):
                 skipped.append(entry)
@@ -113,16 +181,17 @@ def choose(rows: Iterable[dict], voice: Voice, *, since: datetime | None = None,
     else:
         chosen = [page for page in available.values()
                   if (not since or moment(page) >= since) and (not before or moment(page) < before)]
-        chosen.sort(key=lambda page: (moment(page).astimezone(UTC), page["recorded_at"], page["entry_id"]))
-        skipped = [page["entry_id"] for page in chosen if not has_words(page, voice)]
+        chosen.sort(key=lambda page: (moment(page).astimezone(UTC), datetime.fromisoformat(page["recorded_at"]),
+                                      page_reference(page)))
+        skipped = [page_reference(page) for page in chosen if not has_words(page, voice)]
         chosen = [page for page in chosen if has_words(page, voice)]
-    left = {str(entry_id) for entry_id in leave_out or []}
-    skipped += [page["entry_id"] for page in chosen if page["entry_id"] in left]
-    chosen = [page for page in chosen if page["entry_id"] not in left]
+    left = {resolve(entry_id) for entry_id in leave_out or []}
+    skipped += [page_reference(page) for page in chosen if page_reference(page) in left]
+    chosen = [page for page in chosen if page_reference(page) not in left]
     if chosen and (first_page or last_page):
-        places = {page["entry_id"].lower(): number for number, page in enumerate(chosen)}
-        first = places.get(str(first_page)) if first_page else 0
-        last = places.get(str(last_page)) if last_page else len(chosen) - 1
+        places = {page_reference(page): number for number, page in enumerate(chosen)}
+        first = places.get(resolve(first_page)) if first_page else 0
+        last = places.get(resolve(last_page)) if last_page else len(chosen) - 1
         if first is None or last is None or first > last:
             raise BookProblem(VOLUME_CHANGED)
         chosen = chosen[first:last + 1]
@@ -142,6 +211,10 @@ class Selection:
     def picture_ids(self) -> list[str]:
         return [page["entry_id"] for page in self.pages if page.get("image_size")]
 
+    def pictures(self) -> Iterable[dict]:
+        for page in self.pages:
+            yield from book_pictures(page)
+
 
 def base64_size(count: int) -> int:
     return 4 * ((count + 2) // 3)
@@ -155,8 +228,8 @@ def smallest_book(pages: list[dict]) -> int:
 
 
 def select_book(rows: Iterable[dict], voice: Voice, *, since: datetime | None = None, before: datetime | None = None,
-                order: list[UUID] | None = None, leave_out: list[UUID] | None = None,
-                first_page: UUID | None = None, last_page: UUID | None = None,
+                order: list[PageReference] | None = None, leave_out: list[PageReference] | None = None,
+                first_page: PageReference | None = None, last_page: PageReference | None = None,
                 time_zone_name: str | None = None) -> Selection:
     """Choose the pages before any picture is read."""
     zone = time_zone(time_zone_name)
@@ -165,14 +238,20 @@ def select_book(rows: Iterable[dict], voice: Voice, *, since: datetime | None = 
     return Selection(chosen, skipped, zone)
 
 
-def long_date(stamp: datetime) -> str:
+def long_date(stamp: datetime, language: BookLanguage = "en") -> str:
+    if language == "de":
+        months = ("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August",
+                  "September", "Oktober", "November", "Dezember")
+        return f"{stamp.day}. {months[stamp.month - 1]} {stamp.year}"
     return f"{stamp.day} {stamp:%B %Y}"
 
 
-def span(pages: list[dict], zone: ZoneInfo | None = None) -> str:
+def span(pages: list[dict], zone: ZoneInfo | None = None, language: BookLanguage = "en") -> str:
     first, last = (min(moment(page, zone) for page in pages), max(moment(page, zone) for page in pages))
     if first.date() == last.date():
-        return long_date(first)
+        return long_date(first, language)
+    if language == "de":
+        return f"{long_date(first, language)} – {long_date(last, language)}"
     if (first.year, first.month) == (last.year, last.month):
         return f"{first.day}–{last.day} {last:%B %Y}"
     if first.year == last.year:
@@ -362,68 +441,82 @@ def document(title: str, style: str, body: str, *, lang: str = "en") -> str:
 def book_html(title: str, pages: list[dict], voice: Voice, *, opening_words: str = "", assistant_words: str = "",
               assistant_name: str = "", made_at: datetime | None = None, private_included: bool = False,
               zone: ZoneInfo | None = None, pictures: dict[str, bytes] | None = None,
-              picture_figure: Callable[[dict, str], str] | None = None, print_copies: bool = False) -> Iterable[str]:
+              picture_figure: Callable[[dict, str], str] | None = None, print_copies: bool = False,
+              language: BookLanguage = "en") -> Iterable[str]:
     """Lay out the cover, contents, pages and colophon. The player's words lead; an assistant's are marked."""
     made_at = made_at or datetime.now(UTC)
     if zone:
         made_at = made_at.astimezone(zone)
-    helper = assistant_name.strip() or "Assistant"
-    yield document_start(title.strip(), STYLE)
+    german = language == "de"
+    helper = assistant_name.strip() or ("Assistent" if german else "Assistant")
+    yield document_start(title.strip(), STYLE, language)
     yield '<main><header class="cover"><div class="planet" aria-hidden="true"></div>'
     yield f"<h1>{text(title.strip())}</h1>"
-    yield f'<p class="dates">{text(span(pages, zone))}</p>'
+    yield f'<p class="dates">{text(span(pages, zone, language))}</p>'
     if opening_words.strip():
         yield f'<p class="opening">{text(opening_words.strip())}</p>'
     if assistant_words.strip():
-        yield f'<div class="from-assistant">{voice_block(helper + " · written for this book", assistant_words, "assistant")}</div>'
+        byline = " · für dieses Buch geschrieben" if german else " · written for this book"
+        yield f'<div class="from-assistant">{voice_block(helper + byline, assistant_words, "assistant")}</div>'
     yield "</header>"
     if len(pages) > 3:
-        yield '<nav class="contents" aria-label="Contents"><h2>Contents</h2><ol>'
+        contents = "Inhalt" if german else "Contents"
+        yield f'<nav class="contents" aria-label="{contents}"><h2>{contents}</h2><ol>'
         for number, page in enumerate(pages, 1):
-            label = page["title"].strip() or page.get("place") or "A page"
+            label = page["title"].strip() or page.get("place") or ("Eine Seite" if german else "A page")
             yield (f'<li><a href="#page-{number}">{text(label)}</a>'
-                   f'<time datetime="{text(moment(page).isoformat())}">{text(long_date(moment(page, zone)))}</time></li>')
+                   f'<time datetime="{text(moment(page).isoformat())}">{text(long_date(moment(page, zone), language))}</time></li>')
         yield "</ol></nav>"
     for number, page in enumerate(pages, 1):
         when = moment(page, zone)
-        saved_only = "" if page["happened_at"] else "Saved "
+        saved_only = "" if page["happened_at"] else ("Gespeichert am " if german else "Saved ")
         yield (f'<article id="page-{number}"><header>'
-               f'<p class="when"><time datetime="{text(when.isoformat())}">{saved_only}{text(long_date(when))}</time></p>')
+               f'<p class="when"><time datetime="{text(when.isoformat())}">{saved_only}{text(long_date(when, language))}</time></p>')
+        if label := page.get("journal_label"):
+            yield f'<p class="when">{text(label)}</p>'
         if page.get("place"):
             yield f'<p class="place">{text(page["place"])}</p>'
         if page["title"].strip():
             yield f"<h2>{text(page['title'].strip())}</h2>"
         if not page["recall"]:
-            yield '<span class="just-for-me">Just for me</span>'
+            yield '<span class="just-for-me">Nur für mich</span>' if german else '<span class="just-for-me">Just for me</span>'
         yield "</header>"
-        if page.get("image_size"):
-            alt = "Picture from " + (page["title"].strip() or long_date(when))
+        for picture in book_pictures(page):
+            alt = ("Bild von " if german else "Picture from ") + (page["title"].strip() or long_date(when, language))
             if picture_figure is None:
-                mime = {"png": "image/png", "jpeg": "image/jpeg"}[page["image_format"]]
-                data = original(page, (pictures or {}).get(page["entry_id"].lower()))
+                mime = {"png": "image/png", "jpeg": "image/jpeg"}[picture["image_format"]]
+                data = original(picture, (pictures or {}).get(picture_key(picture)))
                 yield f"<figure>{picture_tag(mime, data, alt)}</figure>"
             else:
-                yield picture_figure(page, alt)
+                yield picture_figure(picture, alt)
         if voice != "agent":
-            yield voice_block("Me", page["player_text"])
+            yield voice_block("Ich" if german else "Me", page["player_text"])
         if voice != "player":
             # A page's note may come from an earlier assistant, so it never borrows this book's assistant name.
-            yield voice_block("Assistant’s note", page["agent_note"], "assistant")
+            yield voice_block("Notiz des Assistenten" if german else "Assistant’s note", page["agent_note"], "assistant")
         if voice != "agent" and page.get("correction"):
-            yield voice_block("My correction", page["correction"], "correction")
+            yield voice_block("Meine Korrektur" if german else "My correction", page["correction"], "correction")
         yield "</article>"
     voices = {"all": "your words and the assistant’s notes", "player": "your own words",
               "agent": "the assistant’s notes"}[voice]
-    yield ('<footer class="colophon">'
-           f"<p>{len(pages)} {'page' if len(pages) == 1 else 'pages'} from your Dear Little Planet journal, "
-           f"with {voices}. Made {text(long_date(made_at))}.</p>"
-           "<p>Words marked as an assistant’s were written by an assistant. Everything else is yours.</p>")
+    yield '<footer class="colophon">'
+    if german:
+        german_voices = {"all": "deinen Worten und den Notizen des Assistenten", "player": "deinen eigenen Worten",
+                         "agent": "den Notizen des Assistenten"}[voice]
+        count = "1 Seite" if len(pages) == 1 else f"{len(pages)} Seiten"
+        yield f"<p>{count} aus deinem Dear Little Planet-Tagebuch mit {german_voices}. Erstellt am {long_date(made_at, language)}.</p>"
+        yield "<p>Die gekennzeichneten Beiträge stammen vom Assistenten. Alles andere ist von dir.</p>"
+    else:
+        yield (f"<p>{len(pages)} {'page' if len(pages) == 1 else 'pages'} from your Dear Little Planet journal, "
+               f"with {voices}. Made {text(long_date(made_at))}.</p>"
+               "<p>Words marked as an assistant’s were written by an assistant. Everything else is yours.</p>")
     if not private_included:
-        yield f"<p>{text(PRIVATE_NOTE)}</p>"
+        yield f"<p>{text(private_note(language))}</p>"
     if print_copies:
-        yield f"<p>{text(BOOK_COPIES_NOTE)}</p>"
-    yield ("<p>This file opens offline in any browser and prints from there. It needs no app, account or service.</p>"
-           "</footer></main>")
+        yield f"<p>{text(picture_note(True, language))}</p>"
+    yield ("<p>Diese Datei lässt sich in jedem Browser offline öffnen und drucken. Du brauchst keine App und kein Konto.</p>"
+           if german else "<p>This file opens offline in any browser and prints from there. It needs no app, account or service.</p>")
+    yield "</footer></main>"
     yield DOCUMENT_END
 
 
@@ -453,27 +546,33 @@ def postcard(copies: list[bytes], caption: str, reply_caption: str = "") -> str:
 
 
 def summary(kind: str, title: str, html: str | bytes, pages: list[dict], skipped: list[str], voice: Voice | None,
-            zone: ZoneInfo | None = None) -> dict:
+            zone: ZoneInfo | None = None, language: BookLanguage = "en") -> dict:
     """What the assistant needs to describe the file. The file itself travels separately."""
     data = html.encode("utf-8") if isinstance(html, str) else html
     if len(data) > MAX_BOOK_BYTES:
         raise BookProblem(TOO_LARGE)
     result = {"status": "made", "kind": kind, "title": title, "file_name": file_name(title), "mime_type": MIME_TYPE,
               "bytes": len(data), "sha256": sha256(data).hexdigest(), "page_count": len(pages),
-              "picture_count": sum(bool(page.get("image_size")) for page in pages),
+              "picture_count": sum(1 for page in pages for _ in book_pictures(page)),
               "pages": [{"entry_id": page["entry_id"], "title": page["title"], "place": page.get("place"),
-                         "date": moment(page).isoformat(), "picture": bool(page.get("image_size"))} for page in pages],
+                         "date": moment(page).isoformat(), "picture": bool(page.get("image_size")),
+                         **({"scope": page["scope"], "reference": page_reference(page), "journal": page["journal_label"]}
+                             if "book_reference" in page else {})} for page in pages],
               "not_included": skipped}
     if voice:
         result["voice"] = voice
-        result["dates"] = span(pages, zone)
+        result["dates"] = span(pages, zone, language)
         result["left_out_note"] = LEFT_OUT_NOTE
+        if language != "en":
+            result["language"] = language
     return result
 
 
-def copy_figure(data: bytes | None, alt: str) -> str:
+def copy_figure(data: bytes | None, alt: str, language: BookLanguage = "en") -> str:
     if data is None:
-        return f"<figure><figcaption>{PICTURE_UNAVAILABLE}</figcaption></figure>"
+        note = ("Für dieses Bild war keine Druckkopie möglich. Das Original findest du im Tagebuch."
+                if language == "de" else PICTURE_UNAVAILABLE)
+        return f"<figure><figcaption>{note}</figcaption></figure>"
     return f'<figure>{picture_tag("image/jpeg", data, alt)}</figure>'
 
 
@@ -481,10 +580,10 @@ class BookDraft:
     """Budget one file before reading originals, then retain only the copies that fit."""
 
     def __init__(self, selection: Selection, title: str, voice: Voice, opening_words: str,
-                 assistant_words: str, assistant_name: str, also_in: dict | None = None):
+                 assistant_words: str, assistant_name: str, also_in: dict | None = None, *, language: BookLanguage = "en"):
         self.selection, self.title, self.voice = selection, title, voice
         self.render_options = dict(opening_words=opening_words, assistant_words=assistant_words, assistant_name=assistant_name,
-                          made_at=datetime.now(UTC))
+                          made_at=datetime.now(UTC), language=language)
         self.also_in = also_in or {}
         self.copies: dict[str, bytes] = {}
         self.copy_bytes_left = 0
@@ -504,23 +603,24 @@ class BookDraft:
         pages = self.selection.pages
         if len(pages) > MAX_BOOK_PAGES:
             return "volumes"
-        original_bytes = sum(base64_size(page["image_size"]) for page in pages if page.get("image_size"))
+        sizes = [base64_size(picture["image_size"]) for picture in self.selection.pictures()]
+        original_bytes = sum(sizes)
         if self.layout_size(pages) + original_bytes <= MAX_BOOK_BYTES:
             return "originals"
         self.copy_bytes_left = MAX_BOOK_BYTES - self.layout_size(pages, print_copies=True)
-        self.copy_budget = max(BOOK_COPY_BYTES, self.copy_bytes_left // len(self.selection.picture_ids or pages) * 3 // 4 - 3)
+        self.copy_budget = max(BOOK_COPY_BYTES, self.copy_bytes_left // (len(sizes) or len(pages)) * 3 // 4 - 3)
         return "copies" if self.copy_bytes_left >= 0 else "volumes"
 
     def add_copy(self, page: dict, data: bytes | None) -> bool:
         """Prepare one original. Missing records still signal withdrawal or change."""
-        entry = page["entry_id"].lower()
+        entry = picture_key(page)
         if data is None:
             raise BookProblem(CHANGED)
         try:
             copied = prepared_copy(original(page, data), byte_budget=self.copy_budget)
         except BookProblem:
             # Charge the whole fallback figure so it fits even with a very short image label.
-            self.copy_bytes_left -= len(copy_figure(None, "").encode("utf-8"))
+            self.copy_bytes_left -= len(copy_figure(None, "", self.render_options["language"]).encode("utf-8"))
         else:
             self.copy_bytes_left -= base64_size(len(copied))
             if self.copy_bytes_left >= 0:
@@ -531,19 +631,26 @@ class BookDraft:
         """Give exact selections, including when dates overlap or the player specified an order."""
         volumes = self.volume_pages()
         shelf.check_withdrawals(owner, (page["entry_id"] for page in self.selection.pages), since)
+        language = self.render_options["language"]
+        combined = "book_reference" in self.selection.pages[0]
+        handover = ("Offer these volumes by date and page count. To make one, repeat the request with its exact "
+                    "pages_in_order and the same title, scope, voice and opening words." if combined else
+                    "Offer these volumes by date and page count. To make one, repeat this request with every choice "
+                    "unchanged and add the volume's first_page and last_page.")
         result = {"status": "needs_volumes", "page_count": len(self.selection.pages), "volumes": [
-            {"volume": number, "dates": span(volume, self.selection.zone), "page_count": len(volume),
-             "first_page": volume[0]["entry_id"], "last_page": volume[-1]["entry_id"]}
+            {"volume": number, "dates": span(volume, self.selection.zone, language), "page_count": len(volume),
+             "first_page": page_reference(volume[0]), "last_page": page_reference(volume[-1]),
+             **({"pages_in_order": [page_reference(page) for page in volume]} if combined else {})}
             for number, volume in enumerate(volumes, 1)], **self.also_in,
-            "handover": "Offer these volumes by date and page count. To make one, repeat this request with every choice "
-                        "unchanged and add the volume's first_page and last_page."}
+            "handover": handover, "language": language, "left_out_note": LEFT_OUT_NOTE,
+            "not_included": self.selection.skipped}
         return CallToolResult(content=[TextContent(type="text", text=json.dumps(result, ensure_ascii=False))],
                               structuredContent=result)
 
     def volume_pages(self) -> list[list[dict]]:
         """Split the exact selection into pages that fit the shared print-copy book budget."""
         def fit(pages: list[dict]) -> Iterable[list[dict]]:
-            pictures = sum(bool(page.get("image_size")) for page in pages)
+            pictures = sum(1 for page in pages for _ in book_pictures(page))
             limit = self.layout_size(pages, print_copies=True) + pictures * base64_size(BOOK_COPY_BYTES)
             if limit <= MAX_BOOK_BYTES:
                 yield pages
@@ -564,16 +671,17 @@ def make_book(selection: Selection, originals: dict[str, bytes], shelf: "Shelf",
               voice: Voice = "all", opening_words: str = "", assistant_words: str = "", assistant_name: str = "",
               folder: Path | None = None, since: float | None = None, print_copies: bool = False,
               private_included: bool = False,
-              made_at: datetime | None = None) -> dict:
+              made_at: datetime | None = None, language: BookLanguage = "en") -> dict:
     """Render the chosen pages once and hold the file for its owner. Both servers share this path.
     `since` is Shelf.begin() from before the pages were read: a page taken back after it keeps the file from being kept."""
     def figure(page, alt):
-        return copy_figure(originals.get(page["entry_id"].lower()), alt)
+        return copy_figure(originals.get(picture_key(page)), alt, language)
 
     parts = book_html(title, selection.pages, voice, opening_words=opening_words, assistant_words=assistant_words,
                       assistant_name=assistant_name, zone=selection.zone, pictures=originals,
                       private_included=private_included,
-                      print_copies=print_copies, made_at=made_at, picture_figure=figure if print_copies else None)
+                      print_copies=print_copies, made_at=made_at, picture_figure=figure if print_copies else None,
+                      language=language)
     with BytesIO() as file:
         for part in parts:
             data = part.encode("utf-8")
@@ -581,15 +689,16 @@ def make_book(selection: Selection, originals: dict[str, bytes], shelf: "Shelf",
                 raise BookProblem(TOO_LARGE)
             file.write(data)
         html = file.getvalue()
-    result = summary("book", title.strip(), html, selection.pages, selection.skipped, voice, selection.zone)
-    result["picture_note"] = BOOK_COPIES_NOTE if print_copies else BOOK_ORIGINALS_NOTE
+    result = summary("book", title.strip(), html, selection.pages, selection.skipped, voice, selection.zone, language)
+    result["picture_note"] = picture_note(print_copies, language)
     result["picture_mode"] = "print_copies" if print_copies else "originals"
     if print_copies:
         missing = 0
-        for page in result["pages"]:
-            if page["picture"] and page["entry_id"].lower() not in originals:
-                page["picture"] = False
-                missing += 1
+        for page, source in zip(result["pages"], selection.pages):
+            keys = [picture_key(picture) for picture in book_pictures(source)]
+            made = sum(key in originals for key in keys)
+            page["picture"] = made > 0
+            missing += len(keys) - made
         result["picture_count"] -= missing
         result["pictures_unavailable"] = missing
     return deliver(shelf, owner, result, html, folder, since)
@@ -825,16 +934,22 @@ def file_result(file: dict) -> CallToolResult:
 
 FILE_TOOL_DOC = """Card-only: collect a made book or postcard over this authenticated session."""
 LINK_TOOL_DOC = """Card-only: make a single-use, ten-minute download link for a made book or postcard."""
-BOOK_DESCRIPTION = """Make an offline, printable HTML journal book. Omit planet for the personal journal.
+BOOK_DESCRIPTION = """Make one offline, printable HTML book. For all their pages, or a book of a month or year
+without a requested journal, pass all_journals=true and omit planet. Specify planet for one planet's journal,
+or omit planet and all_journals for the personal journal alone. Use language=de for a German book.
 Use since (inclusive) and before (exclusive) with time zones for a season or year, or pass pages_in_order as the exact
 page IDs in the player's order. Add leave_out for pages the player removes. Choose voice all, player or agent.
+For all journals, qualify exact page IDs as personal:UUID or server/uid:UUID (use the scope from journal search).
 title and opening_words are the player's own words, exactly. If they gave no title, make the book with a plain one now
-and say they can change it. Put anything you wrote yourself in assistant_words, which
+and say they can change it. For a combined book use one opening note: opening_words or assistant_words.
+Put anything you wrote yourself in assistant_words, which
 the book marks as an assistant's, with assistant_name if you have one. Saved pages stay unchanged.
 Pages kept just for the player are never included or described. not_included lists only IDs the player chose to
 leave out or that had nothing in the chosen voices.
 Follow handover and tell the player whether the pictures are originals or print copies. For needs_volumes, offer the
-returned dates and page counts, then repeat the request with the chosen volume's first_page and last_page. Never paste the file or invent a link."""
+returned dates and page counts, explain the pages are spread over those files, then use the exact returned
+pages_in_order for a combined volume (or first_page and last_page for a single-journal volume).
+Repeat the other choices. Never paste the file or invent a link."""
 POSTCARD_DESCRIPTION = """On request, make a postcard or greeting card a friend can open without the app, as one HTML file: the
 player's own words as caption, with up to two pictures from journal pages. Pass the page IDs whose pictures the player
 chose and the same planet, or leave picture_pages out for a card with words alone. When the player asks you to write the

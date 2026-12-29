@@ -1,4 +1,5 @@
     <style>
+      #status { white-space: pre-line; }
       .book-card header p { margin: 0; }
       .book-card h1 { margin-block: .35rem .2rem; }
       .book-facts { display: flex; flex-wrap: wrap; gap: .25rem .9rem; margin: .2rem 0 .8rem; }
@@ -40,15 +41,23 @@
         : (bytes / (1024 * 1024)).toFixed(1) + " MB";
     }
 
-    function bookDate(stamp) {
+    function bookDate(stamp, language) {
       const date = new Date(stamp);
-      return Number.isFinite(date.getTime()) ? date.toLocaleDateString(undefined, {dateStyle: "medium"}) : "";
+      return Number.isFinite(date.getTime()) ? date.toLocaleDateString(language, {dateStyle: "medium"}) : "";
     }
 
     function render(result) {
       const made = result?.structuredContent;
+      const german = made?.language === "de";
+      const words = (english, deutsch) => german ? deutsch : english;
+      const pageCount = count => count === 1 ? words("1 page", "1 Seite") : count + words(" pages", " Seiten");
+      byId("card").lang = byId("status").lang = german ? "de" : "en";
       if (made?.status === "needs_volumes") {
-        status("This book can be made in volumes. Ask your assistant to make the volume you’d like first.");
+        const parts = made.volumes.map(volume =>
+          words("Volume ", "Band ") + volume.volume + " · " + volume.dates + " · " + pageCount(volume.page_count));
+        status([words("These pages need more than one file. Ask your assistant to make the volume you’d like first.",
+          "Diese Seiten brauchen mehrere Dateien. Bitte deinen Assistenten um den Band, den du zuerst möchtest."),
+          ...parts].join(" \n"));
         return;
       }
       // The file's handle travels in _meta, for this card alone. The assistant never receives it.
@@ -60,26 +69,30 @@
       }
       const book = made.kind === "book";
       const noun = book ? "book" : "postcard";
-      byId("book-kind").textContent = book ? "A little book to keep" : "A postcard for a friend";
+      byId("book-kind").textContent = book ? words("A little book to keep", "Ein kleines Buch zum Behalten") : "A postcard for a friend";
       byId("book-title").textContent = made.title;
       const facts = byId("book-facts");
       facts.replaceChildren();
-      const pictures = !book && made.picture_count === 0 ? null : made.picture_count === 1 ? "1 picture" : made.picture_count + " pictures";
-      for (const fact of [book ? made.dates : null, book ? (made.page_count === 1 ? "1 page" : made.page_count + " pages") : null,
+      const pictures = !book && made.picture_count === 0 ? null
+        : made.picture_count === 1 ? words("1 picture", "1 Bild") : made.picture_count + words(" pictures", " Bilder");
+      for (const fact of [book ? made.dates : null, book ? pageCount(made.page_count) : null,
                           pictures, megabytes(made.bytes)]) {
         if (fact) facts.append(element("span", fact));
       }
       const list = byId("book-pages");
       list.hidden = !book;
       if (book) {
-        byId("book-pages-summary").textContent = "Pages in this book";
+        byId("book-pages-summary").textContent = words("Pages in this book", "Seiten in diesem Buch");
         const rows = list.querySelector("ol");
         // A long book lists its first pages for the assistant and all of them for this card.
         const pages = Array.isArray(result._meta.pages) ? result._meta.pages : made.pages;
         rows.replaceChildren(...pages.map(page =>
-          element("li", [page.title || page.place || "A page", bookDate(page.date)].filter(Boolean).join(" · "))));
+          element("li", [page.title || page.place || words("A page", "Eine Seite"), page.journal,
+            bookDate(page.date, german ? "de" : undefined)].filter(Boolean).join(" · "))));
       }
       byId("book-private").hidden = !book;
+      byId("book-private").textContent = words("Pages you keep just for yourself never go into a book an assistant makes.",
+        "Seiten, die du nur für dich behältst, bleiben aus einem vom Assistenten erstellten Buch draußen.");
       byId("book-offline").textContent = book
         ? "The file opens offline in any browser and prints from there. " + (made.picture_mode === "print_copies"
           ? made.picture_note + (made.pictures_unavailable ? " Pictures that couldn’t be copied are marked in the book." : "")
@@ -87,10 +100,15 @@
         : made.picture_count === 0
         ? "Send the file to a friend. It opens in any browser without the app and carries no journal details."
         : "Send the file to a friend. It opens in any browser without the app. Its pictures are new copies without where and when they were taken, and it carries no journal details.";
+      if (german) {
+        byId("book-offline").textContent = "Die Datei lässt sich in jedem Browser offline öffnen und drucken. "
+          + made.picture_note + (made.pictures_unavailable ? " Fehlende Druckkopien sind im Buch markiert." : "");
+      }
       const saved = byId("book-saved");
       saved.hidden = typeof made.saved_to !== "string";
       if (!saved.hidden) {
-        saved.replaceChildren("Also saved on the computer running your companion: ", element("code", made.saved_to));
+        saved.replaceChildren(words("Also saved on the computer running your companion: ",
+          "Auch auf dem Computer deines Begleiters gespeichert: "), element("code", made.saved_to));
       }
       const feedback = byId("book-feedback");
       const save = byId("book-save");
@@ -98,23 +116,31 @@
       const canCollect = Boolean(hostCapabilities.serverTools);
       save.hidden = !(canCollect && hostCapabilities.downloadFile);
       link.hidden = !(canCollect && hostCapabilities.openLinks) || !save.hidden;
-      save.textContent = "Save the " + noun;
+      save.textContent = words("Save the " + noun, "Buch speichern");
+      link.textContent = words("Open a download link", "Downloadlink öffnen");
+      const until = new Date(made.collect_before).toLocaleTimeString(german ? "de" : undefined, {timeStyle: "short"});
       feedback.textContent = save.hidden && link.hidden
-        ? (saved.hidden ? "This assistant can’t hand over files from here. Ask it to make the " + noun + " in a client that can save files." : "")
-        : "Waiting for you until " + new Date(made.collect_before).toLocaleTimeString(undefined, {timeStyle: "short"}) + ".";
+        ? (saved.hidden ? words("This assistant can’t hand over files from here. Ask it to make the " + noun + " in a client that can save files.",
+          "Hier kann dein Assistent keine Datei übergeben. Erstelle das Buch in einer App, die Dateien speichern kann.") : "")
+        : words("Waiting for you until " + until + ".", "Verfügbar bis " + until + " Uhr.");
+      const expired = words("The " + noun + " is no longer waiting. Ask your assistant to make it again.",
+        "Das Buch ist nicht mehr verfügbar. Bitte deinen Assistenten, es erneut zu erstellen.");
 
       save.onclick = () => {
-        feedback.textContent = "Collecting the " + noun + "…";
+        feedback.textContent = words("Collecting the " + noun + "…", "Buch wird abgeholt …");
         callCardTool("get_journal_book_file", {book_id: bookId}, data => {
           if (data?.status !== "ready" || typeof data.text !== "string" || data.sha256 !== made.sha256) {
-            feedback.textContent = "The " + noun + " is no longer waiting. Ask your assistant to make it again.";
+            feedback.textContent = expired;
             return;
           }
           const id = nextId++;
-          feedback.textContent = "Choose where to save “" + data.file_name + "”.";
+          feedback.textContent = words("Choose where to save “" + data.file_name + "”.",
+            "Wähle einen Speicherort für „" + data.file_name + "“.");
           setPending({id, onMessage(accepted) {
-            feedback.textContent = accepted ? "Saved as “" + data.file_name + "”. Open it in any browser, even offline."
-              : "The file wasn’t saved. You can try again while it’s waiting.";
+            feedback.textContent = accepted ? words("Saved as “" + data.file_name + "”. Open it in any browser, even offline.",
+              "Als „" + data.file_name + "“ gespeichert. Die Datei lässt sich auch offline im Browser öffnen.")
+              : words("The file wasn’t saved. You can try again while it’s waiting.",
+                "Die Datei wurde nicht gespeichert. Solange sie verfügbar ist, kannst du es erneut versuchen.");
           }});
           send({id, method: "ui/download-file", params: {contents: [{type: "resource", resource: {
             uri: "file:///" + encodeURIComponent(data.file_name), mimeType: data.mime_type, text: data.text}}]}});
@@ -122,21 +148,24 @@
       };
 
       link.onclick = () => {
-        feedback.textContent = "Making a download link…";
+        feedback.textContent = words("Making a download link…", "Downloadlink wird erstellt …");
         callCardTool("get_journal_book_link", {book_id: bookId}, data => {
           if (data?.status === "no_link") {
-            feedback.textContent = "This companion has no web address for downloads. Ask your assistant where it saved the " + noun + ".";
+            feedback.textContent = words("This companion has no web address for downloads. Ask your assistant where it saved the " + noun + ".",
+              "Dieser Begleiter hat keine Webadresse für Downloads. Frag deinen Assistenten, wo das Buch gespeichert ist.");
             return;
           }
           if (data?.status !== "ready" || typeof data.url !== "string" || !data.url.startsWith("https://")) {
-            feedback.textContent = "The " + noun + " is no longer waiting. Ask your assistant to make it again.";
+            feedback.textContent = expired;
             return;
           }
           const id = nextId++;
           setPending({id, onMessage(accepted) {
             feedback.textContent = accepted
-              ? "The link opens once, for ten minutes. If the download didn’t start, make another link here."
-              : "Couldn’t open the link here. Make another link and try again.";
+              ? words("The link opens once, for ten minutes. If the download didn’t start, make another link here.",
+                "Der Link gilt zehn Minuten und funktioniert einmal. Falls der Download nicht startet, erstelle hier einen neuen Link.")
+              : words("Couldn’t open the link here. Make another link and try again.",
+                "Der Link ließ sich hier nicht öffnen. Erstelle einen neuen Link und versuche es erneut.");
           }});
           send({id, method: "ui/open-link", params: {url: data.url}});
         });

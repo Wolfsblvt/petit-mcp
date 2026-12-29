@@ -340,6 +340,37 @@ def book_rows(book: Journal, planet: PlanetRole | None, *, include_private: bool
             FROM journal_pages WHERE scope=? AND (recall=1 OR ?) AND page_kind IS NULL""", (scope(planet), include_private))]
 
 
+def combined_book_rows(book: Journal) -> list[dict]:
+    """Read recallable memories and size metadata across this local journal, without loading originals."""
+    with book.open() as db:
+        rows = [dict(row) for row in db.execute("""
+            SELECT scope,id AS entry_id,title,place,recorded_at,happened_at,player_text,agent_note,correction,
+                   length(image) AS image_size,image_format,image_sha256,recall,planet.name AS planet_name,
+                   (SELECT json_group_array(json_object('position',position,'image_size',image_size,
+                            'image_format',image_format,'image_sha256',image_sha256))
+                    FROM (SELECT position,length(image) AS image_size,image_format,image_sha256
+                          FROM journal_page_pictures AS pictures
+                          WHERE pictures.scope=page.scope AND pictures.entry_id=page.id ORDER BY position)) AS extras
+            FROM journal_pages AS page LEFT JOIN told_planets AS planet ON scope=planet.server || '/' || planet.uid
+            WHERE recall=1 AND page_kind IS NULL""")]
+    for row in rows:
+        row["book_extra_pictures"] = json.loads(row.pop("extras"))
+    return rows
+
+
+def combined_book_picture(db, picture: dict) -> bytes | None:
+    """Read one original by its full journal coordinates, checking current recall again."""
+    key = picture["scope"], picture["entry_id"]
+    if "position" in picture:
+        row = db.execute("""SELECT extra.image FROM journal_page_pictures AS extra
+            JOIN journal_pages AS page ON page.scope=extra.scope AND page.id=extra.entry_id
+            WHERE page.scope=? AND page.id=? AND page.recall=1 AND extra.position=?""",
+                         (*key, picture["position"])).fetchone()
+    else:
+        row = db.execute("SELECT image FROM journal_pages WHERE scope=? AND id=? AND recall=1", key).fetchone()
+    return row["image"] if row is not None else None
+
+
 def book_pictures(book: Journal, planet: PlanetRole | None, entry_ids: list[str], *,
                   include_private: bool = False) -> dict[str, bytes]:
     """The originals of the chosen pages only, keyed by lower-case page ID."""

@@ -97,7 +97,8 @@ PLAYER_QUESTIONS = (
     "For a mystery, a nicknamed creature or anything they keep trying, look in list_goals first. Start one with save_goal under "
     "the player's own name for it, then add every attempt or guess with edit_goal story_entry, so the story stays together. "
     "For a keepsake they can keep, print or give, such as \"something I could keep\" or a little book of their planet, use make_journal_book "
-    "rather than a summary in chat, and make_journal_postcard for one or two pictures to send a friend. "
+    "rather than a summary in chat. For one book from all their pages, use all_journals=true without planet. "
+    "Use make_journal_postcard for one or two pictures to send a friend. "
     "For a recap to read in chat, use what_did_i_do, then search_journal_pages for more of the player's own words "
     "and get_progress_timeline for profile numbers. "
     "For how a named place changed, use revisit_journal_place. For a recipe dare to a friend, use make_traveling_recipe. "
@@ -442,24 +443,42 @@ book_folder: Path | None = None
 @mcp.tool(title="Make a little book to keep", meta=BOOK_META, annotations=MAKE_FILE, description=book.BOOK_DESCRIPTION)
 async def make_journal_book(title: book.Title, planet: PlanetRole | None = None, since: AwareDatetime | None = None,
                             before: AwareDatetime | None = None, voice: pages.Voice = "all",
-                            pages_in_order: Annotated[list[UUID], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
-                            leave_out: Annotated[list[UUID], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
-                            first_page: UUID | None = None, last_page: UUID | None = None,
+                            pages_in_order: Annotated[list[book.PageReference], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
+                            leave_out: Annotated[list[book.PageReference], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
+                            first_page: book.PageReference | None = None, last_page: book.PageReference | None = None,
                             opening_words: book.Words = "", assistant_words: book.Words = "",
-                            assistant_name: book.AssistantName = "", time_zone: book.TimeZone | None = None) -> CallToolResult:
+                            assistant_name: book.AssistantName = "", time_zone: book.TimeZone | None = None,
+                            all_journals: bool = False, language: book.BookLanguage = "en") -> CallToolResult:
+    book.validate_scope(all_journals, planet, opening_words, assistant_words)
+
     def make():
         began = books.begin()
         source = journal()
-        selection = book.select_book(pages.book_rows(source, planet), voice, since=since, before=before,
+        rows = (book.combined_rows(pages.combined_book_rows(source), language) if all_journals
+                else pages.book_rows(source, planet))
+        selection = book.select_book(rows, voice, since=since, before=before,
                                      order=pages_in_order, leave_out=leave_out,
                                      first_page=first_page, last_page=last_page, time_zone_name=time_zone)
-        also_in = {} if pages_in_order else pages.other_journals(
+        also_in = {} if all_journals or pages_in_order else pages.other_journals(
             pages.recallable_everywhere(source), planet, "", voice, book.OTHER_JOURNALS_NOTE, since=since, before=before)
-        draft = book.BookDraft(selection, title, voice, opening_words, assistant_words, assistant_name, also_in)
+        draft = book.BookDraft(selection, title, voice, opening_words, assistant_words, assistant_name, also_in,
+                               language=language)
         mode = draft.picture_mode()
         if mode == "volumes":
             return draft.volumes(books, "local", began)
-        if mode == "originals":
+        if all_journals:
+            pictures = {}
+            with source.open() as db:
+                for picture in selection.pictures():
+                    data = pages.combined_book_picture(db, picture)
+                    if mode == "originals":
+                        pictures[book.picture_key(picture)] = book.original(picture, data)
+                    elif not draft.add_copy(picture, data):
+                        return draft.volumes(books, "local", began)
+                    del data
+            if mode == "copies":
+                pictures = draft.copies
+        elif mode == "originals":
             pictures = pages.book_pictures(source, planet, selection.picture_ids)
         else:
             with source.open() as db:
