@@ -1697,8 +1697,22 @@ public struct LocalPlanetSession: Sendable {
                    let since = try Self.comparisonStart(arguments)?.instant {
                     let brief = await TodayBrief.load(using: gradeReader, at: priceTime)
                     try Task.checkCancellation()
-                    presentation.text = brief.returningText(since: since)
-                    return .init(content: [.text(text: brief.returningText(since: since, copy: .tool), annotations: nil, _meta: nil)])
+                    let original = brief.returningText(since: since, copy: .tool)
+                    let display = brief.returningText(since: since)
+                    guard homeShop != nil || shopUnavailable else {
+                        presentation.text = display
+                        return .init(content: [.text(text: original, annotations: nil, _meta: nil)])
+                    }
+                    // A shop reading has no planet ID, so it can be here without a saved planet.
+                    let passage = PlayerPassage.begin()
+                    let report = try await ReadingReport.catchUp(selected, arguments: arguments,
+                        scope: scope, journal: goals, shop: homeShop, shopUnavailable: shopUnavailable,
+                        reader: gradeReader, guidesOnly: guidesOnly, at: priceTime, passage: passage)
+                    let copy = AdviceLanguage.passage(passage)
+                    let changes = copy.tools("Your changes") + "\n" + (report.display ?? "")
+                    presentation.setPlayerText(passage.finish(display + "\n\n" + changes), requested: true)
+                    return .init(content: [.text(text: original + "\n\nYour changes\n" + report.text, annotations: nil,
+                                                _meta: Self.readingMetadata(report, readings: selected, includePriceChange: true))])
                 }
                 let passage = showTranslatedCards ? PlayerPassage.begin() : nil
                 let report = try await ReadingReport.catchUp(selected, arguments: arguments,

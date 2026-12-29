@@ -1746,6 +1746,8 @@
 "Flowers to give · %@ · check whether a gift limit applies" = "Blumen zum Verschenken · %@ · prüfe, ob es ein Geschenklimit gibt";
 "I know no counts. Name a few spare stacks or flowers and I’ll check them." = "Ohne Mengen kann ich den Vorrat nicht prüfen. Nenne mir ein paar übrige Stapel oder Blumen.";
 "Keep for your plans · " = "Für deine Pläne behalten · ";
+"Not everything is known yet for %@. Check there before you give something away or sell it." = "Für %@ ist noch nicht alles bekannt. Schau dort nach, bevor du etwas verschenkst oder verkaufst.";
+"Some public tables couldn’t be read. This list may be incomplete." = "Einige öffentliche Tabellen ließen sich nicht lesen. Diese Liste ist vielleicht unvollständig.";
 "Recount before offering · " = "Vor dem Anbieten neu zählen · ";
 "Bag checks (original wording)" = "Hinweise zum Rucksack im Original";
 "Crop prices refresh at 12:00 and 20:00 server time." = "Die Erntepreise wechseln um 12:00 und 20:00 Uhr Serverzeit.";

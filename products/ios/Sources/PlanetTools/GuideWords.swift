@@ -13,10 +13,15 @@ extension CatalogueReader {
 
     static func asksToEarn(_ query: String) -> Bool {
         let text = query.lowercased()
-        let currencies = languageCodes.map { GameMoney.name("Dough", language: $0).lowercased() }
-        guard text.contains("money") || currencies.contains(where: { text.contains($0) }) else { return false }
-        // What something costs is an ordinary guide question.
         let words = Set(text.split { !$0.isLetter }.map(String.init))
+        let namesMoney = text.contains("money") || languageCodes.contains { code in
+            let currency = GameMoney.name("Dough", language: code).lowercased()
+            // Scripts without upper and lower case may write words together. "Xu" must not match inside "luxury".
+            guard currency.first?.isCased == true else { return text.contains(currency) }
+            return words.contains { $0.hasPrefix(currency) }
+        }
+        guard namesMoney else { return false }
+        // What something costs is an ordinary guide question.
         return words.isDisjoint(with: ["cost", "costs", "price", "need", "pay", "spend", "unlock", "upgrade"])
     }
 

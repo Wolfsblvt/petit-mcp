@@ -9,6 +9,8 @@ struct FriendVisit {
     let showPlayer: Bool
     /// A page shows the steps by itself and has nowhere to answer a question.
     var onPage = false
+    /// A public table the check needs could not be read.
+    var incomplete = false
 
     /// Miracle Parade's amounts for one Friendship Surprise Box, which has no catalogue entry of its own.
     static let box: [(id: String, name: String, amount: Int)] = [("forage.50000", "Wildgrass", 5), ("forage.30050", "Broken Seashell", 2)]
@@ -129,7 +131,7 @@ extension BagReview {
     }
 
     func visitReport(_ visit: FriendVisit, hasPlan: Bool, spare: [String: Int], reasons: [String: [String: Int]],
-                     recount: [String: String], checks: [String], copy: PlayerPassage? = nil) -> String {
+                     recount: [String: String], checks: [String], unclear: [String] = [], copy: PlayerPassage? = nil) -> String {
         let heading = visit.hosting ? "A friend visits your planet" : "You visit a friend’s planet"
         var lines = visit.onPage ? [] : [copy?.core(heading) ?? heading]
         if visit.hosting {
@@ -178,6 +180,14 @@ extension BagReview {
             lines.append(copy?.core("Flowers to give · %@ · check whether a gift limit applies", names)
                          ?? ("Flowers to give · " + names + " · no limit known"))
         }
+        // A chat gets the checks below. The page says only what makes "spare" uncertain.
+        if visit.onPage, let copy {
+            if !unclear.isEmpty, !offers.isEmpty || !flowers.isEmpty {
+                let plans = AdviceLanguage.passage(copy).names(Array(unclear.prefix(3)))
+                lines.append(copy.core("Not everything is known yet for %@. Check there before you give something away or sell it.", plans))
+            }
+            if visit.incomplete { lines.append(copy.core("Some public tables couldn’t be read. This list may be incomplete.")) }
+        }
         if stacks.isEmpty && !visit.onPage {
             let empty = "I know no counts. Name a few spare stacks or flowers and I’ll check them."
             lines.append(copy?.core(empty) ?? empty)
@@ -191,7 +201,7 @@ extension BagReview {
         if !again.isEmpty {
             lines.append((copy?.core("Recount before offering · ") ?? "Recount before offering · ") + again.prefix(FriendVisit.listed).joined(separator: ", "))
         }
-        // The checks quote the assistant's own words, and the page names what to recount already.
+        // The checks quote the assistant's own words. The page has its own lines above.
         if !visit.onPage {
             if !checks.isEmpty, let copy { lines.append(copy.core("Bag checks (original wording)")) }
             lines += checks.prefix(3)

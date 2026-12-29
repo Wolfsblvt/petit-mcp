@@ -74,8 +74,11 @@ public struct TodayBrief: Sendable {
     }
 
     private enum EventState { case ending, starting, ended, open }
+    private typealias EventDates = (event: CatalogueReader.EventWindow, start: Date, end: Date?)
 
     private let events: GameEventVisit?
+    private let windows: [EventDates]
+    private let week: Date
     private let birthdays: [ReminderOccasion]
     private let leaving: (season: CreatureGuide.Season, end: String, name: String)?
     private let today: String
@@ -94,22 +97,33 @@ public struct TodayBrief: Sendable {
         async let catches = reading { try await leavingThisSeason(using: reader, at: now, language: language) }
         let eventSource = await eventReading
         let event = eventSource.value
-        let events = event.map {
-            GameEventVisit($0.windows, today: today, week: NeighborGuide.BirthdayCalendar.gameDate(weekDay) ?? week, now: now)
-        }
+        let eventWeek = NeighborGuide.BirthdayCalendar.gameDate(weekDay) ?? week
+        let events = event.map { GameEventVisit($0.windows, today: today, week: eventWeek, now: now) }
         // A dated event already leads the final brief. Let it arrive before the longer creature read.
         if let eventsReady, let events, !events.ending.isEmpty || !events.starting.isEmpty {
-            await eventsReady(Self(events: events, birthdays: [], leaving: nil, today: today, language: language,
-                                   partial: event?.savedAt != nil, offline: false))
+            await eventsReady(Self(events: events, windows: event?.windows ?? [], week: eventWeek, birthdays: [], leaving: nil,
+                                   today: today, language: language, partial: event?.savedAt != nil, offline: false))
         }
         let (birthdaySource, catchSource) = await (birthdayReading, catches)
         let (birthday, catchReading) = (birthdaySource.value, catchSource.value)
         let upcomingBirthdays = birthday?.calendar.reminderOccasions(from: now).filter { $0.publishedDay < weekDay } ?? []
         let partial = event == nil || birthday == nil || catchReading == nil
             || event?.savedAt != nil || birthday?.savedAt != nil || catchReading?.saved == true
-        return Self(events: events, birthdays: upcomingBirthdays, leaving: catchReading?.catchToTry,
-                    today: today, language: language, partial: partial,
+        return Self(events: events, windows: event?.windows ?? [], week: eventWeek, birthdays: upcomingBirthdays,
+                    leaving: catchReading?.catchToTry, today: today, language: language, partial: partial,
                     offline: eventSource.offline || birthdaySource.offline || catchSource.offline)
+    }
+
+    /// The next published time at which an event opens or closes. Endings without a clock wait for the new day.
+    public func nextEventChange(after now: Date) -> Date? {
+        let times: [String] = windows.map { $0.event.start } + windows.compactMap { $0.event.end }
+        return times.compactMap { PlanetReading.instant($0) }.filter { $0 > now }.min()
+    }
+
+    /// Sort the same published events again for a later moment of this day, without another request.
+    public func reading(at now: Date) -> Self {
+        Self(events: events.map { _ in GameEventVisit(windows, today: today, week: week, now: now) }, windows: windows, week: week,
+             birthdays: birthdays, leaving: leaving, today: today, language: language, partial: partial, offline: offline)
     }
 
     private static func reading<Value: Sendable>(_ read: @Sendable () async throws -> Value) async

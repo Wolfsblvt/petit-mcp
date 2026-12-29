@@ -142,7 +142,7 @@ public struct NeighborGuide: Sendable {
         /// What the source publishes for each line, by its English original, and the language it was read in.
         struct PublishedFact: Sendable { let label, value: [String: String] }
         var publishedFacts: [String: PublishedFact] = [:]
-        var language = "eng"
+        public internal(set) var language = "eng"
         public var giftSources: [String: String] = [:]
         public var lovedGifts: [Gift] { gifts.filter { $0.reaction == .loved } }
         /// Shopkeepers and other staff have a catalogue page without a gift profile. That differs from tastes nobody has published yet.
