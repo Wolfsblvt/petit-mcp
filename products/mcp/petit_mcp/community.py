@@ -4086,12 +4086,18 @@ def application(settings: CommunitySettings, keys=None):
         """Find the latest shared date and reported source per section, including separately shared Neighbor lists."""
         return await journal.coverage(player_subject(), uid, server)
 
-    @app.tool(annotations=READ_LOCAL)
+    @app.tool(description=week.THEN_AND_NOW, annotations=READ_LOCAL)
     @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
     async def get_progress_timeline(uid: PlanetUid | None = None, server: Region | None = None, since: AwareDatetime | None = None,
                                     limit: Annotated[int, Field(ge=1, le=50)] = 10, source: ReadingSource | None = None) -> dict[str, Any]:
-        """Walk from the first shared reading or a chosen time. Continue with next_since as since and the same source."""
-        return await journal.timeline(player_subject(), uid, server, since, limit, source)
+        player = player_subject()
+        timeline = await journal.timeline(player, uid, server, since, limit, source)
+        if timeline["baseline_at"]:
+            return timeline
+        async with journal.connect() as conn:
+            journals = [(name, await community_pages.records(conn, (journal.settings.issuer, player), name))
+                        for name in (pages.scope(PlanetRole(uid=uid, server=server)), "personal")]
+        return week.with_pages_from_then(timeline, journals, since)
 
     @app.tool(annotations=READ_LOCAL)
     async def get_saved_planet(uid: PlanetUid, server: Region) -> dict:

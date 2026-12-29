@@ -303,6 +303,68 @@ class BookRendering(unittest.TestCase):
                     private_book("Full year", first_page=uuid4())
                 self.assertEqual(str(refused.exception), book.VOLUME_CHANGED)
 
+    def test_local_book_writes_all_numbered_volumes_in_one_command(self):
+        with TemporaryDirectory() as state:
+            root = Path(state)
+            _, ids = journal_with_pages(root)
+            output = root / "First year.html"
+            arguments = ["--state-dir", state, "--uid", "42", "--server", "fixture", "--title", "First year",
+                         "--out", str(output), "--include-private"]
+            with patch.object(book, "MAX_BOOK_PAGES", 2), redirect_stdout(StringIO()) as printed:
+                book.main(arguments)
+            receipt = json.loads(printed.getvalue())
+            self.assertEqual(receipt["page_count"], 5)
+            self.assertEqual([volume["page_count"] for volume in receipt["volumes"]], [2, 2, 1])
+            targets = [Path(volume["file"]) for volume in receipt["volumes"]]
+            self.assertEqual(targets, [root / "First year 1.html", root / "First year 2.html", root / "First year 3.html"])
+            contents = [target.read_text(encoding="utf-8") for target in targets]
+            self.assertEqual(sum(content.count('<article id="page-') for content in contents), 5)
+            self.assertIn("Hidden hollow", "".join(contents))
+            self.assertNotIn(book.PRIVATE_NOTE, "".join(contents))
+            with patch.object(book, "MAX_BOOK_PAGES", 2), redirect_stdout(StringIO()), redirect_stderr(StringIO()), \
+                    self.assertRaises(SystemExit):
+                book.main(arguments)
+
+    def test_local_book_uses_server_print_copies_when_originals_do_not_fit(self):
+        with TemporaryDirectory() as state:
+            root = Path(state)
+            journal_with_pages(root)
+            output = root / "First year.html"
+            arguments = ["--state-dir", state, "--uid", "42", "--server", "fixture", "--title", "First year",
+                         "--out", str(output), "--include-private"]
+            original_rows = pages.book_rows
+
+            def large_stored_pictures(journal, planet, *, include_private=False):
+                rows = original_rows(journal, planet, include_private=include_private)
+                return [{**row, "image_size": 20 * 1024} if row.get("image_size") else row for row in rows]
+
+            with patch.object(book, "MAX_BOOK_BYTES", 24 * 1024), \
+                    patch.object(pages, "book_rows", side_effect=large_stored_pictures), \
+                    redirect_stdout(StringIO()) as printed:
+                book.main(arguments)
+            receipt = json.loads(printed.getvalue())
+            self.assertEqual(receipt["volume_count"], 1)
+            self.assertEqual(receipt["volumes"][0]["picture_mode"], "print_copies")
+            html = output.read_text(encoding="utf-8")
+            self.assertIn(book.BOOK_COPIES_NOTE, html)
+            self.assertNotIn(PNG, html)
+
+    def test_local_volume_publication_removes_earlier_outputs_when_a_later_name_exists(self):
+        with TemporaryDirectory() as state:
+            root = Path(state)
+            _, _ = journal_with_pages(root)
+            second = root / "First year 2.html"
+            second.write_text("keep this", encoding="utf-8")
+            output = root / "First year.html"
+            arguments = ["--state-dir", state, "--uid", "42", "--server", "fixture", "--title", "First year",
+                         "--out", str(output)]
+            with patch.object(book, "MAX_BOOK_PAGES", 2), redirect_stdout(StringIO()), redirect_stderr(StringIO()), \
+                    self.assertRaises(SystemExit):
+                book.main(arguments)
+            self.assertFalse((root / "First year 1.html").exists())
+            self.assertEqual(second.read_text(encoding="utf-8"), "keep this")
+            self.assertEqual({path.name for path in root.iterdir()}, {"companion.sqlite3", "First year 2.html"})
+
     def test_a_small_book_gives_each_print_copy_more_room_than_a_full_one(self):
         def budget(count):
             rows = [{"entry_id": str(uuid4()), "title": "Dusk", "place": None, "player_text": "A memory", "agent_note": "",

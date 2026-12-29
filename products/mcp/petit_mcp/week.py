@@ -78,6 +78,32 @@ def page_events(journals: list[tuple[str, list[dict]]], since: datetime, before:
     return sorted(events, key=lambda event: (_moment(event["when"]), event["journal"], event["entry_id"]))
 
 
+THEN_AND_NOW = (
+    "What did my planet look like a year ago compared to now? Walk the saved readings from the first one, or from a chosen "
+    "time with since. When no reading reaches back that far, pages_from_then holds the player's own pages from around "
+    "then. Continue with next_since as since and the same source.")
+PAGES_FROM_THEN = 4
+PICTURES_FROM_THEN = 2
+
+
+def with_pages_from_then(timeline: dict, journals: list[tuple[str, list[dict]]], since: datetime | None) -> dict:
+    """Saved readings often start long after the journal does. Then the player's own pages tell how it was."""
+    if timeline["baseline_at"]:
+        return timeline
+    first_reading = _moment(timeline["readings"][0]["observed_at"]) if timeline["readings"] else datetime.now(UTC)
+    events = page_events(journals, datetime.min.replace(tzinfo=UTC), first_reading)
+    if not events:
+        return timeline
+    near = sorted(events, key=lambda event: abs(_moment(event["when"]) - since)) if since else events
+    pictured = [event for event in near if event.get("has_picture")][:PICTURES_FROM_THEN]
+    chosen = (pictured + [event for event in near if event not in pictured])[:PAGES_FROM_THEN]
+    return {**timeline, "pages_from_then": {
+        "pages": sorted(chosen, key=lambda event: _moment(event["when"])), "pages_before_first_reading": len(events),
+        "use": "Say that readings don't reach back that far, then tell how it was from these pages, in the player's words and "
+               "with their dates. They are a few of the nearest, not everything. Offer a picture with open_journal_picture and "
+               "the pages around it with what_did_i_do."}}
+
+
 def place_summary(events: list[dict]) -> list[dict]:
     """The named corners these pages mention, however the name was capitalized."""
     named: dict[str, dict] = {}

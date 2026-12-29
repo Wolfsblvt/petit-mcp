@@ -759,12 +759,14 @@ def get_reading_coverage(uid: PlanetUid | None = None, server: Region | None = N
     return {**coverage, **refresh_warnings(book, planet_card=warning_date)}
 
 
-@mcp.tool(annotations=READ_LOCAL)
+@mcp.tool(description=week.THEN_AND_NOW, annotations=READ_LOCAL)
 @week.optional_planet_tool(lambda: journal().planning_roles())
 def get_progress_timeline(uid: PlanetUid | None = None, server: Region | None = None, since: AwareDatetime | None = None,
                           limit: Annotated[int, Field(ge=1, le=50)] = 10, source: ReadingSource | None = None) -> dict[str, Any]:
-    """Walk from the first saved reading or a chosen time. Continue with next_since as since and the same source."""
-    return journal().timeline(uid, server, since, limit, source)
+    book = journal()
+    planet = PlanetRole(uid=uid, server=server)
+    journals = [(pages.scope(planet), pages.recallable(book, planet)), ("personal", pages.recallable(book, None))]
+    return week.with_pages_from_then(book.timeline(uid, server, since, limit, source), journals, since)
 
 
 @mcp.tool(title="Find the in-game launch rewards", annotations=READ_LOCAL)
