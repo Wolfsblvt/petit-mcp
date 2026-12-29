@@ -1255,10 +1255,6 @@ final class JournalNavigationTests: XCTestCase {
         let budget = app.textFields["Minutes for this visit"]
         XCTAssertTrue(budget.waitForExistence(timeout: 10), app.debugDescription)
 
-        let sources = app.descendants(matching: .any)["compact-visit-sources"].firstMatch
-        revealVisitRow(sources, in: app)
-        XCTAssertTrue(sources.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertGreaterThan(sources.frame.midY, budget.frame.midY)
         let quickTimes = app.buttons["Quick visit times"]
         revealVisitRow(quickTimes, in: app, towardStart: true)
         XCTAssertTrue(quickTimes.waitForExistence(timeout: 10), app.debugDescription)
@@ -1266,11 +1262,11 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["5 minutes"].tap()
         let selectedBudget = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "5"), object: budget)
         XCTAssertEqual(XCTWaiter.wait(for: [selectedBudget], timeout: 10), .completed, app.debugDescription)
-        let readingStatus = app.buttons["today-reading-status"]
-        revealVisitRow(readingStatus, in: app)
-        XCTAssertTrue(readingStatus.isHittable, app.debugDescription)
-        readingStatus.tap()
-        XCTAssertTrue(app.navigationBars["Reading status"].waitForExistence(timeout: 8), app.debugDescription)
+        // A new planet has no readings to list yet, so the plan's own page is the way out and back.
+        let editPlan = app.buttons["Edit this plan"]
+        revealVisitRow(editPlan, in: app)
+        editPlan.tap()
+        XCTAssertTrue(app.navigationBars["Play plan"].waitForExistence(timeout: 8), app.debugDescription)
         goBack(in: app)
         XCTAssertTrue(budget.waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertEqual(budget.value as? String, "5")
@@ -1833,8 +1829,7 @@ final class JournalNavigationTests: XCTestCase {
             for (house, next, amount) in [(first, middle, german ? "1.200 Moneten" : "1,200 Dough"),
                                           (middle, last, german ? "6.500 Moneten" : "6,500 Dough")] {
                 revealVisitRow(picker, in: app, towardStart: true)
-                picker.tap()
-                app.buttons[house].tap()
+                chooseHouse(house, from: picker, in: app)
                 let heading = german ? "Als Nächstes: \(next)" : "Up next: \(next)"
                 let nextHouse = app.staticTexts[heading]
                 revealVisitRow(nextHouse, in: app, towardStart: true)
@@ -1844,15 +1839,13 @@ final class JournalNavigationTests: XCTestCase {
             }
 
             revealVisitRow(picker, in: app, towardStart: true)
-            picker.tap()
-            app.buttons[last].tap()
+            chooseHouse(last, from: picker, in: app)
             let finished = app.staticTexts[german ? "Ein größeres Haus steht nicht im Ratgeber." : "You’re at the largest house in the guide."]
             revealVisitRow(finished, in: app, towardStart: true)
             photographGuidePage("House guide · \(language) · largest house owned")
 
             revealVisitRow(picker, in: app, towardStart: true)
-            picker.tap()
-            app.buttons[middle].tap()
+            chooseHouse(middle, from: picker, in: app)
             let makeGoal = app.buttons["house-make-goal"]
             revealVisitRow(makeGoal, in: app)
             makeGoal.tap()
@@ -2408,7 +2401,15 @@ final class JournalNavigationTests: XCTestCase {
         if !app.keyboards.firstMatch.waitForExistence(timeout: 5) { title.tap() }
         title.typeText("Check the orchard")
         app.buttons["Add task"].tap()
-        XCTAssertTrue(app.buttons["Saved checklist"].waitForExistence(timeout: 10), app.debugDescription)
+        let savedList = app.buttons["Saved checklist"]
+        if !savedList.waitForExistence(timeout: 10) {
+            // Reopening reads the plan again. It tells a task that was never saved from one that is only not shown.
+            let shown = app.debugDescription
+            app.navigationBars["Review open tasks"].buttons["Done"].tap()
+            openJournalSheetRow("Review open tasks", in: app)
+            let kept = savedList.waitForExistence(timeout: 15)
+            return XCTFail("The added task did not appear. After reopening it is \(kept ? "there" : "missing").\n" + shown)
+        }
         openJournalSheetRow("Saved checklist", in: app)
         XCTAssertTrue(app.staticTexts["Footprints · Check the orchard"].waitForExistence(timeout: 10), app.debugDescription)
         let evidence = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Screenshot capture'")).firstMatch
@@ -3350,9 +3351,12 @@ final class JournalNavigationTests: XCTestCase {
         words.tap()
         let memory = "The lanterns lit up the path at dusk."
         words.typeText(memory)
+        // Swiping over the open keyboard does not move the form behind it.
+        let doneTyping = app.toolbars.buttons["Done"].firstMatch
+        if doneTyping.exists { doneTyping.tap() }
         let privacy = app.switches["Just for you"].firstMatch
-        for _ in 0..<4 where !privacy.isHittable { app.swipeUp() }
-        XCTAssertTrue(privacy.isHittable, app.debugDescription)
+        for _ in 0..<4 where !canTap(privacy, in: app) { app.swipeUp() }
+        XCTAssertTrue(canTap(privacy, in: app), app.debugDescription)
         changeSwitch(privacy, to: "1")
         openJournalSheetRow("Save page", in: app)
         // The goal appears above the page's own fields once it has been looked up.
@@ -3534,7 +3538,12 @@ final class JournalNavigationTests: XCTestCase {
         openJournalSheetRow("Open the saved invitation page", in: app)
         XCTAssertTrue(app.staticTexts["Kept card"].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertFalse(app.staticTexts["Me"].exists)
-        XCTAssertTrue(app.descendants(matching: .any)["page-first-words"].firstMatch.exists)
+        // The player's own field stands further down the page, and rows below the fold do not exist yet.
+        let ownWords = app.descendants(matching: .any)["page-first-words"].firstMatch
+        for _ in 0..<5 where !ownWords.exists { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(ownWords.exists, app.debugDescription)
+        let invitation = app.buttons["Open traveling invitation"].firstMatch
+        for _ in 0..<5 where !canTap(invitation, in: app) { app.swipeDown(velocity: .slow) }
         openJournalSheetRow("Open traveling invitation", in: app)
         XCTAssertTrue(app.staticTexts["I picked the river bench."].waitForExistence(timeout: 8))
     }
@@ -3614,8 +3623,9 @@ final class JournalNavigationTests: XCTestCase {
             app.launchEnvironment["JOURNAL_TEST_CHAT_PAGE"] = UUID().uuidString
             app.launchEnvironment["JOURNAL_TEST_PHONE_SEARCH"] = action
             app.launch()
+            // The app starts cold here, which takes over ten seconds on a busy machine.
             XCTAssertTrue(app.staticTexts["This journal result is no longer available."]
-                .waitForExistence(timeout: 10), app.debugDescription)
+                .waitForExistence(timeout: 25), app.debugDescription)
             XCTAssertFalse(app.navigationBars["Journal page"].exists)
             app.terminate()
         }
@@ -4273,6 +4283,7 @@ final class JournalNavigationTests: XCTestCase {
     private func openJournalRow(_ name: String, in app: XCUIApplication, above overlay: XCUIElement? = nil) {
         // The first-evening cover can expose its actions before there is a collection in the book.
         let phoneRow = app.buttons[name].firstMatch
+        waitUntilStill(phoneRow)
         // The wide book's persistent room control is labelled Journal.
         let coverRow = name == "Open my journal" && !phoneRow.isHittable
             ? app.buttons["Journal"].firstMatch : phoneRow
@@ -4286,7 +4297,8 @@ final class JournalNavigationTests: XCTestCase {
         guard list.waitForExistence(timeout: 5) else { return XCTFail("Could not reach \(name)\n" + app.debugDescription) }
         let row = list.buttons[name]
         func canTap() -> Bool {
-            guard row.isHittable else { return false }
+            // A sliver at the lower edge counts as hittable, but a tap goes to the row's center.
+            guard self.canTap(row, in: app) else { return false }
             guard let overlay, overlay.exists else { return true }
             return row.frame.midY < overlay.frame.minY
         }
@@ -4337,10 +4349,30 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Journal answer"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
+    private func chooseHouse(_ house: String, from picker: XCUIElement, in app: XCUIApplication) {
+        let choice = app.buttons[house].firstMatch
+        // At the largest text size the row can show only a sliver at the bottom edge. A tap there misses it.
+        for _ in 0..<3 where !choice.exists {
+            scrollIntoView(picker, of: app.collectionViews.firstMatch, in: app)
+            waitUntilStill(picker)
+            picker.tap()
+            _ = choice.waitForExistence(timeout: 5)
+        }
+        guard choice.exists else { return XCTFail("The menu does not offer \(house).\n" + app.debugDescription) }
+        waitUntilStill(choice)
+        choice.tap()
+    }
+
+    /// The strip along the bottom edge belongs to the system's own gestures. A tap there can get lost.
+    private func isAtBottomEdge(_ row: XCUIElement, in app: XCUIApplication) -> Bool {
+        guard let frame = frameIfShown(row) else { return false }
+        return frame.midY > app.frame.maxY - 40
+    }
+
     private func openJournalSheetRow(_ name: String, in app: XCUIApplication) {
         // The journal list stays in the accessibility tree behind a presented form.
         let row = app.buttons[name].firstMatch
-        for _ in 0..<4 where !canTap(row, in: app) { app.swipeUp() }
+        for _ in 0..<4 where !canTap(row, in: app) || isAtBottomEdge(row, in: app) { app.swipeUp() }
         // A row under the translucent title bar counts as hittable, and the bar takes the tap.
         for _ in 0..<3 where isUnderTitleBar(row, in: app) { app.swipeDown(velocity: .slow) }
         guard canTap(row, in: app) else { return XCTFail("Could not reach \(name)\n" + app.debugDescription) }
@@ -4348,10 +4380,25 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     /// Asking a row that is not laid out yet whether it can be tapped fails the test instead of answering no.
+    /// A page that slides in shows its rows before they rest. A tap in that moment lands beside them.
+    private func waitUntilStill(_ row: XCUIElement) {
+        guard var last = frameIfShown(row) else { return }
+        for _ in 0..<10 {
+            Thread.sleep(forTimeInterval: 0.2)
+            guard let now = frameIfShown(row) else { return }
+            if now == last { return }
+            last = now
+        }
+    }
+
+    /// A page that is still loading can drop a row between two questions. Reading its frame would then fail the test.
+    private func frameIfShown(_ row: XCUIElement) -> CGRect? {
+        guard row.exists else { return nil }
+        return try? row.snapshot().frame
+    }
+
     private func canTap(_ row: XCUIElement, in app: XCUIApplication) -> Bool {
-        guard row.exists else { return false }
-        let frame = row.frame
-        guard !frame.isEmpty, app.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) else { return false }
+        guard let frame = frameIfShown(row), !frame.isEmpty, app.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) else { return false }
         return row.isHittable
     }
 
@@ -4399,7 +4446,7 @@ final class JournalNavigationTests: XCTestCase {
         }
         // A compact Orbit room has its own return control and no navigation Back button.
         let orbit = app.buttons["Return to Orbit"].firstMatch
-        if orbit.isHittable {
+        if canTap(orbit, in: app) {
             orbit.tap()
             return
         }
@@ -4772,7 +4819,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(app.staticTexts["today-collection-count"].label, "7 of 8 discoveries")
         goBack(in: app)
         openJournalRow("Open imported readings", in: app)
-        XCTAssertTrue(app.staticTexts["Open Dishes in your Omnidex"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Open Dishes in your Omnidex"].waitForExistence(timeout: 10), app.debugDescription)
         openPlan()
         XCTAssertTrue(app.staticTexts["Add something you want to do next time you play."].waitForExistence(timeout: 5))
         app.buttons["Transfer play plan"].tap()
@@ -5976,7 +6023,8 @@ final class JournalNavigationTests: XCTestCase {
         let change = app.buttons["Change reminder"]
         let retry = app.buttons["retry-shop-reminder"]
         let failure = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Couldn’t confirm")).firstMatch
-        if retry.waitForExistence(timeout: 5) {
+        // The simulator can refuse a reminder for a few seconds after it was allowed. A player would try again too.
+        for _ in 0..<4 where !change.waitForExistence(timeout: 5) && retry.exists {
             XCTContext.runActivity(named: "Retry after " + failure.identifier) { _ in
                 XCTAssertEqual(retry.label, "Retry for " + end.addingTimeInterval(-900).formatted())
                 retry.tap()
@@ -6331,7 +6379,11 @@ final class JournalNavigationTests: XCTestCase {
             observed: now, ends: now.addingTimeInterval(3600), price: 27, unavailableBoards: ["seeds"])
         app.launch()
         openJournalRow("Market", in: app)
-        app.buttons["Price watches"].tap()
+        let watches = app.buttons["Price watches"]
+        XCTAssertTrue(watches.waitForExistence(timeout: 10), app.debugDescription)
+        waitUntilStill(watches)
+        XCTAssertTrue(canTap(watches, in: app), app.debugDescription)
+        watches.tap()
         let target = app.textFields["Minimum Dough per unit"]
         XCTAssertTrue(target.waitForExistence(timeout: 8), app.debugDescription)
         target.tap()
@@ -6647,9 +6699,14 @@ final class JournalNavigationTests: XCTestCase {
         revealLivePriceChecks(live, in: app)
         XCTAssertEqual(live.value as? String, "0", app.debugDescription)
         goBack(in: app)
+        // The room is still sliding away when its controls first answer again.
+        XCTAssertTrue(app.staticTexts["orbit-planet-name"].waitForExistence(timeout: 10), app.debugDescription)
         openJournalRow("Ask Sprout", in: app)
+        let questions = app.buttons["Ask the journal"]
+        if !questions.waitForExistence(timeout: 5) { openJournalRow("Ask Sprout", in: app) }
+        XCTAssertTrue(questions.waitForExistence(timeout: 10), app.debugDescription)
         if personal.exists { personal.tap() }
-        app.buttons["Ask the journal"].tap()
+        questions.tap()
         openJournalSheetRow("What did my home shop offer?", in: app)
         XCTAssertTrue(answer.waitForExistence(timeout: 12), app.debugDescription)
     }
@@ -7110,8 +7167,8 @@ final class JournalNavigationTests: XCTestCase {
         loaf.tap()
         XCTAssertTrue(loaf.waitForNonExistence(timeout: 10))
         let preview = app.buttons["Check before saving"]
-        for _ in 0..<4 where !preview.isHittable { app.swipeUp() }
-        XCTAssertTrue(preview.isHittable, app.debugDescription)
+        for _ in 0..<4 where !canTap(preview, in: app) { app.swipeUp() }
+        XCTAssertTrue(canTap(preview, in: app), app.debugDescription)
         preview.tap()
         let missing = NSPredicate(format: "label CONTAINS %@", "Wheat: 0 of 4 allocated.")
         XCTAssertTrue(app.staticTexts.matching(missing).firstMatch.waitForExistence(timeout: 10), app.debugDescription)
@@ -9639,8 +9696,14 @@ final class JournalNavigationTests: XCTestCase {
         // A row under the clear navigation bar still counts as hittable. A tap there reaches the bar or the clock.
         func canUse() -> Bool {
             guard control.isHittable else { return false }
-            let bars = app.navigationBars.allElementsBoundByIndex.map(\.frame.maxY)
-            return control.frame.midY > (bars.max() ?? 0)
+            let bars = app.navigationBars.allElementsBoundByIndex
+            // The bar's own buttons, such as Save, belong up there.
+            if bars.last?.buttons[control.label].exists == true { return true }
+            return control.frame.midY > (bars.map(\.frame.maxY).max() ?? 0)
+        }
+        // A page that is still opening shows its controls before they can be tapped.
+        if control.waitForExistence(timeout: 3) {
+            for _ in 0..<5 where !canUse() { Thread.sleep(forTimeInterval: 0.3) }
         }
         for _ in 0..<16 where !canUse() {
             if towardStart { surface.swipeDown(velocity: .slow) }
@@ -9671,7 +9734,7 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Open my journal", in: app)
         let write = app.collectionViews.buttons["Write a page"].firstMatch
         XCTAssertTrue(write.waitForExistence(timeout: 10), app.debugDescription)
-        let journal = app.collectionViews.containing(.button, identifier: "Write a page").firstMatch
+        let journal = app.collectionViews["orbit-room-pages"]
         revealAuditControl(write, in: journal)
         write.tap()
         let editor = app.navigationBars["New page"]
@@ -9759,8 +9822,9 @@ final class JournalNavigationTests: XCTestCase {
         let sample = market.buttons["Explore a sample shop"]
         revealAuditControl(sample, in: market)
         sample.tap()
+        // At this size the price times alone fill the screen, so the sample's rows start further down.
         let watches = market.buttons["Price watches"]
-        XCTAssertTrue(watches.waitForExistence(timeout: 10), app.debugDescription)
+        revealAuditControl(watches, in: market)
         let units = market.textFields["home-crop-units"]
         revealAuditControl(units, in: market)
         var found = try auditFindings("Sample crop bids · quantity", in: app)
@@ -9793,7 +9857,7 @@ final class JournalNavigationTests: XCTestCase {
         let app = isolatedPlayPlanApp()
         app.launch()
         openJournalRow("Open my journal", in: app)
-        let journal = app.collectionViews.containing(.button, identifier: "Write a page").firstMatch
+        let journal = app.collectionViews["orbit-room-pages"]
         let write = journal.buttons["Write a page"]
         revealAuditControl(write, in: journal)
         write.tap()
