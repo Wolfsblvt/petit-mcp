@@ -66,6 +66,15 @@ WITHOUT_SPACES = {"tha", "jpn", "kor", "chs", "cht"}
 # Miracle Parade's Life Guide. Recipes name only the cookware, so players went looking for a pot in the world.
 HOW_TO_COOK = ("Go to a Cooking Counter, tap Cook, add the ingredients and choose the listed cookware there. "
                "The cookware is a choice at the counter, so don't send the player looking for it.")
+# The game's own name for the Cooking Counter. Without it an answer in the player's language makes one up.
+COUNTER_NAMES = {"deu": "Küchentheke", "fra": "Comptoir de cuisine", "spa": "Encimera de cocina",
+                 "por": "Estação de Culinária", "ita": "Piano cottura", "rus": "Кухонная стойка", "tur": "Yemek Tezgahı",
+                 "vie": "Bếp", "tha": "เคาน์เตอร์ทำอาหาร", "jpn": "調理台", "kor": "요리 작업대", "chs": "烹饪台", "cht": "流理臺"}
+
+
+def how_to_cook(language: str) -> str:
+    name = COUNTER_NAMES.get(language)
+    return HOW_TO_COOK if name is None else f"{HOW_TO_COOK} The player's game calls the counter {name}."
 
 
 def _cookware_guidance(cookware) -> dict:
@@ -619,7 +628,7 @@ async def plan(slug: str, crafts: int, language: str, *, dish_only: bool = False
             "crafts": crafts, "expected_output": quantity(recipe.get("outputQty"), crafts),
             "requirements": requirements, "has_listed_requirements": bool(requirements),
             "station": localized(dish.get("cookware"), language), "recipe_source": dish.get("source"),
-            **({"how_to_cook": HOW_TO_COOK} if dish.get("cookware") else {}),
+            **({"how_to_cook": how_to_cook(language)} if dish.get("cookware") else {}),
             **cookware,
             "reference_details": [{"label": localized(row.get("label"), language),
                                    "value": localized(row.get("value"), language)} for row in recipe.get("extra") or []],
@@ -802,7 +811,7 @@ async def dish_page(states: PlanningStates, records: list[dict] | None, uid: str
     if future_marks := recipe_book.future_recipe_marks(states):
         page["future_recipe_marks"] = future_marks
     return {**page, "role": {"uid": uid, "server": server},
-            **({"how_to_cook": HOW_TO_COOK} if page.get("dishes") or page.get("one_ingredient_away") else {}),
+            **({"how_to_cook": how_to_cook(language)} if page.get("dishes") or page.get("one_ingredient_away") else {}),
             **({"ingredient": group_info} if group_info is not None else {}),
             "menu": {"compare_bag": records is not None, "chef_level": chef_level, "cookware": cookware,
                      "language": language, "limit": limit, "offset": offset,
