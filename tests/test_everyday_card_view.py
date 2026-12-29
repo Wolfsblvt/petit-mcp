@@ -136,8 +136,9 @@ async def browser_specimen(preview: Path | None = None):
                     "creatures": [
                         {**catches["creatures"][2], "sell_price": 220, "fit": "listed", "habitat": "Sea",
                          "clues": {"islets": "Sample Islet"},
-                         "windows": [{"hours": [[18, 6]], "weather": ["snow"], "seasons": ["winter"]}]},
-                        {**catches["creatures"][0], "sell_price": 85, "habitat": "Inland river"},
+                         "windows": [{"regions": ["Starsea"], "hours": [[18, 6]], "weather": ["snow"], "seasons": ["winter"]}]},
+                        {**catches["creatures"][0], "sell_price": 85, "habitat": "Inland river", "fit": "open",
+                         "windows": [{"regions": ["Hexia"]}]},
                         catches["creatures"][1],
                         {"id": "critter.4", "name": "Glass Carp", "fit": "unconfirmed", "sell_price": 500},
                     ]}
@@ -146,8 +147,9 @@ async def browser_specimen(preview: Path | None = None):
                 await show("find_what_to_catch", paid_catches, paid_args)
                 await expect(heading).to_have_text("Highest known shop prices")
                 await expect(card.get_by_role("listitem").filter(has_text="Copper Eel")).to_contain_text("220 Dough")
-                await expect(card.get_by_text("Sample Islet")).to_be_visible()
-                await expect(card.get_by_text("Weather unconfirmed")).to_be_visible()
+                await expect(card.get_by_text("Only on a Starsea voyage · Sample Islet")).to_be_visible()
+                await expect(card.get_by_text("Out now if the weather fits")).to_be_visible()
+                await expect(card.get_by_role("listitem").filter(has_text="Lantern Minnow")).to_contain_text("Only in Hexia")
                 await expect(card.get_by_text("05:40")).to_be_visible()
                 await expect(card.get_by_text("Price unknown for 1 catch")).to_be_visible()
                 await expect(card.get_by_text("Glass Carp", exact=True)).not_to_be_visible()

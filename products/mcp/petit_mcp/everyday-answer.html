@@ -197,10 +197,20 @@
         Number.isInteger(asked.planet_hour) && asked.planet_hour + ":00 in game", asked.weather].filter(Boolean).join(" · ");
     }
 
-    function windowsText(windows) {
-      return (windows ?? []).slice(0, 2).map(window => [window.regions?.join(", "), window.seasons?.join(", "),
+    function windowsText(windows, withPlaces = true) {
+      return (windows ?? []).slice(0, 2).map(window => [withPlaces && window.regions?.join(", "), window.seasons?.join(", "),
         window.hours?.map(hours => Array.isArray(hours) ? hours.join("–") : hours).join(", "),
         window.weather?.join(", ")].filter(Boolean).join(" · ")).filter(Boolean).join(" / ");
+    }
+
+    /** Where a catch lives: a galaxy the player may not be in, or an islet they have to sail to. */
+    function placeText(creature) {
+      const windows = creature.windows ?? [];
+      const everywhere = !windows.length || windows.some(window => !window.regions?.length);
+      const regions = everywhere ? [] : [...new Set(windows.flatMap(window => window.regions))];
+      const place = regions.length === 1 ? (regions[0] === "Starsea" ? "Only on a Starsea voyage" : "Only in " + regions[0])
+        : regions.length && "In " + new Intl.ListFormat("en", {type: "disjunction"}).format(regions);
+      return [place, creature.clues?.islets].filter(Boolean).join(" · ");
     }
 
     function conditionsControls(data) {
@@ -294,23 +304,22 @@
         const mark = creature.you?.status;
         const owned = ["donated", "discovered"].includes(mark);
         const needed = mark === "new_to_you";
-        const fit = {listed: "Matches checked conditions", open: "No limit listed for these conditions",
-          unconfirmed: "Conditions unconfirmed"}[creature.fit];
         const evidence = creature.you?.evidence?.filter(entry => needed
           ? ["wanted", "not_donated"].includes(entry.kind) : entry.kind === mark) ?? [];
         const dates = evidence.map(entry => entry.observed_at).filter(stamp => Number.isFinite(Date.parse(stamp)));
         const latest = dates.sort((a, b) => Date.parse(b) - Date.parse(a))[0];
-        const windows = windowsText(creature.windows);
+        const windows = windowsText(creature.windows, false);
         const uncheckedWeather = !asked.weather && creature.windows?.length
           && creature.windows.every(window => window.weather?.length);
+        const fit = {listed: (currentWindow ? "Out now" : "Out under these conditions") + (uncheckedWeather ? " if the weather fits" : ""),
+          open: "Any season and time, as far as listed", unconfirmed: "Conditions unconfirmed"}[creature.fit];
         const currency = data.money_names?.Dough ?? "Dough";
         const price = Number.isFinite(creature.sell_price) ? creature.sell_price.toLocaleString() + " " + currency : "Price unknown";
         const collectionMark = {donated: "Donated", discovered: "Discovered", new_to_you: "Still needed"}[mark];
         const row = answerRow(creature.name ?? creature.id, price,
           [creature.habitat, fit, creature.out_now === false && "Outside the current game window"].filter(Boolean).join(" · "),
-          creature.clues?.islets && "Islets · " + creature.clues.islets,
-          windows && "Listed windows · " + windows,
-          uncheckedWeather && "Weather unconfirmed",
+          placeText(creature),
+          windows && "When · " + windows,
           [collectionMark, latest && seenAt(latest)].filter(Boolean).join(" · "));
         if (!owned && canCall() && data.role && creature.name) {
           row.append(answerButton("Record " + creature.name + " as caught", button => saveCatch(button, creature, data.role)));
