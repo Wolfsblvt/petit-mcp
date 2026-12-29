@@ -47,11 +47,63 @@ public struct BiggerProject: Sendable {
         }
     }
 
-    struct House {
-        let name: String
-        let rating, buildDays: Int
-        let facts: String
-        let dough: Int?
+    /// One row of the public house ladder. Missing details stay absent.
+    public struct House: Identifiable, Sendable {
+        public struct Cost: Sendable {
+            public let name: String
+            public let quantity: Int
+            public let isDough: Bool
+            public let checklistItem: SavedSetup.Item?
+        }
+
+        public let id: String
+        public let name: String
+        public let level: Int?
+        public let unlock: String?
+        public let requiredRating: Int?
+        public let days: Int?
+        public let interior: String?
+        public let storage: Int?
+        public let costs: [Cost]
+        public let hasUnlistedCost: Bool
+        fileprivate let names: [String]
+
+        var rating: Int { requiredRating ?? 0 }
+        var buildDays: Int { days ?? 0 }
+        var dough: Int? {
+            guard !hasUnlistedCost, costs.count == 1, costs[0].isDough else { return nil }
+            return costs[0].quantity
+        }
+
+        fileprivate func facts(copy: AdviceLanguage, passage: PlayerPassage? = nil) -> String {
+            let size = storage.map { amount in
+                passage.map { $0.core("Storage %@", $0.number(amount)) } ?? copy.core("Storage %@", copy.number(amount))
+            }
+            let amounts = costs.map {
+                "\(passage?.number($0.quantity) ?? copy.number($0.quantity)) \($0.name)"
+            }
+            return ([interior, size].compactMap { $0 } + amounts).joined(separator: " · ")
+        }
+
+        /// A house name in an explicit statement of ownership can prefill the picker.
+        /// A rating, an idea, or an upgrade goal cannot establish which house is owned.
+        public static func owned(in statement: String, among houses: [Self]) -> Self? {
+            let clauses = statement.split(whereSeparator: \.isNewline).map {
+                $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            }
+            let prefixes = ["my house: ", "current house: ", "my house is ", "i live in ", "i live in a ", "i live in the ",
+                            "mein haus: ", "aktuelles haus: ", "mein haus ist ", "ich wohne in ", "ich wohne im "]
+            let names = clauses.flatMap { clause in
+                prefixes.compactMap { prefix -> String? in
+                    guard clause.hasPrefix(prefix) else { return nil }
+                    return String(clause.dropFirst(prefix.count)).trimmingCharacters(in: CharacterSet(charactersIn: ".! "))
+                }
+            }
+            let matches = houses.filter { house in
+                house.names.contains { names.contains($0.lowercased()) }
+            }
+            return matches.count == 1 ? matches.first : nil
+        }
     }
 
     /// A saved goal that fits one evening is no project, but it fits beside one.
@@ -62,37 +114,47 @@ public struct BiggerProject: Sendable {
         return (0..<days).map { each + ($0 < extra ? 1 : 0) }
     }
 
-    /// The houses a player can order, smallest first. A house without a published Home Rating needs none.
-    static func houses(_ table: CatalogueValue, language: String, copy: AdviceLanguage = .tool,
-                               passage: PlayerPassage? = nil) -> [House] {
+    /// The published ladder, including the starting home, in house-level order.
+    static func houses(_ table: CatalogueValue, language: String) -> [House] {
         let rows = table["sections"]?.array?.first { $0["id"]?.string == "my-house" }?["rows"]?.array ?? []
-        return rows.compactMap { row -> House? in
+        let houses = rows.compactMap { row -> House? in
             guard let name = row["house"]?.localized(language) else { return nil }
             let unlock = row["unlock"]?.english ?? ""
             let gate = unlock.range(of: "Home Rating of [0-9,]+", options: .regularExpression)
                 .flatMap { Int(unlock[$0].filter(\.isNumber)) }
             let parts = row["cost"]?.array ?? []
-            let cost = parts.compactMap { part -> String? in
-                guard let quantity = part["qty"]?.whole, let item = part["name"]?.localized(language) else { return nil }
-                return "\(passage?.number(quantity) ?? copy.number(quantity)) \(item)"
+            let costs = parts.compactMap { part -> House.Cost? in
+                guard let quantity = part["qty"]?.whole, quantity >= 0,
+                      let publishedName = part["name"]?.localized(language) else { return nil }
+                let ref = part["ref"]?.string ?? part["itemId"]?.string
+                let isDough = ref == PlayGoals.doughID || part["name"]?.english == "Dough"
+                let item = isDough ? GameMoney.name("Dough", language: language) : publishedName
+                let checklistItem = quantity > 0
+                    ? SavedSetup.Item(publishedName: item, quantity: quantity, id: isDough ? PlayGoals.doughID : ref)
+                    : nil
+                return House.Cost(name: item, quantity: quantity, isDough: isDough, checklistItem: checklistItem)
             }
-            guard gate != nil || !cost.isEmpty else { return nil }
-            let facts = [row["interior"]?.localized(language), row["storage"]?.whole.map { amount in
-                passage.map { $0.core("Storage %@", $0.number(amount)) } ?? copy.core("Storage %@", copy.number(amount))
-            }]
-                .compactMap { $0 } + cost
-            let dough = parts.count == 1 && parts[0]["name"]?.english == "Dough" ? parts[0]["qty"]?.whole : nil
-            return House(name: name, rating: gate ?? 0, buildDays: row["days"]?.whole ?? 0, facts: facts.joined(separator: " · "), dough: dough)
-        }.sorted { $0.rating < $1.rating }
+            return House(id: row["house"]?.english ?? name, name: name, level: row["level"]?.whole,
+                         unlock: row["unlock"]?.localized(language), requiredRating: gate, days: row["days"]?.whole,
+                         interior: row["interior"]?.localized(language), storage: row["storage"]?.whole, costs: costs,
+                         hasUnlistedCost: parts.isEmpty || costs.count != parts.count,
+                         names: row["house"]?.object?.values.compactMap(\.string) ?? [name])
+        }
+        if houses.allSatisfy({ $0.level != nil }) {
+            return houses.sorted { ($0.level ?? 0) < ($1.level ?? 0) }
+        }
+        return houses.sorted { $0.rating < $1.rating }
     }
 
     /// What each larger house costs, for a player who asks whether a better Home Rating is worth it.
     static func houseLines(_ table: CatalogueValue, language: String, copy: AdviceLanguage = .tool) -> [String] {
-        let rows = houses(table, language: language, copy: copy)
+        let rows = houses(table, language: language)
         guard !rows.isEmpty else { return [] }
         return [copy.core("Larger houses · the rating only opens the order")] + rows.map { house in
-            let gate = house.rating > 0 ? copy.core("Home Rating %@", copy.number(house.rating)) : copy.core("no Home Rating needed")
-            return [house.name, gate, house.facts].filter { !$0.isEmpty }.joined(separator: " · ")
+            let gate = house.requiredRating.map { copy.core("Home Rating %@", copy.number($0)) }
+                ?? (house.unlock?.lowercased() == "no home rating needed" || (house.unlock == nil && !house.costs.isEmpty)
+                    ? copy.core("no Home Rating needed") : house.unlock ?? "")
+            return [house.name, gate, house.facts(copy: copy)].filter { !$0.isEmpty }.joined(separator: " · ")
         }
     }
 
@@ -104,8 +166,8 @@ public struct BiggerProject: Sendable {
         }
         let all = houseLines(table, language: language)
         let bigger = #"\b(bigger|larger|next|new|upgrade\w*( \w+)?) (house|home)\b|\bhouse upgrades?\b"#
-        let chosen = zip(houses(table, language: language), houses(table, language: "eng")).enumerated()
-            .filter { named($0.element.0.name) || named($0.element.1.name) }.map { all[$0.offset + 1] }
+        let chosen = houses(table, language: language).enumerated()
+            .filter { named($0.element.name) || named($0.element.id) }.map { all[$0.offset + 1] }
         if !chosen.isEmpty { return all.prefix(1) + chosen }
         return said.range(of: bigger, options: [.regularExpression, .caseInsensitive]) == nil ? [] : all
     }
@@ -113,14 +175,14 @@ public struct BiggerProject: Sendable {
     private static func home(_ evidence: AchievementGuide.Evidence?, table: CatalogueValue?, question: Question,
                              copy: PlayerPassage? = nil) -> String? {
         guard let evidence, let table,
-              let next = houses(table, language: question.language, passage: copy).first(where: { $0.rating > evidence.count }) else { return nil }
+              let next = houses(table, language: question.language).first(where: { $0.rating > evidence.count }) else { return nil }
         let remaining = next.rating - evidence.count
         let working = max(1, question.days - next.buildDays)
         if let copy {
             var lines = [copy.core("%@ · Home Rating %@ of %@ · points to go: %@", next.name, copy.number(evidence.count),
                                    copy.number(next.rating), copy.number(remaining)),
                          copy.core("Source note (original wording): %@", evidence.source),
-                         question.split(remaining, over: working, copy: copy), next.facts]
+                         question.split(remaining, over: working, copy: copy), next.facts(copy: .player, passage: copy)]
             if next.buildDays > 0 {
                 lines.append(copy.core("Order by %@ to have the house on the last day.", question.label(working - 1)))
             }
@@ -128,7 +190,7 @@ public struct BiggerProject: Sendable {
             return lines.filter { !$0.isEmpty }.joined(separator: "\n")
         }
         var lines = ["\(next.name) · Home Rating \(evidence.count) of \(next.rating) · \(remaining) points to go · \(evidence.source)",
-                     question.split(remaining, over: working), next.facts]
+                     question.split(remaining, over: working), next.facts(copy: .tool)]
         if next.buildDays > 0 {
             lines.append("Order by \(question.label(working - 1)) to have it on the last day.")
         }
@@ -266,7 +328,7 @@ public struct BiggerProject: Sendable {
             try await OmnidexRewards.load(using: reader, language: question.language)
         }
         let upgrades = try await optional("house upgrades", missing: &missing) {
-            try await reader.read(CatalogueValue.self, path: "datasets/upgrades", route: "datasets", params: [], language: question.language)
+            try await reader.houseTable(language: question.language).0
         }
         let events = try await optional("events", missing: &missing) { try await reader.eventWindows(language: question.language) } ?? []
 
@@ -322,11 +384,20 @@ public struct BiggerProject: Sendable {
 }
 
 extension CatalogueReader {
+    /// The same fixed public table powers the Almanac and Sprout's house answer.
+    public func houseGuide(language: String) async throws -> (houses: [BiggerProject.House], savedAt: Date?) {
+        let (table, savedAt) = try await houseTable(language: language)
+        return (BiggerProject.houses(table, language: language), savedAt)
+    }
+
+    func houseTable(language: String) async throws -> (CatalogueValue, Date?) {
+        try await wholeTable(CatalogueValue.self, path: "datasets/upgrades", route: "datasets", language: language)
+    }
+
     /// Nil when the name is no house. The search keeps its other results when only this table can't be read.
     public func houseAnswer(_ query: String, language: String) async throws -> String? {
         do {
-            let table = try await read(CatalogueValue.self, path: "datasets/upgrades", route: "datasets", params: [],
-                                       language: language, publicGuide: true)
+            let (table, _) = try await houseTable(language: language)
             let lines = BiggerProject.houseLines(table, asked: query, language: language)
             return lines.isEmpty ? nil : (lines + ["Source: https://miracleparade.com/data/upgrades"]).joined(separator: "\n")
         } catch {

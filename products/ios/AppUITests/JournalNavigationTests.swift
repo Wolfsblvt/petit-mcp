@@ -1641,6 +1641,84 @@ final class JournalNavigationTests: XCTestCase {
         }
     }
 
+    func testHouseGuideFromAlmanacInEnglishAndGerman() {
+        continueAfterFailure = false
+        executionTimeAllowance = 240
+        for german in [false, true] {
+            let app = isolatedPhoneApp()
+            app.launchArguments += [
+                "-AppleLanguages", german ? "(de)" : "(en)",
+                "-AppleLocale", german ? "de_DE" : "en_US",
+                "-gameLanguage", german ? "deu" : "eng"
+            ]
+            if german {
+                app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXL"]
+            }
+            app.launchEnvironment["JOURNAL_TEST_GUIDE_TABLES"] = """
+                {"datasets/upgrades":{"sections":[{"id":"my-house","rows":[
+                  {"level":1,"house":{"eng":"Starter Hut","deu":"Starthütte"},"unlock":{"eng":"Your first home","deu":"Dein erstes Zuhause"}},
+                  {"level":2,"house":{"eng":"River House","deu":"Flusshaus"},"days":1,
+                   "unlock":{"eng":"No Home Rating needed","deu":"Keine Hauswertung nötig"},
+                   "cost":[{"qty":1200,"name":{"eng":"Dough","deu":"Moneten"}}]},
+                  {"level":3,"house":{"eng":"Hill House","deu":"Hügelhaus"},"days":2,
+                   "unlock":{"eng":"Reach a Home Rating of 350","deu":"Erreiche eine Hauswertung von 350."},
+                   "cost":[{"qty":6500,"name":{"eng":"Dough","deu":"Moneten"}}]}
+                ]}]}}
+                """
+            app.launch()
+
+            let language = german ? "German, large text" : "English"
+            let first = german ? "Starthütte" : "Starter Hut"
+            let middle = german ? "Flusshaus" : "River House"
+            let last = german ? "Hügelhaus" : "Hill House"
+            openJournalRow(german ? "Almanach" : "Almanac", in: app)
+            openAlmanacGuide(german ? "Was kostet das nächste Haus?" : "What does the next house cost?", in: app)
+            let picker = app.buttons["house-current-picker"]
+            XCTAssertTrue(picker.waitForExistence(timeout: 10), app.debugDescription)
+            let unlisted = app.staticTexts[german ? "Kein Preis angegeben" : "Price not listed"]
+            revealVisitRow(unlisted, in: app)
+            photographGuidePage("House guide · \(language) · starting house")
+
+            for (house, next, amount) in [(first, middle, german ? "1.200 Moneten" : "1,200 Dough"),
+                                          (middle, last, german ? "6.500 Moneten" : "6,500 Dough")] {
+                revealVisitRow(picker, in: app, towardStart: true)
+                picker.tap()
+                app.buttons[house].tap()
+                let heading = german ? "Als Nächstes: \(next)" : "Up next: \(next)"
+                let nextHouse = app.staticTexts[heading]
+                revealVisitRow(nextHouse, in: app, towardStart: true)
+                let price = app.staticTexts[amount].firstMatch
+                XCTAssertTrue(price.waitForExistence(timeout: 10), app.debugDescription)
+                photographGuidePage("House guide · \(language) · \(next)")
+            }
+
+            revealVisitRow(picker, in: app, towardStart: true)
+            picker.tap()
+            app.buttons[last].tap()
+            let finished = app.staticTexts[german ? "Ein größeres Haus steht nicht im Ratgeber." : "You’re at the largest house in the guide."]
+            revealVisitRow(finished, in: app, towardStart: true)
+            photographGuidePage("House guide · \(language) · largest house owned")
+
+            revealVisitRow(picker, in: app, towardStart: true)
+            picker.tap()
+            app.buttons[middle].tap()
+            let makeGoal = app.buttons["house-make-goal"]
+            revealVisitRow(makeGoal, in: app)
+            makeGoal.tap()
+            let saveButton = app.buttons[german ? "Speichern" : "Save"]
+            XCTAssertTrue(saveButton.waitForExistence(timeout: 10), app.debugDescription)
+            saveButton.tap()
+            let shopping = app.buttons["house-shopping-list"]
+            revealVisitRow(shopping, in: app)
+            shopping.tap()
+            let total = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", german ? "6.500 Moneten" : "6,500 Dough"))
+                .firstMatch
+            revealVisitRow(total, in: app)
+            photographGuidePage("House guide · \(language) · saved shopping list")
+            app.terminate()
+        }
+    }
+
     /// Keeps a picture of a guide page as it stands, for judging the journal's look on a real screen.
     private func photographGuidePage(_ name: String) {
         let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
