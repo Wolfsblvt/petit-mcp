@@ -23,7 +23,7 @@ struct PlayPlanView: View {
     @State private var editingMoment: GoalMoment?
 
     var body: some View {
-        List {
+        GuideRoom(readingColumn: true) {
             if let plan, !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 let matches = plan.findGoals(search, names: gameNames)
                 if matches.isEmpty { Text("No matching goals in this plan. Try fewer words.") }
@@ -38,7 +38,7 @@ struct PlayPlanView: View {
                         }
                         .accessibilityIdentifier("search-matching-bag")
                     } header: {
-                        Text("One bag for \(check.goals.count) matching goals")
+                        GuideHeading("One bag for \(check.goals.count) matching goals", figures: true)
                     } footer: {
                         Text("Each recipe at its saved batch and one item per gift. Your visit stays the same.")
                     }
@@ -49,7 +49,7 @@ struct PlayPlanView: View {
                 if matches.count == 1, let goal = matches.first { questionLink(for: goal) }
                 if open.count == 1, let goal = open.first, scope.role != nil,
                    let step = plan.packingStep(for: goal.id, names: gameNames) {
-                    Section("For this goal alone") {
+                    GuideSection("For this goal alone") {
                         Text(step)
                         GoalBagLink(goal: goal, journal: journal, scope: scope, sample: sample,
                                     countsChanged: { self.plan = $0 })
@@ -61,7 +61,7 @@ struct PlayPlanView: View {
             } else if let plan {
                 let agenda = plan.agenda()
                 if let recent = plan.latestOpenBookmark, let bookmark = recent.bookmark {
-                    Section("Where I left it") {
+                    GuideSection("Where I left it") {
                         Button { editing = recent } label: {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(gameNames.goal(recent)).font(.headline)
@@ -137,7 +137,6 @@ struct PlayPlanView: View {
                 }
             } else if error == nil { ProgressView("Opening play plan…") }
         }
-        .tabletReadingWidth()
         .navigationTitle("Play plan")
         .searchable(text: $search, prompt: "Goal, ingredient, note or bookmark")
         .toolbar {
@@ -205,7 +204,7 @@ struct PlayPlanView: View {
 
     @ViewBuilder private func goalSection(_ title: String, _ goals: [PlayGoal]) -> some View {
         if !goals.isEmpty {
-            Section(title) {
+            GuideSection(title) {
                 ForEach(goals) { goal in
                     Button { editing = goal } label: {
                         GoalSummary(goal: goal, search: search)
@@ -389,11 +388,11 @@ struct PlayPlanFiles: View {
     @State private var message: String?
 
     var body: some View {
-        List {
+        GuideRoom(readingColumn: true) {
             if let message { Text(message).accessibilityIdentifier("plan-file-feedback") }
             if incomingPlan != nil, busy, preview == nil { ProgressView("Checking play plan…") }
             if let portablePreview {
-                Section("Review player import") {
+                GuideSection("Review player import") {
                     Text("Planet \(scope.role?.uid ?? "") · \(scope.role?.server ?? "")")
                     LabeledContent("Exported", value: portablePreview.plan.exportedAt.formatted())
                     Text("Existing records are kept. Only the listed new records will be added to this planet.")
@@ -418,7 +417,7 @@ struct PlayPlanFiles: View {
                     Button("Cancel import") { self.portablePreview = nil }
                 }
             } else if let portableExport {
-                Section("Review partial player export") {
+                GuideSection("Review partial player export") {
                     Text("Planet \(scope.role?.uid ?? "") · \(scope.role?.server ?? "")")
                     ForEach(portableExport.included, id: \.self) { Text($0) }
                     Text("The desktop companion can restore this file into an empty player folder. It holds part of your planet’s records. The lines below stay here or need your attention.")
@@ -430,7 +429,7 @@ struct PlayPlanFiles: View {
                     Button("Cancel export") { self.portableExport = nil }
                 }
             } else if let preview {
-                Section("Review import") {
+                GuideSection("Review import") {
                     LabeledContent("Exported", value: preview.exportedAt.formatted())
                     Text("In the file: " + summary(preview.incoming))
                     Text((destinationTitle == nil ? "On this device: " : "Current plan: ") + summary(preview.current))
@@ -558,7 +557,7 @@ struct PlayPlanFiles: View {
                         }
                         JournalImportButton(title: "Import player records from Files", select: readPortablePlayer)
                     } header: {
-                        Text("Desktop companion transfer")
+                        GuideHeading("Desktop companion transfer")
                     } footer: {
                         Text("Transfer goals with their linked pages and pictures, recipe marks, collection notes, ingredient counts and Neighbor reports. Review the import and keep native backups for your full plan and journal.")
                     }
@@ -587,13 +586,12 @@ struct PlayPlanFiles: View {
                                 showExporter(data, name: "Petit Planet readings", date: .now, type: .readings)
                             } catch { message = String(localized: "Couldn’t export the saved planet readings.") }
                         }
-                    } header: { Text("Moving to a new device?") } footer: {
+                    } header: { GuideHeading("Moving to a new device?") } footer: {
                         Text("Both files contain your planet ID. Readings can include planet and galaxy names, resident names and favor levels, progress, registration and login times, and online status when checked. Keep both private. Use Back up or restore pages in the journal to move its pages and pictures too. On the new device, import readings first, then open the planet and restore its plan.")
                     }
                 }
             }
         }
-        .tabletReadingWidth()
         .disabled(busy)
         .navigationTitle("Transfer play plan")
         .task {
@@ -686,6 +684,7 @@ private struct GoalBagLink: View {
 
 struct PlayGoalEditor: View {
     @Environment(\.gameNames) private var gameNames
+    @Environment(\.dynamicTypeSize) private var textSize
     @State var goal: PlayGoal
     @State private var estimate: String
     @State private var note: String
@@ -815,7 +814,16 @@ struct PlayGoalEditor: View {
     }
 
     @ViewBuilder private var details: some View {
-        TextField("Goal title", text: $goal.title)
+        if textSize.isAccessibilitySize {
+            // One line shows only the first few letters at these sizes, so the field wraps. A title stays one line of text.
+            TextField("Goal title", text: $goal.title, axis: .vertical)
+                .onChange(of: goal.title) { title in
+                    let line = title.split(whereSeparator: \.isNewline).joined(separator: " ")
+                    if line != title { goal.title = line }
+                }
+        } else {
+            TextField("Goal title", text: $goal.title)
+        }
         TextField("Where I left it (optional)", text: $bookmark, axis: .vertical)
             .accessibilityIdentifier("goal-bookmark")
         Stepper("Priority: \(goal.priority) of 5", value: $goal.priority, in: 1...5)

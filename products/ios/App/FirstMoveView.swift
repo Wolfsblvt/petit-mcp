@@ -539,6 +539,9 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     Text("No saved goal fits this visit yet.").font(.subheadline)
                     Button { editing = PlayGoal(title: "") } label: { OrbitHomeAction(title: String(localized: "Add a goal"), prominent: true) }
                         .buttonStyle(.plain)
+                        // The smaller offer steps aside while this one shows, so one button answers to the name.
+                        .accessibilityIdentifier("first-move-add-goal")
+                        .disabled(updating)
                 }
             }
             .listRowBackground(Color.clear)
@@ -555,6 +558,22 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
             }
             .listRowBackground(Color.clear).listRowSeparator(.hidden)
         }
+    }
+
+    /// True while the lead is the one that offers a new goal. The smaller offer below it or in the title bar then
+    /// steps aside. This follows the order of the lead's own cases in `visitLead`; change the two together.
+    private func leadOffersNewGoal(at now: Date, agenda: PlayAgenda?) -> Bool {
+        guard showVisitLead, let saved, draft.minutes != "0", validMinutes(draft.minutes) else { return false }
+        if saved.scope == .personal, let agenda, let shop,
+           saved.plan.watches.contains(where: { $0.evaluate(shop, at: now).reached }),
+           shop.watchLead(at: now, minutes: Int(draft.minutes) ?? saved.plan.minutes,
+                          agenda: agenda, watches: saved.plan.watches, names: gameNames) != nil {
+            return false
+        }
+        if agenda?.selected.first != nil { return false }
+        if sample && saved.plan.goals.isEmpty { return false }
+        let focus = draft.focus ?? saved.plan.collectionFocus ?? .nearestFinish
+        return saved.progress?.unfinished(focus).first == nil
     }
 
     private var moodMenu: some View {
@@ -1312,9 +1331,11 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         .toolbar {
             if showRoomChrome, !inBook, let saved {
                 ToolbarItemGroup(placement: .primaryAction) {
-                    Button("Add goal") { editing = PlayGoal(title: "") }
-                        .accessibilityIdentifier("first-move-add-goal")
-                        .disabled(updating)
+                    if !leadOffersNewGoal(at: now, agenda: currentAgenda) {
+                        Button("Add goal") { editing = PlayGoal(title: "") }
+                            .accessibilityIdentifier("first-move-add-goal")
+                            .disabled(updating)
+                    }
                     if !sample && !inBook {
                         ScreenshotButton(scope: saved.scope, name: saved.readings.first?.planetName, changed: {
                             attempt += 1
@@ -1481,15 +1502,17 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                         planControl()
                         if saved != nil {
                             if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
-                            Button { editing = PlayGoal(title: "") } label: {
-                                Label("Add goal", systemImage: "plus")
-                                    .font(.caption.weight(.semibold))
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .frame(minHeight: 44)
+                            if !leadOffersNewGoal(at: now, agenda: agenda) {
+                                Button { editing = PlayGoal(title: "") } label: {
+                                    Label("Add goal", systemImage: "plus")
+                                        .font(.caption.weight(.semibold))
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .frame(minHeight: 44)
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityIdentifier("first-move-add-goal")
+                                .disabled(updating)
                             }
-                            .buttonStyle(.borderless)
-                            .accessibilityIdentifier("first-move-add-goal")
-                            .disabled(updating)
                         }
                     }
                     .listRowInsets(EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12))

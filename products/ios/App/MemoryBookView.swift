@@ -60,17 +60,21 @@ struct MemoryBookView: View {
                     }
                 }
                 .pickerStyle(.menu)
+                .guideRoomTint()
             }
             if failure {
-                Text("Couldn’t open this journal. Choose another or try again.").padding()
-                Button("Try again") { Task { await load() } }
+                Text("Couldn’t open this journal. Choose another or try again.").padding().guideRoomInk()
+                Button("Try again") { Task { await load() } }.guideRoomTint()
             } else if let scope, loaded == selected {
                 DatedPages(scope: scope, name: selected.map(journalTitle) ?? String(localized: "Personal journal"),
                            moveDestinations: moveDestinations, openScreenshotReview: openScreenshotReview,
                            showRoomChrome: showRoomChrome) { selected = $0.id }
                     .id(scope)
-            } else { ProgressView().accessibilityLabel("Opening journal") }
+            } else { ProgressView().accessibilityLabel("Opening journal").guideRoomTint() }
         }
+        // The ground reaches the edges while the journal opens, not only once its list is there.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .guideRoomGround()
         .navigationTitle("My journal")
         .task(id: selected) { await load() }
         .task(id: planets) { await loadPlanetNames() }
@@ -301,7 +305,8 @@ struct DatedPages: View {
                             Button("Back to journal pages") { readingPageID = nil }
                                 .frame(minHeight: 44)
                                 .padding(.horizontal)
-                            List {
+                                .guideRoomTint()
+                            GuideRoom(readingColumn: true) {
                                 Section {
                                     Button(page.isIdea ? "Edit idea" : "Edit page") { editing = page }
                                     if !page.isIdea && !page.pictures.isEmpty {
@@ -310,12 +315,12 @@ struct DatedPages: View {
                                 }
                                 PageContent(scope: scope, page: page, voice: voice)
                             }
-                            .tabletReadingWidth(onSky: true)
                             .id(page.id)
                         }
                     } else {
                         Text("Choose a page to read it here.")
                             .foregroundStyle(.secondary)
+                            .guideRoomInk()
                             .padding()
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
@@ -324,6 +329,9 @@ struct DatedPages: View {
                 pageList
             }
         }
+        .guideRoomGround()
+        // With the room look switched off, the reading column stays clear on the sky as it was.
+        .environment(\.pageOnSky, true)
     }
 
     /// Keep the page list apart from the sheets and dialogs in body.
@@ -339,7 +347,7 @@ struct DatedPages: View {
         let ideas = pages.filter { $0.isIdea && matchesPlace($0) && $0.matches(terms: terms, voice: voice) }
         let visibleDrafts = draftsForPlace
         let searchingPages = !gallery && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        List {
+        GuideRoom(readingColumn: true) {
             if searchingPages && !failure && !pages.isEmpty {
                 if matches.isEmpty && ideas.isEmpty { noMatchingPages }
                 ForEach(matches) { page in
@@ -401,7 +409,7 @@ struct DatedPages: View {
                 if let placeNotice { Text(placeNotice).font(.footnote) }
             }
             if !visibleDrafts.isEmpty {
-                Section("Unfinished · Only on this device") {
+                GuideSection("Unfinished · Only on this device") {
                     ForEach(visibleDrafts) { draft in
                         VStack(alignment: .leading, spacing: 6) {
                             Text([draft.title, draft.playerText, draft.agentNote].first { !$0.isEmpty }
@@ -420,10 +428,10 @@ struct DatedPages: View {
                 }
             }
             if !failure && !gallery && !ideas.isEmpty {
-                Section("Ideas") {
+                GuideSection("Ideas") {
                     ForEach(ideas) { page in
-                        Button { openPage(page) } label: { IdeaPageLabel(page: page).foregroundStyle(Color.primary) }
-                            .listRowBackground(readingPageID == page.id ? Color.accentColor.opacity(0.18) : nil)
+                        Button { openPage(page) } label: { IdeaPageLabel(page: page).guideRoomInk() }
+                            .guideRoomRow(chosen: readingPageID == page.id)
                             .accessibilityAddTraits(readingPageID == page.id ? .isSelected : [])
                             .accessibilityIdentifier("journal-idea-row")
                     }
@@ -442,9 +450,9 @@ struct DatedPages: View {
                     ForEach(matches) { page in
                         if isTablet {
                             Button { openPage(page) } label: {
-                                pageSummary(page).foregroundStyle(Color.primary)
+                                pageSummary(page).guideRoomInk()
                             }
-                            .listRowBackground(readingPageID == page.id ? Color.accentColor.opacity(0.18) : nil)
+                            .guideRoomRow(chosen: readingPageID == page.id)
                             .accessibilityAddTraits(readingPageID == page.id ? .isSelected : [])
                             .accessibilityIdentifier("journal-page-row")
                         } else {
@@ -459,7 +467,7 @@ struct DatedPages: View {
                     }
                 }
             }
-            Section("Keep or share") {
+            GuideSection("Keep or share") {
                 NavigationLink("Back up or restore pages") {
                     MemoryTransferView(scope: scope, name: name)
                 }
@@ -476,7 +484,6 @@ struct DatedPages: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .tabletReadingWidth(onSky: true)
     }
 
     private func openPage(_ page: MemoryPage) {
@@ -818,7 +825,7 @@ private struct PictureGallery: View {
     }
 
     var body: some View {
-        List {
+        GuideRoom {
             if incoming == nil {
                 Section {
                     if let reviewed {
@@ -826,7 +833,7 @@ private struct PictureGallery: View {
                         Text("\(reviewed.filter { !$0.allowsRecall }.count) private pages included")
                         Button("Export this book to Files") { export(reviewed) }.disabled(reviewed.isEmpty)
                     }
-                } header: { Text(name) } footer: {
+                } header: { GuideHeading(name) } footer: {
                     Text("The backup includes both voices and original pictures with their metadata. Before deleting the app, save the backup to a private location outside the app’s folder.")
                 }
                 .disabled(transfer != nil)
@@ -873,7 +880,7 @@ private struct PictureGallery: View {
                     Button("Add new pages to this book") { restore(preview) }.disabled(preview.additions.isEmpty)
                     if incoming == nil { Button("Cancel preview") { self.preview = nil } }
                 }
-            } header: { Text("Restore into \(name)") } footer: {
+            } header: { GuideHeading("Restore into \(name)", figures: true) } footer: {
                 if incoming == nil || preview != nil {
                     Text("Only missing pages are added. A backup may bring back pages you deleted. Check the list before restoring.")
                 }
@@ -1154,7 +1161,7 @@ private struct JournalPlanetView: View {
     @AppStorage(WidgetLandmarkChoice.key) private var widgetChoice = Data()
 
     var body: some View {
-        List {
+        GuideRoom {
             if let landmarks, !landmarks.isEmpty {
                 Section {
                     globe(landmarks)
@@ -1171,7 +1178,7 @@ private struct JournalPlanetView: View {
                 } footer: {
                     Text("An illustration of places from your journal. Tap a landmark to revisit it.")
                 }
-                Section("Landmarks") {
+                GuideSection("Landmarks") {
                     ForEach(landmarks) { landmark in
                         Button {
                             selected = landmark
@@ -1233,7 +1240,7 @@ private struct JournalPlanetView: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
         } header: {
-            Text("Home Screen widget")
+            GuideHeading("Home Screen widget")
         } footer: {
             Text("The Home Screen shows a globe. Add My little planet from the widget gallery.")
         }
@@ -1373,7 +1380,7 @@ struct JournalKeepsakeView: View {
     }
 
     var body: some View {
-        List {
+        GuideRoom {
             if let reviewed {
                 let selectedIDs = Set(draft.order)
                 let eligible = MemoryBook.albumPages(from: reviewed, includePrivate: draft.includePrivate, within: dates)
@@ -1381,7 +1388,7 @@ struct JournalKeepsakeView: View {
                 let byID = Dictionary(uniqueKeysWithValues: eligible.map { ($0.id, $0) })
                 let included = draft.order.filter { !draft.omitted.contains($0) }.compactMap { byID[$0] }
                 let excluded = draft.order.filter { draft.omitted.contains($0) }.compactMap { byID[$0] }
-                Section("Cover") {
+                GuideSection("Cover") {
                     TextField("Title", text: $draft.title, prompt: Text("Dear Little Planet"))
                         .accessibilityIdentifier("keepsake-title")
                     Picker("Voices", selection: $draft.voice) {
@@ -1431,7 +1438,7 @@ struct JournalKeepsakeView: View {
                     Text("Expand a page to see its words and pictures. Tap Edit to reorder or remove pages.")
                 }
                 if !excluded.isEmpty {
-                    Section("Left out") {
+                    GuideSection("Left out") {
                         ForEach(excluded) { page in
                             Button {
                                 draft.omitted.remove(page.id)
@@ -2512,7 +2519,7 @@ private struct PageGoalLinks: View {
     var body: some View {
         Group {
             if !goals.isEmpty {
-                Section("Play goals for this page") {
+                GuideSection("Play goals for this page") {
                     ForEach(goals) { match in
                         NavigationLink(gameNames.goal(match.goal)) {
                             PlayPlanView(journal: .device, scope: match.scope, requestedGoalID: match.goal.id)
@@ -2578,7 +2585,7 @@ struct ReviewMemoryPage: View {
 
     var body: some View {
         let page = currentPage
-        Form {
+        GuideRoom(readingColumn: true) {
             PageContent(scope: scope, page: page, voice: .all, removals: $removals)
             if !page.isIdea {
                 DailyTaskReviewButton(scope: scope, page: page).disabled(hasChanges)
@@ -2625,7 +2632,7 @@ struct ReviewMemoryPage: View {
                 PageGoalLinks(scope: scope, pageID: page.id).disabled(hasChanges)
             }
             if page.isIdea {
-                Section("How it turned out") {
+                GuideSection("How it turned out") {
                     Button(page.idea == .done ? "Reopen idea" : "Mark idea done") {
                         setIdeaDone(page, done: page.idea != .done)
                     }
@@ -2634,7 +2641,7 @@ struct ReviewMemoryPage: View {
                         .disabled(hasChanges)
                 }
             }
-            Section(page.isIdea ? "The idea" : "The moment") {
+            GuideSection(page.isIdea ? "The idea" : "The moment") {
                 TextField("Place (optional)", text: $place)
                     .accessibilityIdentifier("journal-page-place")
                 if !page.isIdea && !place.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !page.pictures.isEmpty {
@@ -2679,7 +2686,7 @@ struct ReviewMemoryPage: View {
                 TextField("My correction", text: $correction, axis: .vertical)
                 Toggle("Just for you", isOn: $privatePage)
                 if wouldBeEmpty { Text("Add your words to keep a text page, or delete the entire page below.") }
-            } header: { Text("Correct the record") } footer: {
+            } header: { GuideHeading("Correct the record") } footer: {
                 Text("The original words stay on the page. Start a fresh chat after making a page private. Previous replies and copies may still contain it.")
             }
             Section {
@@ -2711,7 +2718,6 @@ struct ReviewMemoryPage: View {
             if failure { Text("Couldn’t change this page. Reopen it to check for newer changes.") }
             Button("Delete page", role: .destructive) { deleting = true }
         }
-        .tabletReadingWidth()
         .goalMomentOffer($goalMoment, in: scope)
         .navigationTitle(page.isIdea ? "Journal idea" : "Journal page")
         .toolbar {
@@ -2950,9 +2956,9 @@ private struct SendJournalPage: View {
     }
 
     var body: some View {
-        Form {
+        GuideRoom {
             destination
-            Section("This copy") {
+            GuideSection("This copy") {
                 if let label = page.ideaLabel {
                     Text(label)
                     if let place = page.place { LabeledContent("Place", value: place) }
@@ -3033,7 +3039,7 @@ private struct SendJournalPage: View {
                 Text("Personal journal")
             }
         } header: {
-            Text("Destination")
+            GuideHeading("Destination")
         } footer: {
             if workspace?.id != nil {
                 Text("The workspace ID shows whose sign-in receives this copy. To use another, disconnect under Connection first.")
@@ -3127,7 +3133,7 @@ private struct IdeaFurnitureView: View {
     }
 
     var body: some View {
-        Form {
+        GuideRoom {
             TextField("The look you want", text: $words, axis: .vertical)
             Picker("For", selection: $room) {
                 Text("Garden").tag(false)
@@ -3288,7 +3294,7 @@ private struct PictureReunion: View {
     private var isTablet: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
     var body: some View {
-        List {
+        GuideRoom {
             if let story {
                 if story.pictures.count > 1 { storyStep(story) }
             } else if page.pictures.count > 1 {
@@ -3334,9 +3340,9 @@ private struct PictureReunion: View {
                 viewOf(page, first)
             }
             if let story, let openIdea, !story.ideas.isEmpty {
-                Section("Ideas for this place") {
+                GuideSection("Ideas for this place") {
                     ForEach(story.ideas) { idea in
-                        Button { openIdea(idea) } label: { IdeaPageLabel(page: idea).foregroundStyle(Color.primary) }
+                        Button { openIdea(idea) } label: { IdeaPageLabel(page: idea).guideRoomInk() }
                             .accessibilityIdentifier("place-idea-row")
                     }
                 }
@@ -3371,7 +3377,7 @@ private struct PictureReunion: View {
                         Button(asking ? "Looking…" : "Ask Sprout on this device") { ask() }
                             .disabled(question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         if let answer { Text(answer).textSelection(.enabled) }
-                    } header: { Text("Apple Intelligence") } footer: {
+                    } header: { GuideHeading("Apple Intelligence") } footer: {
                         Text("Uses these pictures and the saved words on their pages. The answer is an interpretation.")
                     }
                 }

@@ -30,10 +30,10 @@ struct TravelingPostcardView: View {
     }
 
     var body: some View {
-        Form {
+        GuideRoom {
             JournalImportButton(title: "Open a postcard from Files", select: open, fileKind: .postcard)
             if let received {
-                Section("The postcard that reached you") {
+                GuideSection("The postcard that reached you") {
                     if let image = UIImage(data: received.front.picture) {
                         postcardSide(image, caption: received.front.caption, heading: "First picture")
                     }
@@ -42,7 +42,7 @@ struct TravelingPostcardView: View {
                     }
                 }
             }
-            Section(received == nil ? "Your picture" : "Your picture reply") {
+            GuideSection(received == nil ? "Your picture" : "Your picture reply") {
                 PhotosPicker(received == nil ? "Choose a picture" : "Choose a reply picture", selection: $selectedPhoto, matching: .images)
                 if selectedPhoto != nil {
                     Button("Clear picture choice") {

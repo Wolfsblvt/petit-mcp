@@ -109,8 +109,8 @@ struct PriceNoticeView: View {
     @State private var failure: String? = nil
 
     var body: some View {
-        List {
-            Section("Price found") {
+        GuideRoom {
+            GuideSection("Price found") {
                 Text(crop + " [\(notice.itemID)]").font(.headline)
                 Text("\(notice.price) Dough per unit").font(.title3.weight(.semibold))
                 Text("Observed \(notice.observedAt, format: .dateTime)")
@@ -123,7 +123,7 @@ struct PriceNoticeView: View {
                 }
             }
             if let watch {
-                Section("Your target") {
+                GuideSection("Your target") {
                     Text("\(watch.minimum) Dough per unit")
                     if let reading {
                         Text("Latest shop display \(reading.observedAt, format: .dateTime)")

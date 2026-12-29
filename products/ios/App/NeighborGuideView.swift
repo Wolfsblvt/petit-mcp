@@ -169,7 +169,7 @@ struct NeighborGuideView: View {
         if UIDevice.current.userInterfaceIdiom == .pad {
             let selected = selection?.neighbor.id == neighbor.id
             Button(title) { selection = choice }
-                .listRowBackground(selected ? GuidePagePalette.mark : GuidePagePalette.slip)
+                .listRowBackground(selected ? GuidePagePalette.chosen : GuidePagePalette.slip)
                 .accessibilityAddTraits(selected ? .isSelected : [])
         } else {
             NavigationLink(title) { giftDetail(choice) }

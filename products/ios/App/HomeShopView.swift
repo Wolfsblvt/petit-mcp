@@ -158,9 +158,9 @@ private struct ShopShelvesView: View {
     @State private var query = ""
 
     var body: some View {
-        List {
+        GuideRoom {
             ForEach(reading.shelfChanges(since: nil, names: gameNames)) { shelf in
-                Section(shelf.id) {
+                GuideSection(shelf.id) {
                     if let date = shelf.observedAt {
                         LabeledContent("Latest display", value: date.formatted())
                         if let end = shelf.endsAt { LabeledContent("Shelf refresh", value: end.formatted()) }
@@ -187,7 +187,7 @@ private struct ShopShelvesView: View {
                     }
                 }
             }
-            Section("Seed board") {
+            GuideSection("Seed board") {
                 if let board = reading.seedBoard {
                     if let id = board.filterItemID { LabeledContent("Requested item filter", value: id) }
                     TextField("Seed name or item ID", text: $query)
@@ -245,9 +245,9 @@ struct HomeShopView: View {
     }
 
     var body: some View {
-        List {
+        GuideRoom {
             if let reminderEnd, !loadingDisplay {
-                Section("Your price reminder") {
+                GuideSection("Your price reminder") {
                     TimelineView(.explicit([Date.now, reminderEnd].sorted())) { context in
                         if context.date < reminderEnd {
                             Text("Saved period ends \(reminderEnd, format: .dateTime)")
@@ -266,7 +266,7 @@ struct HomeShopView: View {
             }
             if let reading = reading ?? sample {
                 let boardOnly = reading.boardOnlyCrops
-                Section(sample == nil ? "Starmigo home shop" : "Sample shop · synthetic bids") {
+                GuideSection(sample == nil ? "Starmigo home shop" : "Sample shop · synthetic bids") {
                     NavigationLink("Compare my harvest") {
                         HarvestView(reading: reading, sample: sample != nil, goals: sample == nil ? .device : practice) {
                             self.reading = $0
@@ -327,7 +327,7 @@ struct HomeShopView: View {
                     ShopPeriodReminderView(reading: reading)
                         .id(reading.observedAt)
                 }
-                Section("Crop bids") {
+                GuideSection("Crop bids") {
                     if reading.bids.isEmpty { Text("No crops were listed at home.") }
                     if !reading.bids.isEmpty || !boardOnly.isEmpty {
                         TextField("Units of one crop (optional)", text: $quantity)
@@ -354,7 +354,7 @@ struct HomeShopView: View {
                     }
                 }
                 if !boardOnly.isEmpty {
-                    Section("On the board only") {
+                    GuideSection("On the board only") {
                         ForEach(boardOnly, id: \.itemID) { crop in
                             VStack(alignment: .leading) {
                                 Text(gameNames.bid(crop))
@@ -518,7 +518,7 @@ private struct HomeBidAssessmentView: View {
     }
 
     var body: some View {
-        List {
+        GuideRoom {
             Section {
                 LabeledContent("Observed", value: reading.observedAt.formatted())
                 TimelineView(.explicit(([Date.now, reading.observedAt] + [reading.endsAt].compactMap { $0 }).sorted())) { clock in
@@ -596,7 +596,7 @@ private struct HomePriceHistoryView: View {
         let crops = reading.historicalCrops
         let grade = selected.isEmpty ? crops.first?.itemID ?? "" : selected
         let points = reading.priceHistory(itemID: grade)
-        List {
+        GuideRoom {
             if crops.isEmpty {
                 Text("No home bids with a grade ID were saved.")
             } else {
@@ -610,7 +610,7 @@ private struct HomePriceHistoryView: View {
                 } footer: {
                     Text(sample ? "Synthetic home bids." : "These readings belong to this device. Starmigo supplies no planet ID. Changes between visits are unknown.")
                 }
-                Section("Across saved displays") {
+                GuideSection("Across saved displays") {
                     Text(CropPricePoint.summary(points))
                     if points.last?.id != reading.observedAt {
                         Text("Your selected display is older. Price watches still check that display.").font(.footnote)
@@ -621,7 +621,7 @@ private struct HomePriceHistoryView: View {
                         }
                     }
                 }
-                Section("Newest first") {
+                GuideSection("Newest first") {
                     ForEach(points.reversed()) { point in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(point.price).font(.headline)
@@ -661,7 +661,7 @@ struct PriceWatchesView: View {
         let saved = targets.first { $0.itemID == selected }
         let draft = Int(minimum).flatMap { reading?.priceWatch(itemID: selected, minimum: $0) }
         let preview = draft?.minimum == saved?.minimum ? nil : draft
-        List {
+        GuideRoom {
             Section {
                 if let reading, !crops.isEmpty {
                     Picker("Crop grade", selection: $selected) {
@@ -695,7 +695,7 @@ struct PriceWatchesView: View {
             }
             if let reading, preview != nil || !targets.isEmpty {
                 let boundaries = [Date.now] + reading.priceChanges()
-                Section("Selected display") {
+                GuideSection("Selected display") {
                     Text("Shop observed \(reading.observedAt, format: .dateTime)")
                     if let board = reading.board { Text("Board observed \(board.observedAt, format: .dateTime)") }
                     else { Text("Home bids only. No buyer board saved with this display.") }
@@ -716,7 +716,7 @@ struct PriceWatchesView: View {
                     Text("Confirm the bid in game before travelling.").font(.footnote)
                 }
             } else if reading == nil {
-                Section("Your targets") {
+                GuideSection("Your targets") {
                     if targets.isEmpty && !busy && failure == nil { Text("No price watches saved on this device.") }
                     ForEach(targets) { watch in targetRow(watch, advice: nil) }
                 }

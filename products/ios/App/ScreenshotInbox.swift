@@ -419,7 +419,7 @@ struct ScreenshotInbox: View {
     #endif
 
     private var batch: some View {
-        List {
+        GuideRoom(plain: !inBook) {
             Section {
                 if processing {
                     if items.count == total {
@@ -467,7 +467,7 @@ struct ScreenshotInbox: View {
                 if let momentReceipt { Text(momentReceipt).font(.footnote) }
                 Text("Open a picture to check details or undo. Find drafts in this journal under Unfinished.")
                     .font(.footnote).foregroundStyle(.secondary)
-            } header: { Text(name) }
+            } header: { GuideHeading(name) }
             ForEach(items.indices, id: \.self) { i in
                 if !reviewOnly || items[i].saved == nil || items[i].problem != nil || items[i].applied != nil ||
                     !items[i].repeatedStacks.isEmpty || !items[i].slots.isEmpty {

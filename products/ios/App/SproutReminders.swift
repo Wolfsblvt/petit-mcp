@@ -95,7 +95,7 @@ struct AskSproutRemindersView: View {
     @State private var asking = false
 
     var body: some View {
-        Form {
+        GuideRoom {
             Section {
                 TextField("Ask about a reminder", text: $draft, axis: .vertical)
                 Button("Ask Sprout", action: ask).disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -108,7 +108,7 @@ struct AskSproutRemindersView: View {
             }
             .disabled(asking)
             if let reply {
-                Section("Sprout") {
+                GuideSection("Sprout") {
                     Text(reply)
                     if reminders.notificationsOff { ReminderSettingsLink() }
                 }

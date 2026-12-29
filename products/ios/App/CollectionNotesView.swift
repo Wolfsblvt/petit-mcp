@@ -108,7 +108,7 @@ struct CollectionNotesView: View {
     }
 
     var body: some View {
-        List {
+        GuideRoom(plain: chooseDiscovery != nil) {
             Section {
                 Button("Add entry") { editor = Draft(existing: nil) }
                 Button("Add several names") { addingPage = true }
@@ -140,7 +140,7 @@ struct CollectionNotesView: View {
                 ForEach(CollectionNote.State.allCases, id: \.self) { state in
                     let group = shown.filter { $0.state == state }
                     if !group.isEmpty {
-                        Section("\(state.rawValue.capitalized) · \(group.count)") {
+                        GuideSection("\(state.rawValue.capitalized) · \(group.count)", figures: true) {
                             ForEach(group) { entry in
                                 Button {
                                     if let chooseDiscovery, entry.state == .discovered {

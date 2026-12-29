@@ -17,7 +17,7 @@ struct GreetingCardView: View {
     @State private var picture: JournalShareImage?
 
     var body: some View {
-        Form {
+        GuideRoom {
             Section {
                 TextField("Your message", text: $words.message, axis: .vertical)
                     .lineLimit(3...8)
