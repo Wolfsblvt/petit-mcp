@@ -19,6 +19,8 @@ DESCRIPTION = (
     "Check unchecked_plans and the sources. Ingredient lines are leads, and a liked trait alone is a clue. "
     "dish_options name the best few entries in dishes, and find_dishes_from_my_bag lists the rest. "
     "Never recommend throwing anything away. Nothing is saved or spent. "
+    "Also for the rarest or most valuable thing they have: compare normal_unit_price. Only creatures have a listed rarity, "
+    "so call anything else valuable instead of rare. "
     "For more room, more_room lists what each larger house adds to Storage. "
     "Examples: Mein Beutel ist voll, was kann ich verkaufen? ¿Qué me sobra en la mochila?"
 )
@@ -330,6 +332,10 @@ async def review(planet: PlanetRole | None, records: list, goals: list, states: 
                  "quantity": row["quantity"], "spare": spare.get(key)}
         if (row["observed_at"], row.get("source")) != usual:
             stack.update(observed_at=row["observed_at"], source=row.get("source"))
+        if price := starting.normal_unit_price(item):
+            stack["normal_unit_price"] = price
+        if key.startswith("critter."):
+            stack["rarity"] = ingredient_groups.creature_rarity(item)
         if reasons[key]:
             stack["keep_for"] = reasons[key]
         if key in uncertain:
@@ -358,8 +364,7 @@ async def review(planet: PlanetRole | None, records: list, goals: list, states: 
                     shown.setdefault(dish["recipe_id"], dish)
                 if len(options) > len(best):
                     stack["more_dishes"] = len(options) - len(best)
-            if price := starting.normal_unit_price(item):
-                stack["normal_unit_price"] = price
+            if price:
                 stack["dough_for_spare"] = spare[key] * price
         stacks.append(stack)
     partial = bool(bag.unchecked or any(source["status"] != "ok" for source in sources))

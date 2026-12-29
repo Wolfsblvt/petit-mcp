@@ -6,8 +6,9 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from petit_mcp import server
+from petit_mcp import server, spare
 from petit_mcp.community import CommunityJournal, READ
+from petit_mcp.ingredients import PlanetRole
 from petit_mcp.visits import GiftReports
 import test_community
 from test_personal_answers import call
@@ -114,6 +115,21 @@ class PlayerQuestions(unittest.IsolatedAsyncioTestCase):
         self.requests.clear()
         await call(BAG, {"language": "de"})
         self.assertEqual(requests, self.requests)
+
+    async def test_every_stack_keeps_its_price_and_only_creatures_have_a_rarity(self):
+        role = PlanetRole(**ROLE)
+        records = [{"item_id": key, "quantity": 1, "observed_at": STAMP, "source": "player_report"}
+                   for key in ("crop.1", "critter.7", "critter.8")]
+        creatures = [{"id": "critter.7", "kind": "critter", "name": "Moonfish", "rarity": {"value": 3}, "sellPrice": {"value": 90}},
+                     {"id": "critter.8", "kind": "critter", "name": "Minnow", "rarity": {"value": None}}]
+        gifted = GiftReports({"crop.1": datetime(2025, 1, 3, tzinfo=UTC)})
+        with patch.dict(TABLES, {"/critter": creatures}):
+            answer = await spare.review(role, records, [], {}, {}, gifted, "eng", None, None)
+        berry, moonfish, minnow = answer["stacks"]
+        self.assertIn("recount_before_use", berry)
+        self.assertEqual((berry["normal_unit_price"], "rarity" in berry, "dough_for_spare" in berry), (6, False, False))
+        self.assertEqual((moonfish["normal_unit_price"], moonfish["rarity"]), (90, "rare"))
+        self.assertEqual(minnow["rarity"], "none listed")
 
     async def test_a_full_bag_with_many_recipes_fits_in_one_reply(self):
         def named(kind, number, **more):

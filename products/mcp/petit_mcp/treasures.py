@@ -10,7 +10,8 @@ DESCRIPTION = (
     "pages first, then in stories they kept, creatures they wrote about and goals they finished. A Neighbor's level or "
     "a profile number is only a reading. Omit planet for the only known planet. "
     "Offer the first treasure with its why, quote player_words as theirs, and let the player decide what is most special. "
-    "Private pages stay out. With nothing saved, ask what they love there and add nothing yourself."
+    "Private pages stay out. With nothing saved, ask what they love there and add nothing yourself. "
+    "The rarest or most valuable thing in their bag is a question for review_bag_space."
 )
 SHOWN = 5
 WORDS = 240
@@ -86,10 +87,14 @@ def readings(roster: dict) -> list[dict]:
              "observed_at": roster["observed_at"], "source": roster.get("source")}]
 
 
-def answer(planet, journals: list[tuple[str, list[dict]]], goals: list[dict], creatures: list[dict], roster: dict) -> dict:
+def answer(planet, journals: list[tuple[str, list[dict]]], goals: list[dict], creatures: list[dict], roster: dict,
+           counts: list[dict]) -> dict:
     treasures, dated = find(journals, goals, creatures), readings(roster)
     result = {"status": "remembered" if treasures else "readings_only" if dated else "nothing_saved",
               "role": planet.model_dump() if planet else None, "treasures": treasures, "readings": dated, "coverage": COVERAGE}
+    if counts:
+        result["bag"] = {"counted_items": len(counts), "last_counted_at": max(row["observed_at"] for row in counts),
+                         "note": "Counts are saved but not judged here. review_bag_space lists each item with its price."}
     if not treasures:
         result["action"] = ("Nothing the player wrote is saved for this planet. Ask what they love there or would show a friend "
                             "first. Offer to keep the answer with remember_journal_page.")

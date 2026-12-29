@@ -1,5 +1,6 @@
 """Check recommendations against the facts available for this play session."""
 
+from collections import OrderedDict
 from datetime import UTC, datetime, timedelta
 import json
 from pathlib import Path
@@ -805,7 +806,8 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
             asked.append((path, params))
             return {"status": "ok", "data": {"sections": [{"rows": rows}]}} if path == "/datasets/crop-grades" else {"status": "source_unavailable"}
 
-        with patch("petit_mcp.catalogue._read_public_reference", public):
+        # Another test may have kept the real table in memory.
+        with patch("petit_mcp.catalogue._responses", OrderedDict()), patch("petit_mcp.catalogue._read_public_reference", public):
             history = await server.crop_price_history_and_times("Testpflanze")
             self.assertEqual((history["query"], history["item_id"], history["timeline"][0]["unit_bid"]), ("Test crop", "14", 10))
             buyers = await server.crop_buyers_and_weeks("Testpflanzen", 3)

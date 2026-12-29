@@ -111,6 +111,14 @@ class SpecialThings(JournalFixture):
         self.assertIn("Which corner", visit["ask"])
         self.assertEqual(visit["gift"]["status"], "check_counts")
 
+    async def test_a_counted_bag_is_named_without_being_judged(self):
+        self.assertNotIn("bag", await call(SPECIAL, {"planet": ROLE}))
+        self.count({"forage.3": 5, "forage.5": 1})
+        answer = await call(SPECIAL, {})
+        self.assertEqual((answer["status"], answer["bag"]["counted_items"]), ("nothing_saved", 2))
+        self.assertTrue(answer["bag"]["last_counted_at"].startswith("2025-01-02"))
+        self.assertIn("review_bag_space", answer["bag"]["note"])
+
     async def test_a_later_reading_from_a_wrong_clock_is_not_used(self):
         later = (datetime.now(UTC) + timedelta(days=1)).isoformat()
         self.book.remember({"role": ROLE, "source": "fixture", "observed_at": later, "facts": {"neighbors": {
