@@ -5,6 +5,7 @@ import asyncio
 from datetime import date, datetime, timedelta
 import logging
 import os
+import re
 import time
 from pathlib import Path
 from typing import get_args
@@ -306,7 +307,7 @@ def plot_lines(plan: dict) -> list[str]:
         if variants:
             lines.append("   " + ", ".join(variants))
     elif crop.get("choices"):
-        lines.append("   Choose a base crop: " + ", ".join(plain(c) for c in crop["choices"] if c))
+        lines.append(f"   {plain(name)} is not in the public crop list. Crops: " + ", ".join(plain(c) for c in crop["choices"] if c))
     elif crop:
         lines.append("   Seed details unavailable.")
     if milestone := plan["next_listed_skill_level"]:
@@ -976,6 +977,11 @@ def show_shortages(slots: list[dict]) -> None:
             print("   " + plain(swap["instruction"]))
 
 
+def show_grade_checks(dish: dict) -> None:
+    for check in dish.get("check_grades_for", []):
+        print(f"     {plain(check['ingredient'] or 'Ingredient')} grade: {plain(str(check['grade']))}")
+
+
 def show_stops(guide: dict, recipes_by_slug: dict[str, str | None] | None = None) -> None:
     """Show one shared amount for interchangeable ingredients at each potential stop."""
     print("Gathering stops | Miracle Parade")
@@ -1517,7 +1523,7 @@ def collect_list(role: dict) -> bool:
         return False
     print("Enter one name per line. Leave a blank line to review.")
     names = []
-    while name := input().strip():
+    while name := input("Name: ").strip():
         names.append(name)
     if not names:
         return False
@@ -1885,8 +1891,7 @@ def show_dishes(page: dict, *, discoveries: bool = False) -> None:
         for check in dish.get("recount_before_cooking", []):
             print("     " + plain(check["action"]))
         show_shortages(dish.get("slots", []))
-        for check in dish.get("check_grades_for", []):
-            print(f"     {plain(check['ingredient'] or 'Ingredient')} grade: {plain(str(check['grade']))}")
+        show_grade_checks(dish)
     print("Enter a dish number for batch sizes, missing ingredients and count dates.")
     print("Use 'want 1' to save the first dish as wanted or 'found 1' if you discovered it.")
     if page["next_offset"] is not None:
@@ -2131,11 +2136,90 @@ async def show_saved_uses(ingredient: str) -> list[dict]:
     return list(goals.values())
 
 
-def session_kitchen(args: argparse.Namespace) -> bool:
+def said_ingredients(text: str) -> list[dict]:
+    """Read 'apple 4, egg 3', '4 apples 3 eggs' or names without an amount."""
+    said = []
+    for entry in re.split(r",|\band\b", text):
+        entry = entry.strip()
+        if entry[:1].isdigit():
+            pairs = [(name, number) for number, name in re.findall(r"(\d+)\s*x?\s+([^\d]+)", entry)]
+        else:
+            pairs = re.findall(r"([^\d]+?)(?:\s+(\d+)|$)", entry)
+        said += [{"name": name.strip(), "quantity": int(number) if number else None} for name, number in pairs if name.strip()]
+    return said
+
+
+SAID_STOCK = {"covered_by_recorded_counts": "You have enough for one", "check_ingredient_grades": "Enough, if the grade is right",
+              "check_recent_gifts": "Recount after your gift",
+              "check_spoken_ingredients": "Could work, check amounts or kinds",
+              "check_unrecorded_counts": "Depends on how many you have", "need_more_ingredients": "Not everything yet",
+              "incomplete_recipe": "Recipe not fully listed", "recipe_unavailable": "Recipe unavailable"}
+
+
+def show_spoken_checks(slots: list[dict]) -> None:
+    """Name each ingredient that only fits if the player's amount or kind is right."""
+    for slot in slots:
+        for item in slot.get("use_spoken", []):
+            if item["check"]:
+                print(f"     Needs {item['quantity']} × {plain(slot['ingredient'] or 'ingredient')}. "
+                      f"Check the amount and kind of your {plain(item['name'])}.")
+
+
+def said_kitchen(query: str, role: dict | None = None) -> None:
+    """What can I cook with this? The amounts answer this question only and are never saved."""
+    offset = 0
+    while query:
+        said = said_ingredients(query)
+        try:
+            page = asyncio.run(validate_call(find_dishes_from_my_bag)(
+                said_counts=said, only_said_counts=True, offset=offset,
+                **({"uid": role["uid"], "server": role["server"]} if role else {})))
+        except ValueError:
+            page = {"status": "needs_bag_counts"}
+        unknown = (page.get("said_counts") or {}).get("unresolved", []) if isinstance(page.get("said_counts"), dict) else []
+        for row in unknown:
+            if amounts := row.get("quantities"):
+                names = [said for said, item in page["said_counts"].get("matched", {}).items() if item["id"] == row.get("item_id")]
+                print(f"{plain(', '.join(names) or row.get('name') or 'One item')}: you gave {' and '.join(map(str, amounts))}. Type it once with one amount.")
+                continue
+            close = [plain(item["name"]) for item in row.get("candidates", []) if item.get("name")]
+            print(f"{plain(row['name'])}: not an item in the public list." + (" Did you mean " + ", ".join(close) + "?" if close else ""))
+        dishes = page.get("dishes") or []
+        if page["status"] not in {"ok", "needs_bag_counts"}:
+            print("Couldn’t open Miracle Parade’s recipes. Try again later.")
+        elif dishes:
+            print("Miracle Parade | Each dish uses what you typed on its own. Check your unlocks in game.")
+            if page.get("role") and any(row["quantity"] is None for row in said):
+                print("Where you gave no amount, the count saved for your planet is used if there is one.")
+        elif not unknown:
+            print("No dish found for that. Give ingredients with their amounts.")
+        for dish in dishes:
+            print(f"  {plain(dish['name'] or dish['recipe_id'])} | Chef {dish['chef_level'] or '?'} | "
+                  f"{plain(dish['cookware'] or 'Cookware unknown')} | {SAID_STOCK.get(dish['stock_status'], 'Check your stock')}")
+            for check in dish.get("recount_before_cooking", []):
+                print("     " + plain(check["action"]))
+            show_shortages(dish.get("slots", []))
+            show_spoken_checks(dish.get("slots", []))
+            show_grade_checks(dish)
+        more = page.get("next_offset")
+        entered = input("Type " + ("'next' for more dishes, " if more is not None else "") + "a new list of ingredients, or Enter to go back: ").strip()
+        if entered.lower() == "next" and more is not None:
+            offset = more
+        else:
+            query, offset = entered, 0
+
+
+def session_kitchen(args: argparse.Namespace, query: str = "") -> bool:
     """Replan the same visit after a count or packing choice changes."""
     roles = matching_roles(args)
-    if len(roles) != 1:
-        print("Choose one saved planet to open its kitchen.")
+    if query or len(roles) != 1:
+        if not query:
+            print("Choose one saved planet when you open the plan to keep counts." if roles else
+                  "No planet is saved here yet, so nothing you type in this kitchen is kept.")
+            query = input("What do you have? Try 'apple 4, egg 3', or press Enter to go back: ").strip()
+        # A planet named at the start stays the one in question, even before anything is saved for it.
+        chosen = {"uid": args.uid, "server": args.server} if args.uid and args.server else None
+        said_kitchen(query, roles[0] if len(roles) == 1 else chosen)
         return False
     role = roles[0]
     print(f"Kitchen | UID {plain(role['uid'])} | server {plain(role['server'])}")
@@ -2439,6 +2523,13 @@ def session_seeds(args: argparse.Namespace, query: str, sale: dict | None) -> No
 
 def show_seed_trip(result: dict, planet: PlanetRole | None) -> None:
     """Keep dated market sightings separate from reference prices and player funds."""
+    unknown = [row["request"] for row in result["seeds"] if row["reference_match"] == "unmatched"
+               and row["home"]["status"] not in {"on_home_shelf", "ambiguous_item_ids"}
+               and row["board"]["status"] not in {"listed", "unconfirmed_period", "ambiguous_item_ids"}]
+    if unknown:
+        print("Not in the public crop list: " + ", ".join(map(plain, unknown)) + ". Check the name.")
+        if len(unknown) == len(result["seeds"]):
+            return
     for message in refresh_messages(result):
         print(message)
     total = result["estimated_total_dough"]
@@ -2458,6 +2549,8 @@ def show_seed_trip(result: dict, planet: PlanetRole | None) -> None:
             print(f"Estimated remainder: {budget['estimated_remaining_dough']} Dough.")
 
     for row in result["seeds"]:
+        if row["request"] in unknown:
+            continue
         cost = row["reference_cost_dough"]
         label = plain(row.get("crop") or row["request"])
         line = f"  {row['quantity']} x {label} | " + (f"{cost} Dough" if cost is not None else "price unknown")
@@ -2493,8 +2586,8 @@ def show_seed_trip(result: dict, planet: PlanetRole | None) -> None:
         print("Check home first | " + ", ".join(map(plain, route["check_home"])))
     for number, stop in enumerate(route["visits"], 1):
         print(f"Visit {number} | " + plain(stop["visit_code"]) + " | " + ", ".join(map(plain, stop["requests"])))
-    if route["unlocated"]:
-        print("Still to locate | " + ", ".join(map(plain, route["unlocated"])))
+    if unlocated := [name for name in route["unlocated"] if name not in unknown]:
+        print("Still to locate | " + ", ".join(map(plain, unlocated)))
     if result["listed_stops"]:
         stamp = result["seeds"][0]["board"]["observed_at"]
         print("Seed board | All options | " + observation_time(stamp or "unknown time"))
@@ -2855,39 +2948,61 @@ def session_changes(args: argparse.Namespace, query: str) -> None:
     print(display_changes(args.last_brief, interactive=True))
 
 
-def session_help() -> None:
+SESSION_HELP = (
+    "Try 'changes today', 'changes yesterday' or 'changes 2026-03-01 09:00' in local time.",
+    "Type 'dates' to see when each section of this planet was last observed.",
+    "Type 'checkin' for web rewards or 'checkin 3' for the next one after three claims.",
+    "Use 'estimate' for a visit-only time, 'estimate reset' to restore one or 'estimate off' to restore all.",
+    "Use 'first' to preview and choose a first goal or 'first off' to use the usual order.",
+    "Use 'resume' to try the suggested bookmark first. Enter a visit-only time if asked.",
+    "Use 'pause' to put an idea away until 'unpause'. Add words to search, e.g. 'pause corner'.",
+    "Use 'focus finish' for the closest category, 'focus explore' for least explored or 'focus off' to reset.",
+    "Use 'harvest Wheat 2, Potato 8' to set or replace stacks, 'harvest off' to clear the sale.",
+    "Type 'stay home', 'skip buyer CODE' or 'buyers' to compare all buyers again. Only for this visit.",
+    "With a harvest or bag sale, use 'raise 50' for the fewest units or 'raise off' for all priced stacks.",
+    "Type 'tasks shared' to compare boards, 'tasks shared wheel' to narrow the list or 'tasks wheel' to search all tasks.",
+    "Type 'tasks add' to enter a task by name. 'tasks manual' skips guide lookups while planning. 'tasks guide' restores them.",
+    "Type 'tasks total 2' to set your First Bazaar count.",
+    "Type 'keepsake' for Neighbors, 'keepsake Heyu' for stages or 'keepsake / NAME' to find a reward.",
+    "Use 'keepsake saved UUID / NAME' or 'invitation saved UUID' with a report from this planet.",
+    "Type 'plot wheat' to check a crop or 'prices' for home bids, history and price targets.",
+    "Type 'seeds wheat 3, rice 2' to plan shopping, or 'seeds 20 / wheat 3' to budget 20 Dough.",
+    "Type 'kitchen' to count ingredients, plan dishes and price your surplus. Try 'kitchen apple 4, egg 3' to see what you can cook.",
+    "Type 'round' for Neighbor visits or 'birthdays YYYY-MM-DD' for the date shown in game.",
+    "Try 'birthdays week YYYY-MM-DD' to preview seven days without changing your round.",
+    "Use 'round today' to skip visits since local midnight, or 'round now' to start fresh.",
+    "Type 'round gifts' to check listed favorites against one bag for the remaining stops.",
+    "Use 'round pack' to set aside gifts before cooking and selling, or 'round unpack' to stop.",
+    "Use 'want koi', 'wanted' or 'caught' for creatures. Try 'outing rain 22', 'outing for bridge' or 'outing off'.",
+    "Try 'hint river small rain 22' for a fish or other creature you can't name. Type 'hint' to list habitats.",
+    "Use 'hint saved' to check an earlier clue or 'hint saved bridge' to narrow the list.",
+    "Type 'collect' for one entry, 'collect list' for several or 'collection' to read your notes.",
+    "Try 'collection pond' to search names, categories and clues.",
+    "For any collection, type 'found mint' to mark a discovery or 'rewant mint' to put it back.",
+    "Type 'rewards' to compare Omnidex counts or 'rewards off' to skip rewards.",
+)
+# Words that say nothing about the command someone is looking for.
+VAGUE = {"what", "with", "have", "your", "from", "this", "that", "much", "many", "does", "cost", "show", "tell", "about", "type", "want"}
+
+
+def help_for(text: str) -> list[str]:
+    """The command examples that share a word with what someone typed, best match first."""
+    words = {word.removesuffix("s") for word in re.findall(r"[a-z]{3,}", text.lower())} - VAGUE
+    found = []
+    for line in SESSION_HELP:
+        known = re.findall(r"[a-z]+", line.lower())
+        if score := sum(any(other.startswith(word) for other in known) for word in words):
+            found.append((-score, line))
+    return [line for _, line in sorted(found, key=lambda row: row[0])]
+
+
+def session_help(topic: str = "") -> None:
     """Show command examples on demand so the next move stays in view."""
-    print("Try 'changes today', 'changes yesterday' or 'changes 2026-03-01 09:00' in local time.")
-    print("Type 'dates' to see when each section of this planet was last observed.")
-    print("Type 'checkin' for web rewards or 'checkin 3' for the next one after three claims.")
-    print("Use 'estimate' for a visit-only time, 'estimate reset' to restore one or 'estimate off' to restore all.")
-    print("Use 'first' to preview and choose a first goal or 'first off' to use the usual order.")
-    print("Use 'resume' to try the suggested bookmark first. Enter a visit-only time if asked.")
-    print("Use 'pause' to put an idea away until 'unpause'. Add words to search, e.g. 'pause corner'.")
-    print("Use 'focus finish' for the closest category, 'focus explore' for least explored or 'focus off' to reset.")
-    print("Use 'harvest Wheat 2, Potato 8' to set or replace stacks, 'harvest off' to clear the sale.")
-    print("Type 'stay home', 'skip buyer CODE' or 'buyers' to compare all buyers again. Only for this visit.")
-    print("With a harvest or bag sale, use 'raise 50' for the fewest units or 'raise off' for all priced stacks.")
-    print("Type 'tasks shared' to compare boards, 'tasks shared wheel' to narrow the list or 'tasks wheel' to search all tasks.")
-    print("Type 'tasks add' to enter a task by name. 'tasks manual' skips guide lookups while planning. 'tasks guide' restores them.")
-    print("Type 'tasks total 2' to set your First Bazaar count.")
-    print("Type 'keepsake' for Neighbors, 'keepsake Heyu' for stages or 'keepsake / NAME' to find a reward.")
-    print("Use 'keepsake saved UUID / NAME' or 'invitation saved UUID' with a report from this planet.")
-    print("Type 'plot wheat' to check a crop or 'prices' for home bids, history and price targets.")
-    print("Type 'seeds wheat 3, rice 2' to plan shopping, or 'seeds 20 / wheat 3' to budget 20 Dough.")
-    print("Type 'kitchen' to count ingredients, plan dishes and price your surplus.")
-    print("Type 'round' for Neighbor visits or 'birthdays YYYY-MM-DD' for the date shown in game.")
-    print("Try 'birthdays week YYYY-MM-DD' to preview seven days without changing your round.")
-    print("Use 'round today' to skip visits since local midnight, or 'round now' to start fresh.")
-    print("Type 'round gifts' to check listed favorites against one bag for the remaining stops.")
-    print("Use 'round pack' to set aside gifts before cooking and selling, or 'round unpack' to stop.")
-    print("Use 'want koi', 'wanted' or 'caught' for creatures. Try 'outing rain 22', 'outing for bridge' or 'outing off'.")
-    print("Try 'hint river small rain 22' for an unknown creature. Type 'hint' to list habitats.")
-    print("Use 'hint saved' to check an earlier clue or 'hint saved bridge' to narrow the list.")
-    print("Type 'collect' for one entry, 'collect list' for several or 'collection' to read your notes.")
-    print("Try 'collection pond' to search names, categories and clues.")
-    print("For any collection, type 'found mint' to mark a discovery or 'rewant mint' to put it back.")
-    print("Type 'rewards' to compare Omnidex counts or 'rewards off' to skip rewards.")
+    found = help_for(topic)
+    if topic and not found:
+        print(f"Nothing here about {plain(topic)}. These are all the commands.")
+    for line in found or SESSION_HELP:
+        print(line)
 
 
 def session_choice(args, first, remaining, reopen, plan: dict) -> str:
@@ -2971,6 +3086,9 @@ def session_choice(args, first, remaining, reopen, plan: dict) -> str:
             if choice in {"?", "help"}:
                 session_help()
                 continue
+            if command == "help":
+                session_help(query.strip())
+                continue
             if command == "changes":
                 session_changes(args, query.strip())
                 continue
@@ -3043,8 +3161,8 @@ def session_choice(args, first, remaining, reopen, plan: dict) -> str:
                         continue
                 print("Check the packing list in 'kitchen'. No ingredient shortages to look up.")
                 continue
-            if choice == "kitchen":
-                if session_kitchen(args):
+            if command == "kitchen":
+                if session_kitchen(args, query.strip()):
                     return "refresh"
                 continue
             if choice in {"collect", "collect list"} or command in {"want", "wanted", "caught", "found", "rewant", "collection"}:
@@ -3184,6 +3302,8 @@ def session_choice(args, first, remaining, reopen, plan: dict) -> str:
         if choice.isdecimal() and len(choice) <= 4 and 1 <= int(choice) <= 1440:
             return choice
         print("Choose a listed action or enter 1 to 1440 minutes.")
+        if found := help_for(choice):
+            print("\n".join(["This may be what you're looking for:", *found[:3]]))
 
 
 def play_session(args, keep, cooking) -> None:

@@ -49,7 +49,8 @@ it in and keep the scheduled goals. Higher priorities can take time too.
 When a goal is first, type finish to mark it done and use its
 estimate to adjust the remaining time. Type undo to reopen the last goal.
 Type skip to set a goal aside without using any minutes. Type the command
-beside it, such as back 1, to bring it back. Type help for more examples.
+beside it, such as back 1, to bring it back. Type help for more examples,
+or help fish for the ones about a word.
 Type estimate to try a time for one goal just for this visit. Pick its number
 and enter minutes. Type estimate reset to choose one goal and restore its
 saved time. Type estimate off to restore all saved times.
@@ -135,6 +136,9 @@ Type stay home to compare only home bids for this visit. A current home
 shop works even without a paired board. If one buyer is unavailable, type
 skip buyer CODE using the exact Star Code. Repeat for another buyer.
 Type buyers to include everyone again. Your saved watches stay unchanged.
+
+What can you cook with what you have? Type kitchen apple 4, egg 3. This
+works without a saved planet and keeps nothing.
 
 On one saved planet, type kitchen and then discover to see recipes you
 haven't marked discovered. Try discover 2 Cooking Pot to filter by Chef
