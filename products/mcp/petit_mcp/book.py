@@ -529,6 +529,19 @@ class BookDraft:
 
     def volumes(self, shelf: "Shelf", owner, since: float) -> CallToolResult:
         """Give exact selections, including when dates overlap or the player specified an order."""
+        volumes = self.volume_pages()
+        shelf.check_withdrawals(owner, (page["entry_id"] for page in self.selection.pages), since)
+        result = {"status": "needs_volumes", "page_count": len(self.selection.pages), "volumes": [
+            {"volume": number, "dates": span(volume, self.selection.zone), "page_count": len(volume),
+             "first_page": volume[0]["entry_id"], "last_page": volume[-1]["entry_id"]}
+            for number, volume in enumerate(volumes, 1)], **self.also_in,
+            "handover": "Offer these volumes by date and page count. To make one, repeat this request with every choice "
+                        "unchanged and add the volume's first_page and last_page."}
+        return CallToolResult(content=[TextContent(type="text", text=json.dumps(result, ensure_ascii=False))],
+                              structuredContent=result)
+
+    def volume_pages(self) -> list[list[dict]]:
+        """Split the exact selection into pages that fit the shared print-copy book budget."""
         def fit(pages: list[dict]) -> Iterable[list[dict]]:
             pictures = sum(bool(page.get("image_size")) for page in pages)
             limit = self.layout_size(pages, print_copies=True) + pictures * base64_size(BOOK_COPY_BYTES)
@@ -542,25 +555,15 @@ class BookDraft:
                 yield from fit(pages[middle:])
 
         pages = self.selection.pages
-        volumes = []
         count = (len(pages) + MAX_BOOK_PAGES - 1) // MAX_BOOK_PAGES
         batch = (len(pages) + count - 1) // count
-        for start in range(0, len(pages), batch):
-            for volume in fit(pages[start:start + batch]):
-                volumes.append({"volume": len(volumes) + 1, "dates": span(volume, self.selection.zone),
-                                "page_count": len(volume), "first_page": volume[0]["entry_id"],
-                                "last_page": volume[-1]["entry_id"]})
-        shelf.check_withdrawals(owner, (page["entry_id"] for page in pages), since)
-        result = {"status": "needs_volumes", "page_count": len(pages), "volumes": volumes, **self.also_in,
-                  "handover": "Offer these volumes by date and page count. To make one, repeat this request with every choice "
-                              "unchanged and add the volume's first_page and last_page."}
-        return CallToolResult(content=[TextContent(type="text", text=json.dumps(result, ensure_ascii=False))],
-                              structuredContent=result)
+        return [volume for start in range(0, len(pages), batch) for volume in fit(pages[start:start + batch])]
 
 
 def make_book(selection: Selection, originals: dict[str, bytes], shelf: "Shelf", owner, *, title: str,
               voice: Voice = "all", opening_words: str = "", assistant_words: str = "", assistant_name: str = "",
               folder: Path | None = None, since: float | None = None, print_copies: bool = False,
+              private_included: bool = False,
               made_at: datetime | None = None) -> dict:
     """Render the chosen pages once and hold the file for its owner. Both servers share this path.
     `since` is Shelf.begin() from before the pages were read: a page taken back after it keeps the file from being kept."""
@@ -569,6 +572,7 @@ def make_book(selection: Selection, originals: dict[str, bytes], shelf: "Shelf",
 
     parts = book_html(title, selection.pages, voice, opening_words=opening_words, assistant_words=assistant_words,
                       assistant_name=assistant_name, zone=selection.zone, pictures=originals,
+                      private_included=private_included,
                       print_copies=print_copies, made_at=made_at, picture_figure=figure if print_copies else None)
     with BytesIO() as file:
         for part in parts:
@@ -844,8 +848,8 @@ def main(argv: list[str] | None = None) -> None:
     """Make a book from the local private journal, at the player's own computer."""
     from .ingredients import PlanetRole
     from .journal import Journal
-    from .pages import book_pictures, book_rows
-    from .private_files import write_private
+    from .pages import book_picture, book_pictures, book_rows
+    from .private_files import write_private_many
 
     parser = argparse.ArgumentParser(prog="petit-book", description="Make an offline, printable book from your journal.")
     parser.add_argument("--state-dir", required=True, type=Path)
@@ -874,20 +878,56 @@ def main(argv: list[str] | None = None) -> None:
         rows = book_rows(journal, role, include_private=args.include_private)
         selection = select_book(rows, args.voice, since=args.since, before=args.before, order=args.page,
                                 leave_out=args.leave_out)
-        if len(selection.pages) > 200:
-            raise BookProblem("A book holds at most 200 pages. Choose a shorter span or leave some out.")
-        if smallest_book(selection.pages) > MAX_BOOK_BYTES:
-            raise BookProblem(TOO_LARGE)
-        originals = book_pictures(journal, role, selection.picture_ids, include_private=args.include_private)
-        html = render(args.title, selection.pages, args.voice, opening_words=args.opening,
-                      private_included=args.include_private, pictures=originals)
-        receipt = summary("book", args.title, html, selection.pages, selection.skipped, args.voice)
-        write_private(args.out, html.encode("utf-8"))
+        plan = BookDraft(selection, args.title, args.voice, args.opening, "", "")
+        volumes = plan.volume_pages() if plan.picture_mode() == "volumes" else [selection.pages]
+        shelf = Shelf(max_bytes=max(MAX_BOOK_BYTES * len(volumes), MAX_BOOK_BYTES),
+                      max_bytes_each=MAX_BOOK_BYTES * len(volumes))
+        rendered = []
+        for volume in volumes:
+            part = Selection(volume, selection.skipped, selection.zone)
+            draft = BookDraft(part, args.title, args.voice, args.opening, "", "")
+            mode = draft.picture_mode()
+            if mode == "volumes":
+                raise BookProblem(TOO_LARGE)
+            pictures: dict[str, bytes]
+            if mode == "originals":
+                pictures = book_pictures(journal, role, part.picture_ids, include_private=args.include_private)
+            else:
+                pictures = {}
+                with journal.open() as db:
+                    for page in part.pages:
+                        if page.get("image_size"):
+                            entry = page["entry_id"]
+                            data = book_picture(db, role, entry, include_private=args.include_private)
+                            if not draft.add_copy(page, data):
+                                raise BookProblem(TOO_LARGE)
+                            del data
+                pictures = draft.copies
+            made = make_book(part, pictures, shelf, "local", title=args.title, voice=args.voice,
+                             print_copies=mode == "copies", private_included=args.include_private,
+                             made_at=datetime.now(UTC))
+            html = shelf.file("local", made["book_id"])["text"]
+            receipt = summary("book", args.title, html, part.pages, part.skipped, args.voice, part.zone)
+            receipt["picture_mode"] = "print_copies" if mode == "copies" else "originals"
+            rendered.append((receipt, html.encode("utf-8")))
+        targets = ([args.out] if len(rendered) == 1 else
+                   [args.out.with_name(f"{args.out.stem} {number}{args.out.suffix}")
+                    for number in range(1, len(rendered) + 1)])
+        outputs = [(target, content) for target, (_, content) in zip(targets, rendered)]
+        write_private_many(outputs)
     except BookProblem as problem:
         parser.exit(1, f"{problem}\n")
+    except FileExistsError:
+        parser.exit(1, "A book output already exists. Nothing was written; choose a new --out filename.\n")
     except (OSError, ValueError) as error:
         parser.exit(1, f"The book was not written ({type(error).__name__}). Check the journal, planet and file.\n")
-    print(json.dumps({**receipt, "written_to": str(args.out)}))
+    volumes_receipt = [{"file": str(target), "dates": span(volume, selection.zone), "page_count": len(volume),
+                        "picture_count": receipt["picture_count"], "picture_mode": receipt["picture_mode"],
+                        "bytes": receipt["bytes"]}
+                       for target, (receipt, _), volume in zip(targets, rendered, volumes)]
+    print(json.dumps({"status": "ready", "page_count": len(selection.pages), "volume_count": len(volumes_receipt),
+                      "volumes": volumes_receipt, "include_private": args.include_private,
+                      "not_included": selection.skipped}))
 
 
 if __name__ == "__main__":
