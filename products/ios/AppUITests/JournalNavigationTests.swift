@@ -1829,8 +1829,7 @@ final class JournalNavigationTests: XCTestCase {
             for (house, next, amount) in [(first, middle, german ? "1.200 Moneten" : "1,200 Dough"),
                                           (middle, last, german ? "6.500 Moneten" : "6,500 Dough")] {
                 revealVisitRow(picker, in: app, towardStart: true)
-                picker.tap()
-                app.buttons[house].tap()
+                chooseHouse(house, from: picker, in: app)
                 let heading = german ? "Als Nächstes: \(next)" : "Up next: \(next)"
                 let nextHouse = app.staticTexts[heading]
                 revealVisitRow(nextHouse, in: app, towardStart: true)
@@ -1840,15 +1839,13 @@ final class JournalNavigationTests: XCTestCase {
             }
 
             revealVisitRow(picker, in: app, towardStart: true)
-            picker.tap()
-            app.buttons[last].tap()
+            chooseHouse(last, from: picker, in: app)
             let finished = app.staticTexts[german ? "Ein größeres Haus steht nicht im Ratgeber." : "You’re at the largest house in the guide."]
             revealVisitRow(finished, in: app, towardStart: true)
             photographGuidePage("House guide · \(language) · largest house owned")
 
             revealVisitRow(picker, in: app, towardStart: true)
-            picker.tap()
-            app.buttons[middle].tap()
+            chooseHouse(middle, from: picker, in: app)
             let makeGoal = app.buttons["house-make-goal"]
             revealVisitRow(makeGoal, in: app)
             makeGoal.tap()
@@ -4352,10 +4349,29 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Journal answer"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
+    private func chooseHouse(_ house: String, from picker: XCUIElement, in app: XCUIApplication) {
+        let choice = app.buttons[house].firstMatch
+        // A tap while the page still scrolls can leave the menu closed.
+        for _ in 0..<3 where !choice.exists {
+            waitUntilStill(picker)
+            picker.tap()
+            _ = choice.waitForExistence(timeout: 5)
+        }
+        guard choice.exists else { return XCTFail("The menu does not offer \(house).\n" + app.debugDescription) }
+        waitUntilStill(choice)
+        choice.tap()
+    }
+
+    /// The strip along the bottom edge belongs to the system's own gestures. A tap there can get lost.
+    private func isAtBottomEdge(_ row: XCUIElement, in app: XCUIApplication) -> Bool {
+        guard let frame = frameIfShown(row) else { return false }
+        return frame.midY > app.frame.maxY - 40
+    }
+
     private func openJournalSheetRow(_ name: String, in app: XCUIApplication) {
         // The journal list stays in the accessibility tree behind a presented form.
         let row = app.buttons[name].firstMatch
-        for _ in 0..<4 where !canTap(row, in: app) { app.swipeUp() }
+        for _ in 0..<4 where !canTap(row, in: app) || isAtBottomEdge(row, in: app) { app.swipeUp() }
         // A row under the translucent title bar counts as hittable, and the bar takes the tap.
         for _ in 0..<3 where isUnderTitleBar(row, in: app) { app.swipeDown(velocity: .slow) }
         guard canTap(row, in: app) else { return XCTFail("Could not reach \(name)\n" + app.debugDescription) }
