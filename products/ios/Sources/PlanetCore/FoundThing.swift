@@ -90,6 +90,14 @@ public enum FoundThing {
 
     public static func answer(looks: [String], kind asked: Kind?, habitat: String?, language: String, plan: PlayGoals?,
                               using reader: CatalogueReader, sample: Bool = false) async throws -> String {
+        try await report(looks: looks, kind: asked, habitat: habitat, language: language, plan: plan,
+                         using: reader, sample: sample, showPlayer: false).text
+    }
+
+    /// Word both replies from one ranking and one set of public tables.
+    public static func report(looks: [String], kind asked: Kind?, habitat: String?, language: String, plan: PlayGoals?,
+                              using reader: CatalogueReader, sample: Bool, showPlayer: Bool) async throws
+        -> (text: String, display: String?) {
         var rows: [CatalogueValue] = []
         var missing: [String] = []
         if sample {
@@ -117,40 +125,49 @@ public enum FoundThing {
         }
         let matches = rank(pool, looks: looks)
         let marks = plan.map { CatchGuide.marks(for: rows.filter(isCreature), plan: $0, language: language).evidence }
-        let place = habitat.map(CreatureGuide.habitatTitle)
-        let title: [String?] = ["What did I find", looks.joined(separator: ", "), asked?.rawValue, place]
-        var lines = [title.compactMap { $0 }.joined(separator: " · ")]
-        if sample { lines.append("Sample creatures") }
-        if matches.isEmpty { lines.append("Nothing matches these words. Try other words for the same look, or leave out the kind and place.") }
         let currency = GameMoney.name("Dough", language: language)
-        for (index, match) in matches.prefix(listed).enumerated() {
-            lines.append("\(index + 1) · " + line(match, language: language, currency: currency, marks: marks))
-            if let looks = match.row["description"]?.english { lines.append(looks) }
+        return PlayerPassage.answer(showPlayer: showPlayer) { copy in
+            let place = habitat.map { CreatureGuide.habitatTitle($0, copy: copy) }
+            let title: [String?] = [copy.core("What did I find"), copy.names(looks), asked.map { copy.core($0.rawValue) }, place]
+            var lines = [title.compactMap { $0 }.joined(separator: " · ")]
+            if sample { lines.append(copy.core("Sample creatures")) }
+            if matches.isEmpty {
+                lines.append(copy.core("Nothing matches these words. Try other words for the same look, or leave out the kind and place."))
+            }
+            for (index, match) in matches.prefix(listed).enumerated() {
+                lines.append("\(index + 1) · " + line(match, language: language, currency: currency, marks: marks, copy: copy))
+                if let looks = match.row["description"]?.english { lines.append(looks) }
+            }
+            if matches.count > listed {
+                lines.append(copy.core("%@ more share a word. One more detail narrows it down.", matches.count - listed))
+            }
+            if !missing.isEmpty { lines.append(copy.core("These public tables did not load · %@", missing.joined(separator: ", "))) }
+            lines.append(copy.core("A match is a possibility, not proof. Descriptions are English, and some never mention a color. A creature without a saved mark is unknown. Everyday creatures have no listed rarity."))
+            lines.append("Miracle Parade · https://miracleparade.com")
+            return lines.joined(separator: "\n")
         }
-        if matches.count > listed { lines.append("\(matches.count - listed) more share a word. One more detail narrows it down.") }
-        if !missing.isEmpty { lines.append("These public tables did not load · " + missing.joined(separator: ", ")) }
-        lines.append("A match is a possibility, not proof. Descriptions are English, and some never mention a color. "
-                     + "A creature without a saved mark is unknown. Everyday creatures have no listed rarity.")
-        lines.append("Miracle Parade · https://miracleparade.com")
-        return lines.joined(separator: "\n")
     }
 
-    private static func line(_ match: Match, language: String, currency: String, marks: [String: [CatchGuide.Mark]]?) -> String {
+    private static func line(_ match: Match, language: String, currency: String, marks: [String: [CatchGuide.Mark]]?,
+                             copy: AdviceLanguage) -> String {
         let row = match.row
         let id = row["id"]?.string ?? ""
-        var parts = [row["name"]?.localized(language) ?? id, "matches " + match.words.joined(separator: ", ")]
-        if let kind = kind(of: row) { parts.append(kind == .shore ? "shore creature" : kind.rawValue) }
+        var parts = [row["name"]?.localized(language) ?? id, copy.core("matches %@", copy.names(match.words))]
+        if let kind = kind(of: row) { parts.append(copy.core(kind == .shore ? "shore creature" : kind.rawValue)) }
         if isCreature(row) {
             if let place = CreatureGuide.habitatTitle(of: row, language: language) { parts.append(place) }
             if let rarity = CatchGuide.rarity(of: row) { parts.append(rarity) }
-            parts += CatchGuide.listedWindows(row["spawn"]?.array ?? []).prefix(2)
-            if let exhibit = fact(row, "Exhibit") { parts.append("exhibit " + exhibit) }
-            if let marks { parts.append("you: " + CatchGuide.status(marks[id] ?? []).rawValue) }
+            parts += CatchGuide.listedWindows(row["spawn"]?.array ?? [], localized: copy.usesLocalizedProse).prefix(2)
+            if let exhibit = fact(row, "Exhibit") { parts.append(copy.core("exhibit %@", exhibit)) }
+            if let marks {
+                let status = CatchGuide.status(marks[id] ?? [])
+                parts.append(copy.isTool ? "you: " + status.rawValue : copy.core("In your journal: %@", status.label(copy: copy)))
+            }
         } else if let place = fact(row, "Obtained from") {
-            parts.append("from " + place)
+            parts.append(copy.core("from %@", place))
         }
-        if let price = row["sellPrice"]?.listedPrice { parts.append("sells for \(price.formatted()) \(currency)") }
-        if let dishes = row["cooksInto"]?.array?.count, dishes > 0 { parts.append("used in \(dishes) dishes") }
+        if let price = row["sellPrice"]?.listedPrice { parts.append(copy.core("sells for %@ %@", price.formatted(), currency)) }
+        if let dishes = row["cooksInto"]?.array?.count, dishes > 0 { parts.append(copy.core("used in %@ dishes", dishes)) }
         return parts.joined(separator: " · ")
     }
 }

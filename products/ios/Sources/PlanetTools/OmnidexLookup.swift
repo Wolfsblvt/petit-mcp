@@ -155,13 +155,15 @@ enum OmnidexLookup {
     }
 
     static func run(_ args: [String: Value], role: PlanetReading.Role?, readings: [PlanetReading],
-                    reader: CatalogueReader, saved: PlayGoals?) async throws -> String {
+                    reader: CatalogueReader, saved: PlayGoals?, showPlayer: Bool) async throws -> (text: String, display: String?) {
         guard args.keys.allSatisfy({ $0 == "subgroup_counts" }) else {
             throw MCPError.invalidParams("Supply only subgroup counts for this planet.")
         }
         let counts = try Self.counts(args["subgroup_counts"])
         let guide = try await OmnidexRewards.load(using: reader, language: GameLanguage.selected.rawValue)
-        let report = guide.plan(role: role, readings: readings, counts: counts, saved: saved).report
-        return [guide.offlineNotice, report].compactMap { $0 }.joined(separator: "\n")
+        return PlayerPassage.answer(showPlayer: showPlayer) { copy in
+            let report = guide.plan(role: role, readings: readings, counts: counts, saved: saved, prose: copy)
+            return [guide.offlineNotice(copy: copy), report.report(copy: copy)].compactMap { $0 }.joined(separator: "\n")
+        }
     }
 }

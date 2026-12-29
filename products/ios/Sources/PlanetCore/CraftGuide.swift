@@ -32,13 +32,18 @@ public enum CraftGuide {
         public let groups: [Group]
         public let nextOffset: Int?
 
-        public var text: String {
+        public var text: String { text(copy: .tool) }
+
+        func text(copy: AdviceLanguage) -> String {
             // Put the sale comparisons first so an on-device excerpt can answer before listing materials.
             let summaries = groups.flatMap { group in
                 ["\(group.title) · \(group.count)"] + group.choices.map { "\($0.name) · \($0.summary)" }
             }
             let details = groups.flatMap { $0.choices }.flatMap { [$0.name] + $0.details }
-            return (notes + summaries + (nextOffset.map { ["next_offset: \($0)"] } ?? []) + details).joined(separator: "\n")
+            let more = nextOffset.map { offset in
+                copy.isTool ? "next_offset: \(offset)" : copy.core("Ask Sprout for more designs.")
+            }
+            return (notes + summaries + [more].compactMap { $0 } + details).joined(separator: "\n")
         }
     }
 
@@ -153,7 +158,13 @@ public enum CraftGuide {
             lines.append(copy.core("To check · %@", toCheckCount))
             lines += toCheck.flatMap { $0.lines(copy: copy) }
             if coveredCount == 0 && toCheckCount == 0 { lines.append(copy.core("No matching designs. Try a name or count a material first.")) }
-            if let nextOffset, !copy.usesLocalizedProse { lines.append("next_offset: \(nextOffset)") }
+            if let nextOffset {
+                if case .passage = copy {
+                    lines.append(copy.core("Ask Sprout for more designs."))
+                } else if !copy.usesLocalizedProse {
+                    lines.append("next_offset: \(nextOffset)")
+                }
+            }
             return lines.joined(separator: "\n")
         }
     }
@@ -267,13 +278,13 @@ public enum CraftGuide {
             stacks[id] = stack
         }
         if question.forDough {
-            protectReservations(in: &stacks, plan: plan, keeping: question.keepInBag, notes: &notes)
+            protectReservations(in: &stacks, plan: plan, keeping: question.keepInBag, notes: &notes, copy: copy)
         }
         return stacks
     }
 
     private static func protectReservations(in stacks: inout [String: Stack], plan: PlayGoals?,
-                                            keeping minimums: [String: Int], notes: inout [String]) {
+                                            keeping minimums: [String: Int], notes: inout [String], copy: AdviceLanguage) {
         var held = minimums
         if let plan {
             // Give the packer the same known counts as the craft comparison, including spoken replacements.
@@ -294,14 +305,14 @@ public enum CraftGuide {
             let reservations = packing.giftReserves(keeping: held, otherGifts: packing.openPackingGoals.compactMap(\.giftVisit), at: now)
             held = reservations.reserves
             if !reservations.checks.isEmpty {
-                notes.append("Some reservations need a stock check. Check open goals before using these materials.")
+                notes.append(copy.core("Some reservations need a stock check. Check open goals before using these materials."))
             }
         }
         for (id, amount) in held where amount > 0 {
             guard var stack = stacks[id] else { continue }
             stack.quantity = stack.quantity.map { max(0, $0 - amount) }
             if !stack.evidence.isEmpty { stack.evidence += " · " }
-            stack.evidence += "\(amount) set aside"
+            stack.evidence += copy.core("%@ set aside", copy.number(amount))
             stack.relevant = true
             stacks[id] = stack
         }
@@ -398,19 +409,23 @@ public enum CraftGuide {
                 < (-right.gain * Double(b.countedMaximum ?? 0), -right.ratio, -right.gain, b.design.name, b.design.recipeID)
         }
 
-        func saleChoice(_ sale: Sale, currency: String) -> SalePage.Choice {
-            let difference = "\(abs(sale.gain).formatted()) \(currency) \(sale.gain > 0 ? "more" : "less")"
-            var summary = "Per craft · furniture \(sale.furniture.formatted()) vs materials \(sale.materials.formatted()) \(currency) · \(difference)"
+        func saleChoice(_ sale: Sale, currency: String, copy: AdviceLanguage) -> SalePage.Choice {
+            let difference = sale.gain > 0 ? copy.core("%@ %@ more", abs(sale.gain).formatted(), currency)
+                : copy.core("%@ %@ less", abs(sale.gain).formatted(), currency)
+            var summary = copy.core("Per craft · furniture %@ vs materials %@ %@ · %@",
+                                    sale.furniture.formatted(), sale.materials.formatted(), currency, difference)
             if let countedMaximum, countedMaximum > 0 {
                 let total = abs(sale.gain) * Double(countedMaximum)
-                summary += " · \(countedMaximum) crafts from free stock, \(total.formatted()) \(currency) \(sale.gain > 0 ? "more" : "less") in total"
+                let change = sale.gain > 0 ? copy.core("%@ %@ more in total", total.formatted(), currency)
+                    : copy.core("%@ %@ less in total", total.formatted(), currency)
+                summary += copy.core(" · %@ crafts from free stock, %@", copy.number(countedMaximum), change)
             } else {
-                summary += countedMaximum == nil ? " · count to check" : " · free stock falls short"
+                summary += countedMaximum == nil ? copy.core(" · count to check") : copy.core(" · free stock falls short")
             }
             if !covered, let countedMaximum, countedMaximum > 0 {
-                summary += " · fewer than requested"
+                summary += copy.core(" · fewer than requested")
             }
-            return .init(name: design.name, summary: summary, details: Array(row.lines.dropFirst()))
+            return .init(name: design.name, summary: summary, details: Array(row.lines(copy: copy).dropFirst()))
         }
     }
 
@@ -423,6 +438,16 @@ public enum CraftGuide {
         try await answer(question, using: reader, plan: plan, itemIDs: itemIDs, copy: copy).text(copy: copy)
     }
 
+    /// Word a nested crafting comparison using the caller's whole-answer passage.
+    static func reports(_ question: Question, using reader: CatalogueReader, plan: PlayGoals?,
+                        itemIDs: Set<String>?, player: PlayerPassage?) async throws -> (text: String, display: String?) {
+        let tables = try await loadTables(question, using: reader)
+        func render(_ copy: AdviceLanguage) -> String {
+            answer(question, tables: tables, plan: plan, itemIDs: itemIDs, copy: copy).text(copy: copy)
+        }
+        return (render(.tool), player.map { render(.passage($0)) })
+    }
+
     /// The same comparison as rows, for the crafting screen. Bag counts stay on this device.
     public static func answer(_ question: Question, using reader: CatalogueReader, plan: PlayGoals?,
                               copy: AdviceLanguage = .tool) async throws -> Answer {
@@ -431,7 +456,13 @@ public enum CraftGuide {
 
     private static func answer(_ question: Question, using reader: CatalogueReader, plan: PlayGoals?,
                                itemIDs: Set<String>?, copy: AdviceLanguage) async throws -> Answer {
-        let (notes, confirm, notice, questionText, results) = try await compare(question, using: reader, plan: plan, itemIDs: itemIDs, copy: copy)
+        let tables = try await loadTables(question, using: reader)
+        return answer(question, tables: tables, plan: plan, itemIDs: itemIDs, copy: copy)
+    }
+
+    private static func answer(_ question: Question, tables: CraftTables, plan: PlayGoals?,
+                               itemIDs: Set<String>?, copy: AdviceLanguage) -> Answer {
+        let (notes, confirm, notice, questionText, results) = compare(question, tables: tables, plan: plan, itemIDs: itemIDs, copy: copy)
         let ordered = results.sorted(by: Comparison.first)
         let covered = ordered.filter(\.covered)
         let check = ordered.filter { !$0.covered }
@@ -447,10 +478,26 @@ public enum CraftGuide {
     public static func sales(_ request: Question, using reader: CatalogueReader, plan: PlayGoals?) async throws -> SalePage {
         var question = request
         question.forDough = true
-        let (comparisonNotes, confirm, notice, _, results) = try await compare(question, using: reader, plan: plan, itemIDs: nil)
+        let tables = try await loadTables(question, using: reader)
+        return sales(question, tables: tables, plan: plan, copy: .tool)
+    }
+
+    public static func bagAnswer(_ request: Question, using reader: CatalogueReader, plan: PlayGoals?,
+                                 forDough: Bool, showPlayer: Bool) async throws -> (text: String, display: String?) {
+        var question = request
+        question.forDough = forDough
+        let tables = try await loadTables(question, using: reader)
+        return PlayerPassage.answer(showPlayer: showPlayer) { copy in
+            if forDough { return sales(question, tables: tables, plan: plan, copy: copy).text(copy: copy) }
+            return answer(question, tables: tables, plan: plan, itemIDs: nil, copy: copy).text(copy: copy)
+        }
+    }
+
+    private static func sales(_ question: Question, tables: CraftTables, plan: PlayGoals?, copy: AdviceLanguage) -> SalePage {
+        let (comparisonNotes, confirm, notice, _, results) = compare(question, tables: tables, plan: plan, itemIDs: nil, copy: copy)
         var notes = [
-            "Miracle Parade item tables · No public guide says that Glenn buys furniture. Try selling one piece before making a batch.",
-            "Each design uses the same free stock separately. Check your counts and Inspo Cards before crafting."
+            copy.core("Miracle Parade item tables · No public guide says that Glenn buys furniture. Try selling one piece before making a batch."),
+            copy.core("Each design uses the same free stock separately. Check your counts and Inspo Cards before crafting.")
         ] + Array(comparisonNotes.dropFirst(2)) + confirm
         if let notice { notes.append(notice) }
         let ranked = results.sorted(by: Comparison.worth)
@@ -459,23 +506,27 @@ public enum CraftGuide {
             $0.covered != $1.covered ? $0.covered : Comparison.worth($0, $1)
         }
         let currency = GameMoney.name("Dough", language: question.language)
-        let sections = [("Worth crafting", extra.filter(\.covered)),
-                        ("Check counts or materials", extra.filter { !$0.covered }),
-                        ("Sell the materials instead", losses)]
+        let sections = [(copy.core("Worth crafting"), extra.filter(\.covered)),
+                        (copy.core("Check counts or materials"), extra.filter { !$0.covered }),
+                        (copy.core("Sell the materials instead"), losses)]
         if extra.isEmpty && losses.isEmpty {
-            notes.append("No gain or loss found for this check. Count any other materials you want to compare. A missing price or incomplete card leaves the comparison open.")
+            notes.append(copy.core("No gain or loss found for this check. Count any other materials you want to compare. A missing price or incomplete card leaves the comparison open."))
         }
         let groups = sections.map { title, rows in
             SalePage.Group(title: title, count: rows.count, choices: rows.dropFirst(question.offset).prefix(question.limit)
-                .compactMap { row in row.design.sale.map { row.saleChoice($0, currency: currency) } })
+                .compactMap { row in row.design.sale.map { row.saleChoice($0, currency: currency, copy: copy) } })
         }
         let count = groups.map(\.count).max() ?? 0
         return .init(notes: notes, groups: groups,
                      nextOffset: question.offset < count - question.limit ? question.offset + question.limit : nil)
     }
 
-    private static func compare(_ question: Question, using reader: CatalogueReader, plan: PlayGoals?,
-                                itemIDs: Set<String>?, copy: AdviceLanguage = .tool) async throws -> (notes: [String], confirm: [String], notice: String?, question: String?, results: [Comparison]) {
+    private struct CraftTables {
+        let recipes, pieces, plants, creatures: [CatalogueValue]
+        let savedAt: Date?
+    }
+
+    private static func loadTables(_ question: Question, using reader: CatalogueReader) async throws -> CraftTables {
         guard CatalogueReader.languageCodes.contains(question.language),
               (1...1000000000).contains(question.crafts), (1...12).contains(question.limit), question.offset >= 0,
               question.keepInBag.allSatisfy({ RecipeGuide.isGatheringItemID($0.key) && (0...1000000000).contains($0.value) }),
@@ -492,19 +543,26 @@ public enum CraftGuide {
             throw CatalogueReader.Failure.unavailable
         }
         let dates = [recipeTable.savedAt, pieceTable.savedAt, plantTable.savedAt, creatureTable.savedAt]
-        let notice = dates.compactMap { $0 }.min().map {
+        return CraftTables(recipes: recipes, pieces: pieces, plants: plants, creatures: creatures, savedAt: dates.compactMap { $0 }.min())
+    }
+
+    private static func compare(_ question: Question, tables: CraftTables, plan: PlayGoals?,
+                                itemIDs: Set<String>?, copy: AdviceLanguage = .tool)
+        -> (notes: [String], confirm: [String], notice: String?, question: String?, results: [Comparison]) {
+        let language = question.language
+        let notice = tables.savedAt.map {
             copy.core("Designs and materials · Saved reference from %@. Check your Inspo Cards in game.", copy.stamp($0))
         }
         var index: [String: CatalogueValue] = [:]
-        for row in pieces + plants + creatures {
+        for row in tables.pieces + tables.plants + tables.creatures {
             if let id = row["id"]?.string { index[id] = row }
         }
-        let saleItems = question.forDough ? (plants + creatures).reduce(into: [String: CatalogueValue]()) { rows, row in
+        let saleItems = question.forDough ? (tables.plants + tables.creatures).reduce(into: [String: CatalogueValue]()) { rows, row in
             if let id = row["id"]?.string { rows[id] = row }
         } : [:]
         var materials: [String: CatalogueValue] = [:]
         var designs: [Design] = []
-        for card in recipes {
+        for card in tables.recipes {
             guard card["output"]?["kind"]?.string == "furniture", let id = card["output"]?["id"]?.string,
                   RecipeGuide.isFurnitureID(id), card["id"]?.string != nil else { continue }
             if let itemIDs, !itemIDs.contains(id) { continue }

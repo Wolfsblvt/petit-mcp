@@ -34,6 +34,8 @@ public enum CreatureHomes {
     public static let petNote = "The public guides I’m using don’t list dogs, cats or other pets that follow you. You can look for homes made for fish, insects or shore creatures, or build a Vignette that attracts a visitor."
     public static let limits = "The size is how much floor space the home takes up. The guide doesn’t say exactly which creatures fit, how many fit, or whether you can take one out again. Check in game before placing a favorite."
 
+    public static func petNote(copy: AdviceLanguage) -> String { copy.core(petNote) }
+
     // The leaf type identifies a home. These published rows describe a narrower intended group.
     private static let specialties: [String: CatchGuide.Kind] = [
         "furniture.1816": .fish, "furniture.1817": .fish, "furniture.1818": .fish,
@@ -43,6 +45,22 @@ public enum CreatureHomes {
 
     public static func load(kind: CatchGuide.Kind? = nil, creature: String? = nil, language: String = "eng",
                             plan: PlayGoals? = nil, using reader: CatalogueReader = .shared, copy: AdviceLanguage = .tool) async throws -> Report {
+        try await reports(kind: kind, creature: creature, language: language, plan: plan, using: reader,
+                          copy: copy, player: nil).original
+    }
+
+    /// Read the furniture and sighting tables once for the tool and the phone.
+    public static func answer(kind: CatchGuide.Kind?, creature: String?, language: String, plan: PlayGoals?,
+                              using reader: CatalogueReader, showPlayer: Bool) async throws -> (text: String, display: String?) {
+        let player = showPlayer ? PlayerPassage.begin() : nil
+        let result = try await reports(kind: kind, creature: creature, language: language, plan: plan, using: reader,
+                                       copy: .tool, player: player)
+        return (result.original.text, result.display.flatMap { player?.finish($0.text) })
+    }
+
+    private static func reports(kind: CatchGuide.Kind?, creature: String?, language: String, plan: PlayGoals?,
+                                using reader: CatalogueReader, copy: AdviceLanguage, player: PlayerPassage?) async throws
+        -> (original: Report, display: Report?) {
         async let furniture = try? reader.furnitureTable(language: language)
         async let creatures = try? CatchGuide.loadTable(using: reader, language: language)
         async let vignettes = try? reader.referenceTable("vignettes", language: language)
@@ -57,11 +75,18 @@ public enum CreatureHomes {
         }
         let craftIDs = Set(homes.filter(\.craftable).map(\.id))
         var crafting: String?
+        var playerCrafting: String?
         if !craftIDs.isEmpty {
             var question = CraftGuide.Question()
             question.language = language
             question.limit = 12
-            crafting = try? await CraftGuide.report(question, using: reader, plan: plan, itemIDs: craftIDs, copy: copy)
+            if let player {
+                let recipes = try? await CraftGuide.reports(question, using: reader, plan: plan, itemIDs: craftIDs, player: player)
+                crafting = recipes?.text
+                playerCrafting = recipes?.display
+            } else {
+                crafting = try? await CraftGuide.report(question, using: reader, plan: plan, itemIDs: craftIDs, copy: copy)
+            }
         }
         let table = await vignettes
         let attractions = table?.vignetteAttractions(for: selected.ids, localizedNames: true).map {
@@ -72,19 +97,27 @@ public enum CreatureHomes {
             throw CatalogueReader.Failure.unavailable
         }
 
-        var notes = selected.notes
-        if let date = creatureTable?.date {
-            notes.append(copy.core("Creatures · Saved reference from %@. Check catches in game.", copy.stamp(date)))
+        func render(_ copy: AdviceLanguage, selection: (kind: CatchGuide.Kind?, ids: Set<String>?, notes: [String], catchClues: [String]),
+                    crafting: String?) -> Report {
+            var notes = selection.notes
+            if let date = creatureTable?.date {
+                notes.append(copy.core("Creatures · Saved reference from %@. Check catches in game.", copy.stamp(date)))
+            }
+            if furnitureTable == nil { notes.append(copy.core("The furniture guide could not be read.")) }
+            else if homes.isEmpty { notes.append(copy.core("The furniture table returned no matching creature homes.")) }
+            if furnitureTable?.pricesAvailable == false { notes.append(copy.core("Shop listings could not be read.")) }
+            if crafting == nil && !craftIDs.isEmpty { notes.append(copy.core("Recipe materials could not be read.")) }
+            if table == nil { notes.append(copy.core("The Vignette guide could not be read.")) }
+            else if attractions.isEmpty { notes.append(copy.core("The Vignette guide lists no attractions for this selection.")) }
+            notes.append(copy.core(limits))
+            return Report(homes: homes.map { home($0, copy: copy) }, attractions: attractions, notes: notes,
+                          catchClues: selection.catchClues, crafting: crafting)
         }
-        if furnitureTable == nil { notes.append(copy.core("The furniture guide could not be read.")) }
-        else if homes.isEmpty { notes.append(copy.core("The furniture table returned no matching creature homes.")) }
-        if furnitureTable?.pricesAvailable == false { notes.append(copy.core("Shop listings could not be read.")) }
-        if crafting == nil && !craftIDs.isEmpty { notes.append(copy.core("Recipe materials could not be read.")) }
-        if table == nil { notes.append(copy.core("The Vignette guide could not be read.")) }
-        else if attractions.isEmpty { notes.append(copy.core("The Vignette guide lists no attractions for this selection.")) }
-        notes.append(copy.core(limits))
-        return Report(homes: homes.map { home($0, copy: copy) }, attractions: attractions, notes: notes,
-                      catchClues: selected.catchClues, crafting: crafting)
+        return (render(copy, selection: selected, crafting: crafting), player.map { passage in
+            let wording = AdviceLanguage.passage(passage)
+            let shown = selection(rows, kind: kind, creature: creature, language: language, plan: plan, copy: wording)
+            return render(wording, selection: shown, crafting: playerCrafting)
+        })
     }
 
     private static func selection(_ rows: [CatalogueValue], kind: CatchGuide.Kind?, creature: String?,
@@ -105,7 +138,10 @@ public enum CreatureHomes {
                     notes.append(copy.core("You saved a discovery for %@. Check your bag to see if you still have one.", name))
                 }
                 var clues = [copy.core("Where to find %@", name)]
-                if let habitat = CreatureGuide.habitatTitle(of: row, language: language) { clues.append(copy.core(habitat)) }
+                if let habitat = CreatureGuide.habitatTitle(of: row, language: language) {
+                    if copy.usesLocalizedProse, language != "eng" { clues.append(habitat) }
+                    else { clues.append(copy.core(habitat)) }
+                }
                 let windows = CatchGuide.listedWindows(row["spawn"]?.array ?? [], localized: copy.usesLocalizedProse)
                 clues += windows.isEmpty ? [copy.core("The catch guide has no listed windows.")] : windows
                 return (group, [id], notes, clues)

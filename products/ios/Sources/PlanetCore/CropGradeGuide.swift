@@ -80,9 +80,9 @@ public struct SeedEstimate: Sendable {
 
         public var label: String { label(currency: "Dough") }
 
-        func label(currency: String) -> String {
-            let action = quantity == 0 ? "Skip \(title)" : "Keep \(quantity) × \(title)"
-            return "\(action) · \(total) \(currency) total · \(remaining) left"
+        func label(currency: String, copy: AdviceLanguage = .tool) -> String {
+            let action = quantity == 0 ? copy.core("Skip %@", title) : copy.core("Keep %@ × %@", copy.number(quantity), title)
+            return copy.core("%@ · %@ %@ total · %@ left", action, copy.number(total), currency, copy.number(remaining))
         }
     }
 
@@ -96,10 +96,10 @@ public struct SeedEstimate: Sendable {
 
         public var summary: String { summary(currency: "Dough") }
 
-        func summary(currency: String) -> String {
+        func summary(currency: String, copy: AdviceLanguage = .tool) -> String {
             let items = crops.sorted { $0.key < $1.key }.map { "\($0.value) × \(titles[$0.key] ?? $0.key)" }
-            let omitted = skipped.isEmpty ? "" : "\nSkip " + skipped.joined(separator: ", ")
-            return items.joined(separator: ", ") + omitted + "\n\(total) \(currency) total · \(remaining) left"
+            let omitted = skipped.isEmpty ? "" : "\n" + copy.core("Skip %@", copy.names(skipped))
+            return copy.names(items) + omitted + "\n" + copy.core("%@ %@ total · %@ left", copy.number(total), currency, copy.number(remaining))
         }
     }
 
@@ -118,10 +118,13 @@ public struct SeedEstimate: Sendable {
         self.fundingGap = fundingGap
     }
 
-    public var report: [String] {
-        if let mix { return lines + ["Smaller list keeping the most crop types:", mix.summary(currency: currency)] }
+    public var report: [String] { report(copy: .tool) }
+
+    public func report(copy: AdviceLanguage) -> [String] {
+        if let mix { return lines + [copy.core("Smaller list keeping the most crop types:"), mix.summary(currency: currency, copy: copy)] }
         if options.isEmpty { return lines }
-        return lines + ["Change one quantity to fit the budget and listed limits:"] + options.map { $0.label(currency: currency) }
+        return lines + [copy.core("Change one quantity to fit the budget and listed limits:")]
+            + options.map { $0.label(currency: currency, copy: copy) }
     }
 }
 
@@ -178,9 +181,9 @@ public struct HomeBidReference: Sendable {
 
     public var title: String { itemID.map { "\(name) [\($0)]" } ?? name }
 
-    var report: String {
-        [title, bidLabel, base.map { "Base \($0) Dough" },
-         range.map { "Published range \($0.lowerBound)–\($0.upperBound)" }, comparison]
+    func report(copy: AdviceLanguage) -> String {
+        [title, bidLabel, base.map { copy.core("Base %@ Dough", copy.number($0)) },
+         range.map { copy.core("Published range %@–%@", copy.number($0.lowerBound), copy.number($0.upperBound)) }, comparison]
             .compactMap { $0 }.joined(separator: " · ")
     }
 }
@@ -268,16 +271,16 @@ public struct CropTable: Decodable, Sendable {
     public var names: [String] { Array(Set(seeds.compactMap { $0.crop?["eng"] })).sorted() }
 
     /// Compare confirmed bids to the exact grade's catalogue range, independently of period validity.
-    public func homeBidAssessment(_ shop: HomeShopReading, at now: Date) -> String {
-        var lines = ["Starmigo home shop · \(shop.observedAt.ISO8601Format())", shop.period(at: now)]
-        lines += homeBidReferences(for: shop).map(\.report)
-        if shop.bids.isEmpty { lines.append("No crops were listed in this display.") }
-        lines += ["Published bounds describe the catalogue. Check the bid period before selling.", Self.source.absoluteString]
+    public func homeBidAssessment(_ shop: HomeShopReading, at now: Date, copy: AdviceLanguage = .tool) -> String {
+        var lines = [copy.core("Starmigo home shop · %@", copy.stamp(shop.observedAt)), shop.period(at: now, language: copy)]
+        lines += homeBidReferences(for: shop, copy: copy).map { $0.report(copy: copy) }
+        if shop.bids.isEmpty { lines.append(copy.core("No crops were listed in this display.")) }
+        lines += [copy.core("Published bounds describe the catalogue. Check the bid period before selling."), Self.source.absoluteString]
         return lines.joined(separator: "\n")
     }
 
     /// Keep range data and the missing-data reason together for the screen and assistant.
-    public func homeBidReferences(for shop: HomeShopReading) -> [HomeBidReference] {
+    public func homeBidReferences(for shop: HomeShopReading, copy: AdviceLanguage = .tool) -> [HomeBidReference] {
         var index: [String: [(row: Section.Row, name: String)]] = [:]
         for row in sections.flatMap(\.rows) {
             for item in row.item ?? [] {
@@ -288,28 +291,29 @@ public struct CropTable: Decodable, Sendable {
         var seen = Set<String>()
         return shop.bids.compactMap { bid in
             guard let id = bid.itemID, !id.isEmpty else {
-                return .init(name: bid.label, itemID: nil, bid: nil, bidLabel: "Unknown item ID",
-                             base: nil, range: nil, comparison: "No grade comparison")
+                return .init(name: bid.label, itemID: nil, bid: nil, bidLabel: copy.core("Unknown item ID"),
+                             base: nil, range: nil, comparison: copy.core("No grade comparison"))
             }
             guard seen.insert(id).inserted else { return nil }
             let matches = index[id] ?? []
             let name = matches.count == 1 && matches[0].name != "" ? matches[0].name : bid.label
-            let quote = display.quote(for: id)
+            let quote = display.quote(for: id, language: copy)
             guard let value = quote.value, value >= 0 else {
-                let label = quote.value == nil ? quote.label : "Price unknown"
+                let label = quote.value == nil ? quote.label : copy.core("Price unknown")
                 return .init(name: name, itemID: id, bid: nil, bidLabel: label, base: nil, range: nil, comparison: nil)
             }
             guard matches.count == 1, let row = matches.first?.row else {
-                let reason = matches.isEmpty ? "No catalogue grade for this ID" : "Ambiguous catalogue grade"
+                let reason = matches.isEmpty ? copy.core("No catalogue grade for this ID") : copy.core("Ambiguous catalogue grade")
                 return .init(name: name, itemID: id, bid: value, bidLabel: quote.label, base: nil, range: nil, comparison: reason)
             }
             let base = (row.sell?.value).flatMap { $0 >= 0 ? $0 : nil }
             guard let low = row.market_low?.value, let high = row.market_high?.value, 0 <= low, low <= high else {
                 return .init(name: name, itemID: id, bid: value, bidLabel: quote.label, base: base,
-                             range: nil, comparison: "Published range unavailable")
+                             range: nil, comparison: copy.core("Published range unavailable"))
             }
             let range = low...high
-            let comparison = range.contains(value) ? "\(high - value) below the published maximum" : "Outside the published range"
+            let comparison = range.contains(value) ? copy.core("%@ below the published maximum", copy.number(high - value))
+                : copy.core("Outside the published range")
             return .init(name: name, itemID: id, bid: value, bidLabel: quote.label, base: base,
                          range: range, comparison: comparison)
         }
@@ -323,24 +327,24 @@ public struct CropTable: Decodable, Sendable {
     /// The native editor applies a chosen change by crop name without parsing the chat report.
     public func seedEstimate(_ crops: [String: Int], availableDough: Int?, currency: String = "Dough",
                              shop: HomeShopReading? = nil, at now: Date = .now, doughCounts: [BagCrop] = [],
-                             dateLabel: (Date) -> String = { $0.ISO8601Format() }) -> SeedEstimate {
+                             dateLabel: (Date) -> String = { $0.ISO8601Format() }, copy: AdviceLanguage = .tool) -> SeedEstimate {
         var lines: [String] = []
         var priced: [SeedOrderLine] = []
         var requests: [SeedRequest] = []
-        guard !crops.isEmpty else { return .init(lines: ["Choose a crop first."]) }
-        if let availableDough, availableDough < 0 { return .init(lines: ["Use a nonnegative \(currency) budget."]) }
+        guard !crops.isEmpty else { return .init(lines: [copy.core("Choose a crop first.")]) }
+        if let availableDough, availableDough < 0 { return .init(lines: [copy.core("Use a nonnegative %@ budget.", currency)]) }
         var used = Set<Int>()
         var total = 0
         var complete = true
         for (request, count) in crops.sorted(by: { $0.key < $1.key }) {
             let term = request.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !term.isEmpty, count > 0 else { return .init(lines: ["Enter a crop and a positive seed count."]) }
+            guard !term.isEmpty, count > 0 else { return .init(lines: [copy.core("Enter a crop and a positive seed count.")]) }
             let matches = seeds.enumerated().filter { _, row in
                 let names = [row.crop?["eng"], row.crop?[language]] + (row.seed ?? []).flatMap { [$0.name?["eng"], $0.name?[language]] }
                 return names.contains { $0?.caseInsensitiveCompare(term) == .orderedSame }
             }
             guard matches.count == 1, let (index, row) = matches.first else {
-                lines.append("\(count) × \(term) · \(matches.isEmpty ? "no match" : "ambiguous name")")
+                lines.append(copy.core("%@ × %@ · %@", copy.number(count), term, matches.isEmpty ? copy.core("no match") : copy.core("ambiguous name")))
                 complete = false
                 continue
             }
@@ -351,29 +355,29 @@ public struct CropTable: Decodable, Sendable {
                 return String(suffix)
             }
             requests.append(SeedRequest(name: name, labels: labels, ids: ids))
-            guard used.insert(index).inserted else { return .init(lines: ["Combine the quantities for \(name) into one entry."]) }
+            guard used.insert(index).inserted else { return .init(lines: [copy.core("Combine the quantities for %@ into one entry.", name)]) }
             var line = "\(count) × \(name)"
             if let price = row.seed_price?.value, price >= 0 {
                 let (cost, overflow) = price.multipliedReportingOverflow(by: count)
-                guard !overflow, cost <= Int.max - total else { return .init(lines: ["The total is too large. Check the quantities."]) }
+                guard !overflow, cost <= Int.max - total else { return .init(lines: [copy.core("The total is too large. Check the quantities.")]) }
                 priced.append(SeedOrderLine(crop: request, title: name, quantity: count, price: price,
                                             limit: row.limit?.value.flatMap { $0 >= 0 ? $0 : nil }))
                 total += cost
-                line += " at \(price) each · \(cost) \(currency)"
+                line += copy.core(" at %@ each · %@ %@", copy.number(price), copy.number(cost), currency)
             } else {
                 complete = false
-                line += " · price unknown"
+                line += copy.core(" · price unknown")
             }
             if let limit = row.limit?.value, limit >= 0 {
-                line += count > limit ? " · exceeds listed limit of \(limit)" : " · listed limit \(limit)"
-            } else { line += " · limit unknown" }
+                line += count > limit ? copy.core(" · exceeds listed limit of %@", copy.number(limit)) : copy.core(" · listed limit %@", copy.number(limit))
+            } else { line += copy.core(" · limit unknown") }
             lines.append(line)
         }
-        var summary = complete ? "Reference total · \(total) \(currency)" : "Known subtotal · \(total) \(currency)"
+        var summary = complete ? copy.core("Reference total · %@ %@", copy.number(total), currency) : copy.core("Known subtotal · %@ %@", copy.number(total), currency)
         if let availableDough {
             if total > availableDough {
-                summary += complete ? " · short by \(total - availableDough)" : " · short by at least \(total - availableDough)"
-            } else if complete { summary += " · \(availableDough - total) left" }
+                summary += complete ? copy.core(" · short by %@", copy.number(total - availableDough)) : copy.core(" · short by at least %@", copy.number(total - availableDough))
+            } else if complete { summary += copy.core(" · %@ left", copy.number(availableDough - total)) }
         }
         var options: [SeedEstimate.Change] = []
         var mix: SeedEstimate.Mix?
@@ -392,12 +396,12 @@ public struct CropTable: Decodable, Sendable {
                 mix = SeedOrderLine.smallerMix(priced, funds: availableDough)
             }
         }
-        let note = "Reference prices for the requested quantities. Check stock and purchase limits in game."
-        let route = shop?.seedRoute(requests, at: now) ?? []
+        let note = copy.core("Reference prices for the requested quantities. Check stock and purchase limits in game.")
+        let route = shop?.seedRoute(requests, at: now, copy: copy) ?? []
         var outlook: [String] = []
         if let availableDough, total > availableDough, !doughCounts.isEmpty {
-            let estimate = DoughOutlook(counts: doughCounts, target: total, at: now, currency: currency, dateLabel: dateLabel)
-            outlook = [(complete ? "" : "For the known subtotal only. ") + estimate.report]
+            let estimate = DoughOutlook(counts: doughCounts, target: total, at: now, currency: currency, dateLabel: dateLabel, copy: copy)
+            outlook = [(complete ? "" : copy.core("For the known subtotal only. ")) + estimate.report]
         }
         return SeedEstimate(lines: [summary] + outlook + lines + [note] + route, options: options, mix: mix,
                             fundingGap: fundingGap, currency: currency)
@@ -405,6 +409,11 @@ public struct CropTable: Decodable, Sendable {
 
     /// Name the published shelves that sell these seeds. A listing is where to look, not today’s stock.
     public func shelves(for crops: [String], using reader: CatalogueReader) async throws -> [String] {
+        try await seedShelves(for: crops, using: reader)(.tool)
+    }
+
+    /// Fetch shelf evidence once and preserve the published shop names and terms.
+    public func seedShelves(for crops: [String], using reader: CatalogueReader) async throws -> @Sendable (AdviceLanguage) -> [String] {
         let wanted = seeds.compactMap { row -> (crop: String, seeds: Set<String>)? in
             let labels = (row.seed ?? []).flatMap { [$0.name?["eng"], $0.name?[language]] }.compactMap { $0 }
             let keys = Set(labels.map(RecipeGuide.catalogueNameKey))
@@ -412,16 +421,16 @@ public struct CropTable: Decodable, Sendable {
             guard !keys.isEmpty, crops.contains(where: { aliases.contains(RecipeGuide.catalogueNameKey($0)) }) else { return nil }
             return (row.crop?.gameName(language) ?? labels[0], keys)
         }
-        guard !wanted.isEmpty else { return [] }
+        guard !wanted.isEmpty else { return { _ in [] } }
         let listings: [ShopListing]
         do {
             listings = ShopListing.read(try await reader.read(CatalogueValue.self, path: "datasets/shops", route: "datasets",
                                                               params: [], language: language), language: language)
         } catch {
             try Task.checkCancellation()
-            return []
+            return { _ in [] }
         }
-        guard !listings.isEmpty else { return [] }
+        guard !listings.isEmpty else { return { _ in [] } }
         var order: [String] = []
         var sold: [String: (title: String, crops: [String])] = [:]
         var unlisted: [String] = []
@@ -437,11 +446,13 @@ public struct CropTable: Decodable, Sendable {
                 sold[listing.shelf]?.crops.append(crop)
             }
         }
-        var lines = order.compactMap { shelf in
-            sold[shelf].map { "Sold at · \($0.title) · " + $0.crops.joined(separator: ", ") }
+        return { [order, sold, unlisted] copy in
+            var lines = order.compactMap { shelf in
+                sold[shelf].map { copy.core("Sold at · %@ · %@", $0.title, copy.names($0.crops)) }
+            }
+            if !unlisted.isEmpty { lines.append(copy.core("On no published shelf · %@", copy.names(unlisted))) }
+            return lines
         }
-        if !unlisted.isEmpty { lines.append("On no published shelf · " + unlisted.joined(separator: ", ")) }
-        return lines
     }
 
     public func details(for crop: String, grade: FarmingGuide.Grade, currency: String = "Dough",

@@ -166,9 +166,7 @@ public struct GameNames: Codable, Sendable {
 
     /// Format the watch for the app without exposing a known grade's locator.
     public func playerWatch(_ watch: PriceWatch) -> String {
-        let copy = AdviceLanguage.player
-        return copy.core("%@ · target %@ Dough per unit",
-                         playerMarket(watch.itemID, fallback: watch.name), copy.number(watch.minimum))
+        watch.label(names: self, copy: .player)
     }
 
     public func requirement(_ slot: RecipeRequirement) -> String {

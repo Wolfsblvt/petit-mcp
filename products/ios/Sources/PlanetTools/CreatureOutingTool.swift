@@ -125,7 +125,7 @@ enum CreatureOutingTool {
         return CreatureGuide.Sighting(habitat: habitat, shadow: shadow, conditions: try conditions(args))
     }
 
-    static func hint(_ args: [String: Value], reader: CatalogueReader, sample: Bool) async throws -> String {
+    static func hint(_ args: [String: Value], reader: CatalogueReader, sample: Bool, showPlayer: Bool) async throws -> (text: String, display: String?) {
         let sighting = try clues(args)
         let language = try CatalogueLanguage.read(args["language"])
         guard case .bool(let reveal) = args["reveal_names"] ?? .bool(false),
@@ -142,7 +142,12 @@ enum CreatureOutingTool {
                 try Task.checkCancellation()
                 guard CreatureGuide.knownHabitats.contains(sighting.habitat),
                       error is URLError || error is CatalogueReader.Failure else { throw error }
-                return "Your clues · " + sighting.clues + "\nCouldn’t check possible matches. " + error.localizedDescription
+                return PlayerPassage.answer(showPlayer: showPlayer) { copy in
+                    let clues = copy.tools("Your clues · %@", sighting.clues(copy: copy))
+                    return clues + "\n" + (copy.isTool
+                        ? "Couldn’t check possible matches. " + error.localizedDescription
+                        : copy.tools("Couldn’t check possible matches. Try again when the creature guide is available."))
+                }
             }
         }
         guard directory.creatures.contains(where: { $0.habitat == sighting.habitat }) else {
@@ -150,22 +155,27 @@ enum CreatureOutingTool {
             throw MCPError.invalidParams("Choose a listed habitat: " + habitats.joined(separator: ", "))
         }
         let leads = sighting.candidates(in: directory.creatures)
-        var lines = [CreatureGuide.habitatTitle(sighting.habitat), sighting.hint(for: leads),
-                     "Missing traits are omitted. Locations can overlap. Check the possibilities in game."]
-        if let notice = directory.offlineNotice { lines.append(notice) }
-        if reveal {
-            let page = leads.dropFirst(offset).prefix(10)
-            for lead in page {
-                lines.append(lead.creature.title + " · " + lead.confidence + "\n" + lead.creature.clues)
+        return PlayerPassage.answer(showPlayer: showPlayer) { copy in
+            var lines = [CreatureGuide.habitatTitle(sighting.habitat, copy: copy), sighting.hint(for: leads, copy: copy),
+                         copy.tools("Missing traits are omitted. Locations can overlap. Check the possibilities in game.")]
+            if let notice = directory.notice(copy: copy) { lines.append(notice) }
+            if reveal {
+                let page = leads.dropFirst(offset).prefix(10)
+                for lead in page {
+                    lines.append(lead.creature.title + " · " + lead.confidence(copy: copy) + "\n" + lead.creature.clues(copy: copy))
+                }
+                if offset + page.count < leads.count {
+                    lines.append(copy.isTool ? "Next offset · \(offset + page.count)" : copy.tools("Ask Sprout for more matches."))
+                }
             }
-            if offset + page.count < leads.count { lines.append("Next offset · \(offset + page.count)") }
+            lines.append(sample ? copy.tools("Sample creatures") : "Miracle Parade · https://api.miracleparade.com/v1/critter?langs=eng")
+            return lines.joined(separator: "\n")
         }
-        lines.append(sample ? "Sample creatures" : "Miracle Parade · https://api.miracleparade.com/v1/critter?langs=eng")
-        return lines.joined(separator: "\n")
     }
 
     static func report(_ arguments: [String: Value], plan: PlayGoals, reader: CatalogueReader,
-                       sample: Bool, readings: [PlanetReading] = [], role: PlanetReading.Role? = nil) async throws -> String {
+                       sample: Bool, readings: [PlanetReading] = [], role: PlanetReading.Role? = nil,
+                       showPlayer: Bool) async throws -> (text: String, display: String?) {
         var options = arguments
         let language = try CatalogueLanguage.read(options.removeValue(forKey: "language"))
         let home = try CatchAndGiveLookup.home(options.removeValue(forKey: "galaxy"), plan: plan, readings: readings)
@@ -177,16 +187,19 @@ enum CreatureOutingTool {
             let directory = try await CreatureGuide.loadDirectory(using: reader, language: language)
             let candidates = directory.museumCandidates(query)
             if candidates.count > 1 {
-                return "Which creature do you mean? " + candidates.map { "\($0.title) [\($0.id)]" }.joined(separator: ", ")
+                let names = candidates.map { "\($0.title) [\($0.id)]" }
+                return PlayerPassage.answer(showPlayer: showPlayer) { $0.tools("Which creature do you mean? %@", $0.names(names)) }
             }
             if let creature = candidates.first {
                 wanted = plan.wantedCreatures(matching: "").filter { $0.portableEntryID == creature.id || creature.matchesName($0.name) }
             }
         }
         guard !wanted.isEmpty else {
-            if !query.isEmpty { return "No wanted creatures matched your search on this planet." }
+            if !query.isEmpty {
+                return PlayerPassage.answer(showPlayer: showPlayer) { $0.tools("No wanted creatures matched your search on this planet.") }
+            }
             guard conditions.hasWindowFilters || conditions.biome != nil else {
-                return "No creatures on this planet’s wanted list. Add one under My collection notes."
+                return PlayerPassage.answer(showPlayer: showPlayer) { $0.tools("No creatures on this planet’s wanted list. Add one under My collection notes.") }
             }
             let region = conditions.biome.flatMap { CatchGuide.Region(rawValue: $0.rawValue.replacingOccurrences(of: "planetoid.", with: "")) }
             var question = CatchGuide.Question(region: region, season: conditions.season, hour: conditions.hour,
@@ -194,65 +207,75 @@ enum CreatureOutingTool {
             question.useHome(home)
             question.language = language
             let catches = try await CatchGuide.answer(question, using: reader, sample: sample, plan: plan)
-            return [filters.clock?.line(copy: .tool), "No wanted creatures on this planet. Here’s what could come out in those conditions.", catches.text]
-                .compactMap { $0 }.joined(separator: "\n")
+            return PlayerPassage.answer(showPlayer: showPlayer) { copy in
+                [filters.clock?.line(copy: copy), copy.tools("No wanted creatures on this planet. Here’s what could come out in those conditions."),
+                 catches.text(copy: copy)].compactMap { $0 }.joined(separator: "\n")
+            }
         }
         let guide = try await CreatureGuide.load(using: reader, language: language)
         let outing = guide.outing(for: wanted, conditions: conditions)
-        let title = conditions.biome?.title ?? "Possible islet stops"
-        var lines = [title + " · Check unlocks, weather and sightings in game."]
-        if let clock = filters.clock { lines.insert(clock.line(copy: .tool), at: 0) }
-        if let notice = guide.directory.offlineNotice { lines.append(notice) }
-        if conditions.includesIslets, let notice = guide.isletNotice { lines.append(notice) }
-        if outing.stops.isEmpty && !(conditions.includesIslets && guide.missingIslets) {
-            lines.append("No matching stops listed for these conditions.")
-        }
-        for stop in outing.stops {
-            let access = conditions.includesIslets ? " · " + (stop.unlock ?? "Check access") : ""
-            lines.append(stop.title + access + "\n" + stop.summary(for: conditions))
-        }
-        if let later = outing.later {
-            lines.append(later.suggestion + " Check the weather and season again before you go.")
-            if let unlock = later.stop.unlock { lines.append("Access · " + unlock) }
-        }
-        var local = conditions
-        if conditions.biome == nil {
-            lines.append(home.note)
-            local.biome = home.region.flatMap { CreatureGuide.Biome(rawValue: "planetoid." + $0.rawValue) }
-            if let other = home.other {
-                let away = outing.targets.filter { $0.onlyIn(other) }.map(\.title)
-                if let line = home.elsewhere(away) { lines.append(line) }
-            }
-        }
-        for creature in outing.targets {
-            lines.append("\(creature.title) · \(creature.fit(local).rawValue)\n" + creature.clues)
-            if let record = plan.collectionEntry(named: creature.title, category: .creatures) ?? plan.collectionEntry(named: creature.english, category: .creatures), !record.note.isEmpty {
-                lines.append("Your note · " + record.note)
-            }
-        }
-        for name in outing.unmatched {
-            let options = guide.directory.museumCandidates(name).map { "\($0.title) [\($0.id)]" }
-            let message = language == "eng" ? "No unique English match · " : "No unique match · "
-            lines.append(options.isEmpty ? message + name : "Which creature is “\(name)”? " + options.joined(separator: ", "))
-        }
-        if filters.includeVignettes && sample {
-            lines.append("Vignette leads are available from the live catalogue outside the sample journal.")
-        } else if filters.includeVignettes && !outing.targets.isEmpty {
+        var vignettes: [ReferenceTable.VignetteLead]?
+        if filters.includeVignettes && !sample && !outing.targets.isEmpty {
             do {
                 let table = try await reader.referenceTable("vignettes")
-                let leads = table.vignetteLeads(for: outing.targets)
-                lines.append("Published Vignette leads · Check setup requirements and catch conditions in game.")
-                if leads.isEmpty { lines.append("No published Vignettes listed for these targets.") }
-                for lead in leads {
-                    lines.append(lead.name + " · May attract " + lead.creatures.map(\.title).joined(separator: ", "))
-                }
-                lines.append("Vignettes · " + ReferenceTable.source("vignettes").absoluteString)
+                vignettes = table.vignetteLeads(for: outing.targets)
             } catch {
                 try Task.checkCancellation()
-                lines.append("Couldn’t read the public Vignette table. The other creature clues are still available.")
             }
         }
-        lines.append("Miracle Parade · https://api.miracleparade.com/v1/critter?langs=eng · https://api.miracleparade.com/v1/islet?langs=eng")
-        return lines.joined(separator: "\n")
+        return PlayerPassage.answer(showPlayer: showPlayer) { copy in
+            let title = conditions.biome?.title(copy: copy) ?? copy.tools("Possible islet stops")
+            var lines = [copy.tools("%@ · Check unlocks, weather and sightings in game.", title)]
+            if let clock = filters.clock { lines.insert(clock.line(copy: copy), at: 0) }
+            if let notice = guide.directory.notice(copy: copy) { lines.append(notice) }
+            if conditions.includesIslets, let notice = guide.isletNotice(copy: copy) { lines.append(notice) }
+            if outing.stops.isEmpty && !(conditions.includesIslets && guide.missingIslets) {
+                lines.append(copy.tools("No matching stops listed for these conditions."))
+            }
+            for stop in outing.stops {
+                let access = conditions.includesIslets ? " · " + (stop.unlock ?? copy.tools("Check access")) : ""
+                lines.append(stop.title(copy: copy) + access + "\n" + stop.summary(for: conditions, copy: copy))
+            }
+            if let later = outing.later {
+                lines.append(later.suggestion(copy: copy) + " " + copy.tools("Check the weather and season again before you go."))
+                if let unlock = later.stop.unlock { lines.append(copy.tools("Access · %@", unlock)) }
+            }
+            var local = conditions
+            if conditions.biome == nil {
+                lines.append(home.note(copy: copy))
+                local.biome = home.region.flatMap { CreatureGuide.Biome(rawValue: "planetoid." + $0.rawValue) }
+                if let other = home.other {
+                    let away = outing.targets.filter { $0.onlyIn(other) }.map(\.title)
+                    if let line = home.elsewhere(away, copy: copy) { lines.append(line) }
+                }
+            }
+            for creature in outing.targets {
+                lines.append("\(creature.title) · \(copy.tools(creature.fit(local).rawValue))\n" + creature.clues(copy: copy))
+                if let record = plan.collectionEntry(named: creature.title, category: .creatures) ?? plan.collectionEntry(named: creature.english, category: .creatures), !record.note.isEmpty {
+                    lines.append(copy.tools("Your note · %@", record.note))
+                }
+            }
+            for name in outing.unmatched {
+                let options = guide.directory.museumCandidates(name).map { "\($0.title) [\($0.id)]" }
+                let message = copy.isTool && language == "eng" ? "No unique English match · %@" : "No unique match · %@"
+                lines.append(options.isEmpty ? copy.tools(message, name) : copy.tools("Which creature is “%@”? %@", name, copy.names(options)))
+            }
+            if filters.includeVignettes && sample {
+                lines.append(copy.tools("Vignette leads are available from the live catalogue outside the sample journal."))
+            } else if filters.includeVignettes && !outing.targets.isEmpty {
+                if let vignettes {
+                    lines.append(copy.tools("Published Vignette leads · Check setup requirements and catch conditions in game."))
+                    if vignettes.isEmpty { lines.append(copy.tools("No published Vignettes listed for these targets.")) }
+                    for lead in vignettes {
+                        lines.append(copy.tools("%@ · May attract %@", lead.name, copy.names(lead.creatures.map(\.title))))
+                    }
+                    lines.append(copy.tools("Vignettes · %@", ReferenceTable.source("vignettes").absoluteString))
+                } else {
+                    lines.append(copy.tools("Couldn’t read the public Vignette table. The other creature clues are still available."))
+                }
+            }
+            lines.append("Miracle Parade · https://api.miracleparade.com/v1/critter?langs=eng · https://api.miracleparade.com/v1/islet?langs=eng")
+            return lines.joined(separator: "\n")
+        }
     }
 }

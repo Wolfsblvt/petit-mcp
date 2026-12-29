@@ -61,7 +61,8 @@ enum BagReviewLookup {
             "keep_in_bag": NeighborGiftRoundLookup.reserveSchema, "offset": ["type": "integer", "minimum": 0]
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func report(_ args: [String: Value], reader: CatalogueReader, plan: PlayGoals?, card: PlanetReading?) async throws -> String {
+    static func report(_ args: [String: Value], reader: CatalogueReader, plan: PlayGoals?, card: PlanetReading?,
+                       showPlayer: Bool) async throws -> (text: String, display: String?) {
         guard args.keys.allSatisfy(["language", "said_counts", "keep_in_bag", "offset"].contains),
               case .int(let offset) = args["offset"] ?? .int(0), offset >= 0 else {
             throw MCPError.invalidParams("Use a language, said counts, extra reserves or a nonnegative stack offset.")
@@ -69,6 +70,7 @@ enum BagReviewLookup {
         let said = try args["said_counts"].map(PantryLookup.saidStacks) ?? []
         let keep = try NeighborGiftRoundLookup.reserves(args["keep_in_bag"])
         let language = try CatalogueLanguage.read(args["language"])
-        return try await reader.reviewBag(plan: plan, card: card, said: said, keep: keep, language: language, offset: offset)
+        return try await reader.reviewBagAnswer(plan: plan, card: card, said: said, keep: keep, language: language,
+                                               offset: offset, showPlayer: showPlayer)
     }
 }

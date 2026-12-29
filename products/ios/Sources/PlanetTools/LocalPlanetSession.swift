@@ -55,6 +55,19 @@ public struct LocalPlanetSession: Sendable {
         CropBreedingLookup.history.name,
         OmnidexLookup.list.name,
         "get_saved_web_check_in", "check_web_check_in_now",
+        VoyageLookup.tool.name, FriendVisitLookup.special.name,
+        CreatureOutingTool.tool.name, CreatureOutingTool.sighting.name, CreatureHomesLookup.tool.name, FoundThingLookup.tool.name,
+        FarmingLookup.shopping.name, FarmingLookup.planting.name, FarmingLookup.tool.name,
+        CropBreedingLookup.tool.name, FarmingLookup.homeBidAssessment.name, "get_crop_price_history",
+        FarmingLookup.compareCrops.name, ShoppingLookup.weeks.name, CropBagTools.normalPrices.name,
+        BagReviewLookup.tool.name, OutfitAndCraftLookup.crafts.name,
+        CraftingSessionLookup.tool.name, CatalogueLookup.uses.name,
+        NeighborLookup.birthdays.name, MoveInLookup.plan.name,
+        NeighborBondLookup.tool.name, NeighborGiftRoundLookup.wardrobe.name,
+        MuseumLookup.preview.name, OmnidexLookup.tool.name,
+        CollectionTools.compareBook.name, CatalogueLookup.chefProgress.name, HairDyeLookup.tool.name,
+        "get_web_check_in_calendar", DailyLookup.launchRewards.name, JournalOutingTool.tool.name,
+        SnowfallLookup.keepsake.name, SnowfallLookup.invitation.name, JournalRecap.tool.name, ReadingReport.returning.name,
     ]
     /// Changes write once. Their receipt is worded from that one result and never by running them again.
     static let playerWordedChanges: Set<String> = [
@@ -1073,15 +1086,18 @@ public struct LocalPlanetSession: Sendable {
             let selected = await readingState.snapshot()
             if request.name == JournalRecap.tool.name {
                 let report = try await JournalRecap.run(request.arguments ?? [:], scope: scope, goals: goals,
-                                                        readings: selected, memories: memories, reader: gradeReader)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                                                        readings: selected, memories: memories, reader: gradeReader,
+                                                        showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             let progress = scope.role.flatMap { OmnidexProgress(for: $0, in: selected) }
             let rosterCard = PlanetReading.rosterForPlanning(in: selected, at: .now).card
             if request.name == MoveInLookup.plan.name {
                 let report = try await MoveInLookup.compare(request.arguments ?? [:], reader: gradeReader, readings: selected,
-                                                            journal: goals, scope: scope)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                                                            journal: goals, scope: scope, showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == MoveInLookup.remember.name {
                 let report = try await MoveInLookup.record(request.arguments ?? [:], journal: goals, scope: scope)
@@ -1109,8 +1125,9 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == NeighborRequestLookup.list.name || request.name == NeighborRequestLookup.record.name {
-                let result = try await NeighborRequestLookup.run(request.name, request.arguments ?? [:], journal: goals, scope: scope)
-                if showTranslatedCards { presentation.text = result.display }
+                let result = try await NeighborRequestLookup.run(request.name, request.arguments ?? [:], journal: goals, scope: scope,
+                                                                 showPlayer: showTranslatedCards)
+                presentation.setPlayerText(result.display, requested: showTranslatedCards)
                 let metadata = Self.replyMetadata(nil, wanted: nil, priceChange: nil, links: result.links)
                 return .init(content: [.text(text: result.text, annotations: nil, _meta: metadata)])
             }
@@ -1154,13 +1171,23 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == FriendVisitLookup.special.name, let memories {
                 guard request.arguments?.isEmpty != false else { throw MCPError.invalidParams("No arguments needed.") }
-                let treasures = JournalTreasures(pages: try await memories.recall("", in: scope),
-                                                 plan: try await goals.read(scope), card: rosterCard)
+                let pages = try await memories.recall("", in: scope)
+                let plan = try await goals.read(scope)
+                let treasures = JournalTreasures(pages: pages, plan: plan, card: rosterCard)
+                if showTranslatedCards {
+                    let display = PlayerPassage.render { passage in
+                        let copy = AdviceLanguage.passage(passage)
+                        return JournalTreasures(pages: pages, plan: plan, card: rosterCard, copy: copy).text(copy: copy)
+                    }
+                    presentation.setPlayerText(display, requested: true)
+                }
                 let metadata = Metadata(additionalFields: [Self.pageKey: .array(treasures.pageIDs.map { .string($0.uuidString) })])
                 return .init(content: [.text(text: treasures.text, annotations: nil, _meta: metadata)])
             }
             if request.name == JournalOutingTool.tool.name, let memories {
-                let result = try await JournalOutingTool.suggest(request.arguments ?? [:], in: scope, memories: memories, goals: goals)
+                let result = try await JournalOutingTool.suggest(request.arguments ?? [:], in: scope, memories: memories, goals: goals,
+                                                                    showPlayer: showTranslatedCards)
+                presentation.setPlayerText(result.display, requested: showTranslatedCards)
                 var fields: [String: Value] = [:]
                 if let id = result.pageID { fields[Self.pageKey] = .array([.string(id.uuidString)]) }
                 if let sighting = result.sighting {
@@ -1172,9 +1199,11 @@ public struct LocalPlanetSession: Sendable {
             if request.name == "get_saved_web_check_in", let checkIn {
                 guard request.arguments?.isEmpty != false else { throw MCPError.invalidParams("No arguments needed.") }
                 let saved = try await checkIn.read()
-                let report = saved?.report ?? "No saved account reading. Open Web check-in rewards and choose Check my HoYoLAB status."
-                if showTranslatedCards { presentation.text = saved?.playerReport ?? AdviceLanguage.player.tools(report) }
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                let report = PlayerPassage.answer(showPlayer: showTranslatedCards) { copy in
+                    saved?.report(copy: copy) ?? copy.tools("No saved account reading. Open Web check-in rewards and choose Check my HoYoLAB status.")
+                }
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == calendar.name {
                 let arguments = request.arguments ?? [:]
@@ -1197,13 +1226,21 @@ public struct LocalPlanetSession: Sendable {
                 }
                 let rewards = try await WebCheckIn.load(session: webSession)
                 let saved = count == nil ? try await checkIn?.read() : nil
-                let report = rewards.report(daysClaimed: count, reward: reward, saved: saved)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                let report = PlayerPassage.answer(showPlayer: showTranslatedCards) {
+                    rewards.report(daysClaimed: count, reward: reward, saved: saved, copy: $0)
+                }
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == DailyLookup.launchRewards.name {
                 guard request.arguments?.isEmpty != false else { throw MCPError.invalidParams("No player data is needed.") }
-                let report = try DailyLookup.launchRewardReport(at: .now)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                let guide = try LaunchRewardGuide.load()
+                let now = Date.now
+                let report = PlayerPassage.answer(showPlayer: showTranslatedCards) {
+                    DailyLookup.launchRewardReport(guide, at: now, copy: $0)
+                }
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == DailyLookup.search.name {
                 let report = try await DailyLookup.find(request.arguments ?? [:], reader: gradeReader, showPlayer: showTranslatedCards)
@@ -1227,18 +1264,22 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == SnowfallLookup.keepsake.name || request.name == SnowfallLookup.invitation.name {
-                let report = try await SnowfallLookup.run(request.name, request.arguments ?? [:], reader: gradeReader,
-                                                           journal: goals, scope: scope)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                let report = try await SnowfallLookup.answer(request.name, request.arguments ?? [:], reader: gradeReader,
+                                                              journal: goals, scope: scope, showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == OutfitAndCraftLookup.outfit.name || request.name == OutfitAndCraftLookup.crafts.name {
                 let report = try await OutfitAndCraftLookup.run(request.name, request.arguments ?? [:],
-                                                               reader: gradeReader, journal: goals, scope: scope)
+                                                               reader: gradeReader, journal: goals, scope: scope,
+                                                               showPlayer: showTranslatedCards)
                 if showTranslatedCards, request.name == OutfitAndCraftLookup.outfit.name {
                     presentation.text = try await OutfitAndCraftLookup.run(request.name, request.arguments ?? [:],
-                                                                        reader: gradeReader, journal: goals, scope: scope, copy: .player)
+                                                                        reader: gradeReader, journal: goals, scope: scope, copy: .player).text
+                } else if request.name == OutfitAndCraftLookup.crafts.name {
+                    presentation.setPlayerText(report.display, requested: showTranslatedCards)
                 }
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == ShoppingLookup.tool.name {
                 let report = try await ShoppingLookup.report(request.arguments ?? [:], reader: gradeReader, journal: goals,
@@ -1248,13 +1289,23 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: report.text, annotations: nil, _meta: Self.replyMetadata(cards: [report.card]))])
             }
             if request.name == ShoppingLookup.weeks.name {
-                let report = try await ShoppingLookup.weekReport(request.arguments ?? [:], reader: gradeReader, role: scope.role)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                let report = try await ShoppingLookup.weekReport(request.arguments ?? [:], reader: gradeReader, role: scope.role,
+                                                                showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == NeighborBondLookup.tool.name {
                 let saved = scope.role == nil ? nil : try await goals.read(scope)
-                let report = try await NeighborBondLookup.run(request.arguments ?? [:], readings: selected, plan: saved, reader: gradeReader)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                let report = try await NeighborBondLookup.run(request.arguments ?? [:], readings: selected, plan: saved, reader: gradeReader,
+                                                              showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
+            }
+            if request.name == NeighborBondJournal.list.name {
+                let report = try await NeighborBondJournal.listReport(request.arguments ?? [:], journal: goals, scope: scope,
+                                                                     showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if NeighborBondJournal.tools.contains(where: { $0.name == request.name }) {
                 let report = try await NeighborBondJournal.run(request.name, request.arguments ?? [:], journal: goals, scope: scope)
@@ -1279,8 +1330,10 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == FarmingLookup.compareCrops.name {
-                let report = try await FarmingLookup.comparison(request.arguments ?? [:], reader: gradeReader, role: scope.role)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                let report = try await FarmingLookup.comparison(request.arguments ?? [:], reader: gradeReader, role: scope.role,
+                                                                showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == FarmingLookup.shopping.name || request.name == FarmingLookup.planting.name {
                 let args = request.arguments ?? [:]
@@ -1296,26 +1349,38 @@ public struct LocalPlanetSession: Sendable {
                 } else { shop = homeShop }
                 let at = sampleDate.map { max($0, shop?.seedBoard?.observedAt ?? $0) } ?? Date.now
                 let saved = counts.first.flatMap { $0.observedAt <= Date.now ? $0 : nil }
-                let report: String
+                let passage = showTranslatedCards ? PlayerPassage.begin() : nil
+                let report: (text: String, display: String?)
                 if request.name == FarmingLookup.planting.name {
                     report = try await FarmingLookup.plantingReport(args, reader: gradeReader, saved: saved,
-                                                                     canPriceBag: canPriceBag, shop: shop, at: at, doughCounts: counts)
+                                                                     canPriceBag: canPriceBag, shop: shop, at: at, doughCounts: counts,
+                                                                     passage: passage)
                 } else {
                     report = try await FarmingLookup.shoppingReport(args, reader: gradeReader, saved: saved,
-                                                                     canPriceBag: canPriceBag, shop: shop, at: at, doughCounts: counts)
+                                                                     canPriceBag: canPriceBag, shop: shop, at: at, doughCounts: counts,
+                                                                     passage: passage)
                 }
                 let note = unavailable ? "\nCouldn’t read the saved shop. Check the seed shelf before traveling." : ""
                 let prefix = samplePrices ? "Sample display.\n" : ""
-                return .init(content: [.text(text: prefix + report + note, annotations: nil, _meta: nil)])
+                if let passage, let display = report.display {
+                    let copy = AdviceLanguage.passage(passage)
+                    let shownPrefix = samplePrices ? copy.tools("Sample display.") + "\n" : ""
+                    let shownNote = unavailable ? "\n" + copy.tools("Couldn’t read the saved shop. Check the seed shelf before traveling.") : ""
+                    presentation.setPlayerText(passage.finish(shownPrefix + display + shownNote), requested: true)
+                }
+                return .init(content: [.text(text: prefix + report.text + note, annotations: nil, _meta: nil)])
             }
             if request.name == FarmingLookup.tool.name {
-                let report = try await FarmingLookup.run(request.arguments ?? [:], reader: gradeReader)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                let report = try await FarmingLookup.run(request.arguments ?? [:], reader: gradeReader, showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == HairDyeLookup.tool.name {
                 let plan = scope.role == nil ? nil : try await goals.read(scope)
-                let report = try await HairDyeLookup.report(request.arguments ?? [:], reader: gradeReader, plan: plan)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                let report = try await HairDyeLookup.report(request.arguments ?? [:], reader: gradeReader, plan: plan,
+                                                           showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == FlowerBreedingLookup.tool.name {
                 let plan = scope.role == nil ? nil : try await goals.read(scope)
@@ -1328,9 +1393,10 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == CropBreedingLookup.tool.name {
-                let report = try await CropBreedingLookup.run(request.name, request.arguments ?? [:], reader: gradeReader,
-                                                              journal: goals, scope: scope)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                let report = try await CropBreedingLookup.advice(request.arguments ?? [:], reader: gradeReader, journal: goals,
+                                                                 scope: scope, showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == CropGradeLookup.tool.name {
                 let report = try await CropGradeLookup.report(request.arguments ?? [:], reader: gradeReader, showPlayer: showTranslatedCards)
@@ -1358,8 +1424,9 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == CatalogueLookup.chefProgress.name {
-                let report = try await CatalogueLookup.chefReport(request.arguments ?? [:], reader: gradeReader)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                let report = try await CatalogueLookup.chefReport(request.arguments ?? [:], reader: gradeReader, showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == CatalogueLookup.events.name {
                 let report = try await CatalogueLookup.eventReport(request.arguments ?? [:], reader: gradeReader,
@@ -1386,16 +1453,19 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == VoyageLookup.tool.name {
                 let saved = guidesOnly ? nil : try await goals.read(scope)
-                let report = try await VoyageLookup.report(request.arguments ?? [:], reader: gradeReader, saved: saved, readings: selected, role: scope.role)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                let report = try await VoyageLookup.report(request.arguments ?? [:], reader: gradeReader, saved: saved, readings: selected,
+                                                          role: scope.role, showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == CatalogueLookup.reference.name {
                 let report = try await CatalogueLookup.referenceReport(request.arguments ?? [:], reader: gradeReader)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == CatalogueLookup.uses.name {
-                let report = try await CatalogueLookup.usesReport(request.arguments ?? [:], reader: gradeReader)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                let report = try await CatalogueLookup.usesReport(request.arguments ?? [:], reader: gradeReader, showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == OmnidexLookup.record.name {
                 let report = try await OmnidexLookup.save(request.arguments ?? [:], journal: goals, scope: scope)
@@ -1406,41 +1476,35 @@ public struct LocalPlanetSession: Sendable {
                 guard request.arguments?.isEmpty != false else { throw MCPError.invalidParams("Use the open planet.") }
                 let plan = try await goals.read(scope)
                 let reports = plan.omnidexCounts
-                let player = AdviceLanguage.player
-                var text = reports.isEmpty ? "No player counts saved on this planet." : reports.map(\.line).joined(separator: "\n")
-                var displayed = reports.isEmpty ? player.tools(text) : reports.map(OmnidexLookup.display).joined(separator: "\n")
                 let discovered = plan.collectionNotes.filter { $0.state == .discovered }
+                var named: (@Sendable (AdviceLanguage) -> [String])?
                 if !discovered.isEmpty {
-                    text += "\nYour named discoveries · These are saved entries, not totals."
-                    displayed += "\n" + player.tools("Your named discoveries · These are saved entries, not totals.")
-                    for category in CollectionNote.Category.allCases {
-                        let count = discovered.filter { $0.category == category }.count
-                        if count > 0 {
-                            text += "\n\(category.rawValue.capitalized) · \(count) saved"
-                            displayed += "\n" + player.tools("%@ · Saved entries: %@", CollectionVisit.playerCategory(category.rawValue), player.number(count))
-                        }
-                    }
-                    do {
-                        let groups = try await CatchGuide.namedCountTotals(in: plan, using: gradeReader, sample: samplePrices)
-                        for group in groups {
-                            text += "\n\(group.track) · \(group.count) named discoveries"
-                            displayed += "\n" + player.tools("%@ · Named discoveries: %@",
-                                                              CollectionVisit.playerCategory(group.track.lowercased()), player.number(group.count))
-                        }
-                    } catch {
-                        let message = "The creature table is unavailable. Check the named entries for individual kinds."
-                        text += "\n" + message
-                        displayed += "\n" + player.tools(message)
-                    }
+                    named = try? await CatchGuide.namedCountLines(in: plan, using: gradeReader, sample: samplePrices)
                 }
-                if showTranslatedCards { presentation.text = displayed }
-                return .init(content: [.text(text: text, annotations: nil, _meta: nil)])
+                let report = PlayerPassage.answer(showPlayer: showTranslatedCards) { copy in
+                    var lines = reports.isEmpty ? [copy.tools("No player counts saved on this planet.")] : reports.map { $0.line(copy: copy) }
+                    if !discovered.isEmpty {
+                        lines.append(copy.tools("Your named discoveries · These are saved entries, not totals."))
+                        for category in CollectionNote.Category.allCases {
+                            let count = discovered.filter { $0.category == category }.count
+                            if count > 0 {
+                                let title = copy.isTool ? category.rawValue.capitalized : CollectionVisit.playerCategory(category.rawValue, copy: copy)
+                                lines.append(copy.tools("%@ · %@ saved", title, copy.number(count)))
+                            }
+                        }
+                        lines += named?(copy) ?? [copy.tools("The creature table is unavailable. Check the named entries for individual kinds.")]
+                    }
+                    return lines.joined(separator: "\n")
+                }
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == OmnidexLookup.tool.name {
                 let saved = scope.role == nil ? nil : try await goals.read(scope)
                 let report = try await OmnidexLookup.run(request.arguments ?? [:], role: scope.role, readings: selected,
-                                                         reader: gradeReader, saved: saved)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                                                         reader: gradeReader, saved: saved, showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == NeighborLookup.plan.name {
                 let goal = try await NeighborLookup.save(request.arguments ?? [:], guide: neighbors, journal: goals, scope: scope)
@@ -1493,8 +1557,9 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: round.text, annotations: nil, _meta: Self.replyMetadata(cards: round.cards))])
             }
             if request.name == NeighborGiftRoundLookup.wardrobe.name {
-                let report = try NeighborGiftRoundLookup.wardrobeReport(request.arguments ?? [:])
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                let report = try NeighborGiftRoundLookup.wardrobeReport(request.arguments ?? [:], showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if CookingLookup.tools.contains(where: { $0.name == request.name }) {
                 let report = try await CookingLookup.run(request.name, args: request.arguments ?? [:],
@@ -1516,8 +1581,9 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == CraftingSessionLookup.tool.name {
                 let report = try await CraftingSessionLookup.run(request.arguments ?? [:], guide: recipes, goals: goals,
-                                                                 scope: scope, sample: samplePrices)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                                                                 scope: scope, sample: samplePrices, showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == PlayPreferenceTools.read.name {
                 guard request.arguments?.isEmpty != false else { throw MCPError.invalidParams("No arguments needed.") }
@@ -1595,9 +1661,15 @@ public struct LocalPlanetSession: Sendable {
                 return homeShop?.priceChanges(minutes: minutes, agenda: agenda).first { $0 > priceTime }
             }
             if request.name == ReadingReport.returning.name {
+                let passage = showTranslatedCards ? PlayerPassage.begin() : nil
                 let report = try await ReadingReport.catchUp(selected, arguments: request.arguments ?? [:],
                     scope: scope, journal: goals, shop: homeShop, shopUnavailable: shopUnavailable,
-                    reader: gradeReader, guidesOnly: guidesOnly, at: priceTime)
+                    reader: gradeReader, guidesOnly: guidesOnly, at: priceTime, passage: passage)
+                if let passage, let display = report.display {
+                    let copy = AdviceLanguage.passage(passage)
+                    let sample = samplePrices ? copy.tools("Sample readings.") + "\n" : ""
+                    presentation.setPlayerText(passage.finish(sample + display), requested: true)
+                }
                 let prefix = samplePrices ? "Sample readings.\n" : ""
                 return .init(content: [.text(text: prefix + report.text, annotations: nil,
                                             _meta: Self.readingMetadata(report, readings: selected, includePriceChange: !samplePrices))])
@@ -1607,11 +1679,16 @@ public struct LocalPlanetSession: Sendable {
                     throw MCPError.invalidParams("No arguments needed to compare this device’s saved home bids.")
                 }
                 guard let homeShop else {
-                    return .init(content: [.text(text: "Save a Starmigo home shop reading first.", annotations: nil, _meta: nil)])
+                    let reply = PlayerPassage.answer(showPlayer: showTranslatedCards) { $0.tools("Save a Starmigo home shop reading first.") }
+                    presentation.setPlayerText(reply.display, requested: showTranslatedCards)
+                    return .init(content: [.text(text: reply.text, annotations: nil, _meta: nil)])
                 }
                 let table = try await CropTable.load(using: gradeReader, language: GameLanguage.selected.rawValue)
-                let report = table.homeBidAssessment(homeShop, at: priceTime)
-                return .init(content: [.text(text: marketContext + report, annotations: nil, _meta: Self.replyMetadata(priceChange: nextChange()))])
+                let report = PlayerPassage.answer(showPlayer: showTranslatedCards) { copy in
+                    (marketContext.isEmpty ? "" : copy.tools(marketContext)) + table.homeBidAssessment(homeShop, at: priceTime, copy: copy)
+                }
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: Self.replyMetadata(priceChange: nextChange()))])
             }
             if request.name == RecipeLookup.tool.name {
                 let inputs = request.arguments ?? [:]
@@ -1649,7 +1726,14 @@ public struct LocalPlanetSession: Sendable {
                 let report = try await CatalogueLookup.rankedVignettes(request.arguments ?? [:], reader: gradeReader, plan: goals.read(scope))
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
-            if [MuseumLookup.list.name, MuseumLookup.preview.name, MuseumLookup.record.name, MuseumLookup.forget.name, MuseumLookup.plan.name].contains(request.name) {
+            if request.name == MuseumLookup.preview.name {
+                guard let role = scope.role else { throw MCPError.invalidParams("Open the planet you want to review.") }
+                let reply = try await MuseumLookup.previewReport(request.arguments ?? [:], role: role, reader: gradeReader,
+                                                                 sample: samplePrices, showPlayer: showTranslatedCards)
+                presentation.setPlayerText(reply.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: reply.text, annotations: nil, _meta: nil)])
+            }
+            if [MuseumLookup.list.name, MuseumLookup.record.name, MuseumLookup.forget.name, MuseumLookup.plan.name].contains(request.name) {
                 let report = try await MuseumLookup.run(request.name, arguments: request.arguments ?? [:], journal: goals, scope: scope,
                                                         reader: gradeReader, sample: samplePrices)
                 if showTranslatedCards, [MuseumLookup.list.name, MuseumLookup.plan.name].contains(request.name) {
@@ -1686,12 +1770,15 @@ public struct LocalPlanetSession: Sendable {
             if request.name == NeighborLookup.birthdays.name {
                 let plan = try await goals.read(scope)
                 let report = try await NeighborLookup.birthdayReport(request.arguments ?? [:], guide: neighbors,
-                                                                     card: rosterCard, plan: plan)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                                                                     card: rosterCard, plan: plan, showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == CreatureOutingTool.sighting.name {
-                let report = try await CreatureOutingTool.hint(request.arguments ?? [:], reader: gradeReader, sample: samplePrices)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                let report = try await CreatureOutingTool.hint(request.arguments ?? [:], reader: gradeReader, sample: samplePrices,
+                                                              showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == CatchAndGiveLookup.catchTool.name {
                 // Marks belong to a planet. The personal plan still knows the galaxy.
@@ -1706,14 +1793,17 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == FoundThingLookup.tool.name {
                 let plan = guidesOnly ? nil : try await goals.read(scope)
-                let report = try await FoundThingLookup.run(request.arguments ?? [:], plan: plan, reader: gradeReader, sample: samplePrices)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                let report = try await FoundThingLookup.run(request.arguments ?? [:], plan: plan, reader: gradeReader, sample: samplePrices,
+                                                            showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == CreatureHomesLookup.tool.name {
                 let plan = guidesOnly ? nil : try await goals.read(scope)
                 let report = try await CreatureHomesLookup.report(request.arguments ?? [:], plan: plan,
-                                                                  reader: gradeReader, sample: samplePrices)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                                                                  reader: gradeReader, sample: samplePrices, showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == CatchAndGiveLookup.giftTool.name {
                 let report = try await CatchAndGiveLookup.giftReport(BeforeResetLookup.homeClock(request.arguments, role: scope.role), role: scope.role,
@@ -1724,16 +1814,26 @@ public struct LocalPlanetSession: Sendable {
             if request.name == CreatureOutingTool.tool.name {
                 let plan = try await goals.read(scope)
                 let report = try await CreatureOutingTool.report(request.arguments ?? [:], plan: plan,
-                                                                 reader: gradeReader, sample: samplePrices, readings: selected, role: scope.role)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                                                                 reader: gradeReader, sample: samplePrices, readings: selected, role: scope.role,
+                                                                 showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == CollectionTools.compareBook.name {
                 let language = try CatalogueLanguage.read(request.arguments?["language"])
                 let guide = samplePrices ? DishGuide.sample : try await recipes.dishGuide(language: language)
-                let report = try CollectionTools.compareRecipeBook(request.arguments ?? [:], guide: guide, scope: scope)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                let report = try CollectionTools.compareRecipeBook(request.arguments ?? [:], guide: guide, scope: scope,
+                                                                   showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
-            if [CollectionTools.listBook.name, CollectionTools.recordBook.name, CollectionTools.forgetBook.name].contains(request.name) {
+            if request.name == CollectionTools.listBook.name {
+                let report = try await CollectionTools.bookReport(request.arguments ?? [:], journal: goals, scope: scope,
+                                                                  names: await gradeReader.displayNames(), showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
+            }
+            if [CollectionTools.recordBook.name, CollectionTools.forgetBook.name].contains(request.name) {
                 let report = try await CollectionTools.recipeBook(request.name, arguments: request.arguments ?? [:], journal: goals,
                                                                   scope: scope, names: await gradeReader.displayNames())
                 if showTranslatedCards { presentation.text = report.display }
@@ -1811,8 +1911,9 @@ public struct LocalPlanetSession: Sendable {
             if request.name == BagReviewLookup.tool.name {
                 let plan: PlayGoals? = scope.role == nil ? nil : try await goals.read(scope)
                 let report = try await BagReviewLookup.report(request.arguments ?? [:], reader: gradeReader,
-                                                              plan: plan, card: rosterCard)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                                                              plan: plan, card: rosterCard, showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == PantryLookup.tool.name || request.name == PantryLookup.discover.name {
                 let plan = try await goals.read(scope)
@@ -1834,19 +1935,26 @@ public struct LocalPlanetSession: Sendable {
                     throw MCPError.invalidParams("Give harvest stacks, or keep totals for the recorded bag.")
                 }
                 let language = try CatalogueLanguage.read(arguments["language"])
-                let report: String
+                let report: (text: String, display: String?)
                 if let harvest = arguments["harvest"] {
                     guard arguments["keep"] == nil else { throw MCPError.invalidParams("Keep totals apply to the recorded bag, not a typed harvest.") }
-                    report = await recipes.normalPrices(harvest: try CropBagTools.harvestStacks(harvest), language: language)
+                    report = await recipes.normalPriceAnswer(harvest: try CropBagTools.harvestStacks(harvest), language: language,
+                                                             showPlayer: showTranslatedCards)
                 } else {
                     let keep = try CropBagTools.quantitiesToKeep(arguments["keep"])
-                    report = await recipes.normalPrices(bag: try await goals.read(scope), keeping: keep, language: language)
+                    report = await recipes.normalPriceAnswer(bag: try await goals.read(scope), keeping: keep, language: language,
+                                                             showPlayer: showTranslatedCards)
                 }
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == "get_crop_price_history" {
                 let arguments = request.arguments ?? [:]
-                guard let homeShop else { return .init(content: [.text(text: noSavedShop, annotations: nil, _meta: nil)]) }
+                guard let homeShop else {
+                    let reply = PlayerPassage.answer(showPlayer: showTranslatedCards) { $0.tools(noSavedShop) }
+                    presentation.setPlayerText(reply.display, requested: showTranslatedCards)
+                    return .init(content: [.text(text: reply.text, annotations: nil, _meta: nil)])
+                }
                 guard arguments.keys.allSatisfy({ ["crop", "before", "limit", "minimum_unit_bid"].contains($0) }),
                       case .string(let crop) = arguments["crop"], !crop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                       case .int(let limit) = arguments["limit"] ?? .int(14), (1...100).contains(limit) else {
@@ -1859,7 +1967,6 @@ public struct LocalPlanetSession: Sendable {
                     }
                     before = date
                 }
-                let prefix = sampleDate == nil ? "" : "Sample prices.\n"
                 var minimum: Int?
                 if let value = arguments["minimum_unit_bid"] {
                     guard case .int(let amount) = value, amount > 0 else {
@@ -1868,11 +1975,18 @@ public struct LocalPlanetSession: Sendable {
                     minimum = amount
                 }
                 // Saved displays carry the market's English names. The player may ask in the game language they chose.
-                let report = homeShop.priceHistoryReport(crop: crop, limit: limit, before: before, minimumUnitBid: minimum,
-                                                         names: await gradeReader.displayNames())
-                let changes = "\nLook up the crop’s grade for its normal price and usual range, even without a saved bid.\n"
-                    + BeforeResetGuide.priceChanges(server: nil, at: priceTime)
-                return .init(content: [.text(text: marketContext + prefix + report + changes, annotations: nil, _meta: nil)])
+                let names = await gradeReader.displayNames()
+                let report = PlayerPassage.answer(showPlayer: showTranslatedCards) { copy in
+                    let context = marketContext.isEmpty ? "" : copy.tools(marketContext)
+                    let prefix = sampleDate == nil ? "" : copy.tools("Sample prices.") + "\n"
+                    let prices = homeShop.priceHistoryReport(crop: crop, limit: limit, before: before, minimumUnitBid: minimum,
+                                                             names: names, copy: copy)
+                    let next = copy.tools("Look up the crop’s grade for its normal price and usual range, even without a saved bid.")
+                    return context + prefix + prices + "\n" + next + "\n"
+                        + BeforeResetGuide.priceChanges(server: nil, at: priceTime, copy: copy)
+                }
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == CropBagTools.sale.name, bagTools.contains(where: { $0.name == request.name }) {
                 let sale = try await CropBagTools.saleAnswer(request.arguments ?? [:], journal: goals, scope: scope, shop: homeShop,
@@ -1880,6 +1994,12 @@ public struct LocalPlanetSession: Sendable {
                 presentation.cards = sale.displayCards
                 let metadata = Self.replyMetadata(priceChange: nextChange(), cards: sale.cards)
                 return .init(content: [.text(text: sale.text, annotations: nil, _meta: metadata)])
+            }
+            if request.name == CropBagTools.list.name, bagTools.contains(where: { $0.name == request.name }) {
+                let report = try await CropBagTools.backpack(request.arguments ?? [:], journal: goals, scope: scope, reader: gradeReader,
+                                                            showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if bagTools.contains(where: { $0.name == request.name }) {
                 let report = try await CropBagTools.report(request.name, arguments: request.arguments ?? [:], journal: goals,
@@ -1986,54 +2106,51 @@ public struct LocalPlanetSession: Sendable {
                     presentation.text = wallet(copy: .player, unit: GameMoney.name("Dough", language: GameLanguage.selected.rawValue))
                 }
             case "check_price_watches":
-                let prefix = sampleDate == nil ? "" : "Sample prices at the time of the reading.\n"
-                let playerPrefix = sampleDate == nil ? "" : player.tools("Sample prices at the time of the reading.") + "\n"
-                func title(_ watch: PriceWatch) -> String {
-                    player.tools("%@ · Price target: %@ Dough per unit",
-                                 names.playerMarket(watch.itemID, fallback: watch.name), player.number(watch.minimum))
+                func samplePrefix(_ copy: AdviceLanguage) -> String {
+                    sampleDate == nil ? "" : copy.tools("Sample prices at the time of the reading.") + "\n"
                 }
+                let report: (text: String, display: String?)
                 if let args = request.arguments, !args.isEmpty {
                     guard let homeShop else { throw MCPError.invalidParams("Open a home shop reading to try a price.") }
                     guard args.count == 2, case .string(let id) = args["item_id"], case .int(let amount) = args["minimum"],
                           let preview = homeShop.priceWatch(itemID: id, minimum: amount) else {
                         throw MCPError.invalidParams("Try a listed grade ID and a positive minimum together, or omit both to check saved targets.")
                     }
-                    answer = prefix + "Preview only. Saved targets are unchanged.\n" + homeShop.watchReport([preview], at: priceTime, names: names)
-                    if showTranslatedCards {
-                        presentation.text = playerPrefix + player.tools("Preview only. Saved targets are unchanged.") + "\n"
-                            + homeShop.watchReport([preview], at: priceTime, names: names, language: .player)
+                    report = PlayerPassage.answer(showPlayer: showTranslatedCards) { copy in
+                        samplePrefix(copy) + copy.tools("Preview only. Saved targets are unchanged.") + "\n"
+                            + homeShop.watchReport([preview], at: priceTime, names: names, language: copy)
                     }
                     priceChange = nextChange()
                 } else {
                     let plan = try await goals.read(scope)
                     let watches = plan.watches
-                    var displayed: String
-                    if let homeShop {
-                        answer = prefix + homeShop.watchReport(watches, at: priceTime, names: names)
-                        displayed = playerPrefix + homeShop.watchReport(watches, at: priceTime, names: names, language: .player)
-                        if !watches.isEmpty { priceChange = nextChange() }
-                    } else if watches.isEmpty {
-                        answer = "No price watches saved on this device."
-                        displayed = player.tools(answer)
-                    } else {
-                        answer = "Open a shop display to check bids. Saved targets:\n" + watches.map(names.watch).joined(separator: "\n")
-                        displayed = player.tools("Open a shop display to check bids. Saved targets:")
-                            + "\n" + watches.map(title).joined(separator: "\n")
-                    }
-                    if !watches.isEmpty, let priceNoticeSettings {
-                        let settings = await priceNoticeSettings()
-                        let status = watches.map { watch in
-                            names.watch(watch) + " · " + settings.message(for: watch, in: plan)
+                    let settings = watches.isEmpty ? nil : await priceNoticeSettings?()
+                    let checkedAt = Date.now
+                    if homeShop != nil && !watches.isEmpty { priceChange = nextChange() }
+                    report = PlayerPassage.answer(showPlayer: showTranslatedCards) { copy in
+                        let context = marketContext.isEmpty || copy.isTool || !shopTools.contains { $0.name == request.name }
+                            ? "" : copy.tools(marketContext)
+                        var text: String
+                        if let homeShop {
+                            text = samplePrefix(copy) + homeShop.watchReport(watches, at: priceTime, names: names, language: copy)
+                        } else if watches.isEmpty {
+                            text = copy.tools("No price watches saved on this device.")
+                        } else {
+                            text = copy.tools("Open a shop display to check bids. Saved targets:") + "\n"
+                                + watches.map { $0.label(names: names, copy: copy) }.joined(separator: "\n")
                         }
-                        answer += "\nPrice notifications\n" + status.joined(separator: "\n")
-                        if watches.contains(where: plan.notifies) { answer += "\n" + PriceNoticeSettings.timing }
-                        displayed += "\n" + player.tools("Price notifications") + "\n" + watches.map { watch in
-                            title(watch) + " · " + settings.message(for: watch, in: plan, language: .player)
-                        }.joined(separator: "\n")
-                        if watches.contains(where: plan.notifies) { displayed += "\n" + player.tools(PriceNoticeSettings.timing) }
+                        if let settings {
+                            let status = watches.map { watch in
+                                watch.label(names: names, copy: copy) + " · " + settings.message(for: watch, in: plan, at: checkedAt, language: copy)
+                            }
+                            text += "\n" + copy.tools("Price notifications") + "\n" + status.joined(separator: "\n")
+                            if watches.contains(where: plan.notifies) { text += "\n" + PriceNoticeSettings.timing(copy: copy) }
+                        }
+                        return context + text
                     }
-                    if showTranslatedCards { presentation.text = displayed }
                 }
+                answer = report.text
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
             case "change_price_watch":
                 guard let args = request.arguments, case .string(let id) = args["item_id"], !id.isEmpty,
                       case .string(let action) = args["action"] else {

@@ -132,26 +132,26 @@ extension HomeShopReading {
     }
 
     /// Return the next change to the period shown with this exact pair of displays.
-    public func bidChangeReport(since: Date?, at now: Date, names: GameNames = .init()) -> (text: String, next: Date?) {
+    public func bidChangeReport(since: Date?, at now: Date, names: GameNames = .init(), copy: AdviceLanguage = .tool) -> (text: String, next: Date?) {
         let displays = pricesByDate
-        guard let latest = displays.last else { return ("No saved home bids.", nil) }
-        let stamp = latest.observedAt.ISO8601Format()
+        guard let latest = displays.last else { return (copy.core("No saved home bids."), nil) }
+        let stamp = copy.stamp(latest.observedAt)
         if let since, latest.observedAt <= since {
-            return ("No later home bid display. Latest \(stamp).", nil)
+            return (copy.core("No later home bid display. Latest %@.", stamp), nil)
         }
         guard let earlier = displays.dropLast().last(where: { display in
             since.map { display.observedAt <= $0 } ?? true
         }) else {
-            let text = since.map { "No saved home bid display at or before " + $0.ISO8601Format() + ". Latest \(stamp)." }
-                ?? "Save two home bid displays to compare. Latest \(stamp)."
+            let text = since.map { copy.core("No saved home bid display at or before %@. Latest %@.", copy.stamp($0), stamp) }
+                ?? copy.core("Save two home bid displays to compare. Latest %@.", stamp)
             return (text, nil)
         }
         let next = latest.observedAt > now ? latest.observedAt : latest.endsAt.flatMap { $0 > now ? $0 : nil }
-        var lines = ["\(earlier.observedAt.ISO8601Format()) → \(stamp) · Dough per unit"]
+        var lines = [copy.core("%@ → %@ · Dough per unit", copy.stamp(earlier.observedAt), stamp)]
         if let end = latest.endsAt, latest.observedAt <= now {
-            lines.append(now < end ? "Latest bid period ends \(end.ISO8601Format())." : "Latest bid period ended \(end.ISO8601Format()).")
+            lines.append(now < end ? copy.core("Latest bid period ends %@.", copy.stamp(end)) : copy.core("Latest bid period ended %@.", copy.stamp(end)))
         } else {
-            lines.append("Latest bid period unknown.")
+            lines.append(copy.core("Latest bid period unknown."))
         }
         var seen = Set<String>()
         var matched = false
@@ -160,12 +160,15 @@ extension HomeShopReading {
             guard let id = bid.itemID, !id.isEmpty, seen.insert(id).inserted,
                   let previous = earlier.quote(for: id).value, let current = latest.quote(for: id).value else { continue }
             matched = true
-            if previous != current { changes.append("\(names.bid(bid)) [\(id)] · \(previous) → \(current)") }
+            if previous != current {
+                let name = copy == .tool ? "\(names.bid(bid)) [\(id)]" : names.bid(bid)
+                changes.append("\(name) · \(copy.number(previous)) → \(copy.number(current))")
+            }
         }
         if changes.isEmpty {
-            lines.append(matched ? "Confirmed bids for matching grades stayed the same." : "No matching grades with confirmed bids in both displays.")
+            lines.append(matched ? copy.core("Confirmed bids for matching grades stayed the same.") : copy.core("No matching grades with confirmed bids in both displays."))
         } else { lines += changes }
-        lines.append("Missing or conflicting bids remain unknown.")
+        lines.append(copy.core("Missing or conflicting bids remain unknown."))
         return (lines.joined(separator: "\n"), next)
     }
 
@@ -182,25 +185,27 @@ extension HomeShopReading {
     }
 
     public func priceHistoryReport(crop: String, limit: Int, before: Date?, minimumUnitBid: Int? = nil,
-                                   names: GameNames = .init()) -> String {
+                                   names: GameNames = .init(), copy: AdviceLanguage = .tool) -> String {
         let matches = Self.matchingGrades(crop, in: pricesByDate.flatMap(\.bids), names: names)
-        guard let id = matches.first else { return "No saved home bid matches that crop name or grade ID." }
-        guard matches.count == 1 else { return "Choose one grade ID: " + matches.sorted().joined(separator: ", ") }
-        let points = priceHistory(itemID: id).filter { point in before.map { point.id < $0 } ?? true }
-        guard !points.isEmpty else { return "No earlier home readings." }
-        var lines = ["Starmigo · home bids [\(id)] on this device. No planet ID. Changes between readings are unknown."]
+        guard let id = matches.first else { return copy.core("No saved home bid matches that crop name or grade ID.") }
+        guard matches.count == 1 else { return copy.core("Choose one grade ID: %@", copy.names(matches.sorted())) }
+        let points = priceHistory(itemID: id, language: copy).filter { point in before.map { point.id < $0 } ?? true }
+        guard !points.isEmpty else { return copy.core("No earlier home readings.") }
+        var lines = [copy.core("Starmigo · home bids [%@] on this device. No planet ID. Changes between readings are unknown.", id)]
         let page = Array(points.suffix(limit))
-        lines.append(CropPricePoint.summary(page))
+        lines.append(CropPricePoint.summary(page, language: copy))
         if let minimumUnitBid {
-            lines.append(CropPricePoint.targetHistory(page, minimum: minimumUnitBid) { $0.ISO8601Format() })
+            lines.append(CropPricePoint.targetHistory(page, minimum: minimumUnitBid, language: copy, formatDate: copy.stamp))
         }
         for (index, point) in page.enumerated() {
-            var line = point.timestamp + " · " + point.price
-            if index > 0, let delta = point.comparison { line += " · " + delta }
-            if let end = point.endsAt { line += " · period end " + end.ISO8601Format() }
+            var line = (copy.isTool ? point.timestamp : copy.stamp(point.id)) + " · " + point.price
+            if index > 0, let delta = point.comparison(language: copy) { line += " · " + delta }
+            if let end = point.endsAt { line += copy.core(" · period end %@", copy.stamp(end)) }
             lines.append(line)
         }
-        if points.count > limit { lines.append("Use the first timestamp as before for earlier bids.") }
+        if points.count > limit {
+            lines.append(copy.isTool ? "Use the first timestamp as before for earlier bids." : copy.core("Ask Sprout for earlier bids."))
+        }
         return lines.joined(separator: "\n")
     }
 

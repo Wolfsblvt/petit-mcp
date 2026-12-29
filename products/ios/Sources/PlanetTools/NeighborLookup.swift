@@ -10,37 +10,46 @@ enum NeighborLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func birthdayReport(_ arguments: [String: Value], guide: NeighborGuide, card: PlanetReading?,
-                               plan: PlayGoals) async throws -> String {
+                               plan: PlayGoals, showPlayer: Bool) async throws -> (text: String, display: String?) {
         guard arguments.count == 1, case .string(let stamp) = arguments["starting"],
               let date = NeighborGuide.BirthdayCalendar.gameDate(stamp) else {
             throw MCPError.invalidParams("Give the in-game starting date as YYYY-MM-DD.")
         }
         guard let card, let roster = card.roster, !roster.names.isEmpty else {
-            return "Open a Planet Card with named residents to find their birthdays."
+            return PlayerPassage.answer(showPlayer: showPlayer) { $0.tools("Open a Planet Card with named residents to find their birthdays.") }
         }
         let calendar = try await guide.birthdays()
-        let week = calendar.week(starting: date, roster: roster, plan: plan)
-        var lines = ["Seven days from \(stamp) · Miracle Parade birthdays",
-                     "Residents from \(card.source) · \(card.observedAt.ISO8601Format())"]
-        if let next = week.nextVisit {
-            lines.append("Birthday stop for \(stamp): \(next.neighbor.title). No visit recorded today on this device.")
-        }
-        if week.occasions.isEmpty { lines.append("No confirmed birthdays in this week.") }
-        for day in week.occasions {
-            lines.append("\(day.date) · \(day.neighbor.title) (slug: \(day.neighbor.slug))")
-            if day.visit?.visitedToday == true {
-                lines.append("Visited today by the device calendar. Gift delivery is unknown.")
+        let now = Date.now
+        let week = calendar.week(starting: date, roster: roster, plan: plan, now: now)
+        func render(_ copy: AdviceLanguage, gaps: [String]) -> String {
+            var lines = [copy.tools("Seven days from %@ · Miracle Parade birthdays", copy.publishedTime(stamp)),
+                         copy.tools("Residents from %@ · %@", card.source, copy.stamp(card.observedAt))]
+            if let next = week.nextVisit {
+                lines.append(copy.tools("Birthday stop for %@: %@. No visit recorded today on this device.",
+                                        copy.publishedTime(stamp), next.neighbor.title))
             }
-            if let gift = day.gift { lines.append("Saved plan: " + gift.packingNote) }
+            if week.occasions.isEmpty { lines.append(copy.tools("No confirmed birthdays in this week.")) }
+            for day in week.occasions {
+                let id = copy.isTool ? " (slug: \(day.neighbor.slug))" : ""
+                lines.append(copy.publishedTime(day.date) + " · " + day.neighbor.title + id)
+                if day.visit?.visitedToday == true {
+                    lines.append(copy.tools("Visited today by the device calendar. Gift delivery is unknown."))
+                }
+                if let gift = day.gift { lines.append(copy.tools("Saved plan: %@", gift.packingNote(copy: copy))) }
+            }
+            let gifts = week.giftGoalIDs
+            if !gifts.isEmpty {
+                lines.append(copy.tools("This week’s open birthday gifts only, in date order. No items deducted."))
+                lines.append(plan.packRecipes([], giftGoals: gifts, at: now, copy: copy).report)
+            }
+            lines += gaps
+            lines.append(copy.isTool ? "Check presence and gift availability in game. Use lookup_neighbor_gifts for gift ideas."
+                : copy.tools("Check who is around and what you have for a gift. Ask Sprout for gift ideas."))
+            return lines.joined(separator: "\n")
         }
-        let gifts = week.giftGoalIDs
-        if !gifts.isEmpty {
-            lines.append("This week’s open birthday gifts only, in date order. No items deducted.")
-            lines.append(plan.packRecipes([], giftGoals: gifts).report)
-        }
-        lines += week.gaps
-        lines.append("Check presence and gift availability in game. Use lookup_neighbor_gifts for gift ideas.")
-        return lines.joined(separator: "\n")
+        return (render(.tool, gaps: week.gaps), showPlayer ? PlayerPassage.render {
+            render(.passage($0), gaps: week.gaps(in: $0))
+        } : nil)
     }
 
     static let fromBag = Tool(name: "plan_neighbor_gift_from_journal", title: "Which favorites have I counted?",

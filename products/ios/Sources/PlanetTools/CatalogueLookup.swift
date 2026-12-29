@@ -703,14 +703,18 @@ enum CatalogueLookup {
                       "properties": ["chef_level": ["type": "integer", "minimum": 1]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func chefReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
+    static func chefReport(_ arguments: [String: Value], reader: CatalogueReader, showPlayer: Bool) async throws
+        -> (text: String, display: String?) {
         guard Set(arguments.keys) == ["chef_level"], case .int(let level) = arguments["chef_level"], level >= 1 else {
             throw MCPError.invalidParams("Give the Chef Level the player reports, starting at 1.")
         }
-        return try await reader.chefProgress(level: level).report
+        let language = showPlayer ? GameLanguage.selected.rawValue : "eng"
+        let progress = try await reader.chefProgress(level: level, displayLanguage: language)
+        return PlayerPassage.answer(showPlayer: showPlayer) { progress.report(copy: $0) }
     }
 
-    static func usesReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
+    static func usesReport(_ arguments: [String: Value], reader: CatalogueReader, showPlayer: Bool) async throws
+        -> (text: String, display: String?) {
         guard arguments.keys.allSatisfy(["item_id", "relation", "limit", "offset"].contains),
               case .string(let itemID) = arguments["item_id"], RecipeGuide.isGatheringItemID(itemID),
               case .int(let limit) = arguments["limit"] ?? .int(10), (1...50).contains(limit),
@@ -725,23 +729,37 @@ enum CatalogueLookup {
             relation = text
         }
         let result = try await reader.itemUses(itemID, relation: relation)
-        var lines = ["Miracle Parade · public uses of \(itemID)"]
-        for group in result.groups {
-            lines.append("\(group.relation) · \(group.entities.count) listed")
-            for entry in group.entities.dropFirst(offset).prefix(limit) {
-                var lead = ""
-                if group.relation == "cooksInto" {
-                    lead = result.cookingLabels.contains(entry.id) ? " · ingredient label only" : " · catalogue cooking link"
+        return PlayerPassage.answer(showPlayer: showPlayer) { copy in
+            var lines = [copy.tools("Miracle Parade · public uses of %@", itemID)]
+            for group in result.groups {
+                let relation = if copy.isTool { group.relation } else {
+                    switch group.relation {
+                    case "cooksInto": copy.tools("Dishes you might cook")
+                    case "usedIn": copy.tools("Recipes and other uses")
+                    case "lovedBy": copy.tools("Neighbors who love this")
+                    case "likedBy": copy.tools("Neighbors who like this")
+                    default: copy.tools("Other catalogue links · %@", group.relation)
+                    }
                 }
-                lines.append("\(entry.title) · catalogue ID \(entry.id)\(entry.slug.map { " · slug \($0)" } ?? "")\(lead)")
+                lines.append(copy.tools("%@ · %@ listed", relation, copy.number(group.entities.count)))
+                for entry in group.entities.dropFirst(offset).prefix(limit) {
+                    var lead = ""
+                    if group.relation == "cooksInto" {
+                        lead = result.cookingLabels.contains(entry.id) ? copy.tools(" · ingredient label only") : copy.tools(" · catalogue cooking link")
+                    }
+                    let slug = copy.isTool ? entry.slug.map { " · slug \($0)" } ?? "" : ""
+                    lines.append(copy.tools("%@ · catalogue ID %@", entry.title, entry.id) + slug + lead)
+                }
+                if offset < group.entities.count && group.entities.count - offset > limit {
+                    lines.append(copy.isTool ? "More \(group.relation): offset \(offset + limit)"
+                        : copy.tools("Ask Sprout for more of these results."))
+                }
             }
-            if offset < group.entities.count && group.entities.count - offset > limit {
-                lines.append("More \(group.relation): offset \(offset + limit)")
-            }
+            if copy.isTool { lines += result.unavailable }
+            else if !result.unavailable.isEmpty { lines.append(copy.tools("Some catalogue lists were unavailable. Try again for more results.")) }
+            if result.groups.isEmpty { lines.append(copy.tools("No matching relationships were returned.")) }
+            lines.append(copy.tools("Empty or partial results leave other uses unknown. Check exact recipe alternatives and grades. Listed uses do not establish unlocks, Neighbor encounters or stock."))
+            return lines.joined(separator: "\n")
         }
-        lines += result.unavailable
-        if result.groups.isEmpty { lines.append("No matching relationships were returned.") }
-        lines.append("Empty or partial results leave other uses unknown. Check exact recipe alternatives and grades. Listed uses do not establish unlocks, Neighbor encounters or stock.")
-        return lines.joined(separator: "\n")
     }
 }

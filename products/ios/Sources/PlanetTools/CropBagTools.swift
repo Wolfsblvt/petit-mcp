@@ -198,6 +198,26 @@ enum CropBagTools {
         return (sale + (try await ShoppingLookup.saleWeeks(crops, reader: reader, role: scope.role)), cards, shown)
     }
 
+    static func backpack(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope,
+                         reader: CatalogueReader, showPlayer: Bool) async throws -> (text: String, display: String?) {
+        guard arguments.keys.allSatisfy({ $0 == "language" }) else { throw MCPError.invalidParams("Give only the game language.") }
+        let language = try CatalogueLanguage.read(arguments["language"])
+        let saved = try await journal.read(scope)
+        var names = GameNames()
+        var unavailable = false
+        if language != "eng" || GameLanguage.isChosen {
+            do { names = try await reader.backpackNames(for: saved, language: language) }
+            catch {
+                try Task.checkCancellation()
+                unavailable = true
+            }
+        }
+        return PlayerPassage.answer(showPlayer: showPlayer) { copy in
+            let note = unavailable ? copy.tools("The game names are unavailable. Here are the saved labels.") + "\n" : ""
+            return note + saved.backpackReport(names: names, copy: copy)
+        }
+    }
+
     static func report(_ operation: String, arguments: [String: Value], journal: PlayGoalJournal,
                        scope: PlayGoalScope, shop: HomeShopReading?, reader: CatalogueReader,
                        sampleDate: Date?) async throws -> (text: String, display: String?) {
@@ -207,17 +227,7 @@ enum CropBagTools {
             let result = try await recordNamed(arguments, journal: journal, scope: scope, reader: reader)
             return (result.text, result.display)
         case list.name:
-            guard arguments.keys.allSatisfy({ $0 == "language" }) else { throw MCPError.invalidParams("Give only the game language.") }
-            let language = try CatalogueLanguage.read(arguments["language"])
-            let saved = try await journal.read(scope)
-            let names = await reader.savedNames(.selected) ?? GameNames(language: .selected)
-            let display = saved.playerBackpackReport(names: names)
-            guard language != "eng" || GameLanguage.isChosen else { return (saved.backpackReport, display) }
-            do { return (try await reader.backpackReport(saved, language: language), display) }
-            catch {
-                try Task.checkCancellation()
-                return ("The game names are unavailable. Here are the saved labels.\n" + saved.backpackReport, display)
-            }
+            return try await backpack(arguments, journal: journal, scope: scope, reader: reader, showPlayer: false)
         case sale.name:
             return (try await saleAnswer(arguments, journal: journal, scope: scope, shop: shop, reader: reader, sampleDate: sampleDate).text, nil)
         default:

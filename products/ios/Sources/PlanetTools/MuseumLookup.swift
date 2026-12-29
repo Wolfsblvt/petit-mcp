@@ -79,6 +79,61 @@ enum MuseumLookup {
         return result
     }
 
+    private enum MatchGap {
+        case creature(String, [String])
+        case duplicate(String)
+
+        func line(copy: AdviceLanguage) -> String {
+            switch self {
+            case .creature(let query, let choices):
+                choices.isEmpty ? copy.tools("Unresolved creature: %@", query)
+                    : copy.tools("Which creature is “%@”? %@", query, copy.names(choices))
+            case .duplicate(let id): copy.tools("Resolve duplicate marks for %@", id)
+            }
+        }
+    }
+
+    static func previewReport(_ arguments: [String: Value], role: PlanetReading.Role, reader: CatalogueReader,
+                              sample: Bool, showPlayer: Bool) async throws -> (text: String, display: String?) {
+        let result = try await matchedMarks(arguments, role: role, reader: reader, sample: sample, writing: false)
+        return PlayerPassage.answer(showPlayer: showPlayer) { copy in
+            (result.matches.map { $0.report(names: .init(), copy: copy) } + result.gaps.map { $0.line(copy: copy) }
+                + [copy.tools("Review these exact observations before saving. Other creatures are unknown.")]).joined(separator: "\n")
+        }
+    }
+
+    private static func matchedMarks(_ arguments: [String: Value], role: PlanetReading.Role, reader: CatalogueReader,
+                                     sample: Bool, writing: Bool) async throws
+        -> (matches: [MuseumDonation], gaps: [MatchGap], confirm: Bool) {
+        guard arguments.keys.allSatisfy((writing ? ["entries", "confirm_conflict", "language"] : ["entries", "language"]).contains),
+              case .array(let rows) = arguments["entries"], !rows.isEmpty,
+              case .bool(let confirm) = arguments["confirm_conflict"] ?? .bool(false) else {
+            throw MCPError.invalidParams("Give reviewed donation observation entries.")
+        }
+        let language = try CatalogueLanguage.read(arguments["language"])
+        let directory = sample ? try CreatureGuide.sample().directory : try await CreatureGuide.loadDirectory(using: reader, language: language)
+        var matches: [MuseumDonation] = []
+        var gaps: [MatchGap] = []
+        for row in rows {
+            guard case .object(let fields) = row, fields.count == 4,
+                  case .string(let query) = fields["creature"], case .string(let raw) = fields["mark"],
+                  let mark = MuseumDonation.Mark(rawValue: raw), case .string(let origin) = fields["source"],
+                  let source = MuseumDonation.Source(rawValue: origin), case .string(let stamp) = fields["observed_at"],
+                  let at = PlanetReading.instant(stamp) else {
+                throw MCPError.invalidParams("Each entry needs a creature, visible mark, observation source and timestamp.")
+            }
+            let candidates = directory.museumCandidates(query)
+            guard candidates.count == 1, let creature = candidates.first else {
+                let choices = candidates.map { "\($0.title) [\($0.id)]" }
+                gaps.append(.creature(query, choices))
+                continue
+            }
+            matches.append(MuseumDonation(role: role, creature: creature, mark: mark, source: source, at: at))
+        }
+        for (id, entries) in Dictionary(grouping: matches, by: \.id) where entries.count > 1 { gaps.append(.duplicate(id)) }
+        return (matches, gaps, confirm)
+    }
+
     static func report(_ plan: PlayGoals, names: GameNames = .init(), copy: AdviceLanguage = .tool) -> String {
         let marks = plan.museumDonations
         return ([copy.tools("%@ marked donated · %@ marked not donated. Other creatures are unknown.", marks.filter { $0.mark == .donated }.count, marks.filter { $0.mark == .notDonated }.count)] + marks.map { $0.report(names: names, copy: copy) }).joined(separator: "\n")
@@ -104,46 +159,19 @@ enum MuseumLookup {
             return ("Forgot the donation mark for \(entry.name). Donation status is unknown.",
                     player.tools("Removed the saved donation mark for %@. Its donation status is unknown. To add it again, report the mark from the Omni-Gallery.", entry.name))
         }
-        if name == record.name || name == preview.name {
-            let writing = name == record.name
-            guard arguments.keys.allSatisfy((writing ? ["entries", "confirm_conflict", "language"] : ["entries", "language"]).contains),
-                  case .array(let rows) = arguments["entries"], !rows.isEmpty,
-                  case .bool(let confirm) = arguments["confirm_conflict"] ?? .bool(false) else {
-                throw MCPError.invalidParams("Give reviewed donation observation entries.")
-            }
-            let language = try CatalogueLanguage.read(arguments["language"])
-            let directory = sample ? try CreatureGuide.sample().directory : try await CreatureGuide.loadDirectory(using: reader, language: language)
-            var matches: [MuseumDonation] = []
-            var gaps: [String] = []
-            for row in rows {
-                guard case .object(let fields) = row, fields.count == 4,
-                      case .string(let query) = fields["creature"], case .string(let raw) = fields["mark"],
-                      let mark = MuseumDonation.Mark(rawValue: raw), case .string(let origin) = fields["source"],
-                      let source = MuseumDonation.Source(rawValue: origin), case .string(let stamp) = fields["observed_at"],
-                      let at = PlanetReading.instant(stamp) else {
-                    throw MCPError.invalidParams("Each entry needs a creature, visible mark, observation source and timestamp.")
-                }
-                let candidates = directory.museumCandidates(query)
-                guard candidates.count == 1, let creature = candidates.first else {
-                    let choices = candidates.map { "\($0.title) [\($0.id)]" }
-                    gaps.append(choices.isEmpty ? "Unresolved creature: " + query :
-                                "Which creature is “\(query)”? " + choices.joined(separator: ", "))
-                    continue
-                }
-                matches.append(MuseumDonation(role: role, creature: creature, mark: mark, source: source, at: at))
-            }
-            for (id, entries) in Dictionary(grouping: matches, by: \.id) where entries.count > 1 { gaps.append("Resolve duplicate marks for \(id)") }
-            if !writing {
-                return ((matches.map(\.report) + gaps + ["Review these exact observations before saving. Other creatures are unknown."]).joined(separator: "\n"), nil)
-            }
-            guard gaps.isEmpty else { throw MCPError.invalidParams(gaps.joined(separator: "\n")) }
-            let written = try await journal.recordMuseumDonationMarks(matches, in: scope, confirmConflict: confirm)
+        if name == preview.name {
+            return try await previewReport(arguments, role: role, reader: reader, sample: sample, showPlayer: false)
+        }
+        if name == record.name {
+            let result = try await matchedMarks(arguments, role: role, reader: reader, sample: sample, writing: true)
+            guard result.gaps.isEmpty else { throw MCPError.invalidParams(result.gaps.map { $0.line(copy: .tool) }.joined(separator: "\n")) }
+            let written = try await journal.recordMuseumDonationMarks(result.matches, in: scope, confirmConflict: result.confirm)
             let count = written.count
             let summary = player.tools("Donation marks saved: %@ of %@. Existing marks from the same time or later were kept.",
-                                       player.number(count), player.number(matches.count))
+                                       player.number(count), player.number(result.matches.count))
             let undo = count > 0 ? [player.tools("Ask me to review the saved donation marks, then name the one you want to correct or remove.")] : []
             let display = [summary] + written.map { $0.report(names: .init(), copy: player) } + undo
-            return ("Saved \(count) of \(matches.count) marks. Same or newer saved marks retained.", display.joined(separator: "\n"))
+            return ("Saved \(count) of \(result.matches.count) marks. Same or newer saved marks retained.", display.joined(separator: "\n"))
         }
         var options = arguments
         let reports = try observations(options.removeValue(forKey: "reports"))

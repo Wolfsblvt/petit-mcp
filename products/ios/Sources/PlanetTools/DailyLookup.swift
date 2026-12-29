@@ -10,12 +10,16 @@ enum DailyLookup {
 
     static func launchRewardReport(at now: Date) throws -> String {
         let guide = try LaunchRewardGuide.load()
+        return launchRewardReport(guide, at: now)
+    }
+
+    static func launchRewardReport(_ guide: LaunchRewardGuide, at now: Date, copy: AdviceLanguage = .tool) -> String {
         let rules = guide.events.map { event in
-            let deadline = event.endsExclusive.map { "\nEvent Center deadline · \($0.formatted())" } ?? ""
-            return "\(event.title)\n\(event.nextStep(at: now))\n\(event.description)\(deadline)\n\(event.source.absoluteString)"
+            let deadline = event.endsExclusive.map { "\n" + copy.tools("Event Center deadline · %@", copy == .player ? copy.stamp($0) : $0.formatted()) } ?? ""
+            return "\(event.title)\n\(event.nextStep(at: now, copy: copy))\n\(event.description(copy: copy))\(deadline)\n\(event.source.absoluteString)"
         }
-        return (["Complete \(guide.unlockMemo) to unlock the Event Center. Official rules checked \(guide.verified)."]
-                + rules + [LaunchRewardGuide.coverage]).joined(separator: "\n\n")
+        return ([copy.tools("Complete %@ to unlock the Event Center. Official rules checked %@.", guide.unlockMemo, guide.verified)]
+                + rules + [LaunchRewardGuide.coverage(copy: copy)]).joined(separator: "\n\n")
     }
 
     private static let boardSchema: Value = ["type": "string", "enum": .array(DailyGuide.Board.allCases.map { .string($0.rawValue) })]

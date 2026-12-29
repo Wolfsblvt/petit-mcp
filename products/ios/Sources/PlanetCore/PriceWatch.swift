@@ -108,13 +108,16 @@ public struct PriceNoticeSettings: Sendable {
         guard plan.notifies(watch) else { return language.core("Notifications off for this watch.") }
         guard allowed else { return language.core("Paused. Allow notifications in iOS Settings.") }
         if let end = plan.notifiedPeriod(for: watch), end > now {
-            return language.core("Alert requested for the period ending ") + end.formatted() + "."
+            if language.isTool { return "Alert requested for the period ending " + end.formatted() + "." }
+            return language.core("Alert requested for the period ending %@.", language.stamp(end))
         }
         guard liveChecks else { return language.core("On for manual checks. Live price checks are off in Market.") }
         return backgroundChecks ? language.core("On for live and background checks.") : language.core("On while using the app. Background checks are off.")
     }
 
     public static let timing = "Once per price period, when a check finds your price. iOS decides when background checks run. A price can come and go unseen."
+
+    public static func timing(copy: AdviceLanguage) -> String { copy.core(timing) }
 }
 
 extension HomeShopReading {
@@ -182,14 +185,21 @@ extension HomeShopReading {
         let lines = watches.compactMap { watch -> String? in
             let result = watch.evaluate(self, at: now, language: language)
             if matchesOnly && !result.reached { return nil }
-            let label = language == .player ? names.playerWatch(watch) : names.watch(watch)
+            let label = watch.label(names: names, copy: language)
             return label + "\n" + result.advice.text
         }
         guard !lines.isEmpty else { return matchesOnly ? "" : language.core("No price watches saved on this device.") }
-        var report = [language.core("Starmigo home shop · %@ · %@", observedAt.ISO8601Format(), period(at: now, language: language))]
+        var report = [language.core("Starmigo home shop · %@ · %@", language.stamp(observedAt), period(at: now, language: language))]
         if let endsAt { report.append(language.core("Period ends: %@",
-                                                    endsAt.ISO8601Format())) }
+                                                    language.stamp(endsAt))) }
         report.append(board?.coverage(language: language) ?? language.core("Home bids only. No buyer board saved with this display."))
         return (report + lines + [language.core("Check the bid in game. This shop has no planet ID.")]).joined(separator: "\n")
+    }
+}
+
+extension PriceWatch {
+    public func label(names: GameNames, copy: AdviceLanguage) -> String {
+        if copy.isTool { return names.watch(self) }
+        return copy.core("%@ · target %@ Dough per unit", names.playerMarket(itemID, fallback: name), copy.number(minimum))
     }
 }

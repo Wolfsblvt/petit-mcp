@@ -100,12 +100,17 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertEqual(closed.destinations.first?.access, .seasonEnded)
         XCTAssertEqual(closed.destinations.first?.seasonEnd, Snowfall.end)
 
-        let session = try await LocalPlanetSession.openGuides(gradeReader: reader)
+        let session = try await LocalPlanetSession.openGuides(gradeReader: reader, displayAdviceCards: true)
         let tools = try await session.catalogue()
-        let answer = try await tools.perform("plan_starsea_voyage", argumentsJSON: #"{"report":{"anchors":0,"destination":"Moon Ore Islet","companions":["Nim"]}}"#)
+        let reply = try await tools.reply("plan_starsea_voyage", argumentsJSON: #"{"report":{"anchors":0,"destination":"Moon Ore Islet","companions":["Nim"]}}"#)
+        let answer = reply.text
         XCTAssertTrue(answer.contains("Find 1 more Star Anchor"), answer)
         XCTAssertTrue(answer.contains("Nim · Enthusiast"), answer)
         XCTAssertFalse(answer.contains("Vale · Expert"), answer)
+        XCTAssertFalse(reply.displayText.contains("plan_snowfall_invitation"), reply.displayText)
+        for value in ["Moon Ore Islet", "Nim"] {
+            XCTAssertTrue(reply.displayText.contains(value), reply.displayText)
+        }
         await session.close()
     }
 

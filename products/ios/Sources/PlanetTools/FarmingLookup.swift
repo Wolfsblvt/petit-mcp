@@ -12,7 +12,8 @@ enum FarmingLookup {
             "planted": ["type": "array", "maxItems": 100, "items": ["type": "string", "minLength": 1, "maxLength": 100]]
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func comparison(_ args: [String: Value], reader: CatalogueReader, role: PlanetReading.Role?) async throws -> String {
+    static func comparison(_ args: [String: Value], reader: CatalogueReader, role: PlanetReading.Role?, showPlayer: Bool) async throws
+        -> (text: String, display: String?) {
         guard args.keys.allSatisfy(["language", "game_server", "seed_counts", "planted"].contains),
               case .object(let counts) = args["seed_counts"] ?? .object([:]), counts.count <= 100,
               case .array(let names) = args["planted"] ?? .array([]), names.count <= 100 else {
@@ -29,9 +30,9 @@ enum FarmingLookup {
             }
             return name
         }
-        return try await reader.compareCropsToPlant(language: CatalogueLanguage.read(args["language"]),
-                                                     server: ShoppingLookup.gameServer(args, role: role),
-                                                     seedCounts: seedCounts, planted: planted)
+        return try await reader.plantingReport(language: CatalogueLanguage.read(args["language"]),
+                                               server: ShoppingLookup.gameServer(args, role: role),
+                                               seedCounts: seedCounts, planted: planted, showPlayer: showPlayer)
     }
 
     static let homeBidAssessment = Tool(name: "assess_home_crop_bids", title: "How do my home bids compare with the published range?",
@@ -53,7 +54,7 @@ enum FarmingLookup {
 
     static func shoppingReport(_ args: [String: Value], reader: CatalogueReader, saved: BagCrop?,
                                canPriceBag: Bool, shop: HomeShopReading? = nil, at now: Date = .now,
-                               doughCounts: [BagCrop] = []) async throws -> String {
+                               doughCounts: [BagCrop] = [], passage: PlayerPassage?) async throws -> (text: String, display: String?) {
         guard args.keys.allSatisfy({ ["crops", "available_dough", "language"].contains($0) }),
               case .object(let crops) = args["crops"], !crops.isEmpty else {
             throw MCPError.invalidParams("Give a list of crops and seed quantities.")
@@ -74,18 +75,24 @@ enum FarmingLookup {
             order[name] = count
         }
         let language = try CatalogueLanguage.read(args["language"])
-        let currency = GameMoney.name("Dough", language: language)
         let table = try await CropTable.load(using: reader, language: language)
-        let estimate = table.seedEstimate(order, availableDough: budget ?? saved?.quantity, currency: currency,
-                                          shop: shop, at: now, doughCounts: budget == nil ? doughCounts : [])
-        var lines = estimate.report
-        lines += try await table.shelves(for: order.keys.sorted(), using: reader)
-        if let budget { lines.append("Trip budget · \(budget) \(currency)") }
-        else if let saved { lines.append("Using " + balanceReport(saved, currency: currency)) }
-        if canPriceBag, let gap = estimate.fundingGap {
-            lines.append("To check whether surplus covers this order, use plan_bag_sale with target_dough \(gap). Keep this visit’s packing choices.")
+        let shelves = try await table.seedShelves(for: order.keys.sorted(), using: reader)
+        func render(_ copy: AdviceLanguage) -> String {
+            let currency = GameMoney.name("Dough", language: copy.isTool ? language : GameLanguage.selected.rawValue)
+            let estimate = table.seedEstimate(order, availableDough: budget ?? saved?.quantity, currency: currency,
+                                              shop: shop, at: now, doughCounts: budget == nil ? doughCounts : [],
+                                              dateLabel: copy.stamp, copy: copy)
+            var lines = estimate.report(copy: copy) + shelves(copy)
+            if let budget { lines.append(copy.tools("Trip budget · %@ %@", copy.number(budget), currency)) }
+            else if let saved { lines.append(copy.tools("Using %@", balanceReport(saved, currency: currency, copy: copy))) }
+            if canPriceBag, let gap = estimate.fundingGap {
+                lines.append(copy.isTool
+                    ? "To check whether surplus covers this order, use plan_bag_sale with target_dough \(gap). Keep this visit’s packing choices."
+                    : copy.tools("Ask Sprout what you could sell to raise %@ %@. Keep anything you packed for this visit.", copy.number(gap), currency))
+            }
+            return (lines + [CropTable.source.absoluteString]).joined(separator: "\n")
         }
-        return (lines + [CropTable.source.absoluteString]).joined(separator: "\n")
+        return (render(.tool), passage.map { render(.passage($0)) })
     }
 
     static let compareBids = Tool(name: "compare_crop_bids", title: "Which bid pays more?",
@@ -159,7 +166,7 @@ enum FarmingLookup {
 
     static func plantingReport(_ args: [String: Value], reader: CatalogueReader, saved: BagCrop?,
                                canPriceBag: Bool, shop: HomeShopReading? = nil, at now: Date = .now,
-                               doughCounts: [BagCrop] = []) async throws -> String {
+                               doughCounts: [BagCrop] = [], passage: PlayerPassage?) async throws -> (text: String, display: String?) {
         guard args.keys.allSatisfy({ ["targets", "seed_counts", "available_dough", "language"].contains($0) }),
               case .object(let targetValues) = args["targets"], !targetValues.isEmpty, targetValues.count <= 100,
               case .object(let countValues) = args["seed_counts"], countValues.count <= 100 else {
@@ -173,19 +180,22 @@ enum FarmingLookup {
         } catch let problem as SeedPlanting.Problem {
             throw MCPError.invalidParams(problem.localizedDescription)
         }
-        var lines = ["Planting targets and checked seed counts"] + planting.lines
         let order = planting.purchases
-        if order.isEmpty {
-            lines.append("Nothing is known to be short. Count any unchecked seeds before buying.")
-        } else {
+        var estimate: (text: String, display: String?)?
+        if !order.isEmpty {
             var shopping: [String: Value] = ["crops": .object(order.mapValues { .int($0) })]
             shopping["language"] = args["language"]
             if let budget = args["available_dough"] { shopping["available_dough"] = budget }
-            lines.append("")
-            lines.append(try await shoppingReport(shopping, reader: reader, saved: saved, canPriceBag: canPriceBag,
-                                                  shop: shop, at: now, doughCounts: doughCounts))
+            estimate = try await shoppingReport(shopping, reader: reader, saved: saved, canPriceBag: canPriceBag,
+                                                shop: shop, at: now, doughCounts: doughCounts, passage: passage)
         }
-        return (lines + [SeedPlanting.coverage]).joined(separator: "\n")
+        func render(_ copy: AdviceLanguage, shopping: String?) -> String {
+            var lines = [copy.tools("Planting targets and checked seed counts")] + planting.lines(copy: copy)
+            if let shopping { lines += ["", shopping] }
+            else { lines.append(copy.tools("Nothing is known to be short. Count any unchecked seeds before buying.")) }
+            return (lines + [SeedPlanting.coverage(copy: copy)]).joined(separator: "\n")
+        }
+        return (render(.tool, shopping: estimate?.text), passage.map { render(.passage($0), shopping: estimate?.display) })
     }
 
     private static func seedQuantities(_ values: [String: Value], minimum: Int) throws -> [String: Int] {
@@ -207,13 +217,17 @@ enum FarmingLookup {
             "watered_this_stage": ["type": "boolean"], "pests_present": ["type": "boolean"]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func run(_ args: [String: Value], reader: CatalogueReader) async throws -> String {
-        try await assessment(args, reader: reader).lines.joined(separator: "\n")
+    static func run(_ args: [String: Value], reader: CatalogueReader, showPlayer: Bool) async throws
+        -> (text: String, display: String?) {
+        let player = showPlayer ? PlayerPassage.begin() : nil
+        let answer = try await assessment(args, reader: reader, player: player)
+        return (answer.lines.joined(separator: "\n"), answer.playerLines.flatMap { player?.finish($0.joined(separator: "\n")) })
     }
 
     /// Keep the grade check available to field planning without interpreting rendered advice.
-    static func assessment(_ args: [String: Value], reader: CatalogueReader, prose: AdviceLanguage = .tool) async throws
-        -> (skillStatus: FarmingGuide.SkillStatus, lines: [String]) {
+    static func assessment(_ args: [String: Value], reader: CatalogueReader, prose: AdviceLanguage = .tool,
+                           player: PlayerPassage? = nil) async throws
+        -> (skillStatus: FarmingGuide.SkillStatus, lines: [String], playerLines: [String]?) {
         let keys = ["crop", "target_grade", "farming_skill", "watered_this_stage", "pests_present", "language"]
         guard args.keys.allSatisfy(keys.contains),
               case .string(let target) = args["target_grade"] ?? .string("regular"),
@@ -244,23 +258,34 @@ enum FarmingLookup {
         let language = try CatalogueLanguage.read(args["language"])
         let currency = GameMoney.name("Dough", language: language)
         let guide = try await FarmingGuide.load(using: reader, language: language)
-        let plan = guide.plan(grade: grade, skill: skill, watered: watered, pests: pests, crop: crop, prose: prose)
-        var lines = plan.care + plan.target
-        if let crop {
+        var table: CropTable?
+        var tableError: String?
+        if crop != nil {
             do {
-                let table = try await CropTable.load(using: reader, language: language)
-                lines += table.details(for: crop, grade: grade, currency: currency, prose: prose)
-                lines.append(CropTable.source.absoluteString)
+                table = try await CropTable.load(using: reader, language: language)
             } catch {
                 try Task.checkCancellation()
-                lines.append(prose.tools("Seed and variant details unavailable. %@", error.localizedDescription))
+                tableError = error.localizedDescription
             }
         }
-        if !plan.nextLevel.isEmpty { lines.append(prose.tools("Next unlock · %@", plan.nextLevel.joined(separator: " · "))) }
-        lines += plan.fertilizers
-        lines += plan.yieldSteps + plan.pestRiskSteps
-        if !plan.yieldSteps.isEmpty || !plan.pestRiskSteps.isEmpty { lines.append(FarmingGuide.thresholdCoverage(prose)) }
-        lines += [FarmingGuide.coverage(prose), FarmingGuide.source.absoluteString]
-        return (plan.skillStatus, lines)
+        func render(_ copy: AdviceLanguage) -> (FarmingGuide.SkillStatus, [String]) {
+            let plan = guide.plan(grade: grade, skill: skill, watered: watered, pests: pests, crop: crop, prose: copy)
+            var lines = plan.care + plan.target
+            if let crop, let table {
+                lines += table.details(for: crop, grade: grade, currency: currency, prose: copy)
+                lines.append(CropTable.source.absoluteString)
+            } else if let tableError {
+                lines.append(copy.isTool ? "Seed and variant details unavailable. " + tableError
+                    : copy.tools("Seed and crop variety details are unavailable. Check them in game."))
+            }
+            if !plan.nextLevel.isEmpty { lines.append(copy.tools("Next unlock · %@", plan.nextLevel.joined(separator: " · "))) }
+            lines += plan.fertilizers
+            lines += plan.yieldSteps + plan.pestRiskSteps
+            if !plan.yieldSteps.isEmpty || !plan.pestRiskSteps.isEmpty { lines.append(FarmingGuide.thresholdCoverage(copy)) }
+            lines += [FarmingGuide.coverage(copy), FarmingGuide.source.absoluteString]
+            return (plan.skillStatus, lines)
+        }
+        let original = render(prose)
+        return (original.0, original.1, player.map { render(.passage($0)).1 })
     }
 }

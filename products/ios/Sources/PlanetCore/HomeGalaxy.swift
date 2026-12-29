@@ -12,7 +12,7 @@ public struct HomeGalaxy: Equatable, Sendable {
 
     public var note: String { note(copy: .tool) }
 
-    func note(copy: AdviceLanguage) -> String {
+    public func note(copy: AdviceLanguage) -> String {
         guard let region else {
             return copy.core("Galaxy unknown. Choose Hexia or Taffeh to narrow this to your planet.")
         }

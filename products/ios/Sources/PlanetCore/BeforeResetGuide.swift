@@ -114,8 +114,13 @@ public struct BeforeResetGuide: Sendable {
     }
 
     public static func priceChanges(server: Server?, at now: Date, in copy: PlayerPassage) -> String {
+        priceChanges(server: server, at: now, copy: .passage(copy))
+    }
+
+    public static func priceChanges(server: Server?, at now: Date, copy: AdviceLanguage) -> String {
+        if copy.isTool { return priceChanges(server: server, at: now) }
         let times = priceSchedule(server: server, at: now)
-            .map { $0.servers.joined(separator: ", ") + " · " + copy.date($0.date) }
+            .map { $0.servers.joined(separator: ", ") + " · " + copy.stamp($0.date) }
         return ([copy.core("Crop prices refresh at 12:00 and 20:00 server time."),
                  copy.core("Next refresh in your local time:")] + times
                 + [copy.core("Check the current bid and sell before it refreshes.")]).joined(separator: "\n")

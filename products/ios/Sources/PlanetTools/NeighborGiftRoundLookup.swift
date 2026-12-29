@@ -108,22 +108,31 @@ enum NeighborGiftRoundLookup {
         return (1...300).contains(name.count) ? name : nil
     }
 
-    static func wardrobeReport(_ arguments: [String: Value]) throws -> String {
+    static func wardrobeReport(_ arguments: [String: Value], showPlayer: Bool) throws -> (text: String, display: String?) {
         guard arguments.count == 1, case .string(let topic) = arguments["topic"] else {
             throw MCPError.invalidParams("Choose clothing_gifts, outfit_suggestions or dye.")
         }
-        let wardrobeSource = "Neighbor Wardrobe guide, Dec 18 · https://gamewith.ai/petitplanet/en/articles/neighbor-wardrobe-guide"
-        let footer = "\nCommunity guidance checked Dec 22. Check the current Memo, wardrobe and item compatibility in game."
+        let wardrobeURL = "https://gamewith.ai/petitplanet/en/articles/neighbor-wardrobe-guide"
+        let guide: String
+        let sources: [String]
         switch topic {
         case "clothing_gifts":
-            return "Unlock the wardrobe through Glenn’s bonfire outfit Memo and buy Neighbor-sized clothing with outfit tokens. Give a compatible item from the clothing tab in the daily gift interaction to add it to their wardrobe. Read the current gift counter in game.\n" +
-                wardrobeSource + "\nMiracle Parade gift guide, Dec 20 · https://miracleparade.com/guides/neighbor-gift-guide" + footer
+            guide = "Unlock the wardrobe through Glenn’s bonfire outfit Memo and buy Neighbor-sized clothing with outfit tokens. Give a compatible item from the clothing tab in the daily gift interaction to add it to their wardrobe. Read the current gift counter in game."
+            sources = ["Neighbor Wardrobe guide, Dec 18 · " + wardrobeURL,
+                       "Miracle Parade gift guide, Dec 20 · https://miracleparade.com/guides/neighbor-gift-guide"]
         case "outfit_suggestions":
-            return "At Bond 5, use the outfit suggestion interaction to choose clothes the Neighbor already owns. The daily gift interaction is the separate action for giving a new item.\n" + wardrobeSource + footer
+            guide = "At Bond 5, use the outfit suggestion interaction to choose clothes the Neighbor already owns. The daily gift interaction is the separate action for giving a new item."
+            sources = ["Neighbor Wardrobe guide, Dec 18 · " + wardrobeURL]
         case "dye":
-            return "Community guides describe dyeing hair with flowers or Spellbubbles at Nimue’s salon and dyeing furniture. Clothes come in fixed color variants. Dyeing does not give a new daily gift to a Neighbor.\n" +
-                "Miracle Parade · https://miracleparade.com/guides/change-clothes-hair-eyes\nGameta · https://gameta.gg/petit-planet/guides/how-to-change-clothes-hair-and-eyes/" + footer
+            guide = "Community guides describe dyeing hair with flowers or Spellbubbles at Nimue’s salon and dyeing furniture. Clothes come in fixed color variants. Dyeing does not give a new daily gift to a Neighbor."
+            sources = ["Miracle Parade · https://miracleparade.com/guides/change-clothes-hair-eyes",
+                       "Gameta · https://gameta.gg/petit-planet/guides/how-to-change-clothes-hair-and-eyes/"]
         default: throw MCPError.invalidParams("Choose clothing_gifts, outfit_suggestions or dye.")
+        }
+        return PlayerPassage.answer(showPlayer: showPlayer) { copy in
+            ([copy.tools(guide)] + sources
+                + [copy.tools("Community guidance checked Dec 22. Check the current Memo, wardrobe and item compatibility in game.")])
+                .joined(separator: "\n")
         }
     }
 }

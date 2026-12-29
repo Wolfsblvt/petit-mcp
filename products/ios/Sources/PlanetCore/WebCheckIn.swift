@@ -17,11 +17,13 @@ public struct WebCheckInReading: Codable, Equatable, Sendable {
         self.imported = imported
     }
 
-    public var report: String {
-        let state = checkedIn ? "Checked in" : "Not checked in"
-        let source = fromFile ? "Imported HoYoLAB web event" : "HoYoLAB web event"
-        return "\(source) · \(observedAt.ISO8601Format())\n\(state) at that reading · \(daysClaimed) rewards claimed. " +
-            "The website account has no planet ID here. Read again for current status. In-game tasks are separate."
+    public var report: String { report(copy: .tool) }
+
+    public func report(copy: AdviceLanguage) -> String {
+        let state = checkedIn ? copy.core("Checked in") : copy.core("Not checked in")
+        let source = fromFile ? copy.core("Imported HoYoLAB web event") : copy.core("HoYoLAB web event")
+        return "\(source) · \(copy.stamp(observedAt))\n" + copy.core("%@ at that reading · %@ rewards claimed.", state, daysClaimed) + " " +
+            copy.core("The website account has no planet ID here. Read again for current status. In-game tasks are separate.")
     }
 
     /// Word the observed account state for the screen without changing the saved or tool report.
@@ -224,22 +226,22 @@ public struct WebCheckIn: Sendable {
         }
     }
 
-    public func report(daysClaimed: Int?, reward: String? = nil, saved: WebCheckInReading? = nil) -> String {
-        var lines = ["HoYoLAB · \(monthName) web check-in · read \(observedAt.ISO8601Format())",
-                     "Public reward sequence. Today’s claim status and in-game daily tasks are unknown."]
-        if let count = daysClaimed { lines.append("Using your count of \(count) for this month.") }
+    public func report(daysClaimed: Int?, reward: String? = nil, saved: WebCheckInReading? = nil, copy: AdviceLanguage = .tool) -> String {
+        var lines = [copy.core("HoYoLAB · %@ web check-in · read %@", monthName(language: copy), copy.stamp(observedAt)),
+                     copy.core("Public reward sequence. Today’s claim status and in-game daily tasks are unknown.")]
+        if let count = daysClaimed { lines.append(copy.core("Using your count of %@ for this month.", count)) }
         if daysClaimed == nil, let saved {
-            lines.append(saved.report)
+            lines.append(saved.report(copy: copy))
             if matches(saved) {
-                lines.append("Estimate from the saved count · " + next(after: saved.daysClaimed, reward: reward))
+                lines.append(copy.core("Estimate from the saved count · %@", next(after: saved.daysClaimed, reward: reward, language: copy)))
             } else {
-                lines.append("The saved count could belong to another month. Check the event or supply this month’s count.")
-                if let reward { lines.append(next(after: nil, reward: reward)) }
+                lines.append(copy.core("The saved count could belong to another month. Check the event or supply this month’s count."))
+                if let reward { lines.append(next(after: nil, reward: reward, language: copy)) }
             }
         } else if daysClaimed != nil || reward != nil {
-            lines.append(next(after: daysClaimed, reward: reward))
+            lines.append(next(after: daysClaimed, reward: reward, language: copy))
         }
-        lines += rewardLines
+        lines += rewardLines(language: copy)
         return lines.joined(separator: "\n")
     }
 
