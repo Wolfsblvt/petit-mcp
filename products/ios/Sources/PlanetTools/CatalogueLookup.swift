@@ -703,11 +703,14 @@ enum CatalogueLookup {
                       "properties": ["chef_level": ["type": "integer", "minimum": 1]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func chefReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
+    static func chefReport(_ arguments: [String: Value], reader: CatalogueReader, showPlayer: Bool) async throws
+        -> (text: String, display: String?) {
         guard Set(arguments.keys) == ["chef_level"], case .int(let level) = arguments["chef_level"], level >= 1 else {
             throw MCPError.invalidParams("Give the Chef Level the player reports, starting at 1.")
         }
-        return try await reader.chefProgress(level: level).report
+        let language = showPlayer ? GameLanguage.selected.rawValue : "eng"
+        let progress = try await reader.chefProgress(level: level, displayLanguage: language)
+        return PlayerPassage.answer(showPlayer: showPlayer) { progress.report(copy: $0) }
     }
 
     static func usesReport(_ arguments: [String: Value], reader: CatalogueReader, showPlayer: Bool) async throws

@@ -10,8 +10,9 @@ public struct CollectionVisit: Sendable {
     public var remaining: Int { total - collected }
 
     /// Common collection labels are descriptive. Unknown source category IDs keep their spelling.
-    public static func playerCategory(_ id: String) -> String {
-        let language = AdviceLanguage.player
+    public static func playerCategory(_ id: String) -> String { playerCategory(id, copy: .player) }
+
+    public static func playerCategory(_ id: String, copy language: AdviceLanguage) -> String {
         switch id.lowercased() {
         case "fish": return language.core("Fish")
         case "insects", "bugs": return language.core("Insects")

@@ -104,7 +104,7 @@ enum MoveInLookup {
     }
 
     static func compare(_ args: [String: Value], reader: CatalogueReader, readings: [PlanetReading],
-                        journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
+                        journal: PlayGoalJournal, scope: PlayGoalScope, showPlayer: Bool) async throws -> (text: String, display: String?) {
         let now = Date.now
         guard args.keys.allSatisfy(["favorite", "perk", "language", "galaxy", "galaxy_observed_at", "goal_id", "progress"].contains),
               case .array(let rows) = args["progress"] ?? .array([]) else { throw invalid }
@@ -122,9 +122,9 @@ enum MoveInLookup {
                   favorite == nil, perk == nil else { throw MCPError.invalidParams("Choose one open move-in goal from list_play_goals.") }
             id = goalID
         }
-        let answer = try await MoveIn.load(using: reader, language: CatalogueLanguage.read(args["language"]),
-                                           readings: readings, plan: saved, galaxy: map, progress: reports, at: now)
-        return answer.report(favorite: favorite, perk: perk, goalID: id)
+        return try await MoveIn.invitation(favorite: favorite, perk: perk, goalID: id, using: reader,
+                                           language: CatalogueLanguage.read(args["language"]), readings: readings,
+                                           plan: saved, galaxy: map, progress: reports, at: now, showPlayer: showPlayer)
     }
 
     static func keep(_ args: [String: Value], reader: CatalogueReader, readings: [PlanetReading],

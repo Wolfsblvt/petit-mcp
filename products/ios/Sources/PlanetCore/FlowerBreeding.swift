@@ -112,7 +112,7 @@ struct FlowerBag {
     var evidence: [String: String] = [:]
     var owned = Set<String>()
 
-    init(_ plan: PlayGoals, names: [(id: String, name: String)]) {
+    init(_ plan: PlayGoals, names: [(id: String, name: String)], copy: AdviceLanguage = .tool) {
         var holds: [String: Int] = [:]
         for goal in plan.goals where goal.isOpen {
             for item in goal.setup?.items ?? [] {
@@ -130,18 +130,18 @@ struct FlowerBag {
             let id = flower.id
             guard let stack = stacks[id] else { continue }
             if stack.quantity > 0 { owned.insert(id) }
-            let dated = "\(stack.quantity) counted · \(stack.observedAt.ISO8601Format())"
-            if let warning = plan.countWarning(stack, ingredientID: id, ingredientName: flower.name) {
+            let dated = copy.core("%@ counted · %@", copy.number(stack.quantity), copy.stamp(stack.observedAt))
+            if let warning = plan.countWarning(stack, ingredientID: id, ingredientName: flower.name, copy: copy) {
                 evidence[id] = dated + " · " + warning
                 continue
             }
             if unclear {
-                evidence[id] = dated + " · check open recipe requirements before using this stack"
+                evidence[id] = dated + copy.core(" · check open recipe requirements before using this stack")
                 continue
             }
             let held = reserved[id, default: 0]
             counts[id] = max(0, stack.quantity - held)
-            evidence[id] = dated + (held > 0 ? " · \(held) reserved for goals · \(counts[id] ?? 0) free" : "")
+            evidence[id] = dated + (held > 0 ? copy.core(" · %@ reserved for goals · %@ free", held, counts[id] ?? 0) : "")
         }
     }
 

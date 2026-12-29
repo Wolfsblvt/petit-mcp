@@ -32,6 +32,42 @@ enum NeighborBondJournal {
         annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false))
 
     static let tools = [record, list, forget]
+    private static let invalid = MCPError.invalidParams("Use an exact UUID and a confirmed Bond level, Neighbor, source and observation time.")
+
+    private static func reportID(_ value: Value?) throws -> UUID? {
+        try value.map {
+            guard case .string(let text) = $0, let id = UUID(uuidString: text) else { throw invalid }
+            return id
+        }
+    }
+
+    static func listReport(_ args: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope,
+                           showPlayer: Bool) async throws -> (text: String, display: String?) {
+        guard scope.role != nil else { throw MCPError.invalidParams("Open the plan for the selected planet first.") }
+        guard args.keys.allSatisfy(["report_id", "neighbor"].contains) else { throw invalid }
+        let id = try reportID(args["report_id"])
+        let neighbor = try MoveInLookup.text(args["neighbor"]).map(RecipeGuide.catalogueNameKey)
+        let matches = try await journal.read(scope).bondReports.filter { (id == nil || $0.id == id)
+            && (neighbor == nil || RecipeGuide.catalogueNameKey($0.neighbor) == neighbor) }
+            .sorted { ($0.instant ?? .distantPast) > ($1.instant ?? .distantPast) }
+        if matches.isEmpty {
+            return PlayerPassage.answer(showPlayer: showPlayer) { $0.tools("No saved Bond readings match on this planet.") }
+        }
+        let text = try matches.map { report in
+            let evidence = ["neighbor": Value.string(report.neighbor), "bond_level": .int(report.bondLevel),
+                            "source": .string(report.source.rawValue), "observed_at": .string(report.observedAt)]
+            let snapshot = try JSONEncoder().encode(evidence)
+            return report.id.uuidString + " · " + String(decoding: snapshot, as: UTF8.self)
+        }.joined(separator: "\n")
+        let display = showPlayer ? PlayerPassage.render { passage in
+            let copy = AdviceLanguage.passage(passage)
+            return matches.map {
+                copy.tools("%@ · Bond Level %@ · %@ · %@", $0.neighbor, copy.number($0.bondLevel),
+                           $0.source.title(copy: copy), $0.instant.map(copy.stamp) ?? $0.observedAt)
+            }.joined(separator: "\n")
+        } : nil
+        return (text, display)
+    }
 
     static func run(_ name: String, _ args: [String: Value], journal: PlayGoalJournal,
                     scope: PlayGoalScope) async throws -> (text: String, display: String) {
@@ -41,11 +77,11 @@ enum NeighborBondJournal {
             copy.tools("%@ · Bond Level %@ · %@ · %@", report.neighbor, copy.number(report.bondLevel),
                        report.source.title(copy: copy), report.instant.map(copy.stamp) ?? report.observedAt)
         }
-        let invalid = MCPError.invalidParams("Use an exact UUID and a confirmed Bond level, Neighbor, source and observation time.")
-        let id = try args["report_id"].map { value -> UUID in
-            guard case .string(let text) = value, let id = UUID(uuidString: text) else { throw invalid }
-            return id
+        if name == list.name {
+            let report = try await listReport(args, journal: journal, scope: scope, showPlayer: true)
+            return (report.text, report.display ?? report.text)
         }
+        let id = try reportID(args["report_id"])
         func decode(_ value: Value?, id: UUID) throws -> NeighborBondReport {
             guard case .object(var fields) = value, Set(fields.keys) == NeighborBondReport.fields.subtracting(["report_id"]) else {
                 throw invalid
@@ -83,21 +119,6 @@ enum NeighborBondJournal {
             return ("Forgot the Bond \(report.bondLevel) reading for \(report.neighbor) from \(report.observedAt).",
                     copy.tools("Removed · %@. Tell me the reading and its original date to add it again.", display(report)))
         }
-        guard args.keys.allSatisfy(["report_id", "neighbor"].contains) else { throw invalid }
-        let neighbor = try MoveInLookup.text(args["neighbor"]).map(RecipeGuide.catalogueNameKey)
-        let matches = saved.filter { (id == nil || $0.id == id)
-            && (neighbor == nil || RecipeGuide.catalogueNameKey($0.neighbor) == neighbor) }
-            .sorted { ($0.instant ?? .distantPast) > ($1.instant ?? .distantPast) }
-        if matches.isEmpty {
-            let message = "No saved Bond readings match on this planet."
-            return (message, copy.tools(message))
-        }
-        let text = try matches.map { report in
-            let evidence = ["neighbor": Value.string(report.neighbor), "bond_level": .int(report.bondLevel),
-                            "source": .string(report.source.rawValue), "observed_at": .string(report.observedAt)]
-            let snapshot = try JSONEncoder().encode(evidence)
-            return report.id.uuidString + " · " + String(decoding: snapshot, as: UTF8.self)
-        }.joined(separator: "\n")
-        return (text, matches.map(display).joined(separator: "\n"))
+        throw invalid
     }
 }

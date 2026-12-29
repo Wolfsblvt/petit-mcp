@@ -417,6 +417,66 @@
           "match": "\\bVerkümmert(?:e[rmns]?|t)?\\b"
         }
       }
+    },
+    "Chef Level": {
+      "english": "\\bChef Levels?\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/cooking?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Kochstufe",
+          "match": "\\bKochstufen?\\b"
+        }
+      }
+    },
+    "Spellbubbles": {
+      "english": "\\bSpellbubbles?\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/hair-dye?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Zauberschaum",
+          "match": "\\bZauberschaum(?:s|es)?\\b"
+        }
+      }
+    },
+    "Spellbound Salon": {
+      "english": "\\bSpellbound Salon\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/hair-dye?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Magische Haarpracht",
+          "match": "\\bMagische Haarpracht\\b"
+        }
+      }
+    },
+    "BFF outfit": {
+      "english": "\\bBFF outfits?\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/bond-levels?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Freundschaftskleidung",
+          "match": "\\bFreundschaftskleidung\\b"
+        }
+      }
+    },
+    "Secret Recipe": {
+      "english": "\\bSecret Recipes?\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/bond-levels?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Geheimrezept",
+          "match": "\\bGeheimrezepte?n?\\b"
+        }
+      }
+    },
+    "PuffPost": {
+      "english": "\\bPuffPost(?: Box)?\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/quests?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Luftbrief",
+          "match": "\\b(?:Luftbrief[^\\W\\d_]*|Pustepost[^\\W\\d_]*)\\b"
+        }
+      }
     }
   },
   "exceptions": []

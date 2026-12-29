@@ -26,15 +26,19 @@ public struct MoveInProgress: Codable, Equatable, Sendable {
 
     public var gap: Int? { bond.map { max(0, 3 - $0) } }
 
-    public var next: String {
-        guard let gap else { return "Check Bond in Starcove. The usual invitation needs Bond 3." }
-        if gap == 0 { return "Bond 3 reached at the last report. Check the invitation and a free slot in game." }
-        return "\(gap) more Bond \(gap == 1 ? "level" : "levels") to reach 3."
+    public var next: String { next(copy: .tool) }
+
+    func next(copy: AdviceLanguage) -> String {
+        guard let gap else { return copy.core("Check Bond in Starcove. The usual invitation needs Bond 3.") }
+        if gap == 0 { return copy.core("Bond 3 reached at the last report. Check the invitation and a free slot in game.") }
+        return gap == 1 ? copy.core("1 more Bond level to reach 3.") : copy.core("%@ more Bond levels to reach 3.", gap)
     }
 
-    public var evidence: String {
-        let facts = [bond.map { "Bond \($0)" }, encounters.map { "\($0) Starsea encounters" }]
-        return facts.compactMap { $0 }.joined(separator: " · ") + " · " + observedAt.ISO8601Format()
+    public var evidence: String { evidence(copy: .tool) }
+
+    func evidence(copy: AdviceLanguage) -> String {
+        let facts = [bond.map { copy.core("Bond %@", $0) }, encounters.map { copy.core("%@ Starsea encounters", $0) }]
+        return facts.compactMap { $0 }.joined(separator: " · ") + " · " + copy.stamp(observedAt)
     }
 }
 
@@ -128,6 +132,7 @@ public struct MoveIn: Sendable {
         let galaxy, starter, meeting: String?
         let letter: Bool
         let benefits, house, memos: [String]
+        let perkSearch: [String]
         public let seen: Bool
         let residence: String
         let visit: Date?
@@ -139,38 +144,42 @@ public struct MoveIn: Sendable {
 
         public var gap: Int? { bond?.level.map { max(0, 3 - $0) } }
 
-        public var next: String {
-            if seen { return "Seen on the Card. Check residency in Starcove before choosing." }
-            guard let gap else { return "Check Bond in Starcove. The usual invitation needs Bond 3." }
-            if gap == 0 { return "Bond 3 reached at the last report. Check the invitation and a free slot in game." }
-            return "\(gap) more Bond \(gap == 1 ? "level" : "levels") to reach 3."
+        public var next: String { next(copy: .tool) }
+
+        func next(copy: AdviceLanguage) -> String {
+            if seen { return copy.core("Seen on the Card. Check residency in Starcove before choosing.") }
+            guard let gap else { return copy.core("Check Bond in Starcove. The usual invitation needs Bond 3.") }
+            if gap == 0 { return copy.core("Bond 3 reached at the last report. Check the invitation and a free slot in game.") }
+            return gap == 1 ? copy.core("1 more Bond level to reach 3.") : copy.core("%@ more Bond levels to reach 3.", gap)
         }
 
-        public var details: String {
+        public var details: String { details(copy: .tool) }
+
+        func details(copy: AdviceLanguage) -> String {
             var lines = [residence]
             if let goal, let wish = goal.moveIn {
-                lines.append("Goal saved \(wish.savedAt.ISO8601Format()) · \(goal.title)")
+                lines.append(copy.core("Goal saved %@ · %@", copy.stamp(wish.savedAt), goal.title))
             }
-            if let visit { lines.append("Last visit · " + visit.ISO8601Format()) }
-            if let bond { lines.append(bond.report) }
+            if let visit { lines.append(copy.core("Last visit · %@", copy.stamp(visit))) }
+            if let bond { lines.append(bond.report(copy: copy)) }
             if let progress, let encounters = progress.encounters {
-                lines.append("\(encounters) reported Starsea encounters · \(progress.observedAt.ISO8601Format())")
+                lines.append(copy.core("%@ reported Starsea encounters · %@", encounters, copy.stamp(progress.observedAt)))
             }
             if let seasonal { lines.append(seasonal) }
-            lines.append(next)
-            if let starter { lines.append("Reported starter · " + starter) }
-            lines.append([galaxy, meeting ?? "Meeting route unknown"].compactMap { $0 }.joined(separator: " · "))
+            lines.append(next(copy: copy))
+            if let starter { lines.append(copy.core("Reported starter · %@", copy.core(starter))) }
+            lines.append([galaxy, meeting ?? copy.core("Meeting route unknown")].compactMap { $0 }.joined(separator: " · "))
             lines += memos
-            lines.append(benefits.isEmpty ? "Perks and skills unknown." : benefits.joined(separator: "\n"))
+            lines.append(benefits.isEmpty ? copy.core("Perks and skills unknown.") : benefits.joined(separator: "\n"))
             lines += house
             return lines.joined(separator: "\n")
         }
 
         /// Enough to compare at a glance. Ask about one Neighbor for everything known.
-        var brief: String {
-            let standing = seen ? "Seen on Card" : gap.map { $0 == 0 ? "Bond 3 reached" : "\($0) Bond to go" } ?? "Bond unknown"
-            let facts: [String?] = [standing, bond?.report, goal == nil ? nil : "Saved wish", galaxy,
-                                    letter ? "PuffPost letter" : nil, benefits.first]
+        func brief(copy: AdviceLanguage) -> String {
+            let standing = seen ? copy.core("Seen on Card") : gap.map { $0 == 0 ? copy.core("Bond 3 reached") : copy.core("%@ Bond to go", $0) } ?? copy.core("Bond unknown")
+            let facts: [String?] = [standing, bond?.report(copy: copy), goal == nil ? nil : copy.core("Saved wish"), galaxy,
+                                    letter ? copy.core("PuffPost letter") : nil, benefits.first]
             return "\(name) [\(id)] · " + facts.compactMap { $0 }.joined(separator: " · ")
         }
 
@@ -194,72 +203,72 @@ public struct MoveIn: Sendable {
     }
 
     public func suggestion(favorite: String? = nil, perk: String? = nil) -> String {
-        advice(favorite: favorite, perk: perk).text
+        advice(favorite: favorite, perk: perk, copy: .tool).text
     }
 
     /// The Neighbors behind a suggestion come along, so a report can explain just those in full.
-    private func advice(favorite: String?, perk: String?) -> (text: String, picks: [Candidate]) {
-        if candidates.isEmpty { return ("Check Starcove for unsettled contacts and their Bond.", []) }
+    private func advice(favorite: String?, perk: String?, copy: AdviceLanguage) -> (text: String, picks: [Candidate]) {
+        if candidates.isEmpty { return (copy.core("Check Starcove for unsettled contacts and their Bond."), []) }
         if let favorite {
-            guard let pick = choice(favorite) else { return ("Check the name against the move-in list.", []) }
-            return (pick.name + " · " + (pick.seen ? pick.next : "Your favorite. Check their route and keep a slot if you like."), [pick])
+            guard let pick = choice(favorite) else { return (copy.core("Check the name against the move-in list."), []) }
+            return (pick.name + " · " + (pick.seen ? pick.next(copy: copy) : copy.core("Your favorite. Check their route and keep a slot if you like.")), [pick])
         }
         var options = candidates.filter { !$0.seen }
         if let perk {
             let term = RecipeGuide.catalogueNameKey(perk)
             options = options.filter { candidate in
-                candidate.benefits.contains { RecipeGuide.catalogueNameKey($0).contains(term) }
+                candidate.perkSearch.contains { RecipeGuide.catalogueNameKey($0).contains(term) }
             }
-            if options.isEmpty { return ("No matching perk among the other Neighbors. Try a shorter name or skill.", []) }
+            if options.isEmpty { return (copy.core("No matching perk among the other Neighbors. Try a shorter name or skill."), []) }
         }
         if let map {
             let nearby = options.filter { $0.galaxy == nil || $0.galaxy == map }
             if !nearby.isEmpty { options = nearby }
         }
         guard let best = options.min(by: { $0.priority(in: map) < $1.priority(in: map) }) else {
-            return ("Check the current residents in Starcove.", [])
+            return (copy.core("Check the current residents in Starcove."), [])
         }
         let tied = options.filter { $0.priority(in: map) == best.priority(in: map) }
-        let names = tied.map(\.name).joined(separator: ", ")
-        if perk != nil { return (names + " · Matches your interest. Check the perk level separately from Bond 3.", tied) }
+        let names = copy.names(tied.map(\.name))
+        if perk != nil { return (copy.core("%@ · Matches your interest. Check the perk level separately from Bond 3.", names), tied) }
         if best.gap != nil && !best.seasonalBlocked {
-            return (names + " · Fewest Bond levels left among reported routes with no outstanding seasonal check.", tied)
+            return (copy.core("%@ · Fewest Bond levels left among reported routes with no outstanding seasonal check.", names), tied)
         }
         let letters = options.filter(\.letter)
         if !letters.isEmpty {
-            return (letters.map(\.name).joined(separator: ", ") +
-                    " · Check PuffPost for a letter starting a Memo. These routes can begin without a voyage.", letters)
+            return (copy.core("%@ · Check PuffPost for a letter starting a Memo. These routes can begin without a voyage.", copy.names(letters.map(\.name))), letters)
         }
-        return ("Check Starcove for unsettled contacts first. Compare their Bond and the meeting routes.", [])
+        return (copy.core("Check Starcove for unsettled contacts first. Compare their Bond and the meeting routes."), [])
     }
 
-    public func report(favorite: String? = nil, perk: String? = nil, goalID: UUID? = nil) -> String {
-        var lines = [Self.warning, roster, galaxy]
+    public func report(favorite: String? = nil, perk: String? = nil, goalID: UUID? = nil, copy: AdviceLanguage = .tool) -> String {
+        var lines = [Self.warning(copy: copy), roster, galaxy]
         if !unmatched.isEmpty { lines += unmatched }
         if candidates.isEmpty {
-            lines.append("Move-in list unavailable. Check Starcove for unsettled contacts and their Bond.")
+            lines.append(copy.core("Move-in list unavailable. Check Starcove for unsettled contacts and their Bond."))
         } else if let goalID {
             if let candidate = candidates.first(where: { $0.goal?.id == goalID }) {
-                lines.append(candidate.name + "\n" + candidate.details)
+                lines.append(candidate.name + "\n" + candidate.details(copy: copy))
             } else {
-                lines.append("Check this saved choice against the current list.")
+                lines.append(copy.core("Check this saved choice against the current list."))
             }
         } else {
-            let (text, picks) = advice(favorite: favorite, perk: perk)
+            let (text, picks) = advice(favorite: favorite, perk: perk, copy: copy)
             let explained = picks.prefix(3)
             lines.append(text)
-            lines += explained.map { "\($0.name) [\($0.id)]\n" + $0.details }
+            lines += explained.map { "\($0.name) [\($0.id)]\n" + $0.details(copy: copy) }
             let others = candidates.filter { other in
                 !explained.contains { $0.id == other.id } && (other.seen || map == nil || other.galaxy == nil || other.galaxy == map)
             }
             if !others.isEmpty {
-                lines.append("Others in short. Use favorite with a name for the full route, perks and house work.")
-                lines += (others.filter(\.seen) + others.filter { !$0.seen }).map(\.brief)
+                lines.append(copy.isTool ? "Others in short. Use favorite with a name for the full route, perks and house work."
+                    : copy.core("Other Neighbors at a glance. Ask Sprout about one by name for their whole route, perks and house work."))
+                lines += (others.filter(\.seen) + others.filter { !$0.seen }).map { $0.brief(copy: copy) }
             }
         }
-        lines += [Self.route, Self.shared,
-                  "Players report meeting other galaxies’ Neighbors later. Check starters and slots in game.",
-                  "Favor is separate from Bond. Purchases are decoration examples. Co-build costs are for later house work.",
+        lines += [Self.route(copy: copy), Self.shared(copy: copy),
+                  copy.core("Players report meeting other galaxies’ Neighbors later. Check starters and slots in game."),
+                  copy.core("Favor is separate from Bond. Purchases are decoration examples. Co-build costs are for later house work."),
                   sources, Self.guide]
         return lines.joined(separator: "\n")
     }

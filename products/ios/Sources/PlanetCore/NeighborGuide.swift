@@ -538,7 +538,7 @@ public struct NeighborGuide: Sendable {
             /// A reported visit does not establish gift delivery. Pack open gifts in calendar order.
             public var giftGoalIDs: [UUID] { occasions.compactMap { $0.giftGoal?.id } }
 
-            func gaps(in passage: PlayerPassage) -> [String] { issues.map { $0.line(in: passage) } }
+            public func gaps(in passage: PlayerPassage) -> [String] { issues.map { $0.line(in: passage) } }
         }
 
         fileprivate enum Issue: Sendable {
