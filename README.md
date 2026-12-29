@@ -45,7 +45,7 @@ Ready to keep a goal? Run `uv run --locked petit-plan --interactive` and type `a
 
 <img align="right" width="72" height="72" src="brand/bundle/planet-journal/assets/icon-application/universal.svg" alt="Dear Little Planet app icon with a smiling sprout above an open book">
 
-**Dear Little Planet** runs on the device without a companion server. On a Mac, open `products/ios/PlanetJournal.xcodeproj`, choose the **PlanetJournal** scheme and run it on an iPhone or iPad simulator. Try these offline examples.
+**Dear Little Planet** runs on the device without a companion server. It speaks English and German and can show game names [in the language you play in](docs/planet-journal/README.md#start-here). On a Mac, open `products/ios/PlanetJournal.xcodeproj`, choose the **PlanetJournal** scheme and run it on an iPhone or iPad simulator. Try these offline examples.
 
 - **Explore a sample planet** shows seven of eight dishes recorded. Tap **Discover a dish → Ingredient → Wheat** and add **Sample Garden Loaf** to your wanted list. The count alone can’t tell you which dish is missing.
 - From that planet, open **Recipe guide for this planet → Try a sample cooking goal**. Count ten Wheat and tap **Price the remaining harvest**. Four go into the Sample Garden Loaf and the remaining six would earn 126 Dough at Sample Garden.
