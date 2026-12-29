@@ -17,7 +17,7 @@ struct PlantingView: View {
     @FocusState private var typing: Bool
 
     private var server: BeforeResetGuide.Server? {
-        GameServerChoice.saved(for: scope) ?? scope.role.flatMap { BeforeResetGuide.Server(region: $0.server) }
+        GameServerChoice.known(for: scope)
     }
 
     private var checkedSeeds: [String: Int] {

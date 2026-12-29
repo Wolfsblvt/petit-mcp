@@ -43,9 +43,7 @@ struct CatchNowIntent: AppIntent {
         do { selection = try await PlanetShortcut.select(planet) }
         catch PlanetShortcut.Problem.choosePlanet { throw $planet.needsValueError("Which planet? You can also say Personal.") }
         let plan = try await PlayGoalJournal.device.read(selection.scope)
-        let server = GameServerChoice.saved(for: selection.scope)
-            ?? selection.scope.role.flatMap { BeforeResetGuide.Server(region: $0.server) }
-        let clock = server.map { BeforeResetGuide.Clock($0, at: now) }
+        let clock = GameServerChoice.known(for: selection.scope).map { BeforeResetGuide.Clock($0, at: now) }
         let hour = clock?.hour ?? Calendar.current.component(.hour, from: now)
         var question = CatchGuide.Question(kind: kind?.kind, hour: hour)
         question.language = GameLanguage.selected.rawValue
@@ -436,7 +434,7 @@ struct PlanetShortcutDestination: View {
                 let scope = selection.scope
                 switch route.page {
                 case .catches:
-                    CreatureOutingView(journal: .device, scope: scope, sample: false, conditions: .init(hour: route.hour))
+                    CreatureOutingView(journal: .device, scope: scope, sample: false, conditions: .init(hour: route.hour ?? currentHour(in: scope)))
                 case .neighbors:
                     NeighborGiftRoundView(journal: .device, scope: scope,
                         rosterCard: PlanetReading.rosterForPlanning(in: selection.readings, at: .now).card)
@@ -458,7 +456,11 @@ struct PlanetShortcutDestination: View {
             do {
                 let scope = route.scope ?? .personal
                 let current: PlanetShortcut.Selection
-                if scope == .personal {
+                if route.page == .catches, route.scope == nil {
+                    // The quick action names no planet. The one last opened in Today knows the server's clock.
+                    let last = HomeScreenPlanUpdate.shared.scope
+                    current = try await PlanetShortcut.planets().first { $0.scope == last } ?? .init()
+                } else if scope == .personal {
                     current = .init()
                 } else {
                     guard let saved = try await PlanetShortcut.planets().first(where: { $0.scope == scope }) else {
@@ -479,5 +481,10 @@ struct PlanetShortcutDestination: View {
                 if !Task.isCancelled { unavailable = true }
             }
         }
+    }
+
+    private func currentHour(in scope: PlayGoalScope) -> Int {
+        GameServerChoice.known(for: scope).map { BeforeResetGuide.Clock($0).hour }
+            ?? Calendar.current.component(.hour, from: .now)
     }
 }

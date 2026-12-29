@@ -97,8 +97,7 @@ struct GiftFinderView: View {
             try Task.checkCancellation()
             let now = Date.now
             let card = PlanetReading.rosterForPlanning(in: readings.filter { $0.role == role }, at: now).card
-            let server = GameServerChoice.saved(for: scope) ?? BeforeResetGuide.Server(region: role.server)
-            let clock = BeforeResetGuide(now: now, server: server, localZone: .current, reportedReset: nil)
+            let clock = BeforeResetGuide(now: now, server: GameServerChoice.known(for: scope), localZone: .current, reportedReset: nil)
             planet = GiftFinder.Planet(card: card, plan: plan, giftCutoff: clock.gameDayStart, now: now)
             bagNotice = nil
         } catch {
