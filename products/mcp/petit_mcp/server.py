@@ -21,6 +21,7 @@ from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, outfits, planting, price_history, recipes, shop_stock, shopping, traveling_recipes, visits
 from .journal import Journal
 from . import galaxy as galaxies
+from . import planet_deletion
 from . import creature_homes
 from . import goal_shopping
 from . import starboat
@@ -102,6 +103,7 @@ PLAYER_QUESTIONS = (
     "For a recap to read in chat, use what_did_i_do, then search_journal_pages for more of the player's own words "
     "and get_progress_timeline for profile numbers. "
     "For how a named place changed, use revisit_journal_place. For a recipe dare to a friend, use make_traveling_recipe. "
+    "For forget my planet, use preview_forget_planet and let the player confirm the list before deleting. "
     "Pass the confirmed game server or reported reset, and the player's time zone, in clock where a tool accepts it. "
     "Give the date of each reading you rely on. A missing count or mark is unknown, never zero or locked. "
     "For achievements give dated gaps and points, preserve bounds and say once that completion is unknown. "
@@ -555,9 +557,23 @@ def forget_told_planet(uid: PlanetUid, server: Region) -> dict:
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
 def forget_planet_readings(uid: PlanetUid, server: Region) -> dict:
     """Permanently delete every saved Planet Card and Battle Chronicle reading of one planet: name, level, resident Neighbors
-    and their history. Confirm with the player first. There is no undo. Goals, counts, pages and a name the player told you stay.
-    Remove those with their own tools."""
+    and their history. Use only for a readings-only request. Confirm with the player first. There is no undo.
+    For a request to forget the whole saved planet, use preview_forget_planet."""
     return journal().forget_planet_readings(uid, server)
+
+
+@mcp.tool(title="Review Delete this planet", annotations=READ_LOCAL, description=planet_deletion.PREVIEW_TOOL)
+def preview_forget_planet(uid: PlanetUid, server: Region, delete_pages: StrictBool = False) -> dict[str, Any]:
+    return journal().delete_saved_planet(PlanetRole(uid=uid, server=server), delete_pages)
+
+
+@mcp.tool(title="Delete this planet", description=planet_deletion.DELETE_TOOL,
+          annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
+def forget_planet(uid: PlanetUid, server: Region, reviewed_revision: planet_deletion.Revision, confirmed: StrictBool,
+                  delete_pages: StrictBool = False) -> dict[str, Any]:
+    if not confirmed:
+        return planet_deletion.NEEDS_YES.copy()
+    return journal().delete_saved_planet(PlanetRole(uid=uid, server=server), delete_pages, reviewed_revision)
 
 
 @mcp.tool(title="Check your connected readings", annotations=READ_LOCAL, meta={"ui": {"resourceUri": CONNECTION_VIEW}})

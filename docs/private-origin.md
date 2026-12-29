@@ -38,7 +38,13 @@ Each receipt works once in the same journal. Saving a new record under that iden
 
 ## Forget my planet
 
-“Delete what you saved about my planet” uses `forget_planet_readings` with the planet’s UID and server. It removes every saved Planet Card and Battle Chronicle reading, including the Neighbors who live there and their friendship levels, and can’t be undone. Goals, bag counts and journal pages have their own tools. `forget_told_planet` removes a name or galaxy you gave yourself. The next refresh saves a new reading, so stop refreshing or sign the collector out of HoYoLAB if you want it to stay gone. Older chats, exports and backups keep their copies.
+Ask “Forget my planet and keep my journal pages.” The assistant uses `preview_forget_planet` to show the UID, server and counts for **Delete this planet**. Read what will go and what will stay, then say yes to that list. The assistant passes the reviewed revision to `forget_planet`. If the selected records changed, review a fresh preview. There is no undo.
+
+This removes saved readings and rosters, the planet name and galaxy, bag counts and Dough history, collection and recipe records, cooking and donation marks, Neighbor and crop reports, the planet’s task board, goals with a setup for this planet, and their saved undo copies. General goals and preferences, personal pages and tasks, shop and price records, and other planets stay. Pages and their original pictures stay unless you specifically ask to include them. If you include pages, links to those pages disappear even when the goal itself stays.
+
+The planet disappears from the saved list once its recallable pages are gone. A signed-in game account can still show the live planet. A new HoYoLAB or collector refresh, an import or a backup restore can save readings again. Stop the collector and sign out of HoYoLAB to prevent new automatic readings. Files, books, backups, the phone journal and earlier conversations keep their own copies.
+
+For just the saved Planet Card and Battle Chronicle readings, use `forget_planet_readings`. For one bag count, use `forget_ingredient_count`. To remove only a name or galaxy you told the companion, use `forget_told_planet`.
 
 ## Take me somewhere
 
