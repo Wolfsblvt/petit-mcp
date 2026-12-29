@@ -580,11 +580,11 @@ private struct RecipeDetailView: View {
             }
             if !recipe.isMaterialCraft {
                 Section {
-                    if let slots = recipe.dish?.slots, !slots.isEmpty {
-                        ForEach(Array(slots.enumerated()), id: \.offset) { _, slot in
+                    if let rows = recipe.dish?.ingredientRows, !rows.isEmpty {
+                        ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                             VStack(alignment: .leading) {
-                                Text((slot.qty.map { "\($0) × " } ?? "") + slot.title)
-                                if !slot.examples.isEmpty { Text("Options: \(slot.examples.formatted(.list(type: .and).locale(PlayerLanguage.locale)))").font(.footnote).foregroundStyle(.secondary) }
+                                Text((row.quantity.map { "\($0) × " } ?? "") + row.title)
+                                if !row.examples.isEmpty { Text("Options: \(row.examples.formatted(.list(type: .and).locale(PlayerLanguage.locale)))").font(.footnote).foregroundStyle(.secondary) }
                             }
                         }
                     } else if let ingredients = recipe.ingredients { Text(ingredients) }

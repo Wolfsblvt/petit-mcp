@@ -1251,7 +1251,7 @@ struct PlayGoalEditor: View {
                 if let station = recipe.station { LabeledContent("Cooked in", value: station) }
                 if let quality = recipe.quality { LabeledContent("Quality", value: quality) }
                 if recipe.ingredients.isEmpty { Text("No ingredient list was supplied.") }
-                ForEach(Array(gameNames.ingredients(recipe).enumerated()), id: \.offset) { _, line in Text(line) }
+                ForEach(Array(SavedRecipe.combining(gameNames.ingredients(recipe)).enumerated()), id: \.offset) { _, line in Text(line) }
                 if originalRecipe != recipe {
                     if scope.role != nil {
                         NavigationLink("Check before saving") {
