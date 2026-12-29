@@ -1066,6 +1066,10 @@ struct PlanetJournalView: View {
         Section {
             Button("Your planet", action: openPlanetOverview)
             NormalSellPriceLink(bags: NormalSellPriceBags(planets: planets, files: journal, cards: cardJournal))
+            NavigationLink("What does the next house cost?") {
+                HouseGuideView(planets: planets, initial: initial, files: journal, cards: cardJournal)
+            }
+            .accessibilityIdentifier("open-house-guide")
         }
         TonightLinks(context: TonightContext())
         GuideSection("Cook and give") {
