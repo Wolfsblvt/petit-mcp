@@ -1065,6 +1065,7 @@ struct PlanetJournalView: View {
                                  includeOuting: Bool = true) -> some View {
         Section {
             Button("Your planet", action: openPlanetOverview)
+            NormalSellPriceLink(bags: NormalSellPriceBags(planets: planets, files: journal, cards: cardJournal))
         }
         TonightLinks(context: TonightContext())
         GuideSection("Cook and give") {
@@ -1690,7 +1691,8 @@ struct PlanetJournalView: View {
                 journalRoom(planets: planets, showChrome: bars == .journal)
                     .tag(BookRoom.journal)
                 // The phone book already provides an import action in its navigation bar.
-                HomeShopView(screenshots: nil, receivesReminders: false)
+                HomeShopView(screenshots: nil, receivesReminders: false,
+                             priceBags: NormalSellPriceBags(planets: planets, files: journal, cards: cardJournal))
                     .tag(BookRoom.market)
                 GuideRoom {
                     almanacSections(planets: planets, initial: initial)

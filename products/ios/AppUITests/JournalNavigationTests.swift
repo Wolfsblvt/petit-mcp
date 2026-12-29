@@ -1562,6 +1562,69 @@ final class JournalNavigationTests: XCTestCase {
         add(page)
     }
 
+    func testNormalSellPriceFromMarketAndAlmanacInEnglishAndGerman() {
+        continueAfterFailure = false
+        executionTimeAllowance = 240
+        for german in [false, true] {
+            let app = isolatedPhoneApp()
+            app.launchArguments += [
+                "-AppleLanguages", german ? "(de)" : "(en)",
+                "-AppleLocale", german ? "de_DE" : "en_US",
+                "-gameLanguage", german ? "deu" : "eng"
+            ]
+            if german {
+                app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXL"]
+            }
+            app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
+            let berry = german ? "Erdbeere" : "Strawberry"
+            let fish = german ? "Regenbogenforelle" : "Rainbow Trout"
+            let missing = german ? "Speiserübe" : "Turnip"
+            app.launchEnvironment["JOURNAL_TEST_GUIDE_TABLES"] = """
+                {"search-index":[{"id":"crop.120110","name":"\(berry)"},{"id":"critter.41003","name":"\(fish)"}],
+                 "crop":[{"id":"crop.120110","sellPrice":{"value":24}}],
+                 "critter":[{"id":"critter.41003","sell_price":38}]}
+                """
+            app.launch()
+
+            let room = german ? "Almanach" : "Market"
+            let title = german ? "Was bringt der Verkauf?" : "What does it sell for?"
+            let language = german ? "German, large text" : "English"
+            openJournalRow(room, in: app)
+            openJournalRow(title, in: app)
+            let field = app.textFields["normal-sell-query"]
+            XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
+            let amount = app.staticTexts["normal-sell-amount"]
+
+            if german {
+                field.tap()
+                field.typeText(berry + "\n")
+            } else {
+                let example = app.buttons["normal-sell-pick-crop.120110"]
+                XCTAssertTrue(example.waitForExistence(timeout: 10), app.debugDescription)
+                example.tap()
+            }
+            XCTAssertTrue(amount.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertEqual(amount.label, german ? "24 Moneten pro Stück" : "24 Dough for one")
+            photographGuidePage("Normal price · \(language) · \(berry)")
+
+            field.tap()
+            if german { field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: berry.count)) }
+            field.typeText(fish + "\n")
+            let fishPrice = german ? "38 Moneten pro Stück" : "38 Dough for one"
+            expectation(for: NSPredicate(format: "label == %@", fishPrice), evaluatedWith: amount)
+            waitForExpectations(timeout: 10)
+            photographGuidePage("Normal price · \(language) · \(fish)")
+
+            field.tap()
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: fish.count) + missing + "\n")
+            let notFound = app.staticTexts[german ? "Gegenstand nicht gefunden" : "Item not found"]
+            XCTAssertTrue(notFound.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertFalse(amount.exists, app.debugDescription)
+            photographGuidePage("Normal price · \(language) · \(missing)")
+            app.terminate()
+        }
+    }
+
     /// Keeps a picture of a guide page as it stands, for judging the journal's look on a real screen.
     private func photographGuidePage(_ name: String) {
         let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
