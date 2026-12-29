@@ -2,6 +2,11 @@
   "eng": {
     "topics": [
       {
+        "aliases": ["visit a friend", "visit my friend", "visit another player", "visit someone else's planet", "visit my cousin", "flatmate's planet", "star code", "star codes", "multiplayer"],
+        "english": "Can You Trade in Petit Planet? Trading Racks, Gifting and Sharing Items with Friends: Visiting by Star Code",
+        "chapter": true
+      },
+      {
         "aliases": ["plant a tree", "plant trees", "planting trees", "grow trees", "trees grow", "tree grow", "sapling", "saplings"],
         "english": "Life Guide: How do I leave enough room for trees to grow?",
         "chapter": true
@@ -30,7 +35,7 @@
         "chapter": true
       },
       {
-        "aliases": ["tired", "exhausted", "stamina", "energy", "out of strength", "can't run", "cannot run", "sprint", "sprinting", "so slow"],
+        "aliases": ["tired", "exhausted", "stamina", "energy", "out of strength", "can't run", "cannot run", "sprint", "sprinting", "walk really slowly", "walking slowly", "walking so slow", "running so slow", "I'm so slow", "I am so slow"],
         "english": "Life Guide: How do I recover Strength?",
         "chapter": true
       },
@@ -191,7 +196,7 @@
         "chapter": true
       },
       {
-        "aliases": ["kraft", "ausdauer", "energie", "stamina", "müde", "erschöpft", "kraftbalken", "rennen", "renne", "sprinten", "langsam"],
+        "aliases": ["kraft", "ausdauer", "energie", "stamina", "müde", "erschöpft", "kraftbalken", "rennen", "renne", "sprinten"],
         "query": "Lebensguide: Wie man Kraft wiederherstellt",
         "english": "Life Guide: How do I recover Strength?",
         "chapter": true
@@ -297,6 +302,12 @@
         "aliases": ["starmigo", "starmigos", "begleiter", "begleiterin"],
         "query": "Begleiter Fähigkeiten",
         "english": "Starmigo skills"
+      },
+      {
+        "aliases": ["langsam", "langsamer"],
+        "query": "Lebensguide: Wie man Kraft wiederherstellt",
+        "english": "Life Guide: How do I recover Strength?",
+        "chapter": true
       }
     ]
   }

@@ -25,6 +25,8 @@ Everything else, including notes and account details, stays in the app. Siri and
 
 ## When the app connects
 
+When Ask answers without Apple Intelligence, it matches your question on the device. Miracle Parade gets only public catalogue requests, such as a public recipe or item address, a table, or a guide topic. Your question, journal, bag and game records stay on the phone.
+
 Signing in to the game is your choice. Dear Little Planet is an independent fan project that HoYoverse has not reviewed or approved, and we don’t know how HoYoverse would judge it. [Is this official, and is my game account safe?](support.md#is-this-official-and-is-my-game-account-safe)
 
 | When you use | Who receives the request and why |

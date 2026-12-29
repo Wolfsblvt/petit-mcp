@@ -11,9 +11,10 @@ struct NormalSellPriceBags {
 /// One public price lookup from either the Market or the Almanac.
 struct NormalSellPriceLink: View {
     var bags: NormalSellPriceBags?
+    var item = ""
 
     var body: some View {
-        NavigationLink("What does it sell for?") { NormalSellPriceView(bags: bags) }
+        NavigationLink("What does it sell for?") { NormalSellPriceView(bags: bags, item: item) }
             .accessibilityIdentifier("open-normal-sell-price")
     }
 }
@@ -69,6 +70,11 @@ private struct NormalSellPriceView: View {
     @State private var shopUnreadable = false
     @State private var bagUnreadable = false
     @FocusState private var typing: Bool
+
+    init(bags: NormalSellPriceBags?, item: String) {
+        self.bags = bags
+        _query = State(initialValue: item)
+    }
 
     private var matches: NormalSellIndex.Matches? {
         guard index?.language == gameNames.code else { return nil }

@@ -8076,6 +8076,36 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Plan my next move offline"].waitForExistence(timeout: 10))
     }
 
+    func testAskAnswersWithoutAModelAndLeadsToTheAlmanac() {
+        executionTimeAllowance = 240
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        openSampleGuide("Chat on this device", in: app)
+        XCTAssertTrue(app.navigationBars["Ask Sprout"].waitForExistence(timeout: 10), app.debugDescription)
+        func ask(_ question: String, expecting words: String) {
+            let draft = app.descendants(matching: .any)["planet-chat-draft"].firstMatch
+            XCTAssertTrue(draft.waitForExistence(timeout: 20), app.debugDescription)
+            draft.tap()
+            draft.typeText(question)
+            let send = app.buttons["Send"].firstMatch
+            XCTAssertTrue(send.waitForExistence(timeout: 5) && send.isEnabled, app.debugDescription)
+            send.tap()
+            let answer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+            // A simulator's model can take a while before it gives up.
+            XCTAssertTrue(answer.waitForExistence(timeout: 60), app.debugDescription)
+        }
+        ask("Can you water my crops for me while I'm away?", expecting: "take actions in the game")
+        photographGuidePage("Ask · no model · a plain no")
+        ask("Could you turn my lamp off?", expecting: "match that question")
+        photographGuidePage("Ask · no model · nothing recognized")
+        let almanac = app.buttons["Almanac"].firstMatch
+        XCTAssertTrue(almanac.waitForExistence(timeout: 5), app.debugDescription)
+        almanac.tap()
+        XCTAssertTrue(app.navigationBars["Almanac"].waitForExistence(timeout: 10), app.debugDescription)
+        openJournalRow("Game guides", in: app)
+        XCTAssertTrue(app.navigationBars["Game guides"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
     func testOpenOnDeviceChatAndSeeItsAvailability() {
         let app = XCUIApplication()
         openSampleGuide("Chat on this device", in: app)

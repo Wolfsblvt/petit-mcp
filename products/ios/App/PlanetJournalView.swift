@@ -381,6 +381,15 @@ struct PlanetJournalView: View {
                 Button("OK") { errorMessage = nil }
             } message: { Text(errorMessage ?? "") }
         }
+        .environment(\.askAlmanac, { page in
+            switch page {
+            case .index:
+                AnyView(homeList(planets: planets, initial: initial).navigationTitle("Almanac"))
+            case .house(let role):
+                AnyView(HouseGuideView(planets: planets, initial: planets.first { $0.role == role } ?? initial,
+                                       files: journal, cards: cardJournal))
+            }
+        })
         .background {
             SharedFilePresentation(presenter: sharedFiles, files: journal, cards: cardJournal) { all, imported in
                 readingsImported(all, imported: imported)

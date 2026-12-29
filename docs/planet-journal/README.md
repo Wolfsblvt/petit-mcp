@@ -540,7 +540,7 @@ For these questions the phone reads whole public tables from Miracle Parade. You
 
 With Xcode 26 or later, **Chat on this device** can open an Apple Foundation Models session on a compatible iPhone with Apple Intelligence enabled and its model ready. Ask about the current planet and follow up within the same conversation. The model can call the local journal operations. The conversation lasts while that chat is open.
 
-If Apple reports that the conversation filled the model’s context, read the journal results above the message before repeating any changes. **Send as new question** starts fresh with the same provider and journal access. Earlier messages stay visible on screen. Restate any details you need in the new question. The app does not automatically retry the interrupted request.
+You can still type a question when Apple Intelligence is unavailable or stops before answering. Sprout looks up recipes, regular selling prices, catches and a first move, or opens the page that can help. For a how-to, it looks in **Game guides** and shows the matching passage and source when available. If it can’t match the question, it offers the **Almanac** and **Game guides**. Read any journal results from the interrupted response before repeating a change.
 
 When on-device chat is available, try “Remember to check the market. That takes eight minutes,” then “I finished checking the market.” The local tools can list goals, save estimates and mark goals complete or open again. Check **My play plan** or the selected planet’s plan to see the saved change. A repeated request for the same goal keeps its existing record.
 
