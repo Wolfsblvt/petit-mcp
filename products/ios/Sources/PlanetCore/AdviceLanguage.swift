@@ -76,7 +76,7 @@ public enum AdviceLanguage: Sendable, Equatable {
 
     /// Localize a published game-clock value for display while preserving the original tool value.
     public func publishedTime(_ source: String) -> String {
-        usesLocalizedProse ? PlayerLanguage.publishedTime(source) : source
+        isTool ? source : PlayerLanguage.publishedTime(source)
     }
 }
 

@@ -171,6 +171,8 @@ final class OfflineGuideTests: XCTestCase {
         XCTAssertTrue(rows[2].title.contains("Farn"))
         XCTAssertTrue(rows[3].title.contains("Silberfisch"))
         XCTAssertNil(brief.status(copy: .tool))
+        XCTAssertEqual(rows.first?.line, "Obstgartenpost · Ends 2026-12-30.")
+        XCTAssertEqual(rows.first?.lines, "Obstgartenpost\nEnds 2026-12-30.")
 
         let recap = brief.returning(since: twoWeeksAgo, copy: .tool)
         XCTAssertTrue(recap.first.title.contains("Obstgartenpost"))
@@ -181,6 +183,26 @@ final class OfflineGuideTests: XCTestCase {
         let focused = try await reader.eventCalendar(starting: "2026-12-29", limit: 1, focusedEventID: "closed")
         XCTAssertEqual(focused.events.map(\.id), ["closed"])
         XCTAssertEqual(focused.weekDeadlineCount, calendar.weekDeadlineCount)
+    }
+
+    func testThePlayersVisitCardReadsDatesAloudInEnglishToo() async throws {
+        let time = ISO8601DateFormatter()
+        let start = time.string(from: .now.addingTimeInterval(-86_400)), end = time.string(from: .now.addingTimeInterval(86_400))
+        let reader = CatalogueReader(sampleTables: [
+            "datasets/events": Data(#"{"sections":[{"rows":[{"id":"letter","name":{"eng":"Orchard Post"},"start":"\#(start)","end":"\#(end)"}]}]}"#.utf8),
+            "neighbor": Data("[]".utf8), "critter": Data("[]".utf8),
+            "datasets/calendar": Data(#"{"seasons":[],"market":[]}"#.utf8)
+        ])
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(),
+                                                        gradeReader: reader, displayAdviceCards: true)
+        let reply = try await session.reply("plan_play_session")
+        await session.close()
+        let card = try XCTUnwrap(reply.displayCards.first)
+        XCTAssertEqual(card.headline, "Orchard Post")
+        XCTAssertFalse(card.plainText().contains(end), card.plainText())
+        XCTAssertFalse(reply.displayText.contains(end), reply.displayText)
+        // The assistant keeps the exact published time.
+        XCTAssertTrue(reply.text.contains(end), reply.text)
     }
 
     func testTodayOfflineKeepsAnInGameFirstStepAndExplainsTheMissingConnection() async {
