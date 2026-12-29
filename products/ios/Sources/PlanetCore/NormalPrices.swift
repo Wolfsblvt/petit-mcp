@@ -72,7 +72,89 @@ private struct PricedItem: Decodable, Sendable {
     }
 }
 
+/// The public names that can be looked up for a normal sell price. Search runs entirely on the device.
+public struct NormalSellIndex: Sendable {
+    public struct Item: Identifiable, Hashable, Sendable {
+        public let id: String
+        public let name: String
+        public let catalogueNumber: String?
+        public let hasTranslatedName: Bool
+        fileprivate let keys: [String]
+
+        /// Starmigo's crop IDs omit the catalogue prefix. Keep the grade exact.
+        public var marketID: String? {
+            guard id.hasPrefix("crop.") || id.hasPrefix("forage.") else { return nil }
+            return id.split(separator: ".").last.map(String.init)
+        }
+    }
+
+    public struct Matches: Sendable {
+        public let items: [Item]
+        public let exact: Item?
+    }
+
+    public let language: String
+    private let items: [Item]
+
+    fileprivate init(rows: [(row: IndexName, english: IndexName?)], language: String) {
+        self.language = language
+        var seen = Set<String>()
+        items = rows.compactMap { row, english in
+            guard RecipeGuide.isPublicItemID(row.id), let name = row.displayName ?? english?.displayName,
+                  seen.insert(row.id).inserted else { return nil }
+            let keys = [name, row.alt, english?.name, english?.alt].compactMap { $0 }.map(RecipeGuide.catalogueNameKey)
+            return Item(id: row.id, name: name, catalogueNumber: row.catalogueNumber ?? english?.catalogueNumber,
+                        hasTranslatedName: row.displayName != nil && !row.isEnglishFallback, keys: keys)
+        }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+    }
+
+    /// Two familiar items to try, if the catalogue lists them.
+    public var examples: [Item] {
+        ["crop.120110", "critter.41003"].compactMap { id in items.first { $0.id == id } }
+    }
+
+    public func matches(_ text: String) -> Matches {
+        let key = RecipeGuide.catalogueNameKey(text)
+        guard !key.isEmpty else { return Matches(items: examples, exact: nil) }
+        var exact: [Item] = []
+        var partial: [Item] = []
+        for item in items {
+            if item.keys.contains(key) { exact.append(item) }
+            else if item.keys.contains(where: { $0.contains(key) }) { partial.append(item) }
+        }
+        if exact.isEmpty, language == "eng", let singular = CatalogueReader.singular(key) {
+            exact = items.filter { $0.keys.contains(singular) }
+            let ids = Set(exact.map(\.id))
+            partial.removeAll { ids.contains($0.id) }
+        }
+        return Matches(items: exact + partial, exact: exact.count == 1 ? exact.first : nil)
+    }
+}
+
+extension PlayGoals {
+    /// The latest saved count for the exact public item or market grade, including a recorded zero.
+    public func savedCount(for item: NormalSellIndex.Item) -> BagCrop? {
+        let ingredients = recordedIngredients.filter { $0.itemID == item.id }
+        let crops = cropBag.filter { stack in
+            if let catalogueID = stack.catalogueItemID { return catalogueID == item.id }
+            return stack.itemID == item.marketID
+        }
+        return (ingredients + crops).max { $0.observedAt < $1.observedAt }
+    }
+}
+
 extension CatalogueReader {
+    /// Read whole public language indexes; the typed name is only used on the resulting value.
+    public func normalSellIndex(language: String) async throws -> NormalSellIndex {
+        let rows = try await nameIndex(language: language, publicGuide: true)
+        return NormalSellIndex(rows: rows, language: language)
+    }
+
+    /// The same whole-table price reading as Sprout. Only the public category and language go to the server.
+    public func normalSellPrice(for item: NormalSellIndex.Item, language: String) async throws -> Int? {
+        try await pricedItems([item.id], language: language)[item.id]?.price
+    }
+
     /// English plural labels such as "potatoes" or "berries". Other languages keep exact matching.
     static func singular(_ name: String) -> String? {
         let lowered = name.lowercased()
