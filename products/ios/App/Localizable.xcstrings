@@ -1,6 +1,146 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "I couldn’t match that question to anything I can look up. Try the Almanac or Game guides.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dazu finde ich keine passende Antwort. Schau mal im Almanach oder in den Spielguides."
+          }
+        }
+      }
+    },
+    "Other players can’t see the journal on your phone. Sprout can use pages to help you, except pages marked Just for you. If you share a copy or switch to an online chat provider, what you send is handled separately.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andere Spieler können das Tagebuch auf deinem Handy nicht sehen. Sprout kann deine Seiten für Antworten nutzen, außer denen mit der Markierung „Nur für dich“. Wenn du eine Kopie teilst oder zu einem Online-Chat wechselst, gelten für die gesendeten Inhalte eigene Regeln."
+          }
+        }
+      }
+    },
+    "I can’t water your crops or take actions in the game.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich kann deine Pflanzen nicht gießen und im Spiel nichts für dich erledigen."
+          }
+        }
+      }
+    },
+    "The gift guide shows which gifts are listed for this Neighbor.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Geschenkeguide steht, welche Geschenke für diesen Nachbarn gelistet sind."
+          }
+        }
+      }
+    },
+    "Open the Market to check today’s bids.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf dem Markt kannst du die heutigen Ankaufspreise nachsehen."
+          }
+        }
+      }
+    },
+    "The house guide lists the upgrades and their costs.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Hausguide findest du die Ausbaustufen und ihre Kosten."
+          }
+        }
+      }
+    },
+    "I couldn’t find the matching passage right now.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich konnte den passenden Abschnitt gerade nicht finden."
+          }
+        }
+      }
+    },
+    "I couldn’t find one matching dish. You can check the recipe guide.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich konnte kein eindeutiges Gericht finden. Schau mal im Rezeptguide."
+          }
+        }
+      }
+    },
+    "I couldn’t check that selling price.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich konnte diesen Verkaufspreis nicht nachsehen."
+          }
+        }
+      }
+    },
+    "I couldn’t check what’s out right now. Set your game server in the catch guide if it’s missing.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich konnte nicht nachsehen, was gerade unterwegs ist. Falls dein Spielserver noch fehlt, wähle ihn im Fangguide aus."
+          }
+        }
+      }
+    },
+    "Choose a season in the catch guide to see which creatures are leaving.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle im Fangguide eine Jahreszeit aus, um zu sehen, welche Lebewesen danach verschwinden."
+          }
+        }
+      }
+    },
+    "I couldn’t check which creatures are leaving.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich konnte nicht nachsehen, welche Lebewesen verschwinden."
+          }
+        }
+      }
+    },
+    "I couldn’t check your next move here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich konnte hier keinen nächsten Schritt für dich ermitteln."
+          }
+        }
+      }
+    },
+    "Open Journal evidence for the results gathered so far.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unter „Tagebuchbelege“ findest du die bisherigen Ergebnisse."
+          }
+        }
+      }
+    },
     "Loved gifts": {
       "extractionState": "manual",
       "localizations": {
@@ -5664,17 +5804,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Insekten"
-          }
-        }
-      }
-    },
-    "Build with the Foundation Models SDK to use Apple Intelligence. Planet questions are available in this build.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diese Version unterstützt Apple Intelligence nicht. Fragen an deinen Planeten sind verfügbar."
           }
         }
       }
@@ -24426,17 +24555,6 @@
         }
       }
     },
-    "Open Journal evidence for the results gathered so far. Ask about one part to continue.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Öffne die Tagebuchbelege für die bisherigen Ergebnisse. Frag nach einem Teil davon, um weiterzumachen."
-          }
-        }
-      }
-    },
     "Open Market to check the saved bids.": {
       "extractionState": "manual",
       "localizations": {
@@ -38044,17 +38162,6 @@
         }
       }
     },
-    "This question didn’t fit on this device. Your draft is still here. Try asking about one part.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Frage war zu umfangreich für dieses Gerät. Dein Entwurf ist noch da. Frag am besten nach einem Teil davon."
-          }
-        }
-      }
-    },
     "This question reached the on-device limit.": {
       "extractionState": "manual",
       "localizations": {
@@ -45116,6 +45223,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alle Uhrzeiten zeigen"
+          }
+        }
+      }
+    },
+    "I found this in the game guides:": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das habe ich in den Spielguides gefunden:"
           }
         }
       }

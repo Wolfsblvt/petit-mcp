@@ -249,6 +249,8 @@ struct JournalChatCapture: View {
                     .disabled(loading || selected != loaded || photo == nil || writing == nil)
             }
             #endif
+        } else if selected == nil {
+            Button(sendTitle, action: send).disabled(empty)
         }
         PhotosPicker("Picture", selection: $selected, matching: .images, preferredItemEncoding: .current)
         if (catalogue == nil || !MemoryBook.requestsMemory(words)) && !MemoryBook.declinesMemory(words) {

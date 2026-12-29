@@ -129,6 +129,12 @@ struct PlanetChat: View {
         }
     }
 
+    private func withoutModel(_ reason: String) -> some View {
+        SproutWithoutModel(draft: openingQuestion, reason: reason, offlineAnswer: offlineAnswer,
+                          scope: scope, cards: currentCards, goals: goals, sample: sample,
+                          focusDraftOnOpen: focusDraftOnOpen)
+    }
+
     @ViewBuilder private var providerView: some View {
         switch selectedEntry {
         case .device:
@@ -138,10 +144,10 @@ struct PlanetChat: View {
                                 offlineAnswer: offlineAnswer, savedGoal: savedGoal, clue: clue,
                                 focusDraftOnOpen: focusDraftOnOpen, draft: openingQuestion)
             } else {
-                unavailable(String(localized: "On-device chat requires iOS 26 or later and Apple Intelligence. Planet questions work offline on this device."))
+                withoutModel(String(localized: "On-device chat requires iOS 26 or later and Apple Intelligence. Planet questions work offline on this device."))
             }
             #else
-            unavailable(String(localized: "Build with the Foundation Models SDK to use Apple Intelligence. Planet questions are available in this build."))
+            withoutModel(String(localized: "Apple Intelligence is currently unavailable. Planet questions are still available."))
             #endif
         case .openAI, .claude:
             APIChatSetup(scope: scope, cards: currentCards.map(\.withoutProfileNames), goals: goals, sample: sample,
@@ -328,6 +334,7 @@ struct JournalMessage: Identifiable {
     var permitsJournalSave = true
     var localReminder = false
     var playerText: String?
+    var sproutAnswer: SproutAnswerDetails?
 
     var displayText: String {
         if let playerText { return playerText }
@@ -442,13 +449,16 @@ struct JournalMessageRow: View {
             if message.localReminder && message.speaker == "Sprout" {
                 NavigationLink("Open Reminders") { CalendarRemindersView() }.disabled(busy)
             }
+            if let answer = message.sproutAnswer {
+                SproutAnswerLinks(details: answer, scope: scope, cards: cards, goals: goals, sample: sample).disabled(busy)
+            }
             if !sample && !guidesOnly && message.speaker != "Journal", let pageID = message.savedPageID ?? savedFromMessage {
                 RecalledPages(scope: scope, ids: [pageID]).disabled(busy)
             } else if !sample && !guidesOnly && message.speaker != "Journal" && message.permitsJournalSave {
                 Button("Save to journal") { writingPage = true }
                     .disabled(busy)
             }
-            if !message.readings.isEmpty {
+            if !message.readings.isEmpty && message.sproutAnswer == nil {
                 if message.speaker != "Journal" {
                     DisclosureGroup("Journal evidence") {
                         ForEach(message.readings, id: \.self) { Text($0.displayText).font(.footnote).textSelection(.enabled) }
@@ -1266,6 +1276,8 @@ private struct ApplePlanetChat: View {
     @State private var messages: [Message] = []
     @State var draft = ""
     @State private var response: Task<Void, Never>?
+    @State private var fallbackLookup: Task<Void, Never>?
+    @State private var stoppedModel = false
     @State private var notice: String?
     @State private var attempt = 0
 
@@ -1278,7 +1290,7 @@ private struct ApplePlanetChat: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         messageHistory
-                        if textSize.isAccessibilitySize && (catalogue != nil || canKeepJournalPage) {
+                        if textSize.isAccessibilitySize && (catalogue != nil || !provider.isCloud) {
                             Divider()
                             composer
                         }
@@ -1288,7 +1300,7 @@ private struct ApplePlanetChat: View {
                     if let latest { scroll.scrollTo(latest, anchor: .bottom) }
                 }
             }
-            if !textSize.isAccessibilitySize && (catalogue != nil || canKeepJournalPage) {
+            if !textSize.isAccessibilitySize && (catalogue != nil || !provider.isCloud) {
                 Divider()
                 composer.padding()
             }
@@ -1312,6 +1324,8 @@ private struct ApplePlanetChat: View {
             draftFocused = true
         }
         .onDisappear {
+            stoppedModel = false
+            fallbackLookup?.cancel()
             response?.cancel()
             if let connection { Task { await connection.close() } }
             connection = nil
@@ -1325,7 +1339,7 @@ private struct ApplePlanetChat: View {
                 JournalMessageRow(message: message, catalogue: catalogue, busy: response != nil,
                                   guidesOnly: guidesOnly, scope: scope, cards: cards, goals: goals, sample: sample)
             }
-            if catalogue == nil && !canKeepJournalPage && !draft.isEmpty {
+            if catalogue == nil && provider.isCloud && !draft.isEmpty {
                 Text("Unsent question").font(.caption).foregroundStyle(.secondary)
                 Text(draft).textSelection(.enabled)
             }
@@ -1344,13 +1358,13 @@ private struct ApplePlanetChat: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if catalogue == nil && notice != nil { Button("Check availability again") { attempt += 1 } }
-            if catalogue == nil && notice == nil { ProgressView("Opening chat…") }
+            if catalogue == nil && notice == nil && (provider.isCloud || messages.isEmpty) { ProgressView("Opening chat…") }
             if response != nil { ProgressView("Reading your question…") }
         }
     }
 
     private var draftPrompt: String {
-        if catalogue == nil { return String(localized: "Write a journal note") }
+        if catalogue == nil && provider.isCloud { return String(localized: "Write a journal note") }
         return guidesOnly ? String(localized: "Ask about a public guide") : String(localized: "Ask about this planet")
     }
 
@@ -1371,7 +1385,14 @@ private struct ApplePlanetChat: View {
                 .disabled(captureBusy)
                 .focused($draftFocused)
                 .accessibilityIdentifier("planet-chat-draft")
-            if let response { Button("Stop response") { response.cancel() } }
+            if let response {
+                if fallbackLookup == nil {
+                    Button("Stop response") {
+                        if !provider.isCloud { stoppedModel = true }
+                        response.cancel()
+                    }
+                }
+            }
             else if canKeepJournalPage {
                 JournalChatCapture(scope: scope, catalogue: catalogue, words: $draft, busy: $captureBusy,
                                    sendTitle: needsFreshQuestion ? String(localized: "Send as new question") : String(localized: "Send"), send: send) { question, answer, revision in
@@ -1627,6 +1648,9 @@ private struct ApplePlanetChat: View {
             let answer = try await model.respond(to: request,
                                                  options: GenerationOptions(maximumResponseTokens: OnDeviceChatContext.answerReply))
             try Task.checkCancellation()
+            guard !answer.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw DeviceChatLimit.emptyResponse
+            }
             let readings = await turn.take()
             deviceStarted = true
             let currentRevision = await currentJournalRevision()
@@ -1647,7 +1671,7 @@ private struct ApplePlanetChat: View {
         } catch {
             let readings = await turn.take()
             let possibleChange = await turn.possibleChange
-            let ranOut = error is DeviceChatLimit || contextFull(error)
+            let ranOut = (error as? DeviceChatLimit) == .question || contextFull(error)
             if !readings.isEmpty || possibleChange {
                 deviceStarted = true
                 let detail = ranOut ? "This question reached the on-device limit. "
@@ -1655,13 +1679,13 @@ private struct ApplePlanetChat: View {
                 let next = possibleChange
                     ? (readings.isEmpty ? "A change may have started. Check the journal before asking again."
                        : "Check the journal and the results below before asking for another change.")
-                    : "Open Journal evidence for the results gathered so far. Ask about one part to continue."
+                    : "Open Journal evidence for the results gathered so far."
                 let shownDetail = ranOut ? String(localized: "This question reached the on-device limit.")
-                    : responseFailure(error)
+                    : (Task.isCancelled ? String(localized: "Response stopped.") : String(localized: "The response was interrupted."))
                 let shownNext = possibleChange
                     ? (readings.isEmpty ? String(localized: "A change may have started. Check the journal before asking again.")
                        : String(localized: "Check the journal and the results below before asking for another change."))
-                    : String(localized: "Open Journal evidence for the results gathered so far. Ask about one part to continue.")
+                    : String(localized: "Open Journal evidence for the results gathered so far.")
                 messages.append(Message(speaker: "Planet companion", text: detail + next,
                                         readings: readings, permitsJournalSave: false,
                                         playerText: shownDetail + " " + shownNext))
@@ -1670,16 +1694,27 @@ private struct ApplePlanetChat: View {
                     contextStart = messages.count
                     memoryRevision = currentRevision
                 }
-                return
             }
-            if draft.isEmpty { draft = prompt }
-            notice = ranOut
-                ? String(localized: "This question didn’t fit on this device. Your draft is still here. Try asking about one part.")
-                : responseFailure(error)
+            await answerWithoutModel(prompt)
         }
     }
 
-    private enum DeviceChatLimit: Error { case question }
+    private enum DeviceChatLimit: Error, Equatable { case question, emptyResponse }
+
+    @MainActor
+    private func answerWithoutModel(_ prompt: String) async {
+        guard !Task.isCancelled || stoppedModel else { return }
+        // A tap on Stop cancels the model's task. The read-only fallback has its own cancellation
+        // handle so leaving Ask still cancels it, without inheriting the model's stopped state.
+        let fallback = SproutFallback(scope: scope, cards: cards, goals: goals, sample: sample, gameLanguage: gameNames.code)
+        let lookup = Task { @MainActor in
+            let answer = await fallback.answer(prompt)
+            if !Task.isCancelled { messages.append(answer) }
+        }
+        fallbackLookup = lookup
+        defer { fallbackLookup = nil }
+        await lookup.value
+    }
 
     @MainActor
     private func send() {
@@ -1695,8 +1730,20 @@ private struct ApplePlanetChat: View {
             }
             return
         }
-        guard catalogue != nil else { return }
-        if let reason = provider.unavailable() { notice = reason; return }
+        if !provider.isCloud && provider.unavailable() != nil {
+            draft = ""
+            notice = nil
+            messages.append(Message(speaker: "You", text: prompt))
+            response = Task { @MainActor in
+                defer { response = nil; stoppedModel = false }
+                await answerWithoutModel(prompt)
+            }
+            return
+        }
+        if provider.isCloud {
+            guard catalogue != nil else { return }
+            if let reason = provider.unavailable() { notice = reason; return }
+        }
         if needsFreshQuestion {
             // Keep the entire visible conversation. The selector and answer must restart together.
             messages.append(Message(speaker: "Journal", text: String(localized: "New question · Earlier messages stay here for reference.")))
@@ -1710,7 +1757,7 @@ private struct ApplePlanetChat: View {
         notice = nil
         messages.append(Message(speaker: "You", text: prompt))
         response = Task { @MainActor in
-            defer { response = nil }
+            defer { response = nil; stoppedModel = false }
             let revision = await currentJournalRevision()
             if let memoryRevision, revision?.changed(since: memoryRevision) ?? true {
                 contextStart = max(0, messages.count - 1)
@@ -1780,6 +1827,10 @@ private struct ApplePlanetChat: View {
                     interruptedReadings += observed.map(\.text)
                     messages.append(Message(speaker: "Journal", text: observed.map(\.text).joined(separator: "\n"), readings: observed,
                                             playerText: observed.map(\.displayText).joined(separator: "\n")))
+                }
+                if !provider.isCloud {
+                    await answerWithoutModel(prompt)
+                    return
                 }
                 if !Task.isCancelled && contextFull(error) {
                     needsFreshQuestion = true
