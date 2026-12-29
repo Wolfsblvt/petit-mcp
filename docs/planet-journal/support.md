@@ -26,7 +26,7 @@ Inside the app, you can chat with Sprout without setting up an assistant. [Choos
 
 ## Contact the project
 
-For a bug or suggestion you can discuss publicly, use [GitHub Issues](https://github.com/Wolfsblvt/petit-mcp/issues). Include your iPhone or iPad model, OS version, and the version and build from **About Dear Little Planet** or **About Planet Journal**. Include what you tapped and what you expected to happen. Use a sample planet or remove account information before attaching a screenshot.
+For a bug or suggestion you can discuss publicly, use [GitHub Issues](https://github.com/Wolfsblvt/petit-mcp/issues). Include your iPhone or iPad model, OS version, and the version and build from **Connection → About Dear Little Planet** or **About Planet Journal**. Include what you tapped and what you expected to happen. Use a sample planet or remove account information before attaching a screenshot.
 
 For a private question, use the Wolfsblvt Works contact form and mention Dear Little Planet. Leave passwords, API keys, session cookies, buyer codes and unredacted journal exports out of reports. [Contact](https://contact.wolfsblvt.works/)
 

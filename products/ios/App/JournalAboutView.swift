@@ -6,8 +6,7 @@ struct JournalAboutView: View {
         GuideRoom {
             Section {
                 Text("Every little world has a story.").font(.headline)
-                Text("An independent companion for Petit Planet.")
-                Text("Made by Wolfsblvt Works.").foregroundStyle(.secondary)
+                Text("An independent fan project for Petit Planet, made by Wolfsblvt Works. HoYoverse hasn’t made or approved it.")
                 if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
                    let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
                     LabeledContent("Version", value: "\(version) (\(build))")
@@ -15,9 +14,14 @@ struct JournalAboutView: View {
                 Link("Source code on GitHub", destination: Self.sourceCode)
                 license("Dear Little Planet · AGPL-3.0-or-later", file: "LICENSE") // localization-verbatim: Product name and SPDX identifier.
             }
-            GuideSection("Help and privacy") {
-                Link("Dear Little Planet support", destination: Self.documentation.appendingPathComponent("support.md"))
+            GuideSection("What happens to what you write") {
+                Text("Your pages, pictures, plans and bag are kept on this device. Your device’s own backups can include them. The app has no account of its own, no advertising and no analytics.")
+                Text("If you choose an online model for Ask, its provider receives your questions and what it needs to answer them. Pages marked Just for you stay out.")
+                Text("Signing in to the game is your choice and happens on the game’s own pages.")
                 Link("Privacy and data", destination: Self.documentation.appendingPathComponent("privacy.md"))
+            }
+            GuideSection("Help") {
+                Link("Dear Little Planet support", destination: Self.documentation.appendingPathComponent("support.md"))
             }
             GuideSection("Quick actions") {
                 Text("Touch and hold Dear Planet on your Home Screen, then choose Add Screenshots, Write a Page, or Catch Now.")

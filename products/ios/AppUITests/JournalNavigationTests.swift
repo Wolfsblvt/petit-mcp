@@ -3989,6 +3989,17 @@ final class JournalNavigationTests: XCTestCase {
         }
     }
 
+    func testWhoMadeThisIsInTheConnectionMenu() {
+        continueAfterFailure = false
+        let app = isolatedPhoneApp()
+        app.launch()
+        let menu = app.buttons["Connection"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), app.debugDescription)
+        menu.tap()
+        app.buttons["About Dear Little Planet"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["What happens to what you write"].waitForExistence(timeout: 5), app.debugDescription)
+    }
+
     func testCloseTheKeyboardToAddPictures() {
         continueAfterFailure = false
         let app = isolatedPlayPlanApp()

@@ -4461,17 +4461,6 @@
         }
       }
     },
-    "An independent companion for Petit Planet.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ein unabhängiger Begleiter für Petit Planet."
-          }
-        }
-      }
-    },
     "An outing leaves your saved goals and visit plan as they are.": {
       "extractionState": "manual",
       "localizations": {
@@ -17194,17 +17183,6 @@
         }
       }
     },
-    "Help and privacy": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hilfe und Datenschutz"
-          }
-        }
-      }
-    },
     "Here is what I read. Nothing is kept yet. A newly connected Card stays current during use. Change this in Reading refresh settings; background checks are separate.": {
       "extractionState": "manual",
       "localizations": {
@@ -20353,17 +20331,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verfügbares Luca (optional)"
-          }
-        }
-      }
-    },
-    "Made by Wolfsblvt Works.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Von Wolfsblvt Works."
           }
         }
       }
@@ -44654,6 +44621,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "Melde dich auf der Spielseite an, um deinen Planeten hierher zu holen. Planen, schreiben und nachschlagen kannst du auch ohne ihn."
+          }
+        }
+      }
+    },
+    "An independent fan project for Petit Planet, made by Wolfsblvt Works. HoYoverse hasn’t made or approved it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein unabhängiges Fanprojekt zu Petit Planet, gemacht von Wolfsblvt Works. HoYoverse hat es weder gemacht noch freigegeben."
+          }
+        }
+      }
+    },
+    "What happens to what you write": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was mit deinen Einträgen passiert"
+          }
+        }
+      }
+    },
+    "Your pages, pictures, plans and bag are kept on this device. Your device’s own backups can include them. The app has no account of its own, no advertising and no analytics.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Seiten, Bilder, Pläne und dein Rucksack werden auf diesem Gerät gespeichert. Die Backups deines Geräts können sie enthalten. Die App hat kein eigenes Konto, keine Werbung und keine Nutzungsanalyse."
+          }
+        }
+      }
+    },
+    "If you choose an online model for Ask, its provider receives your questions and what it needs to answer them. Pages marked Just for you stay out.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn du für „Fragen“ ein Online-Modell wählst, erhält dessen Anbieter deine Fragen und was es zum Antworten braucht. Seiten, die „Nur für dich“ sind, bleiben außen vor."
+          }
+        }
+      }
+    },
+    "Signing in to the game is your choice and happens on the game’s own pages.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ob du dich im Spiel anmeldest, entscheidest du. Die Anmeldung läuft über die Seiten des Spiels."
+          }
+        }
+      }
+    },
+    "Help": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hilfe"
           }
         }
       }
