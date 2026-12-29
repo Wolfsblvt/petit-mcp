@@ -6,6 +6,22 @@ import XCTest
 @testable import PlanetTools
 
 final class MemoryBookTests: XCTestCase {
+    func testShownOnlyPageReadsLikeASavedPage() {
+        let evening = Date(timeIntervalSince1970: 1_767_290_400)
+        let page = MemoryPage.shownOnly(title: "First lights at Lantern Cove", playerText: "I stayed until the last one was lit.",
+                                        agentNote: "The path home starts at the pear trees.", pictures: ["drawn"],
+                                        happenedAt: evening, place: "Lantern Cove")
+
+        XCTAssertEqual(page.date, evening)
+        XCTAssertEqual(page.agentName, "Sprout")
+        XCTAssertEqual(page.pictures, ["drawn"])
+        XCTAssertTrue(page.allowsRecall)
+        XCTAssertFalse(page.isIdea)
+        XCTAssertTrue(page.hasBookContent(.all))
+        XCTAssertTrue(page.hasPlace(named: "lantern cove"))
+        XCTAssertNil(MemoryPage.shownOnly(title: "", playerText: "Only my words.", happenedAt: evening).agentName)
+    }
+
     func testPrivateGoalMomentCanResumeAndStaysLinkedWhenTheGoalReopens() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

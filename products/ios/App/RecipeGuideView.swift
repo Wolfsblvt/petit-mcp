@@ -42,15 +42,17 @@ struct RecipeGuideView: View {
                     NavigationLink("Try two recipes together") {
                         SampleCookingView(journal: journal, scope: scope, includeCrackers: true)
                     }
+                } header: {
+                    GuideHeading("Sample planet")
                 } footer: { Text("Use the sample planet’s bag offline. The second example adds goals for a loaf and crackers that share the same Wheat.") }
             }
             // The search answers the page's question, so it leads. The other cooking pages follow the results.
-            Section {
-                TextField("Recipe name", text: $draft).focused($typing).submitLabel(.search).onSubmit(search)
-                Button("Search recipes", action: search)
-                    .buttonStyle(GuideMainButtonStyle())
-                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            } footer: { Text("Search by game name or English name in the Miracle Parade catalogue.") }
+            if sample {
+                // Beside the two made-up dishes, the search has to say that it reaches the real ones.
+                Section { searchRows } header: { GuideHeading("Every dish in the game") } footer: { searchNote }
+            } else {
+                Section { searchRows } footer: { searchNote }
+            }
             if busy { ProgressView("Looking up recipes…") }
             if let message { Text(message).foregroundStyle(.secondary) }
             if !recipes.isEmpty {
@@ -116,6 +118,17 @@ struct RecipeGuideView: View {
             }
             busy = false
         }
+    }
+
+    @ViewBuilder private var searchRows: some View {
+        TextField("Recipe name", text: $draft).focused($typing).submitLabel(.search).onSubmit(search)
+        Button("Search recipes", action: search)
+            .buttonStyle(GuideMainButtonStyle())
+            .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
+    private var searchNote: some View {
+        Text("Search by game name or English name in the Miracle Parade catalogue.")
     }
 
     private func search() {

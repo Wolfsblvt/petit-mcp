@@ -45,6 +45,8 @@ The kind chooses the stamp on the sky card, which is how a player tells the page
 | `GuideFactLine(line, money:)` | a planner's line whose facts are joined by “ · ” | The first fact is the name. The second stands apart as the price when it names the currency. Nothing is reordered, and VoiceOver reads the line as one sentence. |
 | `GuideConditions { GuideCondition(…) }` | the choices that set the question, where leaving one open is a choice | Two by two, so the answer starts higher. One ordinary picker row each at accessibility sizes. |
 | `GuideStampedRow(mark, spoken:) { row }` | a row that is still needed, has no mark yet or is already there | The stamps differ in sign and outline as well as colour. `spoken` is what VoiceOver says, such as the group's heading. |
+| `GuideStamp(symbol:, size:)` | a row that opens a guide page and shows what that page is for | The honey stamp of the page's sky card, smaller. Use the symbol of the page's `GuidePageKind`, and let the stamp step aside at accessibility sizes. |
+| `GuidePaperDots()` | a card drawn as a journal page on the sky | The dot grid of the day ground. The card sets `OrbitPalette.paper` and the fixed ink itself. |
 | `GuidePagePalette` | a colour a row sets itself | Use `ink` where a row used `.primary` as a tint. Text marked `.secondary` already resolves to the quiet ink. A row that sets its own `listRowBackground` uses `slip`, or `chosen` when selected. |
 
 `GuideLook` switches the two-by-two conditions, the row stamps, the look of the rooms and the ground behind the rooms off in one place each. No page changes when one goes.
@@ -71,7 +73,8 @@ GuideRoom(readingColumn: true) {
 | --- | --- | --- |
 | `GuideRoom { rows }` | the room's list | By day the rows are slips on dotted paper. In the dark appearance, and everywhere inside the book, they are slips on the night sky. |
 | `readingColumn: true` | a room that had `.tabletReadingWidth()` | The rows keep their reading column on iPad and the ground reaches the edges. Drop the room's own `.tabletReadingWidth()`. |
-| `plain:` | a list that is a room only some of the time | `true` gives the plain list. The Almanac passes it while it is the phone's cover, the sample planet while it wears its own sky, a screenshot review while it is a sheet. |
+| `plain:` | a list that is a room only some of the time | `true` gives the plain list. The Almanac passes it while it is the phone's cover, a screenshot review while it is a sheet. |
+| `underOwnSky:` | a room that brings its own sky, as the sample planet wears the opening screen's | The room keeps its ink, tint and headings and leaves the ground to that sky. Its rows take `GuidePagePalette.skySlip`, because the night slip has the sky's own blue and would vanish on it. The page sets the night appearance itself. |
 | `.guideRoomGround()` | what stands around the list: a picker above it, the page beside it on iPad, the line shown while it loads | It draws the ground and sets no colours. |
 | `.guideRoomTint()`, `.guideRoomInk()` | a control or a line of words that stands beside the list | The rows inside the list need neither. |
 | `.guideRoomRow(chosen:)` | a row that can be the chosen one | The chosen row takes a solid honey slip. Don't give such a row a `listRowBackground` of `nil`, which would take its slip away. |
@@ -87,6 +90,17 @@ What keeps a room quick to work in:
 - A row that draws its own card in fixed colours, as a greeting card or a widget preview does, sets its own text colour as well. The room's ink follows the appearance and the card does not.
 - `GuideLook.rooms` set to `false` gives every room its plain list back. The guide pages keep their look.
 - `GuideLook.roomGround` set to `false` is the step in between. The rooms keep their slips, ink and tint, and inside the book they stand on the book's own blue panel in place of the night ground.
+
+## The sample planet shows the app before it lists the tools
+
+The sample planet is a room under the opening screen's sky. Its parts are in [`SamplePlanetPage.swift`](../products/ios/App/SamplePlanetPage.swift), and `PlanetTimeline` arranges them. A player's own planet page keeps its own order.
+
+- The page opens with the planet's name in the opening screen's salutation and one line that says the planet is made up and nothing is kept.
+- A journal page, a Neighbor with a gift they like and a dish come first. Each opens the real page filled with the sample: the journal's page view, the Neighbor's gift page and the dish's cooking page.
+- The journal page is shown and never stored. `MemoryPage.shownOnly` makes it, and `ShownOnlyJournalPage` shows it with a picture drawn in code. The sample has no journal of its own on the device.
+- **Try a 15-minute visit** is the one honey button. The two ways to a planet of one's own follow it, as on the opening screen. Both leave the sample.
+- Every tool follows in the Almanac's groups. A plan or checklist the visitor makes leads the page, and an entry they want joins **Collect**. Reading differences and saved readings close the page.
+- A made-up dish leads on. Its cooking page ends with **Look up any dish**, which searches every dish in the game, and with the way to the Almanac, whose guides work without a planet.
 
 ## What keeps a page fast to read
 

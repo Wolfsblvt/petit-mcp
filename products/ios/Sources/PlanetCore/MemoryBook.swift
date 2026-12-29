@@ -181,6 +181,19 @@ public struct KeepsakePage: Identifiable, Sendable {
     }
 }
 
+extension MemoryPage {
+    /// A page that is shown and never stored, such as the page from the sample planet's journal.
+    ///
+    /// `pictures` only counts and names its pictures. The screen that shows the page supplies them,
+    /// because no journal holds their originals.
+    public static func shownOnly(title: String, playerText: String, agentNote: String = "", agentName: String = "Sprout",
+                                 pictures: [String] = [], happenedAt: Date, place: String? = nil) -> MemoryPage {
+        MemoryPage(id: UUID(), recordedAt: happenedAt, happenedAt: happenedAt, title: title, playerText: playerText,
+                   agentNote: agentNote, agentName: agentNote.isEmpty ? nil : agentName, pictures: pictures,
+                   allowsRecall: true, place: place)
+    }
+}
+
 /// One local keepsake draft. References are resolved against the journal each time it opens.
 public struct KeepsakeDraft: Codable, Equatable, Sendable {
     public var title = ""

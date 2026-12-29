@@ -652,7 +652,7 @@ Each run prints its own directory under `artifacts/app-pictures/`. Review the JP
 | `iphone/01-first-move.jpg`, `ipad/01-first-move.jpg` | Sample visit with the first goal, its priority and minutes left | iPhone 17 Pro, 1206 × 2622 · iPad Pro 13-inch (M5), 2752 × 2064 |
 | `iphone/02-journal-page.jpg`, `ipad/02-journal-page.jpg` | Open dated page with an illustration and both voices. On iPad it sits beside the list of pages | Same respective sizes |
 | `iphone/03-saved-places.jpg`, `ipad/03-saved-places.jpg` | My little planet with a saved landmark you can open | Same respective sizes |
-| `guide/iphone-first-visit.png`, `guide/iphone-sample-planet.png` | First launch and the sample planet’s Dishes suggestion | 1206 × 2622 |
+| `guide/iphone-first-visit.png`, `guide/iphone-sample-planet.png` | First launch and the sample planet’s first screen with its journal page | 1206 × 2622 |
 
 Use the guide PNGs to replace the matching files under `docs/images/` after review. The [first-visit guide](planet-journal/README.md#try-a-first-visit-offline) uses both. The root README and website use the sample planet PNG. Review the alt text with the replacements.
 

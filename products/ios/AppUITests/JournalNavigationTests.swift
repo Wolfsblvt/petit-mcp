@@ -181,13 +181,14 @@ final class JournalNavigationTests: XCTestCase {
         sample.tap()
         XCTAssertTrue(app.navigationBars["Sample planet"].waitForExistence(timeout: 10), app.debugDescription)
         if !isPad {
-            let dishes = app.staticTexts["Open Dishes in your Omnidex"].firstMatch
-            revealVisitRow(dishes, in: app)
+            // The sample opens on its journal page. The collection advice follows in a group further down.
+            XCTAssertTrue(app.buttons["sample-journal-page"].waitForExistence(timeout: 10), app.debugDescription)
             captureAppPicture("iphone-sample-planet")
+            revealSampleRow(app.staticTexts["Open Dishes in your Omnidex"].firstMatch, in: app)
         }
 
         let visit = app.buttons["Try a 15-minute visit"].firstMatch
-        revealVisitRow(visit, in: app, towardStart: true)
+        revealSampleRow(visit, in: app, towardStart: true)
         visit.tap()
         let practice = app.buttons["Try two sample goals"]
         XCTAssertTrue(practice.waitForExistence(timeout: 10), app.debugDescription)
@@ -807,7 +808,7 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Close"].tap()
         openJournalRow("Explore a sample planet", in: app)
         XCTAssertTrue(app.navigationBars["Sample planet"].waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(app.buttons["Try a 15-minute visit"].exists, app.debugDescription)
+        revealSampleRow(app.buttons["Try a 15-minute visit"], in: app)
         goBack(in: app)
         openJournalRow("Open HoYoLAB Planet Card", in: app)
         let read = app.buttons["Review this card"]
@@ -4039,7 +4040,10 @@ final class JournalNavigationTests: XCTestCase {
             guard let overlay, overlay.exists else { return true }
             return row.frame.midY < overlay.frame.minY
         }
-        for _ in 0..<6 where !canTap() { list.swipeUp() }
+        // The sample planet's tools follow its journal page, a Neighbor and a dish, so its last rows are further down.
+        for _ in 0..<10 where !canTap() { list.swipeUp() }
+        // A journey that comes back to a page can be below the row it opens next.
+        for _ in 0..<12 where !canTap() { list.swipeDown() }
         guard canTap() else { return XCTFail("Could not reach \(name)\n" + app.debugDescription) }
         row.tap()
     }
@@ -4169,9 +4173,9 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts["Added to your play plan"].waitForExistence(timeout: 5))
         goBack(in: app)
-        // The memo guide opens at the bottom of the timeline. The saved goal is its first row.
+        // The memo guide opens near the end of the sample planet. The saved goal leads the page.
         let goal = app.staticTexts["Unlock Orchard ferry"]
-        for _ in 0..<4 where !goal.isHittable { app.collectionViews.firstMatch.swipeDown() }
+        for _ in 0..<10 where !goal.isHittable { app.collectionViews.firstMatch.swipeDown() }
         XCTAssertTrue(goal.waitForExistence(timeout: 5), app.debugDescription)
     }
 
@@ -4248,8 +4252,9 @@ final class JournalNavigationTests: XCTestCase {
         save.tap()
         XCTAssertTrue(app.buttons["Saved checklist"].waitForExistence(timeout: 5))
         goBack(in: app)
+        // The checklist leads the sample planet, well above the group that Daily tasks opens from.
         let foot = app.buttons["Mark done · Footprints · Garden day · Set 1"]
-        for _ in 0..<4 where !foot.isHittable { list.swipeDown() }
+        for _ in 0..<10 where !foot.isHittable { list.swipeDown() }
         guard foot.isHittable else { return XCTFail(app.debugDescription) }
         foot.tap()
         let undo = app.buttons["Undo · Footprints · Garden day · Set 1"]
@@ -4272,7 +4277,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(added.waitForExistence(timeout: 5), app.debugDescription)
         goBack(in: app)
         let saved = app.buttons["Saved checklist"].firstMatch
-        for _ in 0..<4 where !saved.isHittable { list.swipeDown() }
+        for _ in 0..<10 where !saved.isHittable { list.swipeDown() }
         guard saved.isHittable else { return XCTFail(app.debugDescription) }
         saved.tap()
         if !added.waitForExistence(timeout: 5) { list.swipeUp() }
@@ -4460,7 +4465,8 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         func openPlan() {
             let plan = app.buttons["Plan this planet visit"]
-            for _ in 0..<4 where !plan.isHittable { app.swipeUp() }
+            // On the sample planet the plan sits in a group below the first screen.
+            for _ in 0..<10 where !plan.isHittable { app.swipeUp() }
             plan.tap()
         }
         openJournalRow("Explore a sample planet", in: app)
@@ -4839,7 +4845,7 @@ final class JournalNavigationTests: XCTestCase {
     func testDiscoverADishBeforeCountingTheBag() {
         let app = XCUIApplication()
         openSamplePlanet(in: app)
-        XCTAssertTrue(app.staticTexts["Open Dishes in your Omnidex"].waitForExistence(timeout: 5))
+        revealSampleRow(app.staticTexts["Open Dishes in your Omnidex"], in: app)
         openJournalRow("Discover a dish", in: app)
         let ingredient = app.buttons["choose-cooking-ingredient"]
         guard ingredient.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
@@ -4863,8 +4869,11 @@ final class JournalNavigationTests: XCTestCase {
         undo.tap()
         XCTAssertTrue(wanted.waitForExistence(timeout: 10))
         goBack(in: app)
-        XCTAssertTrue(app.buttons["Mark Sample Garden Loaf discovered"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Open Dishes in your Omnidex"].exists)
+        // The wanted dish joins the Collect group above the advice the journey came from.
+        let mark = app.buttons["Mark Sample Garden Loaf discovered"]
+        _ = mark.waitForExistence(timeout: 10)
+        revealSampleRow(mark, in: app, towardStart: true)
+        revealSampleRow(app.staticTexts["Open Dishes in your Omnidex"], in: app)
         openJournalRow("View Omnidex progress", in: app)
         openJournalRow("Discover a dish", in: app)
         XCTAssertTrue(wanted.waitForExistence(timeout: 10))
@@ -4979,9 +4988,7 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         openJournalRow("Explore a sample planet", in: app)
-        let bag = app.buttons["Crop bag"]
-        if !bag.isHittable { app.swipeUp() }
-        bag.tap()
+        openJournalRow("Crop bag", in: app)
         app.buttons["Record a crop count"].tap()
         app.buttons["Choose from shop"].tap()
         app.buttons["shop-grade-sample-wheat"].tap()
@@ -5101,9 +5108,7 @@ final class JournalNavigationTests: XCTestCase {
         executionTimeAllowance = 300
         let app = XCUIApplication()
         openSamplePlanet(in: app)
-        let bag = app.buttons["Crop bag"]
-        if !bag.isHittable { app.swipeUp() }
-        bag.tap()
+        openJournalRow("Crop bag", in: app)
         app.buttons["Record a crop count"].tap()
         app.buttons["Choose from shop"].tap()
         app.buttons["shop-grade-sample-wheat"].tap()
@@ -7387,6 +7392,19 @@ final class JournalNavigationTests: XCTestCase {
         }
     }
 
+    /// The sample planet opens on its journal page, a Neighbor and a dish. Its tools follow in groups below.
+    private func revealSampleRow(_ row: XCUIElement, in app: XCUIApplication, towardStart: Bool = false) {
+        let list = app.collectionViews.firstMatch
+        for _ in 0..<10 where !row.isHittable {
+            if towardStart { list.swipeDown() } else { list.swipeUp() }
+        }
+        // A fast swipe can pass a short row. Look back in smaller steps before calling it missing.
+        for _ in 0..<30 where !row.isHittable {
+            if towardStart { list.swipeUp(velocity: .slow) } else { list.swipeDown(velocity: .slow) }
+        }
+        XCTAssertTrue(row.isHittable, app.debugDescription)
+    }
+
     private func revealVisitRow(_ row: XCUIElement, in app: XCUIApplication, towardStart: Bool = false) {
         let list = app.collectionViews.firstMatch
         // The plan rearranges itself as goals change, so the row can be on the other side.
@@ -7833,6 +7851,122 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 12), app.debugDescription)
     }
 
+    /// A first-time visitor's sample planet: the first screen, the whole page and the pages its cards open.
+    func testSamplePlanetOpensOnAJournalPageANeighborAndADish() throws {
+        let app = try photographSamplePlanet(german: false)
+
+        // The Neighbor and the dish each lead into their own page, filled with the sample.
+        let neighbor = app.buttons["sample-neighbor-gift"]
+        revealSampleRow(neighbor, in: app)
+        XCTAssertTrue(neighbor.label.contains("Orchard Friend") && neighbor.label.contains("Loves Wheat"), neighbor.label)
+        neighbor.tap()
+        XCTAssertTrue(app.navigationBars["Orchard Friend"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["gift-choice"].waitForExistence(timeout: 10), app.debugDescription)
+        keepSamplePicture("the Neighbor and the gift", german: false)
+        goBack(in: app)
+
+        let dish = app.buttons["sample-dish"]
+        revealSampleRow(dish, in: app)
+        XCTAssertTrue(dish.label.contains("Sample Garden Loaf") && dish.label.contains("Wheat"), dish.label)
+        dish.tap()
+        XCTAssertTrue(app.navigationBars["Sample Garden Loaf"].waitForExistence(timeout: 10), app.debugDescription)
+        keepSamplePicture("the dish", german: false)
+
+        // A made-up dish leads on to the guide that knows the game's dishes.
+        openJournalRow("Look up any dish", in: app)
+        XCTAssertTrue(app.navigationBars["Recipe guide"].waitForExistence(timeout: 10), app.debugDescription)
+        let search = app.buttons["Search recipes"]
+        scrollIntoView(search, of: app.collectionViews.firstMatch, in: app)
+        XCTAssertTrue(app.staticTexts["Every dish in the game"].exists, app.debugDescription)
+        keepSamplePicture("every dish in the game", german: false)
+        goBack(in: app)
+        XCTAssertTrue(app.navigationBars["Sample Garden Loaf"].waitForExistence(timeout: 10), app.debugDescription)
+        goBack(in: app)
+
+        // Both ways to a planet of one's own leave the sample, as the opening screen offers them.
+        let sample = app.navigationBars["Sample planet"]
+        XCTAssertTrue(sample.waitForExistence(timeout: 10), app.debugDescription)
+        let write = app.buttons["sample-write-a-page"]
+        revealSampleRow(write, in: app)
+        XCTAssertTrue(app.staticTexts["Which little world is yours?"].exists, app.debugDescription)
+        keepSamplePicture("a planet of your own", german: false)
+        write.tap()
+        XCTAssertTrue(app.navigationBars["New page"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Personal journal"].exists)
+        XCTAssertFalse(sample.exists)
+        app.buttons["Close"].tap()
+        openJournalRow("Explore a sample planet", in: app)
+        XCTAssertTrue(sample.waitForExistence(timeout: 10), app.debugDescription)
+        let find = app.buttons["sample-find-my-planet"]
+        revealSampleRow(find, in: app)
+        find.tap()
+        XCTAssertTrue(app.buttons["Review this card"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(sample.exists)
+    }
+
+    func testGermanSamplePlanetOpensOnAJournalPage() throws {
+        _ = try photographSamplePlanet(german: true)
+    }
+
+    private func keepSamplePicture(_ name: String, german: Bool) {
+        let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        picture.name = (german ? "German · " : "") + "Sample planet · " + name
+        picture.lifetime = .keepAlways
+        add(picture)
+    }
+
+    /// Opens the sample planet on a first visit and keeps pictures of its first screen, the page from top to
+    /// bottom and its journal page. Returns on the sample planet.
+    private func photographSamplePlanet(german: Bool) throws -> XCUIApplication {
+        continueAfterFailure = false
+        executionTimeAllowance = 300
+        let app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", german ? "(de)" : "(en)", "-AppleLocale", german ? "de_DE" : "en_US",
+                                "-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
+        app.launchEnvironment["JOURNAL_TEST_PLAY_PLAN"] = UUID().uuidString
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
+            uid: "100000271", region: "test_region", name: "Evening Landing",
+            instant: ISO8601DateFormatter().string(from: .now), dishes: 1
+        )
+        app.launch()
+        XCTAssertTrue(app.staticTexts["orbit-planet-name"].waitForExistence(timeout: 20), app.debugDescription)
+        openJournalRow("Explore a sample planet", in: app)
+        XCTAssertTrue(app.navigationBars[german ? "Beispielplanet" : "Sample planet"].waitForExistence(timeout: 10),
+                      app.debugDescription)
+
+        // The first screen says the planet is made up and opens on its journal page.
+        let page = app.buttons["sample-journal-page"]
+        XCTAssertTrue(page.waitForExistence(timeout: 10), app.debugDescription)
+        let title = german ? "Erste Lichter in der Laternenbucht" : "First lights at Lantern Cove"
+        XCTAssertTrue(page.label.contains(title), page.label)
+        let madeUp = german ? "Ein erfundener kleiner Planet zum Umsehen. Hier wird nichts gespeichert."
+            : "A made-up little planet for looking around. Nothing you try here is kept."
+        XCTAssertTrue(app.staticTexts[madeUp].isHittable, app.debugDescription)
+        XCTAssertGreaterThanOrEqual(page.frame.height, 44)
+        keepSamplePicture("first screen", german: german)
+
+        // The rest of the page in steps, until a step no longer moves it.
+        let list = app.collectionViews.firstMatch
+        var previous = XCUIScreen.main.screenshot().pngRepresentation
+        for part in 2...14 {
+            list.swipeUp(velocity: .slow)
+            let current = XCUIScreen.main.screenshot().pngRepresentation
+            if current == previous { break }
+            previous = current
+            keepSamplePicture("part \(part)", german: german)
+        }
+
+        revealSampleRow(page, in: app, towardStart: true)
+        page.tap()
+        XCTAssertTrue(app.navigationBars[german ? "Tagebuchseite" : "Journal page"].waitForExistence(timeout: 10),
+                      app.debugDescription)
+        XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 5), app.debugDescription)
+        keepSamplePicture("the journal page", german: german)
+        goBack(in: app)
+        XCTAssertTrue(page.waitForExistence(timeout: 10), app.debugDescription)
+        return app
+    }
+
     private func openSamplePlanet(in app: XCUIApplication) {
         app.launch()
         let samplePage = app.navigationBars["Sample planet"]
@@ -7849,9 +7983,7 @@ final class JournalNavigationTests: XCTestCase {
         executionTimeAllowance = 300
         let app = XCUIApplication()
         openSamplePlanet(in: app)
-        let questions = app.buttons["Ask about this planet"]
-        for _ in 0..<4 where !questions.isHittable { app.swipeUp() }
-        questions.tap()
+        openJournalRow("Ask about this planet", in: app)
         let next = app.buttons["What should I do next?"]
         XCTAssertTrue(next.waitForExistence(timeout: 10))
         next.tap()
@@ -8338,7 +8470,7 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         openJournalRow("Explore a sample planet", in: app)
-        app.buttons["View Omnidex progress"].tap()
+        openJournalRow("View Omnidex progress", in: app)
         app.buttons["My collection notes"].tap()
         app.buttons["Add entry"].tap()
         app.buttons["Read a name from a screenshot"].tap()
@@ -8357,7 +8489,7 @@ final class JournalNavigationTests: XCTestCase {
     func testReviewNamesFromTextAndAScreenshotBeforeAddingToOneCategory() {
         let app = XCUIApplication()
         openSamplePlanet(in: app)
-        app.buttons["View Omnidex progress"].tap()
+        openJournalRow("View Omnidex progress", in: app)
         app.buttons["My collection notes"].tap()
         app.buttons["Add several names"].tap()
         let category = app.descendants(matching: .any).matching(identifier: "page-category").firstMatch
@@ -8560,7 +8692,7 @@ final class JournalNavigationTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         openSamplePlanet(in: app)
-        app.buttons["View Omnidex progress"].tap()
+        openJournalRow("View Omnidex progress", in: app)
         app.buttons["My collection notes"].tap()
         app.buttons["Plan a creature outing"].tap()
         let sighting = app.buttons["What did I see?"]
@@ -8675,7 +8807,7 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         openJournalRow("Explore a sample planet", in: app)
-        app.buttons["View Omnidex progress"].tap()
+        openJournalRow("View Omnidex progress", in: app)
         app.buttons["My collection notes"].tap()
         app.buttons["Plan a creature outing"].tap()
         let search = app.textFields["Find a creature by name"]
@@ -8724,7 +8856,7 @@ final class JournalNavigationTests: XCTestCase {
     func testRecordAPersonalDiscoveryFromOmnidexProgress() {
         let app = XCUIApplication()
         openSamplePlanet(in: app)
-        app.buttons["View Omnidex progress"].tap()
+        openJournalRow("View Omnidex progress", in: app)
         app.buttons["My collection notes"].tap()
         app.buttons["Add entry"].tap()
         let name = app.textFields["Entry name"]
@@ -8736,8 +8868,10 @@ final class JournalNavigationTests: XCTestCase {
         goBack(in: app)
         XCTAssertTrue(app.navigationBars["Omnidex progress"].waitForExistence(timeout: 5))
         goBack(in: app)
+        // The wanted creature joins the Collect group above the row the journey came from.
         let discover = app.buttons["Mark Blue fin discovered"]
-        XCTAssertTrue(discover.waitForExistence(timeout: 5), app.debugDescription)
+        _ = discover.waitForExistence(timeout: 5)
+        revealSampleRow(discover, in: app, towardStart: true)
         let outing = app.buttons["Plan a creature outing"]
         XCTAssertTrue(outing.exists)
         XCTAssertTrue(app.buttons["Discover a dish"].exists)
@@ -8753,7 +8887,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Open Dishes in your Omnidex"].exists)
         reopen.tap()
         XCTAssertTrue(discover.waitForExistence(timeout: 5))
-        app.buttons["View Omnidex progress"].tap()
+        openJournalRow("View Omnidex progress", in: app)
         app.buttons["My collection notes"].tap()
         XCTAssertTrue(entry.waitForExistence(timeout: 5))
         entry.tap()
@@ -8773,7 +8907,7 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         openJournalRow("Explore a sample planet", in: app)
-        app.buttons["View Omnidex progress"].tap()
+        openJournalRow("View Omnidex progress", in: app)
         guard app.navigationBars["Omnidex progress"].waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         openJournalRow("Find my next reward", in: app)
         guard app.staticTexts["Check Dishes for your closest known reward."].waitForExistence(timeout: 10) else {
@@ -9105,8 +9239,8 @@ final class JournalNavigationTests: XCTestCase {
         add(home)
         invitation.tap()
         XCTAssertTrue(app.navigationBars["Sample planet"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Open Dishes in your Omnidex"].exists)
-        app.buttons["View Omnidex progress"].tap()
+        revealSampleRow(app.staticTexts["Open Dishes in your Omnidex"], in: app)
+        openJournalRow("View Omnidex progress", in: app)
         XCTAssertTrue(app.navigationBars["Omnidex progress"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "4 of unknown")).firstMatch.exists)
         goBack(in: app)
@@ -9114,7 +9248,8 @@ final class JournalNavigationTests: XCTestCase {
         guard sample.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
         let timeline = app.collectionViews.firstMatch
         let entry = timeline.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Sample Chronicle")).firstMatch
-        for _ in 0..<4 where !entry.isHittable { timeline.swipeUp() }
+        // The saved readings close the sample planet, below every group of tools.
+        for _ in 0..<10 where !entry.isHittable { timeline.swipeUp() }
         guard entry.isHittable else { return XCTFail("Could not reach the sample Chronicle reading. " + app.debugDescription) }
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Sample planet progress"
