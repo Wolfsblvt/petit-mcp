@@ -38298,24 +38298,24 @@
         }
       }
     },
-    "Try Wheat or Pear Lantern from the sample planet.": {
+    "Try Wheat or Plum Lantern from the sample planet.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Probier „Wheat“ oder „Pear Lantern“ vom Beispielplaneten (englische Suchnamen)."
+            "value": "Probier „Wheat“ oder „Plum Lantern“ vom Beispielplaneten (englische Suchnamen)."
           }
         }
       }
     },
-    "Try Wheat or Pear Lantern.": {
+    "Try Wheat or Plum Lantern.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Probier „Wheat“ oder „Pear Lantern“ (englische Suchnamen)."
+            "value": "Probier „Wheat“ oder „Plum Lantern“ (englische Suchnamen)."
           }
         }
       }
@@ -40595,24 +40595,24 @@
         }
       }
     },
-    "Water the pear trees": {
+    "Water the plum trees": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Birnbäume gießen"
+            "value": "Pflaumenbäume gießen"
           }
         }
       }
     },
-    "Water the pear trees in 5 minutes, then pick fruit in 10. Try changing the order or the time.": {
+    "Water the plum trees in 5 minutes, then pick fruit in 10. Try changing the order or the time.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nimm dir 5 Minuten zum Gießen der Birnbäume und 10 fürs Obstpflücken. Probier auch eine andere Reihenfolge oder Dauer aus."
+            "value": "Nimm dir 5 Minuten zum Gießen der Pflaumenbäume und 10 fürs Obstpflücken. Probier auch eine andere Reihenfolge oder Dauer aus."
           }
         }
       }

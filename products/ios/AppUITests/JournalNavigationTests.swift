@@ -9,7 +9,7 @@ final class JournalNavigationTests: XCTestCase {
         continueAfterFailure = false
         let file = try sharedFile("bowl.petitrecipe", Data(#"""
         {"format":"planet-journal-traveling-recipe-1","versions":[{
-          "id":"C0C7EF7A-097E-40F0-A315-AAF37FA86066","title":"Synthetic pear bowl","ingredients":["1 pear","1 cup rice"]
+          "id":"C0C7EF7A-097E-40F0-A315-AAF37FA86066","title":"Synthetic plum bowl","ingredients":["1 plum","1 cup rice"]
         }]}
         """#.utf8))
         let app = XCUIApplication()
@@ -17,7 +17,7 @@ final class JournalNavigationTests: XCTestCase {
         app.open(file)
         let replacement = app.textFields["traveling-recipe-replacement"]
         XCTAssertTrue(replacement.waitForExistence(timeout: 12), app.debugDescription)
-        XCTAssertEqual(app.textFields["traveling-recipe-title"].value as? String, "Synthetic pear bowl")
+        XCTAssertEqual(app.textFields["traveling-recipe-title"].value as? String, "Synthetic plum bowl")
         XCTAssertFalse(app.buttons["Keep in this journal"].exists)
         app.buttons["close-shared-file"].tap()
     }
@@ -197,7 +197,7 @@ final class JournalNavigationTests: XCTestCase {
         revealVisitRow(finish, in: app)
         XCTAssertEqual(finish.label, "Finish and plan for 10 min")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(
-            format: "label CONTAINS %@ AND label CONTAINS %@", "Water the pear trees", "priority 4/5"
+            format: "label CONTAINS %@ AND label CONTAINS %@", "Water the plum trees", "priority 4/5"
         )).firstMatch.isHittable, app.debugDescription)
         captureAppPicture("01-first-move")
 
@@ -208,20 +208,27 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(journal.waitForExistence(timeout: 20), app.debugDescription)
         journal.tap()
         let title = "First lights at Lantern Cove"
-        let note = app.staticTexts["The path home starts at the pear trees."].firstMatch
-        let open = app.buttons["Open page"].firstMatch
+        let note = app.staticTexts["The path home starts at the plum trees."].firstMatch
         if isPad {
+            // The page opens beside its list, with the book's navigation still in reach.
+            let row = app.buttons.matching(NSPredicate(
+                format: "identifier == %@ AND label BEGINSWITH %@", "journal-page-row", title)).firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+            row.tap()
+            XCTAssertTrue(app.buttons["Back to journal pages"].waitForExistence(timeout: 10), app.debugDescription)
             revealPicturePage(note, in: app)
             XCTAssertTrue(journal.isHittable, app.debugDescription)
             assertPicturePage(title, in: app)
-            captureAppPicture("04-journal-and-navigation")
+            captureAppPicture("02-journal-page")
+        } else {
+            let open = app.buttons["Open page"].firstMatch
+            revealPicturePage(open, in: app)
+            open.tap()
+            XCTAssertTrue(app.navigationBars["Journal page"].waitForExistence(timeout: 10), app.debugDescription)
+            assertPicturePage(title, in: app)
+            captureAppPicture("02-journal-page")
+            app.navigationBars["Journal page"].buttons["Done"].tap()
         }
-        revealPicturePage(open, in: app)
-        open.tap()
-        XCTAssertTrue(app.navigationBars["Journal page"].waitForExistence(timeout: 10), app.debugDescription)
-        assertPicturePage(title, in: app)
-        captureAppPicture("02-journal-page")
-        app.navigationBars["Journal page"].buttons["Done"].tap()
 
         app.terminate()
         app.launch()
@@ -240,7 +247,9 @@ final class JournalNavigationTests: XCTestCase {
         guard !row.isHittable else { return }
         let filters = app.collectionViews.containing(.any, identifier: "journal-place-filter").firstMatch
         let page = app.collectionViews.containing(.staticText, identifier: "First lights at Lantern Cove").firstMatch
-        let list = filters.exists ? filters : page
+        // On iPad the reading column has its own list beside the pages.
+        let reading = app.collectionViews.containing(.button, identifier: "Edit page").firstMatch
+        let list = UIDevice.current.userInterfaceIdiom == .pad && reading.exists ? reading : filters.exists ? filters : page
         XCTAssertTrue(list.waitForExistence(timeout: 10), app.debugDescription)
         // Move by part of a viewport to keep the picture and notes together.
         let frame = list.frame.intersection(app.frame)
@@ -259,7 +268,7 @@ final class JournalNavigationTests: XCTestCase {
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [loaded], timeout: 12), .completed, app.debugDescription)
         for words in [title, "Me", "I marked the cove on my map when the lanterns came on.",
-                      "Sample companion", "The path home starts at the pear trees."] {
+                      "Sample companion", "The path home starts at the plum trees."] {
             XCTAssertTrue(app.staticTexts.matching(identifier: words).allElementsBoundByIndex.contains(where: \.isHittable),
                           "Expected visible on the journal page: \(words)")
         }
@@ -986,7 +995,7 @@ final class JournalNavigationTests: XCTestCase {
             "observedAt": now.addingTimeInterval(-180).timeIntervalSinceReferenceDate,
             "endsAt": now.addingTimeInterval(3600).timeIntervalSinceReferenceDate,
             "bids": [["itemID": "fixture-wheat", "name": "Wheat", "unitPrice": 17],
-                     ["itemID": "fixture-pears", "name": "Pears", "unitPrice": 30]]
+                     ["itemID": "fixture-plums", "name": "Plums", "unitPrice": 30]]
         ]
         app.launchEnvironment["JOURNAL_TEST_TODAY_EVIDENCE"] = String(
             decoding: try JSONSerialization.data(withJSONObject: display), as: UTF8.self)
@@ -3116,13 +3125,13 @@ final class JournalNavigationTests: XCTestCase {
             field.tap()
             field.typeText(value)
         }
-        enter("1 pear\n1 cup rice", in: "traveling-recipe-ingredients")
+        enter("1 plum\n1 cup rice", in: "traveling-recipe-ingredients")
         enter("Moonlit Bowl", in: "traveling-recipe-title")
-        enter("Pick the tart pear.", in: "traveling-recipe-note")
+        enter("Pick the tart plum.", in: "traveling-recipe-note")
         openJournalSheetRow("Review traveling recipe", in: app)
         let card = app.staticTexts["traveling-recipe-preview"]
         guard card.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
-        XCTAssertTrue(card.label.contains("Pick the tart pear."))
+        XCTAssertTrue(card.label.contains("Pick the tart plum."))
         openJournalSheetRow("Save card to Files", in: app)
         let save = app.buttons["Save"]
         guard save.waitForExistence(timeout: 35) else { return XCTFail(app.debugDescription) }
@@ -3141,10 +3150,10 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(card.label.contains("1 apple"))
         XCTAssertTrue(card.label.contains("1 cup rice"))
         XCTAssertTrue(card.label.contains("Picked an apple this time."))
-        XCTAssertFalse(card.label.contains("Pick the tart pear."))
+        XCTAssertFalse(card.label.contains("Pick the tart plum."))
         let history = app.switches["Include earlier versions"].firstMatch
         changeSwitch(history, to: "1")
-        XCTAssertTrue(card.label.contains("Pick the tart pear."))
+        XCTAssertTrue(card.label.contains("Pick the tart plum."))
 
         openJournalSheetRow("Keep in this journal", in: app)
         let kept = app.staticTexts["Saved as a private journal page."]
@@ -3930,7 +3939,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(add.waitForExistence(timeout: 5), app.debugDescription)
         add.tap()
         app.buttons["Selected (1)"].tap()
-        let plan = app.buttons["Plan “Water the pear trees”"]
+        let plan = app.buttons["Plan “Water the plum trees”"]
         if !plan.isHittable { list.swipeDown() }
         XCTAssertTrue(plan.waitForExistence(timeout: 5), app.debugDescription)
         app.buttons["Compare Snowfall Keepsakes"].tap()
@@ -3938,7 +3947,7 @@ final class JournalNavigationTests: XCTestCase {
         goBack(in: app)
         XCTAssertTrue(plan.waitForExistence(timeout: 5))
         plan.tap()
-        XCTAssertEqual(app.textFields["Goal title"].value as? String, "Water the pear trees")
+        XCTAssertEqual(app.textFields["Goal title"].value as? String, "Water the plum trees")
         app.buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts["Added to your play plan"].waitForExistence(timeout: 5))
         app.buttons["Save checklist"].tap()
@@ -3984,7 +3993,7 @@ final class JournalNavigationTests: XCTestCase {
         let add = app.buttons["Add Footprints · Garden day · Set 1"]
         XCTAssertTrue(add.waitForExistence(timeout: 5))
         add.tap()
-        let mingle = app.buttons["Add Mingle · Water the pear trees"]
+        let mingle = app.buttons["Add Mingle · Water the plum trees"]
         let list = app.collectionViews.firstMatch
         if !mingle.isHittable { list.swipeUp() }
         XCTAssertTrue(mingle.waitForExistence(timeout: 5), app.debugDescription)
@@ -4002,12 +4011,12 @@ final class JournalNavigationTests: XCTestCase {
         let undo = app.buttons["Undo · Footprints · Garden day · Set 1"]
         XCTAssertTrue(undo.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertFalse(foot.exists)
-        XCTAssertTrue(app.buttons["Mark done · Mingle · Water the pear trees"].exists)
+        XCTAssertTrue(app.buttons["Mark done · Mingle · Water the plum trees"].exists)
         undo.tap()
         XCTAssertTrue(foot.waitForExistence(timeout: 5))
         app.buttons["Saved checklist"].tap()
         XCTAssertTrue(app.buttons["Mark done Footprints · Garden day · Set 1"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Mark done Mingle · Water the pear trees"].exists)
+        XCTAssertTrue(app.buttons["Mark done Mingle · Water the plum trees"].exists)
         app.buttons["Add by name"].tap()
         let title = app.textFields["Task title in game"]
         guard title.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
@@ -4904,7 +4913,7 @@ final class JournalNavigationTests: XCTestCase {
         let picker = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Crop grade")).firstMatch
         if !picker.isHittable { app.swipeDown() }
         picker.tap()
-        app.buttons["Pear · sample-pear"].tap()
+        app.buttons["Plum · sample-plum"].tap()
         app.buttons["Watch this grade"].tap()
         XCTAssertTrue(app.navigationBars["Price watches"].waitForExistence(timeout: 5))
         let minimum = app.textFields["Minimum Dough per unit"]
@@ -4914,7 +4923,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(history.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertFalse(app.buttons["Stop watching Wheat"].exists)
         app.buttons["Watch this price"].tap()
-        XCTAssertTrue(app.buttons["Stop watching Pear"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.buttons["Stop watching Plum"].waitForExistence(timeout: 5), app.debugDescription)
     }
 
     @MainActor
@@ -5072,8 +5081,8 @@ final class JournalNavigationTests: XCTestCase {
         count.typeText("1")
         XCTAssertTrue(app.staticTexts["Next in sequence · Claim 2 · 1 × Sample tea"].waitForExistence(timeout: 5))
         app.buttons["web-reward"].tap()
-        app.buttons["Sample pear"].tap()
-        XCTAssertTrue(app.staticTexts["3 more check-ins · Claim 4 · 3 × Sample pear"].waitForExistence(timeout: 5))
+        app.buttons["Sample plum"].tap()
+        XCTAssertTrue(app.staticTexts["3 more check-ins · Claim 4 · 3 × Sample plum"].waitForExistence(timeout: 5))
     }
 
     func testVisitASuggestedNeighborAndUndoWithoutOpeningTheRoster() {
@@ -5820,7 +5829,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
         let now = Date.now
         let wheat = ["itemID": "test-wheat", "name": "Visit wheat", "unitPrice": 2] as [String: Any]
-        let extra = ["itemID": "test-pear", "name": "Visit pear", "unitPrice": 3] as [String: Any]
+        let extra = ["itemID": "test-plum", "name": "Visit plum", "unitPrice": 3] as [String: Any]
         func display(at date: Date, ends: Date, bids: [[String: Any]]) throws -> String {
             let data = try JSONSerialization.data(withJSONObject: [
                 "observedAt": date.timeIntervalSinceReferenceDate,
@@ -5835,7 +5844,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         openJournalRow("Market", in: app)
         openJournalRow("Compare my harvest", in: app)
-        let quantities = [("Units of Visit wheat", "3"), ("Units of Visit pear", "2"), ("Dough to raise (optional)", "40")]
+        let quantities = [("Units of Visit wheat", "3"), ("Units of Visit plum", "2"), ("Dough to raise (optional)", "40")]
         for (label, amount) in quantities {
             let field = app.textFields[label]
             XCTAssertTrue(field.waitForExistence(timeout: 8), app.debugDescription)
@@ -6351,7 +6360,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchEnvironment["JOURNAL_TEST_FIRST_MOVE"] = "17"
         app.launch()
         let addGoal = app.buttons["first-move-add-goal"]
-        for (name, minutes) in [("Water the test orchard", "5"), ("Pick the ripe pears", "10")] {
+        for (name, minutes) in [("Water the test orchard", "5"), ("Pick the ripe plums", "10")] {
             XCTAssertTrue(addGoal.waitForExistence(timeout: 12), app.debugDescription)
             addGoal.tap()
             let title = app.textFields["Goal title"]
@@ -6653,20 +6662,20 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(latest.waitForExistence(timeout: 10))
         XCTAssertTrue(latest.label.contains("Start by the pond"), latest.label)
         XCTAssertTrue(latest.label.contains("For the orchard picnic"), latest.label)
-        openJournalRow("Ask about “Water the pear trees”", in: app)
+        openJournalRow("Ask about “Water the plum trees”", in: app)
         let offline = app.buttons["Check this goal offline"]
         XCTAssertTrue(offline.waitForExistence(timeout: 10), app.debugDescription)
         offline.tap()
         let answer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
-            "Water the pear trees", "Start by the pond")).firstMatch
+            "Water the plum trees", "Start by the pond")).firstMatch
         XCTAssertTrue(answer.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(app.buttons["Open “Water the pear trees”"].exists)
+        XCTAssertTrue(app.buttons["Open “Water the plum trees”"].exists)
         app.buttons["Close answer"].tap()
         XCTAssertTrue(offline.waitForExistence(timeout: 10))
         goBack(in: app)
         XCTAssertTrue(latest.waitForExistence(timeout: 10))
-        openJournalRow("Try “Water the pear trees” first in a new visit", in: app)
-        XCTAssertTrue(app.buttons["First choice · Water the pear trees"].waitForExistence(timeout: 10), app.debugDescription)
+        openJournalRow("Try “Water the plum trees” first in a new visit", in: app)
+        XCTAssertTrue(app.buttons["First choice · Water the plum trees"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(app.buttons["finish-first-goal"].label, "Finish and plan for 10 min")
         replaceVisitMinutes("4", in: budget, app: app)
         let deferred = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@ AND label CONTAINS %@",
@@ -6680,7 +6689,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(field.value as? String, "Start by the pond")
         XCTAssertEqual(note.value as? String, "For the orchard picnic")
         XCTAssertEqual(app.textFields["Estimated minutes (optional)"].value as? String, "5")
-        XCTAssertEqual(app.textFields["Goal title"].value as? String, "Water the pear trees")
+        XCTAssertEqual(app.textFields["Goal title"].value as? String, "Water the plum trees")
     }
 
     func testTryFifteenMinutesOnTheSamplePlanetAndLeaveTheGoalsBehind() {
@@ -6712,10 +6721,10 @@ final class JournalNavigationTests: XCTestCase {
         let exclusions = app.buttons["Choose farming steps to leave out"]
         revealVisitRow(exclusions, in: app)
         exclusions.tap()
-        let waterTrees = app.buttons["Leave out Water the pear trees"]
+        let waterTrees = app.buttons["Leave out Water the plum trees"]
         revealVisitRow(waterTrees, in: app)
         waterTrees.tap()
-        XCTAssertTrue(app.buttons["Bring back Water the pear trees"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.buttons["Bring back Water the plum trees"].waitForExistence(timeout: 8), app.debugDescription)
         revealVisitRow(finish, in: app)
         XCTAssertEqual(finish.label, "Finish and plan for 5 min")
         revealVisitRow(mood, in: app, towardStart: true)
@@ -6747,7 +6756,7 @@ final class JournalNavigationTests: XCTestCase {
         revealVisitRow(budget, in: app, towardStart: true)
         XCTAssertEqual(budget.value as? String, "15")
         goBack(in: app)
-        XCTAssertTrue(app.staticTexts["Water the pear trees"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Water the plum trees"].waitForExistence(timeout: 10))
         goBack(in: app)
         openJournalRow("Explore a sample planet", in: app)
         guard app.navigationBars["Sample planet"].waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
@@ -7345,10 +7354,10 @@ final class JournalNavigationTests: XCTestCase {
             field.typeText(prompt)
             app.buttons["Send to OpenAI"].tap()
         }
-        ask("Pears?")
+        ask("Plums?")
         let more = app.buttons["Continue answer"]
         XCTAssertTrue(more.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Pick pears."].exists)
+        XCTAssertTrue(app.staticTexts["Pick plums."].exists)
         XCTAssertFalse(app.buttons["Retry request"].exists)
         more.tap()
         XCTAssertTrue(app.staticTexts["Then plant."].waitForExistence(timeout: 10))
@@ -7770,11 +7779,11 @@ final class JournalNavigationTests: XCTestCase {
         let title = app.textFields["Goal title"]
         XCTAssertTrue(title.waitForExistence(timeout: 8), app.debugDescription)
         title.tap()
-        title.typeText("Plant the pear trees")
+        title.typeText("Plant the plum trees")
         photograph("Goal editor")
         openJournalSheetRow("Save", in: app)
         XCTAssertTrue(title.waitForNonExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(labelled("Plant the pear trees").waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(labelled("Plant the plum trees").waitForExistence(timeout: 10), app.debugDescription)
         photograph("Play plan")
         // Paper by day and the night sky in the dark. A picture under the wrong name would settle nothing.
         let brightness = try averageBrightness(XCUIScreen.main.screenshot())
@@ -7985,14 +7994,14 @@ final class JournalNavigationTests: XCTestCase {
         units.typeText("1")
         app.buttons["Save"].tap()
         XCTAssertTrue(units.waitForNonExistence(timeout: 5))
-        let offer = app.buttons["Choose Pear Lantern · Liked"]
+        let offer = app.buttons["Choose Plum Lantern · Liked"]
         for _ in 0..<3 where !offer.isHittable { app.swipeDown() }
         guard offer.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         XCTAssertFalse(app.buttons["Save gift visit"].isEnabled)
         offer.tap()
         XCTAssertTrue(app.buttons["Save gift visit"].isEnabled)
         app.buttons["Save gift visit"].tap()
-        XCTAssertTrue(app.staticTexts["Saved for this visit: Pear Lantern"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Saved for this visit: Plum Lantern"].waitForExistence(timeout: 5))
     }
 
     func testChooseABirthdayGiftAndCheckTheCountWithoutLeavingTheWeek() {

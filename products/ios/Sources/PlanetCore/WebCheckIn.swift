@@ -246,7 +246,7 @@ public struct WebCheckIn: Sendable {
     }
 
     public static let sample = Self(month: 3, rewards: [
-        Reward(name: "Sample pear", amount: 2), Reward(name: "Sample tea", amount: 1),
-        Reward(name: "Sample stone", amount: 5), Reward(name: "Sample pear", amount: 3)
+        Reward(name: "Sample plum", amount: 2), Reward(name: "Sample tea", amount: 1),
+        Reward(name: "Sample stone", amount: 5), Reward(name: "Sample plum", amount: 3)
     ], observedAt: Date(timeIntervalSince1970: 1772366400))
 }
