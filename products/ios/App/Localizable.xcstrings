@@ -43865,6 +43865,28 @@
           }
         }
       }
+    },
+    "What a dish brings depends on what goes into it: the normal prices of its ingredients, plus a bonus once you’ve cooked it often.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was ein Gericht einbringt, hängt von den Zutaten ab: ihre normalen Preise zusammen und ein Bonus, wenn du es schon oft gekocht hast."
+          }
+        }
+      }
+    },
+    "Look at the recipe": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rezept ansehen"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
