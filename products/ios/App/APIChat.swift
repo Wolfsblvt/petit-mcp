@@ -264,9 +264,7 @@ private struct APIConversation: View {
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading).padding()
                 }
-                .onChange(of: messages.last?.id) { latest in
-                    if let latest { scroll.scrollTo(latest, anchor: .bottom) }
-                }
+                .onChange(of: messages.last?.id) { _ in scroll.show(messages.last) }
             }
             if let catalogue {
                 Divider()
