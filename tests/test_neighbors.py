@@ -9,6 +9,7 @@ from uuid import uuid4
 from petit_mcp import bag_names, before_reset, neighbors, recipes, server
 from petit_mcp.journal import Journal
 from petit_mcp.visits import DayGift, Visit
+from offline import without_public_tables
 
 
 class CookingCatalogue:
@@ -776,6 +777,7 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((missing["status"], missing["listed_neighbors"]), ("not_found", ["Sample Keeper"]))
 
     async def test_pre_launch_profiles_keep_their_encounter_caution_without_gift_advice(self):
+        without_public_tables(self)
         for slug in ("frostia", "nerina"):
             entry = {"id": "neighbor.sample", "kind": "neighbor", "slug": slug,
                      "lovedGifts": [], "likedGifts": [], "dislikedGifts": []}

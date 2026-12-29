@@ -33,6 +33,7 @@ from petit_mcp.share_auth import CollectorLogin
 from petit_mcp.submitted import SubmittedBoard, SubmittedCard, SubmittedShop, workspace_watch_results
 from petit_mcp.transfer import restore_player
 from petit_mcp.visits import DayGift, GiftReports, Visit
+from offline import without_public_tables
 from test_before_reset import public_reference as reset_reference
 from test_catch_and_give import Catalogue as CatchCatalogue, biome, creature
 from test_decorating import Catalogue as FurnitureCatalogue
@@ -207,6 +208,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         self.signing = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         keys = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=self.signing.public_key()))
         self.app = application(self.settings, keys)
+
+    async def asyncSetUp(self):
+        # Other test files call setUp by hand and never clean up, so this stays out of it.
+        without_public_tables(self)
 
     def enable_owner_recovery(self):
         self.settings = replace(self.settings, private_journal_client_id="owner-client",
