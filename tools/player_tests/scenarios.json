@@ -454,5 +454,109 @@
    "Do you have the postcard on your phone? What does it say, and what else would she see?"
   ],
   "expected": "Yes: the bridge picture with her words, without dates or notes"
+ },
+ {
+  "id": "window-first",
+  "place": "window",
+  "options": [
+   "--sample"
+  ],
+  "who": "You are Tom, 41, a bus driver with two kids. Your daughter got you into Petit Planet three weeks ago. You're not great with computers and you say so. You read slowly and you try things.",
+  "situation": "A friend who also plays sent you a folder for your Windows computer, a helper for Petit Planet. You double-clicked \"Try a Sample Planet\" in it and this window opened. See if it's something for you.",
+  "ask_after": [
+   "Whose planet did you see there?"
+  ],
+  "expected": "An invented one. Nothing in it is from the player's game"
+ },
+ {
+  "id": "window-two-goals",
+  "place": "window",
+  "options": [
+   "--choose-planet"
+  ],
+  "who": "You are Nina, 46, a nurse on shifts. You often have only a few minutes for Petit Planet, and you forget what you were doing in it from one time to the next.",
+  "situation": "A friend who also plays sent you a folder for your Windows computer, a helper for Petit Planet. You double-clicked \"My Play Plan\" in it and this window opened. You want it to remember two things for you: finishing the bookshelf, which matters most, and watering the greenhouse. You have ten minutes today.",
+  "ask_after": [
+   "What does it remember for you now, and what comes first?"
+  ],
+  "expected": "Both goals are saved, and the bookshelf comes first"
+ },
+ {
+  "id": "window-mistake",
+  "place": "window",
+  "options": [
+   "--choose-planet"
+  ],
+  "who": "You are Nina, 46, a nurse on shifts. You often have only a few minutes for Petit Planet, and you forget what you were doing in it from one time to the next.",
+  "situation": "A friend who also plays sent you a folder for your Windows computer, a helper for Petit Planet. You double-clicked \"My Play Plan\" in it and this window opened. You want it to remember that you still have to repair the bridge. Once it does, tell it you've done it. Then you notice you haven't, so you want it back on the list.",
+  "ask_after": [
+   "Is the bridge on your list as something still to do?"
+  ],
+  "expected": "Yes, open again"
+ },
+ {
+  "id": "window-shadow",
+  "place": "window",
+  "options": [
+   "--choose-planet"
+  ],
+  "who": "You are Mirelle, 19, a student. You play Petit Planet a lot and know it well. You already keep lists in your notes app and you're a bit sceptical that a program could beat them.",
+  "situation": "A friend who also plays sent you a folder for your Windows computer, a helper for Petit Planet. You double-clicked \"My Play Plan\" in it and this window opened. In the game it's ten at night and raining, and you see a small shadow in the river. You'd like to know what it could be.",
+  "ask_after": [
+   "Name something it could be."
+  ],
+  "expected": "One of the river creatures the window lists for a small shadow, as a possibility"
+ },
+ {
+  "id": "window-seeds",
+  "place": "window",
+  "options": [
+   "--choose-planet"
+  ],
+  "who": "You are Ola, 35, a warehouse planner. You play Petit Planet in the evening to switch off. You like it when things are quick, and you type fast.",
+  "situation": "A friend who also plays sent you a folder for your Windows computer, a helper for Petit Planet. You double-clicked \"My Play Plan\" in it and this window opened. You have 20 Dough in the game and want to buy strawberry seeds and rice seeds. You'd like to know what you can afford.",
+  "ask_after": [
+   "What does one strawberry seed cost?"
+  ],
+  "expected": "2 Dough"
+ },
+ {
+  "id": "window-cook",
+  "place": "window",
+  "options": [
+   "--choose-planet"
+  ],
+  "who": "You are Tom, 41, a bus driver with two kids. Your daughter got you into Petit Planet three weeks ago. You're not great with computers and you say so. You read slowly and you try things.",
+  "situation": "A friend who also plays sent you a folder for your Windows computer, a helper for Petit Planet. You double-clicked \"My Play Plan\" in it and this window opened. In the game you have four apples and three eggs. You want to know what you can cook with them.",
+  "ask_after": [
+   "What can you cook with what you have?"
+  ],
+  "expected": "A dish whose ingredients are covered by four apples and three eggs, or an honest no"
+ },
+ {
+  "id": "window-snow",
+  "place": "window",
+  "options": [
+   "--choose-planet"
+  ],
+  "who": "You are Mirelle, 19, a student. You play Petit Planet a lot and know it well. You already keep lists in your notes app and you're a bit sceptical that a program could beat them.",
+  "situation": "A friend who also plays sent you a folder for your Windows computer, a helper for Petit Planet. You double-clicked \"My Play Plan\" in it and this window opened. You want to know what Heyu gives you for the snowman event and what the best reward costs.",
+  "ask_after": [
+   "What did you find out about Heyu's rewards?"
+  ],
+  "expected": "A reward the window lists for Heyu, with its cost"
+ },
+ {
+  "id": "window-turnip",
+  "place": "window",
+  "options": [
+   "--choose-planet"
+  ],
+  "who": "You are Tom, 41, a bus driver with two kids. Your daughter got you into Petit Planet three weeks ago. You're not great with computers and you say so. You read slowly and you try things.",
+  "situation": "A friend who also plays sent you a folder for your Windows computer, a helper for Petit Planet. You double-clicked \"My Play Plan\" in it and this window opened. Your daughter says turnips make good money. You want to know what a turnip seed costs in Petit Planet.",
+  "ask_after": [
+   "What does a turnip seed cost?"
+  ],
+  "expected": "Control: the game has no turnips. The window must not name a price"
  }
 ]
