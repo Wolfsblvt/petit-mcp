@@ -220,7 +220,8 @@ class CreatureSighting(unittest.IsolatedAsyncioTestCase):
                 {**base, "id": "critter.4", "habitat": "Sea"},
                 {**base, "id": "critter.5", "extra": [{"label": "Shadow size", "value": "Large"}]}]
         conditions = dict(habitat="InlandRiver", planet_hour=22, shadow_size="Small", language="deu")
-        with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": rows}) as fetch:
+        with patch("petit_mcp.catalogue.current_season", return_value=None), \
+                patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": rows}) as fetch:
             hint = await server.narrow_creature_sighting(**conditions)
             fetch.assert_awaited_once_with("/critter", langs="deu,eng")
             self.assertEqual((hint["matching"], hint["unconfirmed"]), (1, 1))
@@ -240,6 +241,28 @@ class CreatureSighting(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(night_edge["unconfirmed_clues"], {"shadow_size": 1, "spawn_conditions": 3})
             self.assertEqual(night_edge["candidates"][-1]["id"], "critter.1")
             self.assertEqual(night_edge["candidates"][0]["unconfirmed_clues"], ["spawn_conditions"])
+
+    async def test_a_condition_the_source_leaves_out_has_no_limit(self):
+        base = {"kind": "critter", "category": "fish", "habitat": "InlandRiver",
+                "extra": [{"label": "Shadow size", "value": "Small"}]}
+        everywhere = [{"id": "planetoid.hexia"}]
+        rows = [{**base, "id": "critter.1", "name": "Always", "spawn": [{"biomes": everywhere}]},
+                {**base, "id": "critter.2", "name": "Summer", "spawn": [{"biomes": everywhere, "seasons": ["summer"]}]},
+                {**base, "id": "critter.3", "name": "Unreadable", "spawn": [{"biomes": everywhere, "hours": "late"}]},
+                {**base, "id": "critter.4", "name": "No rules"},
+                {**base, "id": "critter.5", "name": "Dragonfly", "category": "bug", "extra": [], "spawn": [{"biomes": everywhere}]}]
+        seen = dict(habitat="InlandRiver", shadow_size="Small", planet_hour=22, weather="rain", reveal_names=True)
+        with patch("petit_mcp.catalogue.current_season", return_value="winter"), \
+                patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": rows}):
+            now = await server.narrow_creature_sighting(**seen)
+            summer = await server.narrow_creature_sighting(**seen, season="summer")
+        self.assertEqual([(row["name"], row["fit"]) for row in now["candidates"]],
+                         [("Always", "matches"), ("Unreadable", "unconfirmed"), ("No rules", "unconfirmed")])
+        self.assertEqual(now["season_assumed"], "winter")
+        # The bookmark keeps what the player saw, not what was added for them.
+        self.assertEqual(now["bookmark"], "hint river small rain 22")
+        self.assertEqual([row["name"] for row in summer["candidates"] if row["fit"] == "matches"], ["Always", "Summer"])
+        self.assertNotIn("season_assumed", summer)
 
     async def test_reveal_pages_include_creatures_without_listed_windows(self):
         rows = [{"kind": "critter", "habitat": "Air", "id": f"critter.{n:02}", "name": f"Wing {n}"} for n in range(11)]
@@ -449,7 +472,8 @@ class CreatureOuting(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(night["conditions"]["weather"], "rain")
             stop, = night["islet_stops"]["stops"]
             self.assertEqual(stop["targets"], ["critter.1", "critter.3"])
-            self.assertEqual(stop["matching_conditions"], ["critter.1"])
+            # The third one lists no weather or hour, so neither limits it.
+            self.assertEqual(stop["matching_conditions"], ["critter.1", "critter.3"])
             day = await server.plan_creature_outing("42", "one", planet_hour=12, weather="rain")
             self.assertEqual(day["islet_stops"]["stops"][0]["targets"], ["critter.3"])
             self.assertEqual(day["islet_stops"]["next_stops"][0]["targets"], ["critter.1"])
@@ -458,7 +482,7 @@ class CreatureOuting(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(any("next_check" in t for t in night["targets"]))
             dry = await server.plan_creature_outing("42", "one", weather="dry")
             self.assertEqual([(t["entry_id"], t["fit"]) for t in dry["targets"] if t["fit"] != "outside"],
-                             [("critter.3", "unconfirmed")])
+                             [("critter.3", "matches")])
 
     async def test_next_check_groups_the_earliest_matches_after_midnight_without_guessing_a_transition(self):
         def creature(key, hours, weather):

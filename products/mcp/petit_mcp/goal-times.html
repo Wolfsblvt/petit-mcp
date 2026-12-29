@@ -52,6 +52,7 @@
         return;
       }
       sightingResult.replaceChildren(element("p", "Fits your clues · " + page.matching + " / Unconfirmed · " + page.unconfirmed, "label"));
+      if (page.season_assumed) sightingResult.append(element("p", "Season · " + page.season_assumed + ", from the public calendar", "source"));
       function traits(title, counts, label = key => key) {
         const parts = Object.entries(counts ?? {}).map(([key, n]) => label(key) + " (" + n + ")");
         if (parts.length) sightingResult.append(element("p", title + " · " + parts.join(", ")));

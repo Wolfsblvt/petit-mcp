@@ -851,7 +851,8 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         if click != "Give me a hint":
                             args["reveal_names"] = True
                         assert event["params"] == {"name": "narrow_creature_sighting", "arguments": args}
-                        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": rows}):
+                        with patch("petit_mcp.catalogue.current_season", return_value="winter"), \
+                                patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": rows}):
                             data = await narrow_creature_sighting(**args)
                         if wrong:
                             data["report"]["planet_hour"] = 1
@@ -859,6 +860,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
 
                     await sighting("Give me a hint", 1)
                     await hints.get_by_text("Fits your clues · 10 / Unconfirmed · 1").wait_for()
+                    await hints.get_by_text("Season · winter, from the public calendar").wait_for()
                     assert "Fin 0" not in await hints.text_content()
                     await sighting("Show possible names", 2)
                     await hints.get_by_text("Fin 0").wait_for()
@@ -918,7 +920,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         filters = {"habitat": "InlandRiver", "shadow_size": "Small", "planet_hour": 0,
                                    "language": "eng", "offset": 0}
                         assert check["params"] == {"name": "narrow_creature_sighting", "arguments": filters}
-                        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": creatures}):
+                        with patch("petit_mcp.catalogue.current_season", return_value=None), patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": creatures}):
                             data = await narrow_creature_sighting(**filters)
                         await deliver(id=check["id"], result={"structuredContent": data})
                         await container.get_by_text("Fits your clues · 10 / Unconfirmed · 1").wait_for()
@@ -1088,7 +1090,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                         await outing.get_by_role("button", name="Give me a hint").click()
                         await page.wait_for_function("requests.length === 1")
                         request = await page.evaluate("requests.shift()")
-                        with patch("petit_mcp.catalogue.fetch", return_value={"status": "source_unavailable"}):
+                        with patch("petit_mcp.catalogue.current_season", return_value=None), patch("petit_mcp.catalogue.fetch", return_value={"status": "source_unavailable"}):
                             offline = await narrow_creature_sighting(**request["params"]["arguments"])
                         await deliver(id=request["id"], result={"structuredContent": offline})
                         await outing.get_by_text("Couldn’t check the creature directory.", exact=False).wait_for()

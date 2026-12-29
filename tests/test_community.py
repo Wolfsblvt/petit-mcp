@@ -3659,7 +3659,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(next(row["note"] for row in plan["recommendations"] if "entry_id" in row), "Try my pond")
                 pond = {"id": "critter.8", "name": "Pond fish", "kind": "critter", "habitat": "Lowlake",
                         "spawn": [{"hours": [[6, 18]]}]}
-                with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": [pond]}):
+                with patch("petit_mcp.catalogue.current_season", return_value=None), \
+                        patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": [pond]}):
                     hint = await answer(reader, "narrow_creature_sighting", {"habitat": "Lowlake", "planet_hour": 14})
                     self.assertEqual(hint["matching"], 1)
                     self.assertEqual(hint["bookmark"], "hint lowlake 14")

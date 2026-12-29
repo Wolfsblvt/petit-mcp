@@ -686,10 +686,12 @@ class TerminalPlan(unittest.TestCase):
                  "extra": [{"label": "Shadow size", "value": "Small"}]} for n in range(10)]
         rows.append({**river, "id": "critter.10", "name": "Pebble dace"})
         commands = ["hint", "hint river small large", "hint trees 24", "hint river 0 small", "", ""]
-        with patch("builtins.input", side_effect=commands), patch("petit_mcp.catalogue.fetch",
+        with patch("petit_mcp.catalogue.current_season", return_value="winter"), patch(
+                "builtins.input", side_effect=commands), patch("petit_mcp.catalogue.fetch",
                 return_value={"status": "ok", "data": rows}) as fetch:
             output = self.run_plan("--interactive")
             fetch.assert_awaited_once_with("/critter", langs="eng")
+        self.assertIn("Season: winter, from the public calendar", output)
         self.assertIn("Choose a habitat", output)
         self.assertIn("one shadow size", output)
         self.assertIn("hour 0 to 23", output)
@@ -723,7 +725,8 @@ class TerminalPlan(unittest.TestCase):
         before = play.list_goals()
         row = {"kind": "critter", "habitat": "InlandRiver", "id": "critter.1", "name": "Night fin",
                "spawn": [{"hours": [[18, 6]]}], "extra": [{"label": "Shadow size", "value": "Small"}]}
-        with patch("builtins.input", side_effect=["hint saved bridge", "1", "keep", ""]), patch(
+        with patch("petit_mcp.catalogue.current_season", return_value=None), patch(
+                "builtins.input", side_effect=["hint saved bridge", "1", "keep", ""]), patch(
                 "petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": [row]}) as fetch:
             output = self.run_plan("--interactive")
             fetch.assert_awaited_once_with("/critter", langs="eng")
