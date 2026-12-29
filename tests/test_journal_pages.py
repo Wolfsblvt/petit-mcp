@@ -30,6 +30,16 @@ GREEN_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQz0gEAAG
 
 
 class JournalPages(unittest.IsolatedAsyncioTestCase):
+    def test_a_long_old_page_is_called_an_excerpt(self):
+        row = {"entry_id": str(uuid4()), "title": "Rain", "recorded_at": "2026-12-20T10:00:00+00:00"}
+        short = pages.opened_page([{**row, "player_text": "Rain all day"}], "personal", "single_player_journal", None)
+        self.assertNotIn("text_preview", short.structuredContent)
+        self.assertNotIn("only the beginning", short.structuredContent["message"])
+        long = pages.opened_page([{**row, "player_text": "Rain all day. " * 4000}], "personal", "single_player_journal", None)
+        self.assertTrue(long.structuredContent["text_preview"])
+        self.assertTrue(long.structuredContent["player_text"].endswith("…"))
+        self.assertIn("only the beginning", long.structuredContent["message"])
+
     async def test_remove_picture_keeps_the_same_page_links_and_only_the_other_originals(self):
         red = BytesIO()
         Image.new("RGB", (1, 1), "red").save(red, format="PNG")
@@ -607,6 +617,15 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
             async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
                 await client.initialize()
                 receipt = (await client.call_tool("remember_journal_page", page)).structuredContent
+                view = {**key, "expected_saved_at": receipt["recorded_at"]}
+                opened = await client.call_tool("show_journal_page", view)
+                self.assertEqual(opened.structuredContent["status"], "opened")
+                self.assertEqual(opened.structuredContent["player_text"], "First snow")
+                self.assertEqual(opened.structuredContent["pictures"], receipt["pictures"])
+                self.assertEqual(json.loads(opened.content[0].text)["player_text"], "First snow")
+                self.assertNotIn(PNG, opened.model_dump_json())
+                self.assertTrue((await client.call_tool("open_journal_picture",
+                    {**view, "expected_saved_at": "2020-01-01T00:00:00Z"})).isError)
                 request = {**key, "expected_saved_at": receipt["recorded_at"], "expected_storage": receipt["storage"]}
                 wrong = await client.call_tool("keep_journal_page_private", {**request, "planet": None})
                 self.assertEqual(wrong.structuredContent["status"], "not_current")
@@ -623,6 +642,7 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
                     self.assertNotIn(secret, str(replay))
                 self.assertEqual((await client.call_tool("search_journal_pages", key)).structuredContent["pages"], [])
                 self.assertTrue((await client.call_tool("open_journal_picture", key)).isError)
+                self.assertTrue((await client.call_tool("show_journal_page", view)).isError)
                 self.assertEqual((await client.call_tool("undo_journal_save", {**key, "undo_id": receipt["undo_id"],
                     "expected_saved_at": receipt["recorded_at"]})).structuredContent["status"], "not_undoable")
             book = Journal(Path(state) / "companion.sqlite3")
@@ -631,6 +651,34 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
             local, = pages.search(book, planet, "", "all", entry, 1, 0, local_player=True)["pages"]
             self.assertEqual((local["player_text"], local["agent_note"]), ("First snow", "Footprints"))
             self.assertEqual(pages.open_picture(book, planet, entry, local_player=True).to_image_content().data, PNG)
+
+    async def test_chat_private_save_never_enters_recall(self):
+        with TemporaryDirectory() as state:
+            params = StdioServerParameters(command=sys.executable, args=["-m", "petit_mcp.server"],
+                                           env={"PETIT_STATE_DIR": state})
+            key = {"entry_id": str(uuid4())}
+            page = {**key, "title": "Secret sketch", "player_text": "My hidden words", "image_base64": PNG}
+            async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+                await client.initialize()
+                tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+                self.assertNotEqual(tools["keep_journal_page_private"].meta["ui"].get("visibility"), ["app"])
+                self.assertEqual(tools["show_journal_page"].meta, tools["remember_journal_page"].meta)
+                # Looking at a picture must not draw an empty card in the player's chat.
+                self.assertIsNone(tools["open_journal_picture"].meta)
+                for private in (True, True, False):
+                    result = await client.call_tool("remember_journal_page", {**page, "keep_private": private})
+                    self.assertEqual(result.structuredContent["status"], "private")
+                    for secret in (page["title"], page["player_text"], PNG):
+                        self.assertNotIn(secret, result.model_dump_json())
+                self.assertEqual((await client.call_tool("search_journal_pages", key)).structuredContent["pages"], [])
+                for name in ("open_journal_picture", "show_journal_page"):
+                    self.assertTrue((await client.call_tool(name, key)).isError)
+            book = Journal(Path(state) / "companion.sqlite3")
+            entry = UUID(key["entry_id"])
+            local, = pages.search(book, None, "", "all", entry, 1, 0, local_player=True)["pages"]
+            self.assertFalse(local["recall"])
+            self.assertEqual(local["player_text"], page["player_text"])
+            self.assertEqual(pages.open_picture(book, None, entry, local_player=True).to_image_content().data, PNG)
 
     def test_only_a_full_backup_restores_pictures_and_corrections(self):
         with TemporaryDirectory() as state:

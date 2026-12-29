@@ -13,6 +13,7 @@ from typing import Annotated, Literal
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from mcp.server.fastmcp import Image
+from mcp.types import CallToolResult, TextContent
 from PIL import Image as OpenedImage
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, model_validator
 
@@ -197,8 +198,44 @@ def taken_back_receipt(scope: str, entry_id: str, storage: str) -> dict:
 
 def private_receipt(scope: str, entry_id: str, storage: str) -> dict:
     """A save replay must never disclose a page withheld from recall."""
+    owner_access = ("Open your private journal from the workspace Home to read it."
+                    if storage == "hosted_workspace" else
+                    "Use your connected companion's local journal to read it or allow recall again.")
     return {"status": "private", "scope": scope, "entry_id": entry_id,
-            "storage": storage, "recall": False, "undo_id": None}
+            "storage": storage, "recall": False, "undo_id": None,
+            "message": "The page stays in your journal. Future assistant recall is off. "
+                       "This chat can still contain the words and pictures already shared. " + owner_access}
+
+
+def opened_page(rows: list[dict], scope_name: str, storage: str,
+                expected_saved_at: datetime | None, *, write_allowed: bool = True) -> CallToolResult:
+    """Present one recallable page without including any original image bytes."""
+    if not rows or (expected_saved_at is not None
+                    and datetime.fromisoformat(rows[0]["recorded_at"]) != expected_saved_at):
+        raise ValueError("This page is unavailable in this journal.")
+    row = rows[0]
+    fields = ("entry_id", "title", "recorded_at", "happened_at", "player_text", "agent_note",
+              "correction", "page_kind", "image_format", "pictures")
+    receipt = {field: row[field] for field in fields if field in row}
+    receipt.update(status="opened", recall=True, scope=scope_name, storage=storage, write_allowed=write_allowed,
+                   message="If this chat cannot display the card, give the saved title, date and words. "
+                           "If there is a picture, say it is saved and suggest a chat that can display the card.")
+
+    def result() -> CallToolResult:
+        return CallToolResult(content=[TextContent(type="text", text=json.dumps(
+            receipt, ensure_ascii=False, separators=(",", ":")))], structuredContent=receipt)
+
+    answer = result()
+    if len(answer.model_dump_json().encode("utf-8")) <= 44_000:
+        return answer
+    # Older pages have no stored text limit. Keep the receipt and picture controls useful for a long page.
+    for field in ("title", "player_text", "agent_note", "correction"):
+        if receipt.get(field) and len(receipt[field]) > 640:
+            receipt[field] = receipt[field][:640] + "…"
+    receipt["text_preview"] = True
+    receipt["message"] += (" These words are only the beginning of a long page. Say so. "
+                           "The player can read all of it in their journal.")
+    return result()
 
 
 def is_taken_back(db: sqlite3.Connection, key: tuple[str, str]) -> bool:

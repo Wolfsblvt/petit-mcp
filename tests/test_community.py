@@ -1922,6 +1922,15 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             saved = await answer(writer, "remember_journal_page", page)
             other_saved = await answer(other, "remember_journal_page", {**page, "player_text": "My orchard"})
             exact = {**key, "expected_saved_at": saved["recorded_at"], "expected_storage": saved["storage"]}
+            view = {**key, "expected_saved_at": saved["recorded_at"]}
+            old_page = await answer(reader, "show_journal_page", view)
+            self.assertEqual(old_page["status"], "opened")
+            self.assertEqual(old_page["player_text"], page["player_text"])
+            self.assertEqual(old_page["pictures"], saved["pictures"])
+            self.assertNotIn(PNG, json.dumps(old_page))
+            # The card offers "Keep just for me" only on a connection that may do it.
+            self.assertFalse(old_page["write_allowed"])
+            self.assertTrue((await answer(writer, "show_journal_page", view))["write_allowed"])
             self.assertTrue((await self.call(reader, "keep_journal_page_private", exact))["isError"])
             self.assertEqual((await answer(other, "keep_journal_page_private", exact))["status"], "not_current")
             self.assertEqual((await answer(writer, "keep_journal_page_private", {**exact, "planet": None}))["status"], "not_current")
@@ -1935,6 +1944,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(repeated["status"], "private")
                 download.assert_not_called()
             self.assertEqual((await answer(reader, "search_journal_pages", key))["pages"], [])
+            self.assertTrue((await self.call(reader, "show_journal_page", view))["isError"])
             # Withdrawal covers every ordered original, with or without the save time from an earlier receipt.
             for number in (1, 2):
                 for stamp in ({}, {"expected_saved_at": saved["recorded_at"]}):
@@ -1986,11 +1996,32 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     "method": "tools/call", "params": {"name": "keep_journal_page_private", "arguments": {
                         **key, "expected_saved_at": other_saved["recorded_at"], "expected_storage": "hosted_workspace"}}})
                 self.assertEqual(receipt.json()["result"]["structuredContent"]["status"], "owner_recovery_unavailable")
+                denied_key = {**key, "entry_id": str(uuid4())}
+                receipt = await old_client.post("/mcp", headers={"Authorization": "Bearer " + other,
+                    "Accept": "application/json, text/event-stream"}, json={"jsonrpc": "2.0", "id": 2,
+                    "method": "tools/call", "params": {"name": "remember_journal_page", "arguments": {
+                        **page, **denied_key, "keep_private": True}}})
+                self.assertEqual(receipt.json()["result"]["structuredContent"]["status"], "owner_recovery_unavailable")
+                self.assertEqual((await answer(other, "search_journal_pages", denied_key))["pages"], [])
             self.assertEqual((await answer(other, "search_journal_pages", key))["pages"][0]["player_text"], "My orchard")
             cleared = await answer(writer, "clear_workspace_data", {"expected_workspace": exported["workspace_id"],
                 "reviewed_revision": exported["revision"]})
             self.assertEqual(cleared["removed"]["private_journal_pages"], 1)
             self.assertEqual((await answer(writer, "remember_journal_page", page))["status"], "taken_back")
+
+            private_key = {**key, "entry_id": str(uuid4())}
+            new_page = {**page, **private_key, "player_text": "Private from the start"}
+            for private in (True, True, False):
+                result = await answer(writer, "remember_journal_page", {**new_page, "keep_private": private})
+                self.assertEqual(result["status"], "private")
+                self.assertNotIn(new_page["player_text"], json.dumps(result))
+                self.assertNotIn(PNG, json.dumps(result))
+            self.assertEqual((await answer(reader, "search_journal_pages", private_key))["pages"], [])
+            self.assertTrue((await self.call(reader, "show_journal_page", private_key))["isError"])
+            recovery = await self.http.get(route, params={**private_key["planet"], "entry_id": private_key["entry_id"]},
+                                           headers={"Authorization": "Bearer " + owner})
+            self.assertEqual(recovery.status_code, 200)
+            self.assertEqual(recovery.json()["pages"][0]["player_text"], new_page["player_text"])
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_owner_discovery_pages_across_scopes_without_exposing_other_players(self):

@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 from anyio import CancelScope
 from mcp.server.fastmcp import FastMCP, Image
 from mcp.types import CallToolResult, ToolAnnotations
-from pydantic import AwareDatetime, Field
+from pydantic import AwareDatetime, Field, StrictBool
 
 from . import book, pages
 from .attachments import ChatAttachment, read_attachment
@@ -217,7 +217,7 @@ async def is_private(conn, key) -> bool:
     return bool(await result.fetchone())
 
 
-def register(app: FastMCP, journal, player_subject) -> book.Shelf:
+def register(app: FastMCP, journal, player_subject, write_allowed) -> book.Shelf:
     """Bind the same verified issuer and subject as the workspace's other stored observations."""
     def owner(*, write: bool = False) -> tuple[str, str]:
         return journal.settings.issuer, player_subject(write=write)
@@ -226,9 +226,19 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
     shelf = book.Shelf()
     making = book.Making()
 
+    def private_unavailable(planet: PlanetRole | None, entry_id: UUID) -> dict | None:
+        if journal.settings.private_journal_client_id and journal.settings.owner_oauth:
+            return None
+        return {"status": "owner_recovery_unavailable", "scope": pages.scope(planet), "entry_id": str(entry_id),
+                "message": "Nothing changed. This workspace has no separate owner journal access. "
+                           "Keep the page just for yourself in your local journal on your device instead."}
+
     async def save(player: tuple[str, str], entry_id: UUID, title: str, player_text: str, agent_note: str,
                    happened_at: datetime | None, image_base64: str | None, planet: PlanetRole | None,
-                   place: str | None = None, pictures_base64: list[str] | None = None) -> dict:
+                   place: str | None = None, pictures_base64: list[str] | None = None, *,
+                   keep_private: bool = False) -> dict:
+        if keep_private and (unavailable := private_unavailable(planet, entry_id)):
+            return unavailable
         originals = pages.original_pictures(image_base64, pictures_base64, bounded=True)
         image, kind, digest = originals[0] if originals else (None, None, None)
         place = pages.place_name(place)
@@ -238,7 +248,7 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
         fingerprint = pages.fingerprint(title, player_text, agent_note, event, digest, place,
                                         [item[2] for item in originals[1:]])
         key = (*player, pages.scope(planet), str(entry_id))
-        undo_id = str(uuid4())
+        undo_id = None if keep_private else str(uuid4())
         async with journal.connect() as conn:
             await lock_journal(conn, player)
             if await is_taken_back(conn, key):
@@ -247,17 +257,19 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
                 return pages.private_receipt(key[2], key[3], "hosted_workspace")
             created = await conn.execute("""INSERT INTO petit_journal_pages
                 (issuer,player,scope,entry_id,request_hash,recorded_at,happened_at,title,player_text,
-                 agent_note,image,image_format,image_sha256,undo_id,place)
-                VALUES (%s,%s,%s,%s,%s,now(),%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                 agent_note,image,image_format,image_sha256,undo_id,place,recall)
+                VALUES (%s,%s,%s,%s,%s,now(),%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT DO NOTHING""", (*key, fingerprint, happened_at, title, player_text, agent_note, image, kind, digest,
-                                            undo_id, place))
-            result = await conn.execute("""SELECT request_hash,recorded_at,player_text,agent_note,correction FROM petit_journal_pages
+                                            undo_id, place, not keep_private))
+            result = await conn.execute("""SELECT request_hash,recorded_at,player_text,agent_note,correction,recall FROM petit_journal_pages
                 WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s""", key)
             row = await result.fetchone()
-            if not row or row["request_hash"] != fingerprint:
+            if not row or row["request_hash"] != fingerprint or row["recall"] == keep_private:
                 raise ValueError("This page ID could not be reused. Check the existing page before retrying.")
             if created.rowcount:
                 await insert_extra_pictures(conn, key, originals[1:])
+        if keep_private:
+            return pages.private_receipt(key[2], key[3], "hosted_workspace")
         return {"status": "saved" if created.rowcount else "already_saved", "scope": pages.scope(planet),
                 "entry_id": str(entry_id), "recorded_at": row["recorded_at"].astimezone(UTC).isoformat(), "happened_at": event,
                 "image_saved": image is not None, "image_sha256": digest,
@@ -274,17 +286,19 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
     async def remember_journal_page(entry_id: UUID, title: str = "", player_text: str = "", agent_note: str = "",
                                     happened_at: AwareDatetime | None = None, image_base64: str | None = None,
                                     planet: pages.PagePlanet = None, pictures_base64: list[str] | None = None,
-                                    place: pages.Place | None = None) -> dict[str, Any]:
-        """Only on request, save this to the hosted workspace, visible to its authorized readers.
+                                    place: pages.Place | None = None, keep_private: StrictBool = False) -> dict[str, Any]:
+        """Only on request, save this to the hosted workspace.
         Tell the player that the page was saved on the workspace server.
         Use a fresh UUID per page, reuse for retries. Separate exact player words from your notes.
         A taken_back result honors Undo. A private result honors withdrawn recall; never bypass it by resaving.
         Use a fresh UUID only on a new explicit keep request.
         Supply one original with image_base64 or originals in order with pictures_base64 (20 MiB combined).
         Supply only actual PNG or JPEG bytes. Use remember_journal_attachment for a ChatGPT file.
-        Use place only for the corner of the planet the player names or the outing they kept a memory of."""
+        Use place for their named corner. For "just for me" or "not even you," pass keep_private=true on the first save.
+        If owner recovery is unavailable, explain before saving anything and suggest the local journal on their device.
+        Never retry as a recallable save. A private page stays in their journal; this chat keeps earlier words and pictures."""
         return await save(owner(write=True), entry_id, title, player_text, agent_note, happened_at, image_base64, planet,
-                          place, pictures_base64)
+                          place, pictures_base64, keep_private=keep_private)
 
     @app.tool(meta={**pages.KEPT_PAGE_META, "openai/fileParams": ["picture"]},
               annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=True))
@@ -292,13 +306,18 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
                                           player_text: str = "", agent_note: str = "",
                                           happened_at: AwareDatetime | None = None,
                                           planet: pages.PagePlanet = None,
-                                          place: pages.Place | None = None) -> dict[str, Any]:
+                                          place: pages.Place | None = None,
+                                          keep_private: StrictBool = False) -> dict[str, Any]:
         """When asked to save an attached picture to this hosted workspace, keep the original and both voices.
         Tell the player that the picture was saved on the workspace server.
         Authorized workspace readers can open recallable pages. Reuse the page UUID on retry.
         A taken_back result honors Undo; a private result honors withdrawn recall.
-        Use a fresh UUID only on a new explicit keep request. Never substitute a caption."""
+        Use a fresh UUID only on a new explicit keep request. Never substitute a caption.
+        For "just for me," pass keep_private=true. If owner recovery is unavailable, explain before saving
+        and suggest the local journal on their device. Never retry as a recallable save. This chat keeps earlier copies."""
         player = owner(write=True)
+        if keep_private and (unavailable := private_unavailable(planet, entry_id)):
+            return unavailable
         key = (*player, pages.scope(planet), str(entry_id))
         async with journal.connect() as conn:
             await lock_journal(conn, player)
@@ -307,7 +326,8 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
             if await is_private(conn, key):
                 return pages.private_receipt(key[2], key[3], "hosted_workspace")
         encoded = await asyncio.to_thread(read_attachment, picture)
-        return await save(player, entry_id, title, player_text, agent_note, happened_at, encoded, planet, place)
+        return await save(player, entry_id, title, player_text, agent_note, happened_at, encoded, planet, place,
+                          keep_private=keep_private)
 
     @app.tool(annotations=read)
     async def search_journal_pages(query: str = "", voice: pages.Voice = "all", entry_id: UUID | None = None,
@@ -319,7 +339,7 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
         Use since (inclusive) and before (exclusive) with time zones for the event time, falling back to save time.
         Set pictures_only for screenshots. Set oldest_first to find when something was first written down.
         matching_pages counts every match. All query terms must appear in the selected voices or page title, in any order.
-        Search reads page text. Use open_journal_picture to see text inside a screenshot.
+        Search reads page text. Use show_journal_page to show the player one page with its picture.
         Use all voices for current advice. Read player corrections first. Open pictures separately."""
         player = owner()
         async with journal.connect() as conn:
@@ -331,11 +351,25 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
             answer |= pages.other_journals(rows, planet, query, voice, **filters)
         return answer
 
+    @app.tool(meta=pages.KEPT_PAGE_META, annotations=read, structured_output=False)
+    async def show_journal_page(entry_id: UUID, planet: PlanetRole | None = None,
+                                expected_saved_at: AwareDatetime | None = None) -> CallToolResult:
+        """Show the player one saved page with its picture in chat. Find it with search_journal_pages first.
+        Use its planet and recorded_at as expected_saved_at. Without a card give the saved words and date, and say
+        that a chat with cards can show the picture."""
+        player = owner()
+        scope_name = pages.scope(planet)
+        async with journal.connect() as conn:
+            rows = await records(conn, player, scope_name, entry_id)
+        return pages.opened_page(rows, scope_name, "hosted_workspace", expected_saved_at,
+                                 write_allowed=write_allowed())
+
     @app.tool(annotations=read, structured_output=False)
     async def open_journal_picture(entry_id: UUID, planet: PlanetRole | None = None,
                                    expected_saved_at: AwareDatetime | None = None,
                                    picture_number: Annotated[int, Field(ge=1)] = 1) -> Image:
-        """Open an original picture for a visual question. Use the same planet and a picture_number from the page."""
+        """Open an original picture to look at yourself. Use show_journal_page to show it to the player.
+        Use the same planet and a picture_number from the page."""
         key = (*owner(), pages.scope(planet), str(entry_id), expected_saved_at, expected_saved_at)
         # Every original follows its page's current recall choice and save time.
         page = """petit_journal_pages AS page WHERE page.issuer=%s AND page.player=%s AND page.scope=%s
@@ -352,16 +386,19 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
             row = await result.fetchone()
         return pages.verified_picture(row)
 
-    @app.tool(meta=pages.APP_ACTION_META,
+    @app.tool(meta=pages.KEPT_PAGE_META,
               annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
     async def keep_journal_page_private(entry_id: UUID, expected_saved_at: AwareDatetime,
                                         expected_storage: Literal["hosted_workspace"],
                                         planet: PlanetRole | None = None) -> dict[str, Any]:
-        """On explicit request, withdraw a saved page from assistant recall. The hosted copy remains.
-        This does not erase previously disclosed conversations or copies."""
+        """On explicit request to hide an existing page from yourself, find the exact page with search_journal_pages.
+        Pass its planet, recorded_at as expected_saved_at and expected_storage=hosted_workspace.
+        Confirm only on status private. The page stays in their journal,
+        this chat retains earlier words and pictures, and owner journal access stays separate from the assistant.
+        If owner recovery is unavailable, explain nothing changed and suggest their local journal instead."""
         key = (*owner(write=True), pages.scope(planet), str(entry_id))
-        if not journal.settings.private_journal_client_id or not journal.settings.owner_oauth:
-            return {"status": "owner_recovery_unavailable", "scope": key[2], "entry_id": key[3]}
+        if unavailable := private_unavailable(planet, entry_id):
+            return unavailable
         async with journal.connect() as conn:
             await lock_journal(conn, key[:2])
             result = await conn.execute("""UPDATE petit_journal_pages SET recall=false,undo_id=NULL
