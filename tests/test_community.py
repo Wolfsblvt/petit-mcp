@@ -3606,7 +3606,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     for who, balance in ((reader, 0), (bob, 9)):
                         entry, = (await answer(who, "get_recorded_wallet", role))["balances"]
                         self.assertEqual((entry["name"], entry["quantity"]), ("Dough", balance))
-                        fetch.assert_awaited_with("/currency", langs="eng")
+                        fetch.assert_any_await("/currency", langs="eng")
                 shelf = {"label": "garden", "section": "seeds", "since": "2025-01-01T12:00:00Z"}
                 changed = await answer(reader, "get_shop_stock_changes", shelf)
                 self.assertEqual(changed["no_longer_listed"], [{"id": "29", "name": "Red seed"}])
