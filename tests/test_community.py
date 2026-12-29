@@ -69,6 +69,64 @@ class WatchEvidence(unittest.TestCase):
 
 
 class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_hosted_picture_edit_is_exact_and_withdraws_only_the_editing_players_waiting_files(self):
+        await CommunityJournal(self.settings).prepare()
+        player = str(uuid4())
+        writer = self.token(player, f"{READ} {WRITE}")
+        reader = self.token(player, READ)
+        other = self.token(str(uuid4()), f"{READ} {WRITE}")
+        key = {"entry_id": str(uuid4()), "planet": {"uid": "42", "server": "fixture"}}
+        page = {**key, "title": "River", "player_text": "My words", "agent_note": "Another voice",
+                "place": "Bench", "image_base64": PAGE_PNG}
+        file = {"file_id": "fixture-picture", "download_url": "https://files.oaiusercontent.com/fixture",
+                "mime_type": "image/png"}
+
+        async def answer(token, name, args):
+            result = await self.call(token, name, args)
+            self.assertFalse(result["isError"], result["content"])
+            return result["structuredContent"]
+
+        async with self.running():
+            saved = await answer(writer, "remember_journal_page", page)
+            await answer(other, "remember_journal_page", page)
+            selection = {"picture_number": 1, "picture_sha256": saved["pictures"][0]["sha256"]}
+            preview = {**key, "picture_edit": selection, "replacement_picture": file}
+            before, = (await answer(reader, "search_journal_pages", key))["pages"]
+            self.assertTrue((await self.call(reader, "correct_journal_page", preview))["isError"])
+            with patch("petit_mcp.pages.read_attachment", return_value=GREEN_PAGE_PNG):
+                review = await answer(writer, "correct_journal_page", preview)
+                self.assertEqual((review["status"], review["action"]), ("review_required", "Replace picture"))
+                confirmed = {**preview, "picture_edit": {**selection, "confirmed": True,
+                             "reviewed_revision": review["reviewed_revision"]}}
+                self.assertEqual((await answer(other, "correct_journal_page", confirmed))["status"], "not_current")
+            self.assertEqual((await answer(reader, "search_journal_pages", key))["pages"], [before])
+
+            postcard = {"picture_pages": [key["entry_id"]], "planet": key["planet"]}
+            waiting = await self.call(writer, "make_journal_postcard", postcard)
+            other_waiting = await self.call(other, "make_journal_postcard", postcard)
+            book_id = waiting["_meta"]["book_id"]
+            link = await answer(writer, "get_journal_book_link", {"book_id": book_id})
+            path = httpx.URL(link["url"]).raw_path.decode()
+            with patch("petit_mcp.pages.read_attachment", return_value=PAGE_PNG):
+                self.assertTrue((await self.call(writer, "correct_journal_page", confirmed))["isError"])
+            self.assertEqual((await self.http.head(path)).status_code, 200)
+
+            with patch("petit_mcp.pages.read_attachment", return_value=GREEN_PAGE_PNG):
+                results = await asyncio.gather(*(answer(writer, "correct_journal_page", confirmed) for _ in range(2)))
+            self.assertCountEqual([item["status"] for item in results], ["replaced", "not_current"])
+            after, = (await answer(reader, "search_journal_pages", key))["pages"]
+            self.assertEqual(after["pictures"], [review["replacement"]])
+            self.assertEqual({field: after[field] for field in ("entry_id", "title", "recorded_at", "place",
+                                                               "player_text", "agent_note")},
+                             {field: before[field] for field in ("entry_id", "title", "recorded_at", "place",
+                                                                "player_text", "agent_note")})
+            self.assertEqual((await self.http.get(path)).status_code, 404)
+            self.assertTrue((await self.call(writer, "get_journal_book_file", {"book_id": book_id}))["isError"])
+            await answer(other, "get_journal_book_file", {"book_id": other_waiting["_meta"]["book_id"]})
+            opened = await self.call(reader, "open_journal_picture", key)
+            self.assertEqual(opened["content"][0]["data"], GREEN_PAGE_PNG)
+
     async def test_read_only_planet_preview_shows_counts_and_requires_reconnection(self):
         player = str(uuid4())
         reader = self.token(player, READ)
