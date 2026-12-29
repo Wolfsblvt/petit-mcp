@@ -1442,7 +1442,8 @@ private struct ApplePlanetChat: View {
 
         let opened: LocalPlanetSession
         if guidesOnly {
-            opened = try await LocalPlanetSession.openGuides(displayAdviceCards: true)
+            opened = try await LocalPlanetSession.openGuides(displayAdviceCards: true,
+                catchServer: { GameServerChoice.saved(for: .personal) })
         } else {
             let shop = sample ? try HomeShopReading.bundledSample() : nil
             let marketRefresh = ForegroundMarket.refreshAction(sample: sample)
@@ -1455,7 +1456,8 @@ private struct ApplePlanetChat: View {
                                                        marketRefresh: marketRefresh,
                                                        cardRefresh: cardRefresh,
                                                        checkInRefresh: PlanetCardBrowser.checkInAction(in: scope, sample: sample),
-                                                       displayAdviceCards: true)
+                                                       displayAdviceCards: true,
+                                                       catchServer: { [scope, sample] in sample ? nil : GameServerChoice.saved(for: scope) })
         }
         let discovered: LocalPlanetSession.Catalogue
         do {

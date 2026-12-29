@@ -166,6 +166,26 @@ final class CatchAndGiveTests: XCTestCase {
         XCTAssertEqual(away(), [])
     }
 
+    func testNowDoesNotAssumeSeasonOrTreatAnUnlistedHourAsConfirmed() async throws {
+        let reader = reader()
+        let date = try XCTUnwrap(PlanetReading.instant("2026-12-27T21:15:00Z"))
+        let role = PlanetReading.Role(uid: "7", server: "os_euro")
+        let report = try await CatchAndGiveLookup.catchReport(
+            ["planet_hour": .string("now"), "habitat": .string("sea")],
+            plan: nil, hasPlanet: true, reader: reader, sample: false, role: role, at: date)
+        XCTAssertTrue(report.text.contains("22:15 on the Europe server"), report.text)
+        XCTAssertTrue(report.text.contains("Your season is unknown."), report.text)
+        XCTAssertTrue(report.text.contains("Your weather is unknown."), report.text)
+        let table = try JSONDecoder().decode([CatalogueValue].self, from: Data(#"""
+            [{"kind":"critter","id":"critter.1","category":"fish","name":{"eng":"Open-time fish"},
+              "spawn":[{"biomes":[{"id":"planetoid.hexia"}]}]}]
+            """#.utf8))
+        var question = CatchGuide.Question(region: .hexia, hour: 22)
+        question.clock = .init(.europe, at: date)
+        let answer = CatchGuide.answer(question, table: table, plan: nil, skipOnesIHave: false, limit: 20, offset: 0, notice: nil)
+        XCTAssertEqual(answer.rows.first?.fit, .open)
+    }
+
     private let role = PlanetReading.Role(uid: "77", server: "fixture")
 
     override func setUp() {

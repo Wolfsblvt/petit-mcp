@@ -90,6 +90,7 @@ public enum CatchGuide {
         public var hour: Int?
         /// The game clock behind “now”. Without an asked hour it marks what isn't out and leaves the list whole.
         public var clock: BeforeResetGuide.Clock?
+        public var asksForNow: Bool { clock != nil && hour != nil }
         public var weather: CreatureGuide.Weather?
         public var language = "eng"
         public var bestPaidFirst = false
@@ -110,6 +111,7 @@ public enum CatchGuide {
 
         /// Use the same published day for catch lists and earnings. Future rotations cannot fill a calendar gap.
         public func resolvingSeason(using reader: CatalogueReader, sample: Bool = false) async -> Question {
+            guard !asksForNow else { return self }
             var resolved = self
             if wholeYear {
                 resolved.seasonNotice = "Whole year"
@@ -284,6 +286,7 @@ public enum CatchGuide {
             var lines = [copy.core("What can I catch · %@", labels.isEmpty ? copy.core("Any creature") : labels.joined(separator: " · "))]
             lines += basis + otherPlaces
             if let seasonNotice = question.seasonNotice(copy: copy) { lines.append(seasonNotice) }
+            lines += currentConditionNotes(copy: copy)
             var counts = [copy.core("Matching %@", matching)]
             counts += Kind.allCases.compactMap { kind in byKind[kind].map { "\(copy.usesLocalizedProse ? kind.label(copy: copy) : kind.rawValue) \($0)" } }
             counts += [Fit.listed, .open, .unconfirmed].compactMap { fit in byFit[fit].map { "\(fit.label(copy: copy)) \($0)" } }
@@ -322,6 +325,14 @@ public enum CatchGuide {
             }
             lines.append("Miracle Parade · " + CreatureGuide.creatureSource.absoluteString)
             return lines.joined(separator: "\n")
+        }
+
+        func currentConditionNotes(copy: AdviceLanguage) -> [String] {
+            guard question.asksForNow else { return [] }
+            return [
+                question.season == nil ? copy.core("Your season is unknown.") : nil,
+                question.weather == nil ? copy.core("Your weather is unknown.") : nil
+            ].compactMap { $0 }
         }
 
         static func coverage(withMarks: Bool) -> String {
@@ -884,6 +895,8 @@ public enum CatchGuide {
         if checks.contains(where: { $0.1 == .no }) { return nil }
         let unclear = checks.filter { $0.1 == .unclear }.map(\.0)
         if !unclear.isEmpty { return (.unconfirmed, unclear) }
+        // A listed match for the region or weather alone does not establish a match for now.
+        if question.asksForNow, rule["hours"] == nil { return (.open, []) }
         return (checks.contains { $0.1 == .yes } ? .listed : .open, [])
     }
 
