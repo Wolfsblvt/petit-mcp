@@ -1587,11 +1587,12 @@ final class JournalNavigationTests: XCTestCase {
             app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
             let berry = german ? "Erdbeere" : "Strawberry"
             let fish = german ? "Regenbogenforelle" : "Rainbow Trout"
+            let dish = german ? "Pilzsuppe" : "Mushroom Soup"
             let missing = german ? "Speiserübe" : "Turnip"
             app.launchEnvironment["JOURNAL_TEST_GUIDE_TABLES"] = """
-                {"search-index":[{"id":"crop.120110","name":"\(berry)"},{"id":"critter.41003","name":"\(fish)"}],
+                {"search-index":[{"id":"crop.120110","name":"\(berry)"},{"id":"critter.41003","name":"\(fish)"},{"id":"recipe.18","name":"\(dish)"}],
                  "crop":[{"id":"crop.120110","sellPrice":{"value":24}}],
-                 "critter":[{"id":"critter.41003","sell_price":38}]}
+                 "critter":[{"id":"critter.41003","sell_price":38}],"recipe":[{"id":"recipe.18"}]}
                 """
             app.launch()
 
@@ -1625,7 +1626,13 @@ final class JournalNavigationTests: XCTestCase {
             photographGuidePage("Normal price · \(language) · \(fish)")
 
             field.tap()
-            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: fish.count) + missing + "\n")
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: fish.count) + dish + "\n")
+            XCTAssertTrue(app.staticTexts["normal-sell-dish"].waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertFalse(amount.exists, app.debugDescription)
+            photographGuidePage("Normal price · \(language) · \(dish)")
+
+            field.tap()
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: dish.count) + missing + "\n")
             let notFound = app.staticTexts[german ? "Gegenstand nicht gefunden" : "Item not found"]
             XCTAssertTrue(notFound.waitForExistence(timeout: 10), app.debugDescription)
             XCTAssertFalse(amount.exists, app.debugDescription)
