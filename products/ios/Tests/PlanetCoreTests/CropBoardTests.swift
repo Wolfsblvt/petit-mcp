@@ -506,7 +506,7 @@ final class CropBoardTests: XCTestCase {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-shop", withExtension: "json", subdirectory: "Fixtures"))
         let shop = try HomeShopJournal.latestDisplay(in: Data(contentsOf: url))
         let date = try XCTUnwrap(shop.board?.observedAt)
-        let stacks = [HarvestStack(crop: "wheat", quantity: 2), HarvestStack(crop: "sample-turnip", quantity: 8)]
+        let stacks = [HarvestStack(crop: "wheat", quantity: 2), HarvestStack(crop: "sample-potato", quantity: 8)]
         let advice = shop.harvestAdvice(stacks, at: date)
         XCTAssertEqual(advice.visitCode, "Sample Hill")
         let sale = try XCTUnwrap(advice.harvest)
@@ -541,7 +541,7 @@ final class CropBoardTests: XCTestCase {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-shop", withExtension: "json", subdirectory: "Fixtures"))
         let shop = try HomeShopJournal.latestDisplay(in: Data(contentsOf: url))
         let date = try XCTUnwrap(shop.board?.observedAt)
-        let stacks = [HarvestStack(crop: "Turnip", quantity: 8), HarvestStack(crop: "Wheat", quantity: 2)]
+        let stacks = [HarvestStack(crop: "Potato", quantity: 8), HarvestStack(crop: "Wheat", quantity: 2)]
         let home = shop.harvestAdvice(stacks, at: date, targetDough: 17)
         XCTAssertNil(home.visitCode)
         XCTAssertNil(home.harvest?.homeAlternative)
@@ -555,17 +555,17 @@ final class CropBoardTests: XCTestCase {
         XCTAssertEqual(other.buyer, "Sample Hill")
         XCTAssertEqual(other.summary, "Try Sample Hill instead · 3 units")
         XCTAssertTrue(other.details.contains("2 × Wheat [sample-wheat] · home at 17 each · 34 Dough"), other.details)
-        XCTAssertTrue(other.details.contains("1 × Turnip [sample-turnip] · Sample Hill at 12 each · 12 Dough"), other.details)
+        XCTAssertTrue(other.details.contains("1 × Potato [sample-potato] · Sample Hill at 12 each · 12 Dough"), other.details)
         XCTAssertTrue(other.details.contains("From this sale · 46 Dough"), other.details)
         let journal = PlayGoalJournal()
         let planet = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "a"))
         _ = try await journal.recordCrop(itemID: "sample-wheat", name: "Wheat", quantity: 6, in: planet, now: date)
-        let bag = try await journal.recordCrop(itemID: "sample-turnip", name: "Turnip", quantity: 8, in: planet, now: date)
+        let bag = try await journal.recordCrop(itemID: "sample-potato", name: "Potato", quantity: 8, in: planet, now: date)
         let packed = bag.bagSaleAdvice(using: shop, keep: ["sample-wheat": 4], at: date, targetDough: 40)
         XCTAssertEqual(packed.visitCode, "Sample Garden")
         XCTAssertEqual(packed.backupVisitCode, "Sample Hill")
         XCTAssertTrue(packed.text.contains(other.details), packed.text)
-        let justWheat = bag.bagSaleAdvice(using: shop, keep: ["sample-wheat": 4, "sample-turnip": 8],
+        let justWheat = bag.bagSaleAdvice(using: shop, keep: ["sample-wheat": 4, "sample-potato": 8],
                                           at: date, targetDough: 40)
         XCTAssertEqual(justWheat.backupVisitCode, "Sample Brook")
         XCTAssertTrue(justWheat.text.contains("4 Dough short on confirmed bids"), justWheat.text)
@@ -575,8 +575,8 @@ final class CropBoardTests: XCTestCase {
         let atHome = try XCTUnwrap(moreWheat.harvest?.homeAlternative)
         XCTAssertEqual(atHome.summary, "Stay home · 3 units instead of 2")
         XCTAssertTrue(atHome.details.contains("3 × Wheat [sample-wheat] · home at 17 each · 51 Dough"), atHome.details)
-        let turnips = shop.harvestAdvice([.init(crop: "Turnip", quantity: 8)], at: date, targetDough: 40)
-        XCTAssertTrue(turnips.text.contains("No confirmed positive home bids"), turnips.text)
+        let potatoes = shop.harvestAdvice([.init(crop: "Potato", quantity: 8)], at: date, targetDough: 40)
+        XCTAssertTrue(potatoes.text.contains("No confirmed positive home bids"), potatoes.text)
         let hill = shop.harvestAdvice(stacks, at: date, targetDough: 50)
         XCTAssertEqual(hill.visitCode, "Sample Hill")
         XCTAssertEqual(hill.harvest?.backupBuyer?.buyer, "Sample Garden")
@@ -587,7 +587,7 @@ final class CropBoardTests: XCTestCase {
         let fallback = try XCTUnwrap(hill.harvest?.homeAlternative)
         XCTAssertEqual(fallback.summary, "Stay home · 16 Dough short on confirmed bids")
         XCTAssertTrue(fallback.details.contains("Home proceeds · 34 Dough"), fallback.details)
-        XCTAssertTrue(fallback.details.contains("Check missing home bids for Turnip [sample-turnip]"), fallback.details)
+        XCTAssertTrue(fallback.details.contains("Check missing home bids for Potato [sample-potato]"), fallback.details)
         XCTAssertTrue(shop.harvestReport(stacks, at: date, targetDough: 150).contains("still short by 20"))
         let huge = shop.harvestAdvice([.init(crop: "Wheat", quantity: .max)], at: date, targetDough: 1)
         XCTAssertEqual(huge.harvest?.total, "Total: 17 Dough")
