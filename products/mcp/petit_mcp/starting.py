@@ -7,12 +7,13 @@ always say that today's shop or a buyer may pay differently.
 """
 
 import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
-from . import bag_names, catalogue, market_weeks
+from . import bag_names, catalogue, ingredient_groups, market_weeks
 from .galaxy import Galaxy
 from .before_reset import REGIONS
 from .collection import Name
@@ -20,8 +21,6 @@ from .ingredients import PlanetRole, PlanetUid
 from .planning import known_planets
 
 TOLD = "told by the player"
-# No listed dish has more than four ingredient slots.
-ENOUGH_FOR_ONE_DISH = 4
 SAID = "said in this chat"
 GameServer = Literal["america", "europe", "asia", "tw_hk_mo"]
 NO_PLANET_YET = ("No planet is known yet. Answer from what the player tells you; nothing needs connecting first. "
@@ -126,23 +125,59 @@ def _singular(name: str) -> str | None:
 
 
 async def said_counts(readings: bag_names.Readings | bag_names.SaidCounts, language: str) -> dict:
+    """Resolve chat counts for callers that need exact stacks, such as selling or gifting."""
+    resolved, _ = await _spoken_counts(readings, language)
+    return resolved
+
+
+async def _spoken_counts(readings: bag_names.Readings | bag_names.SaidCounts,
+                         language: str, *, cooking: bool = False) -> tuple[dict, tuple[ingredient_groups.SpokenAmount, ...]]:
     """Resolve the names a player says in chat against the public index. Nothing is saved or sent as player text."""
     reference = await catalogue.match_names([reading.name for reading in readings], language, inventory_only=True, close=5)
     if reference["status"] != "ok":
-        return reference
+        return reference, ()
     matched = dict(reference["matched"])
-    retry = {row["name"]: singular for row in reference["unresolved"]
-             if language == "eng" and row["reason"] == "no_exact_match" and (singular := _singular(row["name"]))}
+    unknown = {row["name"] for row in reference["unresolved"] if row["reason"] == "no_exact_match"}
+    retry = {}
+    for row in reference["unresolved"]:
+        if row["reason"] != "no_exact_match":
+            continue
+        name = row["name"]
+        forms = [name] if cooking else []
+        if (language == "eng" or cooking) and (singular := _singular(name)):
+            forms.append(singular)
+        if cooking and language == "deu":
+            forms.extend(name[:-len(suffix)] for suffix in ("n", "en", "e") if name.casefold().endswith(suffix))
+        if forms:
+            retry[name] = forms
     if retry:
-        second = await catalogue.match_names(list(dict.fromkeys(retry.values())), language, inventory_only=True)
-        for name, singular in retry.items():
-            if singular in second.get("matched", {}):
-                matched[name] = second["matched"][singular]
-    unresolved = [row for row in reference["unresolved"] if row["name"] not in matched]
+        forms = list(dict.fromkeys(form for values in retry.values() for form in values))
+        for lang in dict.fromkeys((language, "eng")):
+            second = await catalogue.match_names(forms, lang, inventory_only=True)
+            for name, variants in retry.items():
+                options = {item["id"]: item for form in variants if (item := second.get("matched", {}).get(form))}
+                if name not in matched and len(options) == 1:
+                    matched[name] = next(iter(options.values()))
+    unknown -= matched.keys()
+    pantry = await ingredient_groups.read_pantry(language) if cooking and unknown else None
+    by_kind: dict[str | None, list[ingredient_groups.SpokenAmount]] = {}
+    recognized = set()
     by_item: dict[str, set[int | None]] = {}
     for reading in readings:
         if reading.name in matched:
             by_item.setdefault(matched[reading.name]["id"], set()).add(reading.quantity)
+        elif reading.name in unknown and pantry and (group := pantry.spoken_group(reading.name, reading.quantity)):
+            by_kind.setdefault(group.kind, []).append(group)
+            recognized.add(reading.name)
+    unresolved = [row for row in reference["unresolved"] if row["name"] not in matched and row["name"] not in recognized]
+    groups = []
+    for kind, mentions in by_kind.items():
+        amounts = {stock.quantity for stock in mentions if stock.quantity is not None}
+        if len(amounts) > 1:
+            unresolved.append({"name": mentions[0].name, "group": kind,
+                               "reason": "conflicting_quantities", "quantities": sorted(amounts)})
+        else:
+            groups.append(replace(mentions[0], quantity=next(iter(amounts), None)))
     counts, named = {}, []
     for item_id, quantities in by_item.items():
         quantities.discard(None)
@@ -152,8 +187,8 @@ async def said_counts(readings: bag_names.Readings | bag_names.SaidCounts, langu
             counts[item_id] = quantities.pop()
         else:
             unresolved.append({"item_id": item_id, "reason": "conflicting_quantities", "quantities": sorted(quantities)})
-    return {"status": "ok", "source": reference.get("source"), "counts": counts, "matched": matched, "unresolved": unresolved,
-            **({"named": named} if named else {})}
+    return ({"status": "ok", "source": reference.get("source"), "counts": counts, "matched": matched, "unresolved": unresolved,
+             **({"named": named} if named else {})}, tuple(groups))
 
 
 def check_only(only: bool, readings) -> None:
@@ -172,22 +207,42 @@ def said_records(counts: dict[str, int], records: list[dict] | None = None, at: 
 async def dishes_from_said_counts(readings: bag_names.SaidCounts, states: dict, records: list[dict] | None,
                                   uid: str | None, server: str | None, language: str, page, only: bool = False) -> dict:
     """Compare dishes with counts the player just said, plus any saved counts for a chosen planet."""
-    resolved = await said_counts(readings, language)
+    resolved, groups = await _spoken_counts(readings, language, cooking=True)
     if resolved.get("status") != "ok":
         return {**resolved, "said_counts": "unresolved",
                 "action": "The public catalogue is unavailable. Try again shortly, or name a dish to check by hand."}
-    named = resolved.get("named", [])
+    named = set(resolved.get("named", []))
+    counts = resolved["counts"]
+    closed_bag = only or not records
+    group_members = set().union(*(group.members for group in groups))
+    fresh_members = set().union(*(group.members for group in groups if group.quantity is not None))
     if only:
-        records = [row for row in records or [] if row["item_id"] in named]
-    assumed = [key for key in named if key not in {row["item_id"] for row in records or []}]
-    counts = {**resolved["counts"], **dict.fromkeys(assumed, ENOUGH_FOR_ONE_DISH)}
-    result = await page(states, said_records(counts, records), uid, server, {*counts, *named})
+        records = [row for row in records or [] if row["item_id"] in named | group_members]
+    records = [row for row in records or [] if row["item_id"] not in fresh_members]
+    known = {row["item_id"]: row["quantity"] for row in records} | counts
+    names = {item["id"]: name for name, item in resolved["matched"].items()}
+    spoken = [ingredient_groups.SpokenAmount(names[key], frozenset({key}), None)
+              for key in sorted(named - known.keys() - fresh_members)]
+    # Exact stacks and narrower reports may already be included in a broader total.
+    accounted = [(frozenset({key}), count) for key, count in known.items() if key in named | counts.keys()]
+    for group in sorted(groups, key=lambda group: len(group.members)):
+        quantity = group.quantity
+        if quantity is not None:
+            quantity = max(0, quantity - sum(count for members, count in accounted if group.members & members))
+            accounted.append((group.members, quantity))
+        spoken.append(replace(group, members=group.members - known.keys(), quantity=quantity))
+    result = await page(states, said_records(counts, records), uid, server, {*counts, *named, *group_members},
+                        spoken=tuple(spoken), closed_bag=closed_bag)
     said = {"source": SAID, "saved": False, "counts": counts, "matched": resolved["matched"]}
-    if assumed:
-        said["assumed_amounts"] = {"items": assumed, "quantity": ENOUGH_FOR_ONE_DISH, "why": "No amount was given. Say so and ask."}
+    if groups:
+        said["groups"] = [{"name": group.name, "kind": group.kind, "quantity": group.quantity} for group in groups]
+    if unknown_amounts := [stock.name for stock in spoken if stock.quantity is None]:
+        said["unknown_amounts"] = unknown_amounts
     if resolved["unresolved"]:
         said["unresolved"] = resolved["unresolved"]
         said["action"] = "Ask which item each unresolved name means, or use its exact in-game name."
+    if result["status"] == "needs_bag_counts":
+        result["action"] = said.get("action", "Name an ingredient you have. You can leave its amount open.")
     if uid is None:
         result.pop("role", None)
     return {**result, "said_counts": said,

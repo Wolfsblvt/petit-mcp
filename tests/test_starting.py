@@ -11,7 +11,7 @@ import httpx
 from mcp.server.fastmcp.exceptions import ToolError
 from pydantic import ValidationError
 
-from petit_mcp import catalogue, server, spare, starting
+from petit_mcp import catalogue, community, server, spare, starting
 from petit_mcp.ingredients import PlanetRole
 from petit_mcp.journal import Journal
 from petit_mcp.server import private_dir
@@ -35,25 +35,29 @@ ITEMS = {row["id"]: row for row in (WHEAT, POTATO, MILK, PORRIDGE, STEW)}
 class StartByTalking(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.requests = []
+        self.cards = {"sample-porridge": CARD}
         state = TemporaryDirectory()
         self.addCleanup(state.cleanup)
-        client = httpx.AsyncClient
+        client = self.http_client = httpx.AsyncClient
 
         def respond(request):
             path = request.url.path.removeprefix("/v1")
             self.requests.append(str(request.url))
             if path == "/search-index":
-                return httpx.Response(200, json=[{key: row[key] for key in ("id", "kind", "name", "slug")}
+                language = request.url.params.get("lang", "eng")
+                return httpx.Response(200, json=[{"id": row["id"], "kind": row["kind"], "slug": row["slug"],
+                                                  "name": catalogue.localized(row["name"], language)}
                                                  for row in ITEMS.values()])
             if path == "/datasets/cooking":
                 return httpx.Response(200, json={"sections": [{"id": "dishes", "rows": [
-                    {"chef": 1, "dish": [{"ref": dish["id"], "name": dish["name"]}]} for dish in (STEW, PORRIDGE)]}]})
+                    {"chef": 1, "dish": [{"ref": dish["id"], "name": dish["name"]}]}
+                    for dish in ITEMS.values() if dish["kind"] == "recipe"]}]})
             if path in ("/forage", "/recipe", "/crop", "/item", "/critter", "/clothing", "/furniture"):
                 return httpx.Response(200, json=[row for row in ITEMS.values() if row["kind"] == path[1:]])
             if path == "/entities":
                 return httpx.Response(200, json=[ITEMS[key] for key in request.url.params["ids"].split(",") if key in ITEMS])
-            if path == "/recipe/sample-porridge":
-                return httpx.Response(200, json=CARD)
+            if path.startswith("/recipe/") and path.removeprefix("/recipe/") in self.cards:
+                return httpx.Response(200, json=self.cards[path.removeprefix("/recipe/")])
             if path == "/retrieve":
                 asked = request.url.params["q"]
                 return httpx.Response(200, json={"chunks": [
@@ -110,6 +114,96 @@ class StartByTalking(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(menu["said_counts"]["counts"], {"forage.1": 4})
         self.assertEqual([row["name"] for row in menu["said_counts"]["unresolved"]], ["moon cheese"])
         self.assertIn("Ask which item", menu["said_counts"]["action"])
+
+    async def test_spoken_kinds_fill_one_menu_and_leave_unknown_amounts_open(self):
+        mushroom = {"key": "mushroom", "name": {"eng": "Mushroom", "deu": "Pilze"}}
+        oyster = {"id": "forage.5", "kind": "forage", "name": "Sample Oyster Mushroom", "slug": "sample-oyster",
+                  "countsAs": [mushroom]}
+        shiitake = {**oyster, "id": "forage.6", "name": "Sample Shiitake", "slug": "sample-shiitake"}
+        potato = {**POTATO, "name": {"eng": "Potato", "deu": "Kartoffel"}}
+        fish = {"id": "critter.1", "kind": "critter", "name": "Sample Perch", "slug": "sample-perch",
+                "creatureClass": {"eng": "Freshwater Fish", "deu": "Süßwasserfisch"}}
+        plants = [{**POTATO, "id": f"forage.{key}", "name": f"Sample {kind}",
+                   "countsAs": [{"name": {"eng": kind}}]}
+                  for key, kind in ((7, "Vegetables"), (8, "Fruit"), (9, "Grains"))]
+        self.cards.update({
+            "sample-skillet": {"id": "recipe.5", "kind": "recipe", "slug": "sample-skillet", "name": "Sample Skillet",
+                "extra": [{"label": "Ingredients", "value": "Mushroom + Mushroom + Potato"}],
+                "dish": {"slots": [{"label": "Mushroom", "qty": 1, "options": [{"fits": [oyster, shiitake]}]}] * 2 + [
+                                   {"label": "Potato", "qty": 1, "options": [{"fits": [potato]}]}]}},
+            "sample-chowder": {"id": "recipe.4", "kind": "recipe", "slug": "sample-chowder", "name": "Sample Chowder",
+                "extra": [{"label": "Ingredients", "value": "Mushroom + Potato + Fish"}],
+                "dish": {"slots": [{"label": "Mushroom", "qty": 1, "options": [{"fits": [oyster, shiitake]}]},
+                                   {"label": "Potato", "qty": 1, "options": [{"fits": [potato]}]},
+                                   {"label": "Fish", "qty": 1, "options": [{"fits": [fish]}]}]}},
+        })
+        foods = {row["id"]: row for row in (oyster, shiitake, potato, fish, *plants, *self.cards.values())}
+        english = {"said_counts": [{"name": "mushrooms"}, {"name": "potatoes"}]}
+        german = {"language": "deu", "said_counts": [{"name": "Pilze"}, {"name": "Kartoffeln"}]}
+        with patch.dict(ITEMS, foods):
+            for args in (english, german):
+                _, first = await server.mcp.call_tool("find_dishes_from_my_bag", {**args, "limit": 1})
+                head, = first["dishes"]
+                self.assertEqual((head["name"], head["stock_status"]), ("Sample Skillet", "check_spoken_ingredients"))
+                self.assertEqual([slot["needed"] for slot in head["slots"]], [1, 1, 1])
+                self.assertEqual(first["said_counts"]["counts"], {})
+                self.assertFalse(first["said_counts"]["saved"])
+                self.assertEqual(first["next_offset"], 1)
+                _, more = await server.mcp.call_tool("find_dishes_from_my_bag", {**args, "offset": 1})
+                chowder, = more["dishes"]
+                self.assertEqual(chowder["stock_status"], "need_more_ingredients")
+                self.assertEqual([(slot["ingredient"], slot["unfilled"]) for slot in chowder["slots"] if slot["unfilled"]],
+                                 [("Fish", 1)])
+            resource = "https://planet.example/mcp"
+            hosted = community.application(community.CommunitySettings(
+                "https://auth.example", "https://auth.example/keys", resource, "db-fixture"))
+            token = community.AccessToken(token="test-token", client_id="fixture", scopes=[community.READ],
+                                          resource=resource, subject="sample-player")
+            with patch.object(community.PlayerTokenVerifier, "verify_token", return_value=token), \
+                    patch.object(community.CommunityJournal, "planning_roles", return_value=[]):
+                async with hosted.router.lifespan_context(hosted), self.http_client(
+                        transport=httpx.ASGITransport(app=hosted)) as client:
+                    response = await client.post(resource, headers={"Accept": "application/json, text/event-stream",
+                        "Authorization": "Bearer test-token"}, json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                        "params": {"name": "find_dishes_from_my_bag", "arguments": english}})
+                    response.raise_for_status()
+            result = response.json()["result"]
+            self.assertFalse(result.get("isError"), result)
+            community_menu = result["structuredContent"]
+            _, private_menu = await server.mcp.call_tool("find_dishes_from_my_bag", english)
+            self.assertEqual(community_menu["dishes"], private_menu["dishes"])
+            self.assertEqual(community_menu["said_counts"], private_menu["said_counts"])
+            for quantity, expected in ((1, "need_more_ingredients"), (2, "covered_by_recorded_counts")):
+                _, counted = await server.mcp.call_tool("find_dishes_from_my_bag", {"said_counts": [
+                    {"name": "mushrooms", "quantity": quantity}, {"name": "potato", "quantity": 1}]})
+                skillet = next(dish for dish in counted["dishes"] if dish["name"] == "Sample Skillet")
+                self.assertEqual(skillet["stock_status"], expected)
+                self.assertEqual(sum(slot["unfilled"] for slot in skillet["slots"]), max(2 - quantity, 0))
+            for language, words in (("eng", ("fish", "vegetables", "fruit", "grain")),
+                                    ("deu", ("Fische", "Gemüse", "Obst", "Getreide"))):
+                _, groups = await server.mcp.call_tool("find_dishes_from_my_bag", {"language": language,
+                    "said_counts": [{"name": word, "quantity": 2} for word in words]})
+                self.assertEqual([row["kind"] for row in groups["said_counts"]["groups"]],
+                                 ["Fish", "Vegetables", "Fruit", "Grains"])
+            _, exact = await server.mcp.call_tool("find_dishes_from_my_bag", {"said_counts": [
+                {"name": "Sample Shiitake", "quantity": 2}, {"name": "potato", "quantity": 1}]})
+            self.assertEqual([slot["use"] for slot in exact["dishes"][0]["slots"][:2]], [{"forage.6": 1}] * 2)
+            self.assertNotIn("groups", exact["said_counts"])
+            role = {"uid": "7", "server": "os_euro"}
+            server.record_ingredient_count(**role, item_id="critter.1", quantity=2)
+            _, saved = await server.mcp.call_tool("find_dishes_from_my_bag", {**role, "said_counts": [
+                {"name": "mushrooms", "quantity": 2}, {"name": "potato", "quantity": 1}]})
+            self.assertEqual([dish["stock_status"] for dish in saved["dishes"]], ["covered_by_recorded_counts"] * 2)
+
+    async def test_spoken_cooking_guidance_is_in_the_opening(self):
+        name = "find_dishes_from_my_bag"
+        cooking = server.instructions[:2000].split(name, 1)[1].split(";", 1)[0]
+        self.assertIn("mushrooms", cooking)
+        self.assertIn("said_counts", cooking)
+        self.assertIs(community.PLAYER_QUESTIONS, server.PLAYER_QUESTIONS)
+        tool = next(tool for tool in await server.mcp.list_tools() if tool.name == name)
+        self.assertIn("mushrooms", tool.description[:200])
+        self.assertIn("Pass quantities only if given", tool.description[:200])
 
     async def test_dish_discovery_shows_public_ingredients_without_a_saved_planet(self):
         _, menu = await server.mcp.call_tool("plan_dish_discoveries", {})
@@ -212,13 +306,13 @@ class StartByTalking(unittest.IsolatedAsyncioTestCase):
         role = {"uid": "7", "server": "os_euro"}
         server.record_ingredient_count(**role, item_id="forage.3", quantity=2)
         ask = {**role, "said_counts": [{"name": "Wheat", "quantity": 6}]}
-        for only, stock in ((False, "covered_by_recorded_counts"), (True, "check_unrecorded_counts")):
+        for only, stock in ((False, "covered_by_recorded_counts"), (True, "need_more_ingredients")):
             _, menu = await server.mcp.call_tool("find_dishes_from_my_bag", {**ask, "only_said_counts": only})
             self.assertEqual([dish["stock_status"] for dish in menu["dishes"]], [stock])
         with self.assertRaisesRegex(ToolError, "as said_counts"):
             await server.mcp.call_tool("find_dishes_from_my_bag", {**role, "only_said_counts": True})
 
-    async def test_an_item_named_without_an_amount_uses_its_saved_count_or_an_assumed_one(self):
+    async def test_an_item_named_without_an_amount_uses_its_saved_count_or_stays_unknown(self):
         role = {"uid": "7", "server": "os_euro"}
         server.record_ingredient_count(**role, item_id="forage.1", quantity=6)
         ask = {"said_counts": [{"name": "Wheat"}], "only_said_counts": True}
@@ -229,9 +323,9 @@ class StartByTalking(unittest.IsolatedAsyncioTestCase):
         _, none_left = await server.mcp.call_tool("find_dishes_from_my_bag", {**role, **ask})
         self.assertEqual(none_left["said_counts"]["counts"], {})
         server.forget_ingredient_count(**role, item_id="forage.1")
-        _, assumed = await server.mcp.call_tool("find_dishes_from_my_bag", {**role, **ask})
-        self.assertEqual(assumed["said_counts"]["assumed_amounts"]["items"], ["forage.1"])
-        self.assertEqual(assumed["said_counts"]["counts"], {"forage.1": 4})
+        _, unknown = await server.mcp.call_tool("find_dishes_from_my_bag", {**role, **ask})
+        self.assertEqual(unknown["said_counts"]["unknown_amounts"], ["Wheat"])
+        self.assertEqual(unknown["said_counts"]["counts"], {})
 
     async def test_an_unnamed_planet_means_the_only_saved_one_and_never_one_of_several(self):
         role = {"uid": "7", "server": "os_euro"}

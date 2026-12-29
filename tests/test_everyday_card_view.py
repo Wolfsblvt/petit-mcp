@@ -321,6 +321,19 @@ async def browser_specimen(preview: Path | None = None):
                 shown = await card.locator("body").evaluate(
                     "() => element('p', 'Board reported 2026-12-27T12:25:33.401977+00:00. Check in game.').textContent")
                 assert "Dec 27, 2026" in shown and "T12" not in shown and shown.endswith("Check in game."), shown
+                await show("find_dishes_from_my_bag", {**menu_answer,
+                    "said_counts": {"unknown_amounts": ["mushrooms", "potatoes"]},
+                    "dishes": [
+                        {"name": "Sample Skillet", "stock_status": "check_spoken_ingredients", "slots": [
+                            {"ingredient": "Mushroom", "needed": 2, "unfilled": 0},
+                            {"ingredient": "Potato", "needed": 1, "unfilled": 0}]},
+                        {"name": "Sample Chowder", "stock_status": "need_more_ingredients", "slots": [
+                            {"ingredient": "Fish", "needed": 1, "unfilled": 1}]}]},
+                    {"said_counts": [{"name": "mushrooms"}, {"name": "potatoes"}]})
+                await expect(card.locator(".dish-list summary").first).to_contain_text("Sample Skillet")
+                await expect(card.get_by_text("2 × Mushroom & 1 × Potato", exact=True)).to_be_visible()
+                await expect(card.get_by_text("Uses what you named · check amounts or kinds")).to_be_visible()
+                await expect(card.get_by_text("Still needed: 1 × Fish")).to_be_visible()
 
                 # Without any counts, or with several planets to choose from, the card explains the next step.
                 for tool in ("find_dishes_from_my_bag", "plan_dish_discoveries", "plan_recipe_from_journal", "plan_vignette",

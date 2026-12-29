@@ -2703,10 +2703,9 @@ def application(settings: CommunitySettings, keys=None):
                                       meal_effect: Name | None = None,
                                       said_counts: bag_names.SaidCounts | None = None,
                                       only_said_counts: bool = False, one_ingredient_away: bool = False) -> dict[str, Any]:
-        """Use when the player asks what they can cook from their bag or what to eat first. Compare each dish with this planet's dated counts.
-        When the player says counts in chat, pass them as said_counts by in-game name. They answer now, with or without
-        a planet, and are not saved. For "I only have wheat and eggs" set only_said_counts to leave the saved bag out.
-        An item named without a quantity uses its saved count, or an assumed 4, enough for any one dish. Say so.
+        """For what to cook or eat, pass all named foods together in said_counts: exact items or kinds like mushrooms, fish or grain.
+        Pass quantities only if given. Use the first menu for the answer: show dishes using what they have, then what's missing.
+        For "I only have wheat and eggs", set only_said_counts to leave other saved ingredients out. Chat counts are never saved.
         Omit uid and server to use the player's only saved planet. Report the dates of the stacks used and flag recounts, unchecked alternatives, grades and unlocks.
         Set learned_only for recipes with learned book marks or current legacy discovery evidence.
         Set dish_type for a dessert or anything sweet, a drink, soup, stew, main, grilled, fried or stir-fried dish. Optionally
@@ -2733,11 +2732,12 @@ def application(settings: CommunitySettings, keys=None):
         chef_evidence = cooking_progress.chef_level_evidence(chef_level, cooking_reports)
         dish_reports = cooking_progress.report_view(cooking_reports, None)["dishes"]
 
-        async def page(states, records, uid, server, asked_about=None):
+        async def page(states, records, uid, server, asked_about=None, *, spoken=(), closed_bag=False):
             return await recipes.dish_page(states, records, uid, server, chef_level, cookware, language, limit, offset,
                                            ingredient_id, category=category, dish_type=dish_type, reports=reports,
                                            learned_only=learned_only, best_paid_first=best_paid_first, meal_effect=meal_effect, chef_evidence=chef_evidence,
-                                           asked_about=asked_about, dish_reports=dish_reports, one_ingredient_away=one_ingredient_away)
+                                           asked_about=asked_about, dish_reports=dish_reports, one_ingredient_away=one_ingredient_away,
+                                           spoken=spoken, closed_bag=closed_bag)
         if said_counts is not None:
             return {**await starting.dishes_from_said_counts(said_counts, states, records, uid, server, language, page, only_said_counts), **used}
         return {**await page(states, records, uid, server), **used}
