@@ -2,6 +2,24 @@ import Combine
 import PlanetCore
 import SwiftUI
 
+private struct NightSky: ViewModifier {
+    let shown: Bool
+
+    func body(content: Content) -> some View {
+        if shown {
+            content
+                .background { OrbitPalette.sky.ignoresSafeArea() }
+                .environment(\.colorScheme, .dark)
+                .tint(OrbitPalette.paper)
+                .toolbarBackground(OrbitPalette.night, for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
+                .toolbarColorScheme(.dark, for: .navigationBar)
+        } else {
+            content
+        }
+    }
+}
+
 struct JournalOutingView: View {
     let files: DeviceJournal
     let cards: DeviceJournal
@@ -49,6 +67,8 @@ struct JournalOutingView: View {
     }
 
     private var name: String { fixedName ?? planet?.title ?? "My journal" }
+    /// Today keeps its night sky here, also on a phone in light mode.
+    private var underTheSky: Bool { fixedScope != nil }
 
     init(files: DeviceJournal, cards: DeviceJournal, planets: [FirstMoveView.Planet], planet: FirstMoveView.Planet?) {
         self.files = files
@@ -96,7 +116,7 @@ struct JournalOutingView: View {
                             Text(choice.title).frame(maxWidth: .infinity, minHeight: 34)
                         }
                         .buttonStyle(.bordered)
-                        .tint(mood == choice ? .accentColor : .secondary)
+                        .tint(mood == choice ? (underTheSky ? OrbitPalette.honey : .accentColor) : underTheSky ? .white : .secondary)
                         .accessibilityAddTraits(mood == choice ? .isSelected : [])
                     }
                 }
@@ -126,8 +146,7 @@ struct JournalOutingView: View {
                     if offered {
                         invitation(context)
                     } else {
-                        Button("Give me a hint") { reload(for: .hint) }
-                        .buttonStyle(.borderedProminent)
+                        mainButton("Give me a hint") { reload(for: .hint) }
                     }
                 } else if failed {
                     Text("Couldn’t open this journal.")
@@ -141,8 +160,8 @@ struct JournalOutingView: View {
             .frame(maxWidth: .infinity)
         }
         .navigationTitle("Take me somewhere")
-        .background { if fixedScope != nil { OrbitPalette.sky.ignoresSafeArea() } }
-        .tint(fixedScope == nil ? nil : OrbitPalette.paper)
+        // The sheet and the alert below stay outside and keep the phone's own appearance.
+        .modifier(NightSky(shown: underTheSky))
         .alert("Minutes for this outing", isPresented: $editingMinutes) {
             TextField("Minutes", text: $customMinutes).keyboardType(.numberPad)
             Button("Cancel", role: .cancel) {}
@@ -176,6 +195,12 @@ struct JournalOutingView: View {
             WriteMemoryPage(scope: destination.scope, name: destination.name, startingPlace: destination.place,
                             onSave: { _ in saved = true })
         }
+    }
+
+    /// Cream fills this button under the sky, so its words are dark there.
+    private func mainButton(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Text(title).foregroundColor(underTheSky ? OrbitPalette.honeyInk : nil) }
+            .buttonStyle(.borderedProminent)
     }
 
     private struct LoadingKey: Hashable {
@@ -236,7 +261,7 @@ struct JournalOutingView: View {
                     reset()
                 }
             } else {
-                Button("Start this outing") { reload(for: .start) }.buttonStyle(.borderedProminent)
+                mainButton("Start this outing") { reload(for: .start) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
