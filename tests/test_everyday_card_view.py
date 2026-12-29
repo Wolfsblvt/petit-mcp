@@ -328,12 +328,16 @@ async def browser_specimen(preview: Path | None = None):
                             {"ingredient": "Mushroom", "needed": 2, "unfilled": 0},
                             {"ingredient": "Potato", "needed": 1, "unfilled": 0}]},
                         {"name": "Sample Chowder", "stock_status": "need_more_ingredients", "slots": [
-                            {"ingredient": "Fish", "needed": 1, "unfilled": 1}]}]},
+                            {"ingredient": "Fish", "needed": 1, "unfilled": 1}]},
+                        {"name": "Sample Platter", "stock_status": "need_more_ingredients",
+                         "check_grades_for": [{"ingredient": "Fish (Stellar)", "grade": "stellar"}],
+                         "slots": [{"ingredient": "Fish (Stellar)", "needed": 2, "unfilled": 2}]}]},
                     {"said_counts": [{"name": "mushrooms"}, {"name": "potatoes"}]})
                 await expect(card.locator(".dish-list summary").first).to_contain_text("Sample Skillet")
                 await expect(card.get_by_text("2 × Mushroom & 1 × Potato", exact=True)).to_be_visible()
                 await expect(card.get_by_text("Uses what you named · check amounts or kinds")).to_be_visible()
-                await expect(card.get_by_text("Still needed: 1 × Fish")).to_be_visible()
+                await expect(card.get_by_text("Still needed: 1 × Fish", exact=True)).to_be_visible()
+                await expect(card.get_by_text("2 × Fish (Stellar)", exact=True)).to_be_visible()
 
                 # Without any counts, or with several planets to choose from, the card explains the next step.
                 for tool in ("find_dishes_from_my_bag", "plan_dish_discoveries", "plan_recipe_from_journal", "plan_vignette",

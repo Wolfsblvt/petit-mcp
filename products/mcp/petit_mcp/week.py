@@ -187,7 +187,8 @@ def profile_view(change: dict, since: datetime, before: datetime) -> dict:
 
 NO_BAG_YET = {
     "status": "no_saved_planet",
-    "action": "No planet records are saved yet. Ask the player what they have and pass it as said_counts, or connect a planet.",
+    "action": "No planet records are saved yet. If the player already named foods or kinds of food, such as some fish and vegetables, "
+              "call again now with those words as said_counts, without amounts they didn't give. Otherwise ask what they have, or connect a planet.",
 }
 
 
@@ -231,7 +232,8 @@ def optional_read_planet(uid: str | None, server: str | None, roles: list[dict])
         return None, None, {"status": "choose_planet", **used}
     return None, None, {
         "status": "no_saved_planet",
-        "action": "No planet records are saved yet. Connect a planet or tell me its UID and game server, then try again.",
+        "action": "No planet records are saved yet. Connect a planet or tell me its UID and game server, then try again. "
+                  "If the player already said what they have, pass it as said_counts to a tool that takes it.",
     }
 
 

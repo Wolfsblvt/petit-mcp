@@ -219,6 +219,8 @@ def _fitting(part: str, foods: list[tuple], *, spoken: bool = False) -> list[str
     """The held foods one part of an ingredient line takes, such as "Rice (Rare)" or "Fruit / Flower"."""
     graded = GRADED_LABEL.fullmatch(part)
     names = set((graded[1] if graded else part).split(" / "))
+    if any(name.endswith(" Dish") for name in names):
+        return []  # "Vegetable / Meat Dish" asks for a finished dish, not for a vegetable.
     wanted = GRADES[graded[2].casefold()] if graded else None
     if spoken and names & {"Vegetable", "Vegetables"}:
         names.update(("Vegetable", "Vegetables"))
