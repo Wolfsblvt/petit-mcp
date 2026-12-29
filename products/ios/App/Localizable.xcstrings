@@ -997,7 +997,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ Gespeicherte Starmigo-Ablesung · %2$@. %3$@."
+            "value": "%1$@ Gespeicherter Starmigo-Stand · %2$@. %3$@."
           }
         }
       }
@@ -1382,7 +1382,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ · Ablesezeit unbekannt"
+            "value": "%@ · Zeitpunkt unbekannt"
           }
         }
       }
@@ -2735,13 +2735,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Ablesung"
+                  "value": "%lld Stand"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Ablesungen"
+                  "value": "%lld Stände"
                 }
               }
             }
@@ -5531,7 +5531,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Zahlen stehen in beiden Abfragen. Was du dazwischen im Spiel gemacht hast, lässt sich daraus nicht ablesen."
+            "value": "Diese Zahlen stehen in beiden Ständen. Was du dazwischen im Spiel gemacht hast, lässt sich daraus nicht ablesen."
           }
         }
       }
@@ -5927,7 +5927,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Karte geprüft. Letzte gespeicherte Ablesung: %@. Die Planetenfunktionen nutzen jetzt diese Daten."
+            "value": "Karte geprüft. Letzter gespeicherter Stand: %@. Die Planetenfunktionen nutzen jetzt diese Daten."
           }
         }
       }
@@ -7156,7 +7156,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prüfe die Ablesezeit der neueren Nachbarliste · %@."
+            "value": "Prüfe, von wann die neuere Nachbarliste ist · %@."
           }
         }
       }
@@ -8531,7 +8531,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Andere Ablesung wählen"
+            "value": "Anderen Stand wählen"
           }
         }
       }
@@ -11113,7 +11113,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Marktablesung ließ sich nicht öffnen."
+            "value": "Der gespeicherte Marktstand ließ sich nicht öffnen."
           }
         }
       }
@@ -11806,7 +11806,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Karte ließ sich nicht neu laden. Die lokalen Werkzeuge können die datierten Ablesungen aus diesem Chat weiter nutzen."
+            "value": "Die Karte ließ sich nicht neu laden. Die lokalen Werkzeuge können die datierten Stände aus diesem Chat weiter nutzen."
           }
         }
       }
@@ -11894,7 +11894,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Ablesung ließ sich nicht löschen. Öffne den Rucksack erneut und prüfe sie."
+            "value": "Diese Zählung ließ sich nicht löschen. Öffne den Rucksack erneut und prüfe sie."
           }
         }
       }
@@ -11982,7 +11982,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Änderung ließ sich nicht speichern. Deine vorherige Ablesung bleibt erhalten."
+            "value": "Die Änderung ließ sich nicht speichern. Deine vorherige Zählung bleibt erhalten."
           }
         }
       }
@@ -12378,7 +12378,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Speichern fehlgeschlagen. Prüfe die Mengen und die Ablesezeit."
+            "value": "Speichern fehlgeschlagen. Prüfe die Mengen und den Zeitpunkt."
           }
         }
       }
@@ -22199,7 +22199,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kein Zähler war in beiden Ablesungen vorhanden."
+            "value": "Kein Zähler war in beiden Ständen vorhanden."
           }
         }
       }
@@ -23607,7 +23607,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Es wurde nichts gespeichert. Eine Ablesung ist neuer oder wurde zu diesem Zeitpunkt von Hand eingetragen. Prüfe die Zeit oder leere die Zeile."
+            "value": "Es wurde nichts gespeichert. Eine Zählung ist neuer oder wurde zu diesem Zeitpunkt von Hand eingetragen. Prüfe die Zeit oder leere die Zeile."
           }
         }
       }
@@ -28924,7 +28924,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vergleich der Ablesungen"
+            "value": "Unterschiede zwischen den Ständen"
           }
         }
       }
@@ -31745,7 +31745,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beispielverkauf zur Ablesezeit"
+            "value": "Beispielverkauf zum selben Zeitpunkt"
           }
         }
       }
@@ -34917,7 +34917,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seit der letzten Ablesung"
+            "value": "Seit dem letzten Stand"
           }
         }
       }
@@ -37335,7 +37335,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Es gibt eine neuere Ablesung oder einen manuellen Eintrag zu dieser Zeit. Prüfe die Aufnahmezeit oder erfasse den aktuellen Bestand von Hand."
+            "value": "Es gibt eine neuere Zählung oder einen manuellen Eintrag zu dieser Zeit. Prüfe die Aufnahmezeit oder erfasse den aktuellen Bestand von Hand."
           }
         }
       }
@@ -37819,7 +37819,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Für diese Pflanze gibt es bereits eine gleich alte oder neuere Ablesung. Prüfe die Aufnahmezeit oder erfasse den aktuellen Bestand."
+            "value": "Für diese Pflanze gibt es bereits eine gleich alte oder neuere Zählung. Prüfe die Aufnahmezeit oder erfasse den aktuellen Bestand."
           }
         }
       }
@@ -39263,7 +39263,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abschluss rückgängig · %@"
+            "value": "Abschluss zurücknehmen · %@"
           }
         }
       }
@@ -40458,7 +40458,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nutzt je Bereich die letzte Ablesung bis zu diesem Zeitpunkt."
+            "value": "Nutzt je Bereich den letzten Stand bis zu diesem Zeitpunkt."
           }
         }
       }
@@ -40480,7 +40480,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nutzt die letzte Ablesung bis zu diesem Zeitpunkt."
+            "value": "Nutzt den letzten Stand bis zu diesem Zeitpunkt."
           }
         }
       }
