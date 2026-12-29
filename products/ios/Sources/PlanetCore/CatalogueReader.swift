@@ -195,9 +195,39 @@ public actor CatalogueReader {
         return Array((await howToChapters(text) + passages).prefix(limit))
     }
 
-    private func guidePassages(_ text: String, limit: Int) async throws -> [GuidePassage] {
+    /// Look up the fixed public topic selected by the native guide page.
+    public func searchGuides(_ search: GameGuideSearch, limit: Int = 4) async throws -> GameGuideSearch.Result {
+        guard (1...8).contains(limit) else { throw Failure.invalidQuery }
+        if let query = search.topic.query {
+            let passages = try await localizedGuideMatches(query, limit: limit, language: search.language,
+                                                          chapter: search.topic.chapter == true)
+            if !passages.isEmpty { return .init(passages: passages, language: search.language) }
+        }
+        let passages = try await localizedGuideMatches(search.topic.english, limit: limit, language: .eng,
+                                                      chapter: search.topic.chapter == true)
+        return .init(passages: passages, language: .eng)
+    }
+
+    private func localizedGuideMatches(_ query: String, limit: Int, language: GameLanguage,
+                                       chapter: Bool) async throws -> [GuidePassage] {
+        let matches = try await guidePassages(query, limit: limit, language: language)
+        let readable = matches.filter { !$0.sentences.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        if chapter {
+            // A Life Guide introduction or a similarly named chapter does not answer a how-to.
+            guard let exact = readable.firstIndex(where: { $0.isGuide && $0.title == query }) else { return [] }
+            return [readable[exact]] + readable.enumerated().compactMap { index, passage in
+                guard index != exact, passage.isGuide, passage.sourceURL?.path == readable[exact].sourceURL?.path,
+                      passage.title == query || query.hasPrefix(passage.title + ": ") else { return nil }
+                return passage
+            }
+        }
+        let kinds = [readable.filter(\.isGuide), readable.filter { !$0.isTableRow }, readable]
+        return kinds.first { !$0.isEmpty } ?? []
+    }
+
+    private func guidePassages(_ text: String, limit: Int, language: GameLanguage = .eng) async throws -> [GuidePassage] {
         let reply = try await read(GuideResponse.self, path: "retrieve", route: "retrieve", params: [
-            .init(name: "q", value: text), .init(name: "limit", value: String(limit)), .init(name: "lang", value: "eng")
+            .init(name: "q", value: text), .init(name: "limit", value: String(limit)), .init(name: "lang", value: language.rawValue)
         ])
         // One passage without a usable link must not hide the others.
         let passages = reply.chunks.prefix(limit).filter { $0.sourceURL != nil }

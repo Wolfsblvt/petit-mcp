@@ -43,6 +43,46 @@ private final class HowToCatalogue: URLProtocol, @unchecked Sendable {
     }
 }
 
+private final class LocalizedGuideCatalogue: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        let url = request.url!
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func value(_ name: String) -> String? { query.first { $0.name == name }?.value }
+        XCTAssertEqual(url.host, "api.miracleparade.com")
+        XCTAssertEqual(url.path, "/v1/retrieve")
+        XCTAssertEqual(Set(query.map(\.name)), ["q", "lang", "limit", "langs"])
+        let body: String
+        switch (value("lang"), value("q")) {
+        case ("deu", "Lebensguide: Wie man angelt"):
+            body = #"""
+            {"chunks":[{"kind":"guide","title":"Lebensguide","path":"/guides/life-guide","text":"Übersicht."},
+             {"kind":"guide","title":"Lebensguide: Wie man angelt","path":"/guides/life-guide","text":"Ein Absatz übers Angeln."},
+             {"kind":"critter","title":"Beispielfisch","path":"/gallery/sample-fish","text":"Ein Katalogeintrag."}]}
+            """#
+        case ("deu", "Lebensguide: Wie man Insekten fängt"):
+            body = #"{"chunks":[{"kind":"guide","title":"Lebensguide","path":"/guides/life-guide","text":"Übersicht."}]}"#
+        case ("eng", "Life Guide: How do I catch insects?"):
+            body = #"{"chunks":[{"kind":"guide","title":"Life Guide: How do I catch insects?","path":"/guides/life-guide","text":"An insect-catching passage."}]}"#
+        case ("deu", "Nachbarn Geschenke"):
+            body = #"{"chunks":[{"kind":"guide","title":"Geschenke für Nachbarn","path":"/guides/neighbor-gifts","text":"Ein Absatz über Geschenke."}]}"#
+        case ("deu", "Luca-Baum"), ("eng", "How does the Luca Arbor work?"):
+            body = #"{"chunks":[]}"#
+        default:
+            XCTFail("Unexpected public guide search: \(url)")
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
 private final class BriefCatalogueFailure: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -163,6 +203,45 @@ final class OfflineGuideTests: XCTestCase {
         XCTAssertEqual(museum.map(\.title), ["Sample Fish"])
         let bond = try await reader.searchGuides("bond")
         XCTAssertEqual(bond.map(\.title), ["Sample Bond guide"])
+    }
+
+    func testGermanGuideSearchSendsOnlyCuratedTermsAndPrefersTheExactChapter() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [LocalizedGuideCatalogue.self]
+        let reader = CatalogueReader(session: URLSession(configuration: config))
+        let fishing = try XCTUnwrap(GameGuideSearch("Wie angle ich mit Rosalind, die mir 27 Birnen gab?", language: .deu))
+        XCTAssertEqual(fishing, GameGuideSearch("ANGELN!", language: .deu))
+        let chapters = try await reader.searchGuides(fishing)
+        XCTAssertEqual(chapters.language, .deu)
+        XCTAssertEqual(chapters.passages.map(\.title), ["Lebensguide: Wie man angelt", "Lebensguide"])
+        let gifts = try XCTUnwrap(GameGuideSearch("Welche Geschenke mögen meine Nachbarn?", language: .deu))
+        let passages = try await reader.searchGuides(gifts)
+        XCTAssertEqual(passages.language, .deu)
+        XCTAssertEqual(passages.passages.map(\.title), ["Geschenke für Nachbarn"])
+        XCTAssertNil(GameGuideSearch("Was hat Rosalind gestern gesagt? 27 Birnen", language: .deu))
+        XCTAssertNil(GameGuideSearch("Rosalinds Angelika", language: .deu))
+        for everyday in ["Bäume fällen", "Wo verkaufe ich Gemüse?", "neuer Nachbar", "Ich bin müde", "Codes", "Blumen kreuzen",
+                         "Wie komme ich über den Fluss?", "tägliche Aufgaben"] {
+            XCTAssertNotNil(GameGuideSearch(everyday, language: .deu), everyday)
+        }
+        let examples = try XCTUnwrap(GameGuideSearch.examples(for: .deu))
+        XCTAssertFalse(examples.isEmpty)
+        for example in examples {
+            XCTAssertNotNil(GameGuideSearch(example, language: .deu), example)
+        }
+    }
+
+    func testGermanGuideSearchIdentifiesEnglishFallbackAndAllowsAnEmptyResponse() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [LocalizedGuideCatalogue.self]
+        let reader = CatalogueReader(session: URLSession(configuration: config))
+        let insects = try XCTUnwrap(GameGuideSearch("Wie fange ich Insekten?", language: .deu))
+        let fallback = try await reader.searchGuides(insects)
+        XCTAssertEqual(fallback.language, .eng)
+        XCTAssertEqual(fallback.passages.map(\.title), ["Life Guide: How do I catch insects?"])
+        let arbor = try XCTUnwrap(GameGuideSearch("Wie funktioniert der Luca-Baum?", language: .deu))
+        let empty = try await reader.searchGuides(arbor)
+        XCTAssertTrue(empty.passages.isEmpty)
     }
 
     func testRetryOnceAndRespectTheServerPause() async throws {

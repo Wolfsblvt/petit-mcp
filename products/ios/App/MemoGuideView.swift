@@ -107,9 +107,14 @@ struct MemoGuideView: View {
 
 /// Browse public gameplay explanations without opening Sprout or connecting a planet.
 struct GameGuidesView: View {
+    private enum Topic: Equatable {
+        case english(String)
+        case localized(GameGuideSearch)
+    }
+
     private struct Search: Equatable {
         let query: String
-        let publicTopic: String
+        let topic: Topic
         let id = UUID()
     }
 
@@ -117,6 +122,7 @@ struct GameGuidesView: View {
     @State private var request: Search?
     @State private var completedQuery: String?
     @State private var passages: [CatalogueReader.GuidePassage] = []
+    @State private var showsEnglish = false
     @State private var loading = false
     @State private var failure: String?
 
@@ -130,7 +136,10 @@ struct GameGuidesView: View {
         self.sample = sample
     }
 
-    private let suggestions = ["Raise Neighbor Bond", "Unlock Vignettes", "How does the Luca Arbor work?"]
+    private let englishSuggestions = ["Raise Neighbor Bond", "Unlock Vignettes", "How does the Luca Arbor work?"]
+    private var language: GameLanguage { GameLanguage.preferred([PlayerLanguage.identifier]) }
+    private var localizedSuggestions: [String]? { GameGuideSearch.examples(for: language) }
+    private var suggestions: [String] { localizedSuggestions ?? englishSuggestions }
 
     private func suggestionTitle(_ suggestion: String) -> String {
         switch suggestion {
@@ -154,7 +163,10 @@ struct GameGuidesView: View {
                             Button {
                                 query = suggestion
                                 search(suggestion)
-                            } label: { GuidePaperRow(suggestionTitle(suggestion), symbol: "magnifyingglass") }
+                            } label: {
+                                GuidePaperRow(localizedSuggestions == nil ? suggestionTitle(suggestion) : suggestion,
+                                              symbol: "magnifyingglass")
+                            }
                         }
                     }
                     GuidePaper {
@@ -178,6 +190,8 @@ struct GameGuidesView: View {
                     Text("Results for “\(completedQuery)”").font(.headline)
                     if passages.isEmpty {
                         Text("No matching passages. Try a different gameplay term.").foregroundStyle(.secondary)
+                    } else if showsEnglish {
+                        Text("These passages are in English.").font(.footnote).foregroundStyle(.secondary)
                     }
                     ForEach(Array(passages.enumerated()), id: \.offset) { result in
                         let passage = result.element
@@ -204,11 +218,19 @@ struct GameGuidesView: View {
         .task(id: request) {
             guard let request else { return }
             do {
-                let matches = try await CatalogueReader.shared.searchGuides(request.publicTopic)
-                try Task.checkCancellation()
-                let readable = matches.filter { !$0.sentences.isEmpty }
-                let kinds = [readable.filter(\.isGuide), readable.filter { !$0.isTableRow }, readable]
-                passages = kinds.first { !$0.isEmpty } ?? []
+                switch request.topic {
+                case .english(let topic):
+                    let matches = try await CatalogueReader.shared.searchGuides(topic)
+                    try Task.checkCancellation()
+                    let readable = matches.filter { !$0.sentences.isEmpty }
+                    let kinds = [readable.filter(\.isGuide), readable.filter { !$0.isTableRow }, readable]
+                    passages = kinds.first { !$0.isEmpty } ?? []
+                case .localized(let topic):
+                    let result = try await CatalogueReader.shared.searchGuides(topic)
+                    try Task.checkCancellation()
+                    passages = result.passages
+                    showsEnglish = result.language == .eng
+                }
                 completedQuery = request.query
             } catch {
                 guard !Task.isCancelled else { return }
@@ -221,17 +243,31 @@ struct GameGuidesView: View {
     private func search(_ text: String) {
         let term = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !term.isEmpty else { return }
+        request = nil
+        completedQuery = nil
+        passages = []
+        showsEnglish = false
+        loading = false
         guard term.count <= 200 else {
             failure = String(localized: "Use at most 200 characters for a gameplay search.")
             return
         }
-        guard let topic = suggestions.first(where: { $0 == term }) ?? CatalogueReader.publicGuideTopic(term) else {
+        let topic: Topic
+        if localizedSuggestions != nil {
+            guard let match = GameGuideSearch(term, language: language) else {
+                failure = String(localized: "Try a gameplay topic like fishing, cooking, or gifts.")
+                return
+            }
+            topic = .localized(match)
+        } else if let match = englishSuggestions.first(where: { $0 == term }) ?? CatalogueReader.publicGuideTopic(term) {
+            topic = .english(match)
+        } else {
             failure = String(localized: "Try a gameplay topic in English, such as Bond, cooking, or events.")
             return
         }
         failure = nil
         loading = true
-        request = Search(query: term, publicTopic: topic)
+        request = Search(query: term, topic: topic)
     }
 }
 
