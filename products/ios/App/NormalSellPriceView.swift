@@ -148,9 +148,16 @@ private struct NormalSellPriceView: View {
                                 .accessibilityIdentifier("normal-sell-amount")
                             Text("The normal price for one of this kind. Today’s shop or a visiting buyer may pay differently.")
                                 .font(.footnote)
+                        } else if lookup.item.id.hasPrefix("recipe.") {
+                            // A dish has a price range in the public tables. One cook is worth its own ingredients.
+                            Text("What a dish brings depends on what goes into it: the normal prices of its ingredients, plus a bonus once you’ve cooked it often.")
+                                .accessibilityIdentifier("normal-sell-dish")
                         } else {
                             Text("The public catalogue doesn’t list a normal sell price for this item.")
                         }
+                    }
+                    if price == nil && lookup.item.id.hasPrefix("recipe.") {
+                        NavigationLink("Look at the recipe") { RecipeGuideView(openingOn: lookup.item.name) }
                     }
                 case .failure(let error):
                     Text(priceFailure(error))
