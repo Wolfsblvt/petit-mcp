@@ -4558,7 +4558,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(exact.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertFalse(query.exists)
         picker.tap()
-        app.buttons["Words or catalogue ID"].tap()
+        app.buttons["Words"].tap()
         XCTAssertTrue(query.waitForExistence(timeout: 5))
         XCTAssertEqual(query.value as? String, "Wheat")
     }
@@ -5113,7 +5113,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(add.waitForExistence(timeout: 8))
         for _ in 0..<3 where !add.isHittable { app.swipeUp() }
         add.tap()
-        let crop = app.textFields["Crop name or item ID"]
+        let crop = app.textFields["Crop name"]
         XCTAssertTrue(crop.waitForExistence(timeout: 8))
         let remove = app.buttons["Remove crop"]
         for _ in 0..<3 where !remove.isHittable { app.swipeUp() }
@@ -6220,7 +6220,7 @@ final class JournalNavigationTests: XCTestCase {
         guard questions.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         questions.tap()
         openJournalSheetRow("Where did I see a seed or shop good?", in: app)
-        let search = app.textFields["Item name or ID"]
+        let search = app.textFields["Item name"]
         guard search.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
         search.tap()
         search.typeText("cup\n")

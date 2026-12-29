@@ -61,7 +61,7 @@ import WebKit
         if action.targetFrame?.isMainFrame == false || providerPage(action.request.url) {
             decisionHandler(.allow)
         } else {
-            notice = String(localized: "This link leaves HoYoverse. Choose a sign-in method on the provider page.")
+            notice = String(localized: "This link leaves HoYoverse. Choose a sign-in method on the sign-in page.")
             decisionHandler(.cancel)
         }
     }

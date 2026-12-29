@@ -12592,17 +12592,6 @@
         }
       }
     },
-    "Creature name or ID": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Name oder ID des Lebewesens"
-          }
-        }
-      }
-    },
     "Creature outing": {
       "extractionState": "manual",
       "localizations": {
@@ -12766,50 +12755,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Name des Ernteguts (optional)"
-          }
-        }
-      }
-    },
-    "Crop name or grade ID": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Name der Feldfrucht oder Stufen-ID"
-          }
-        }
-      }
-    },
-    "Crop name or item ID": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Name oder Artikel-ID des Ernteguts"
-          }
-        }
-      }
-    },
-    "Crop name or market ID": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Name der Feldfrucht oder Markt-ID"
-          }
-        }
-      }
-    },
-    "Crop or exact grade ID": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erntegut oder genaue Qualitäts-ID"
           }
         }
       }
@@ -17874,17 +17819,6 @@
         }
       }
     },
-    "Ingredient name or ID": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Name oder ID der Zutat"
-          }
-        }
-      }
-    },
     "Ingredients": {
       "extractionState": "manual",
       "localizations": {
@@ -18079,17 +18013,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Artikelname"
-          }
-        }
-      }
-    },
-    "Item name or ID": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gegenstandsname oder ID"
           }
         }
       }
@@ -21445,17 +21368,6 @@
         }
       }
     },
-    "Neighbor name or ID": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Name oder ID des Nachbarn"
-          }
-        }
-      }
-    },
     "Neighbor profile · Miracle Parade": {
       "extractionState": "manual",
       "localizations": {
@@ -21973,17 +21885,6 @@
         }
       }
     },
-    "No crops with a market ID in this display.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In dieser Ansicht hat kein Erntegut eine Markt-ID."
-          }
-        }
-      }
-    },
     "No current price deadline known": {
       "extractionState": "manual",
       "localizations": {
@@ -22101,17 +22002,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Auf diesem Gerät sind keine Angebote von zu Hause gespeichert."
-          }
-        }
-      }
-    },
-    "No home bids with a grade ID were saved.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Es wurden keine Angebote von zu Hause mit Qualitäts-ID gespeichert."
           }
         }
       }
@@ -33349,17 +33239,6 @@
         }
       }
     },
-    "Seed name or item ID": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saatgutname oder Artikel-ID"
-          }
-        }
-      }
-    },
     "Seed shopping": {
       "extractionState": "manual",
       "localizations": {
@@ -36867,39 +36746,6 @@
         }
       }
     },
-    "The provider didn’t return progress for this card. Check your sign-in and try again.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Anbieter hat für die Karte keinen Fortschritt zurückgegeben. Prüfe deine Anmeldung und versuch es erneut."
-          }
-        }
-      }
-    },
-    "The provider page closed. Reopen the card to read it again.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Seite des Anbieters wurde geschlossen. Öffne die Karte erneut, um sie zu lesen."
-          }
-        }
-      }
-    },
-    "The provider page couldn’t load. Check your connection and reopen the card.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Seite des Anbieters ließ sich nicht laden. Prüfe deine Verbindung und öffne die Karte erneut."
-          }
-        }
-      }
-    },
     "The public recipe list could not be read. Crafting options are unknown.": {
       "extractionState": "manual",
       "localizations": {
@@ -37780,17 +37626,6 @@
         }
       }
     },
-    "This link leaves HoYoverse. Choose a sign-in method on the provider page.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dieser Link führt aus HoYoverse heraus. Wähle eine Anmeldemethode auf der Seite des Anbieters."
-          }
-        }
-      }
-    },
     "This page changed or was removed. Close and reopen it before adding pictures.": {
       "extractionState": "manual",
       "localizations": {
@@ -37996,17 +37831,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Anmeldung öffnet jetzt einen anderen Arbeitsbereich. Es wurde nichts gesendet. Prüfe die Verbindung, um den Bereich zu sehen."
-          }
-        }
-      }
-    },
-    "This sign-in page opens outside HoYoLAB or HoYoverse. Choose another sign-in method on the provider page.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diese Anmeldeseite führt aus HoYoLAB oder HoYoverse heraus. Wähle auf der Seite des Anbieters eine andere Anmeldemethode."
           }
         }
       }
@@ -41768,17 +41592,6 @@
         }
       }
     },
-    "Words or catalogue ID": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wörter oder Katalog-ID"
-          }
-        }
-      }
-    },
     "Words to find": {
       "extractionState": "manual",
       "localizations": {
@@ -43917,6 +43730,138 @@
           "stringUnit": {
             "state": "translated",
             "value": "In jeder Wachstumsphase gießen."
+          }
+        }
+      }
+    },
+    "Creature name": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name des Lebewesens"
+          }
+        }
+      }
+    },
+    "Crop name": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name des Ernteguts"
+          }
+        }
+      }
+    },
+    "Ingredient name": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name der Zutat"
+          }
+        }
+      }
+    },
+    "Seed name": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name des Saatguts"
+          }
+        }
+      }
+    },
+    "Words": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wörter"
+          }
+        }
+      }
+    },
+    "None of the crops in this display could be recognized.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In dieser Ansicht ließ sich kein Erntegut zuordnen."
+          }
+        }
+      }
+    },
+    "None of the saved home bids could be matched to a crop.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keines der gespeicherten Angebote von zu Hause ließ sich einem Erntegut zuordnen."
+          }
+        }
+      }
+    },
+    "The card page didn’t show any progress. Check your sign-in and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Kartenseite hat keinen Fortschritt gezeigt. Prüfe deine Anmeldung und versuch es noch einmal."
+          }
+        }
+      }
+    },
+    "The card page closed. Open the card again to read it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Kartenseite wurde geschlossen. Öffne die Karte noch einmal, um sie zu lesen."
+          }
+        }
+      }
+    },
+    "The card page couldn’t load. Check your connection and open the card again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Kartenseite ließ sich nicht laden. Prüfe deine Verbindung und öffne die Karte noch einmal."
+          }
+        }
+      }
+    },
+    "This link leaves HoYoverse. Choose a sign-in method on the sign-in page.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Link führt aus HoYoverse heraus. Wähle eine Anmeldemethode auf der Anmeldeseite."
+          }
+        }
+      }
+    },
+    "This way to sign in opens a page outside HoYoLAB and HoYoverse. Choose another one on the sign-in page.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Anmeldung führt auf eine Seite außerhalb von HoYoLAB und HoYoverse. Wähle auf der Anmeldeseite eine andere."
           }
         }
       }
