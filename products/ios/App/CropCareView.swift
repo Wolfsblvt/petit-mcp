@@ -25,7 +25,7 @@ struct CropCareView: View {
     }
 
     var body: some View {
-        List {
+        GuidePage(.growing, title: "Crop care") {
             NavigationLink("What should I plant?") {
                 PlantingView(journal: journal, scope: scope, sample: sample)
             }
@@ -58,7 +58,7 @@ struct CropCareView: View {
                         condition("Pests present?", value: $pests)
                     }
                 } header: {
-                    Text(sample ? "Sample plot" : "Your plot")
+                    GuideHeading(sample ? "Sample plot" : "Your plot")
                 }
                 lines("Care now", plan.care)
                 Section {
@@ -75,7 +75,7 @@ struct CropCareView: View {
                         draft = goal
                     }
                     if let saved { Text("In your plan · \(saved)").foregroundStyle(.secondary) }
-                } header: { Text("Growing conditions") }
+                } header: { GuideHeading("Growing conditions") }
                 if let table, !table.names.isEmpty {
                     NavigationLink("Plan seed shopping") {
                         SeedShoppingView(table: table, sample: sample, journal: journal, scope: scope,
@@ -102,7 +102,6 @@ struct CropCareView: View {
                 ProgressView(guide == nil ? "Reading farming conditions…" : "Reading seed details…")
             }
         }
-        .navigationTitle("Crop care")
         .scrollDismissesKeyboard(.immediately)
         .task(id: [String(attempt), gameNames.code]) {
             failure = nil
@@ -155,7 +154,7 @@ struct CropCareView: View {
 
     @ViewBuilder private func lines(_ heading: String, _ details: [String]) -> some View {
         if !details.isEmpty {
-            Section(heading) {
+            GuideSection(heading) {
                 ForEach(details.indices, id: \.self) { index in Text(details[index]) }
             }
         }
@@ -191,8 +190,8 @@ struct SeedShoppingView: View {
 
     var body: some View {
         let result = estimate
-        List {
-            Section(sample ? "Sample shopping list" : "Your shopping list") {
+        GuidePage(.growing, title: "Seed shopping") {
+            GuideSection(sample ? "Sample shopping list" : "Your shopping list") {
                 TextField("Dough available (optional)", text: $budget)
                     .keyboardType(.numberPad).focused($typing)
                 if let plan {
@@ -216,7 +215,7 @@ struct SeedShoppingView: View {
                 }
             }
             if !result.options.isEmpty {
-                Section("Change one quantity to fit") {
+                GuideSection("Change one quantity to fit") {
                     ForEach(result.options, id: \.crop) { option in
                         Button(option.label) {
                             typing = false
@@ -226,7 +225,7 @@ struct SeedShoppingView: View {
                 }
             }
             if let mix = result.mix {
-                Section("Keep the most crop types") {
+                GuideSection("Keep the most crop types") {
                     Text(mix.summary)
                     Button("Try this smaller list") {
                         typing = false
@@ -234,7 +233,7 @@ struct SeedShoppingView: View {
                     }
                 }
             }
-            Section("Seeds to buy") {
+            GuideSection("Seeds to buy") {
                 ForEach(table.names, id: \.self) { name in
                     HStack {
                         Text(table.cropName(name))
@@ -250,7 +249,6 @@ struct SeedShoppingView: View {
                 if !sample { Link("Miracle Parade · Crops and seeds", destination: CropTable.source) }
             }
         }
-        .navigationTitle("Seed shopping")
         .task(id: scope.role) {
             guard scope.role != nil else { return }
             do { plan = try await journal.read(scope) }

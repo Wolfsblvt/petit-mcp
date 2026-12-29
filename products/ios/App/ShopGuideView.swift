@@ -52,7 +52,7 @@ struct ShopGuideView: View {
     private var run: Run { Run(asked: asked, language: gameNames.code, attempt: attempt) }
 
     var body: some View {
-        List {
+        GuidePage(.shopping, title: shelf?.shop ?? "Where do I buy it?") {
             Section {
                 TextField("Item name", text: $itemDraft)
                     .submitLabel(.search).focused($typing).onSubmit(apply)
@@ -78,12 +78,13 @@ struct ShopGuideView: View {
                 }
                 if let hint { Text(hint).foregroundStyle(.secondary) }
                 Button("Show offers", action: apply)
+                    .buttonStyle(GuideMainButtonStyle())
                     .accessibilityIdentifier("shop-apply")
                 if asked != Asked() {
                     Button(shelf == nil ? "Show every shop" : "Show the whole shelf", action: clear)
                 }
             } header: {
-                Text(shelf == nil ? "What are you looking for?" : "On this shelf")
+                GuideHeading(shelf == nil ? "What are you looking for?" : "On this shelf")
             } footer: {
                 Text("Names are matched on this device against the public shop table. An amount is compared with each offer on its own.")
             }
@@ -98,9 +99,9 @@ struct ShopGuideView: View {
                 answer(head)
                 Section {
                     if shelf == nil {
-                        NavigationLink("Plan seed shopping") {
+                        NavigationLink {
                             SeedShoppingLoader(journal: journal, scope: scope)
-                        }
+                        } label: { GuideLinkLabel("Plan seed shopping", symbol: "leaf") }
                     }
                     if !head.giftariumRead { Text(ShopAnswer.giftariumMissing).font(.footnote) }
                     Link("Miracle Parade · Shops", destination: ReferenceTable.source("shops"))
@@ -112,8 +113,6 @@ struct ShopGuideView: View {
                 ProgressView("Reading the shop table…")
             }
         }
-        .tabletReadingWidth()
-        .navigationTitle(shelf?.shop ?? "Where do I buy it?")
         .scrollDismissesKeyboard(.interactively)
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { typing = false } }
@@ -137,7 +136,7 @@ struct ShopGuideView: View {
     @ViewBuilder private func answer(_ head: ShopAnswer) -> some View {
         switch head.kind {
         case .shelves(let shelves):
-            Section("Shops and shelves") {
+            GuideSection("Shops and shelves") {
                 ForEach(shelves) { shelf in
                     NavigationLink {
                         ShopGuideView(journal: journal, scope: scope, shelf: shelf)
@@ -157,7 +156,7 @@ struct ShopGuideView: View {
                 Section { ForEach(head.shopLevels, id: \.self) { Text($0) } }
             }
         case .chooseItem(let choices):
-            Section("Which one do you mean?") {
+            GuideSection("Which one do you mean?") {
                 ForEach(choices) { choice in
                     Button(choice.name) {
                         itemDraft = choice.name
@@ -172,7 +171,7 @@ struct ShopGuideView: View {
                     Button(option) { asked.currency = option }
                 }
             } header: {
-                Text("Which currency?")
+                GuideHeading("Which currency?")
             } footer: {
                 Text("An amount buys from one currency at a time.")
             }
@@ -186,18 +185,18 @@ struct ShopGuideView: View {
             Section { Text("The \(currency) count dated \(date.withPlainDates) needs a fresh look before shopping. Type an amount, or count it again.") }
         case .offers:
             Section {
-                if let budget = head.budget {
-                    if let savedAt = budget.savedAt, let source = budget.savedSource {
-                        VStack(alignment: .leading, spacing: 4) {
+                // The count answers the question. The amount it was compared with qualifies it.
+                GuideAnswer(matching(head)) {
+                    if let budget = head.budget {
+                        if let savedAt = budget.savedAt, let source = budget.savedSource {
                             Text("Saved on this planet · \(budget.amount.formatted()) \(budget.currency)")
                             Text("\(savedAt.formatted(date: .abbreviated, time: .shortened)) · \(source). Check the current balance in game.")
                                 .font(.footnote).foregroundStyle(.secondary)
+                        } else {
+                            Text("Your amount · \(budget.amount.formatted()) \(budget.currency)")
                         }
-                    } else {
-                        Text("Your amount · \(budget.amount.formatted()) \(budget.currency)")
                     }
                 }
-                Text(matching(head)).font(.headline)
                 ForEach(head.cheapest) { lowest in
                     Text("Cheapest in \(lowest.currency) · \(lowest.name) · \(lowest.amount.formatted())" + (lowest.conditional ? " · temporary" : ""))
                         .font(.subheadline)
@@ -207,13 +206,13 @@ struct ShopGuideView: View {
                 }
             }
             if !standing.isEmpty {
-                Section("Standing offers") { ForEach(standing) { offer($0) } }
+                GuideSection("Standing offers") { ForEach(standing) { offer($0) } }
             }
             if !conditional.isEmpty {
                 Section {
                     ForEach(conditional) { offer($0) }
                 } header: {
-                    Text("Temporary or introductory offers")
+                    GuideHeading("Temporary or introductory offers")
                 } footer: {
                     Text("Check their conditions in game.")
                 }
@@ -229,7 +228,7 @@ struct ShopGuideView: View {
     private func offer(_ offer: ShopAnswer.Offer) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(offer.name).font(.headline)
-            Text("\(offer.price.amount.formatted()) \(offer.price.unit)").monospacedDigit()
+            Text("\(offer.price.amount.formatted()) \(offer.price.unit)").font(.body.weight(.semibold)).monospacedDigit()
             Text(([offer.price.shop] + offer.price.terms).joined(separator: " · "))
                 .font(.footnote).foregroundStyle(.secondary)
         }
@@ -323,7 +322,7 @@ struct SeedShoppingLoader: View {
             if let table {
                 SeedShoppingView(table: table, sample: false, journal: journal, scope: scope, counts: [:])
             } else {
-                List {
+                GuidePage(.growing, title: "Seed shopping") {
                     if let failure {
                         Text(failure)
                         Button("Try again") { attempt += 1 }
@@ -331,7 +330,6 @@ struct SeedShoppingLoader: View {
                         ProgressView("Reading seed details…")
                     }
                 }
-                .navigationTitle("Seed shopping")
             }
         }
         .task(id: [String(attempt), gameNames.code]) {

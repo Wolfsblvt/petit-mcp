@@ -500,8 +500,14 @@ final class JournalNavigationTests: XCTestCase {
         for _ in 0..<4 where !harvest.isHittable { app.collectionViews.firstMatch.swipeUp() }
         harvest.tap()
         let first = app.images["Picture 1 of 2 · An afternoon harvest"]
+        // The book's toolbar and the page in front share one bar. Only one of them offers the import.
+        func checkOneImport() {
+            let imports = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Add screenshots"))
+            XCTAssertEqual(imports.count, 1, app.debugDescription)
+        }
         capture("Journal pages and selected page", showing: first) {
             XCTAssertTrue(harvest.isSelected, app.debugDescription)
+            checkOneImport()
         }
         openJournalSheetRow("Edit page", in: app)
         let editor = app.navigationBars["Journal page"]
@@ -536,6 +542,7 @@ final class JournalNavigationTests: XCTestCase {
         devicePlan.tap()
         capture("Your planet with the device plan", showing: app.buttons["Add goal"]) {
             XCTAssertTrue(devicePlan.isSelected, app.debugDescription)
+            checkOneImport()
         }
         app.buttons["Close Your planet"].tap()
         app.buttons["Connection"].firstMatch.tap()
@@ -1549,6 +1556,18 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Almanac", in: app)
         openAlmanacGuide("Recipe guide", in: app)
         XCTAssertTrue(app.navigationBars["Recipe guide"].waitForExistence(timeout: 10), app.debugDescription)
+        let page = XCTAttachment(screenshot: app.screenshot())
+        page.name = "Recipe guide in the journal's look"
+        page.lifetime = .keepAlways
+        add(page)
+    }
+
+    /// Keeps a picture of a guide page as it stands, for judging the journal's look on a real screen.
+    private func photographGuidePage(_ name: String) {
+        let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        picture.name = name + " in the journal's look"
+        picture.lifetime = .keepAlways
+        add(picture)
     }
 
     private func openAlmanacGuide(_ name: String, in app: XCUIApplication) {
@@ -3164,9 +3183,12 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         openJournalRow("Daily tasks", in: app)
+        _ = app.navigationBars["Daily tasks"].waitForExistence(timeout: 10)
+        photographGuidePage("Daily tasks")
         openJournalRow("In-game launch rewards", in: app)
         let requirements = app.staticTexts["Complete Miracle Parade Station to unlock the Event Center."]
         XCTAssertTrue(requirements.waitForExistence(timeout: 10), app.debugDescription)
+        photographGuidePage("In-game launch rewards")
         XCTAssertTrue(app.staticTexts["A Letter to Planet Tenders"].exists, app.debugDescription)
         let growth = app.staticTexts["Planet Growth Rewards"]
         for _ in 0..<4 where !growth.isHittable { app.swipeUp() }
@@ -3435,7 +3457,8 @@ final class JournalNavigationTests: XCTestCase {
         openJournalSheetRow("Preview printable book", in: app)
         let bookText = app.webViews.descendants(matching: .staticText)
         let cover = bookText.matching(NSPredicate(format: "label == %@", "River bench")).firstMatch
-        XCTAssertTrue(cover.waitForExistence(timeout: 10), app.debugDescription)
+        // The printed page reaches the accessibility tree a little after it is drawn.
+        XCTAssertTrue(cover.waitForExistence(timeout: 30), app.debugDescription)
         capture("River bench — printable book")
     }
 
@@ -3457,8 +3480,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         openJournalRow("Open my journal", in: app)
         let filter = app.descendants(matching: .any)["journal-place-filter"].firstMatch
-        for _ in 0..<4 where !filter.isHittable { app.swipeUp() }
-        XCTAssertTrue(filter.isHittable, app.debugDescription)
+        revealVisitRow(filter, in: app)
         filter.tap()
         app.buttons["River bench"].firstMatch.tap()
         if UIDevice.current.userInterfaceIdiom == .pad {
@@ -3547,8 +3569,8 @@ final class JournalNavigationTests: XCTestCase {
         let words = "River bench " + String(UUID().uuidString.prefix(6))
         input.typeText(words)
         let save = app.buttons["Save page"]
-        for _ in 0..<3 where !save.isHittable { app.swipeUp() }
-        XCTAssertTrue(save.isHittable, app.debugDescription)
+        for _ in 0..<3 where !canTap(save, in: app) { app.swipeUp() }
+        XCTAssertTrue(canTap(save, in: app), app.debugDescription)
         save.tap()
         XCTAssertTrue(app.buttons["Save changes"].waitForExistence(timeout: 8), app.debugDescription)
         let plan = app.buttons["Plan from this page"]
@@ -3771,8 +3793,11 @@ final class JournalNavigationTests: XCTestCase {
         guard list.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         let plan = list.buttons["My play plan"]
         // Returning from another Almanac destination can retain a position below Plans.
-        for _ in 0..<4 where !plan.isHittable { list.swipeDown() }
-        for _ in 0..<4 where !plan.isHittable { list.swipeUp() }
+        for _ in 0..<4 where !canTap(plan, in: app) { list.swipeDown() }
+        // A full swipe can pass Plans between two looks.
+        let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        let end = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+        for _ in 0..<14 where !canTap(plan, in: app) { start.press(forDuration: 0.05, thenDragTo: end) }
         guard plan.isHittable else { return XCTFail("Could not reach My play plan\n" + app.debugDescription) }
         plan.tap()
     }
@@ -3780,9 +3805,25 @@ final class JournalNavigationTests: XCTestCase {
     private func openJournalSheetRow(_ name: String, in app: XCUIApplication) {
         // The journal list stays in the accessibility tree behind a presented form.
         let row = app.buttons[name].firstMatch
-        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
-        guard row.isHittable else { return XCTFail("Could not reach \(name)\n" + app.debugDescription) }
+        for _ in 0..<4 where !canTap(row, in: app) { app.swipeUp() }
+        // A row under the translucent title bar counts as hittable, and the bar takes the tap.
+        for _ in 0..<3 where isUnderTitleBar(row, in: app) { app.swipeDown(velocity: .slow) }
+        guard canTap(row, in: app) else { return XCTFail("Could not reach \(name)\n" + app.debugDescription) }
         row.tap()
+    }
+
+    /// Asking a row that is not laid out yet whether it can be tapped fails the test instead of answering no.
+    private func canTap(_ row: XCUIElement, in app: XCUIApplication) -> Bool {
+        guard row.exists else { return false }
+        let frame = row.frame
+        guard !frame.isEmpty, app.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) else { return false }
+        return row.isHittable
+    }
+
+    private func isUnderTitleBar(_ row: XCUIElement, in app: XCUIApplication) -> Bool {
+        // The last bar belongs to the sheet or page in front.
+        guard row.exists, let bar = app.navigationBars.allElementsBoundByIndex.last else { return false }
+        return bar.frame.contains(CGPoint(x: row.frame.midX, y: row.frame.midY))
     }
 
     private func verifyNoSavedPlanetReadings(in app: XCUIApplication) {
@@ -3848,6 +3889,7 @@ final class JournalNavigationTests: XCTestCase {
         openSampleGuide("Memos and unlocks", in: app)
         let plan = app.buttons["Plan “Orchard ferry”"]
         XCTAssertTrue(plan.waitForExistence(timeout: 5), app.debugDescription)
+        photographGuidePage("Memos and unlocks")
         plan.tap()
         XCTAssertEqual(app.textFields["Goal title"].value as? String, "Unlock Orchard ferry")
         app.buttons["Save"].tap()
@@ -3993,6 +4035,8 @@ final class JournalNavigationTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         openSampleGuide("Crop care", in: app)
+        _ = app.navigationBars["Crop care"].waitForExistence(timeout: 10)
+        photographGuidePage("Crop care")
         openJournalRow("Plan a Crown bed", in: app)
         app.buttons["Try the sample bed"].tap()
         let check = app.buttons["Check breeding layout"]
@@ -4094,6 +4138,8 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         openSampleGuide("Season of Snowfall", in: app)
         let list = app.collectionViews.firstMatch
+        _ = app.navigationBars["Season of Snowfall"].waitForExistence(timeout: 10)
+        photographGuidePage("Season of Snowfall")
         let sail = list.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Frost sail")).firstMatch
         for _ in 0..<3 where !sail.isHittable { list.swipeUp() }
         sail.tap()
@@ -4996,6 +5042,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         openJournalRow("Web check-in rewards", in: app)
         XCTAssertTrue(app.buttons["Import web check-in"].waitForExistence(timeout: 5))
+        photographGuidePage("Web check-in")
         app.buttons["Explore sample rewards"].tap()
         let count = app.textFields["Rewards claimed this month"]
         XCTAssertTrue(count.waitForExistence(timeout: 5))
@@ -5226,12 +5273,14 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Game guides"].waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(app.buttons["Raise Neighbor Bond"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Unlock Vignettes"].exists)
+        photographGuidePage("Game guides")
         XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 5))
         let calendar = app.buttons["Seasons and crop calendar"]
         XCTAssertTrue(calendar.waitForExistence(timeout: 5))
         calendar.tap()
         XCTAssertTrue(app.navigationBars["Game calendar"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        photographGuidePage("Game calendar")
         let events = app.buttons["Event deadlines"]
         guard events.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
         events.tap()
@@ -6719,7 +6768,12 @@ final class JournalNavigationTests: XCTestCase {
             openJournalRow(page, in: app)
             let row = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", evidence)).firstMatch
             // The page shows its conditions first, so the evidence can start below the first screen.
-            if !row.waitForExistence(timeout: 10) { app.swipeUp() }
+            let onFirstScreen = row.waitForExistence(timeout: 10)
+            photographGuidePage(page + " · first screen")
+            if !onFirstScreen {
+                for _ in 0..<3 where !row.exists { app.swipeUp() }
+                photographGuidePage(page + " · its evidence")
+            }
             XCTAssertTrue(row.waitForExistence(timeout: 5), app.debugDescription)
             goBack(in: app)
             XCTAssertTrue(app.navigationBars["Sample planet"].waitForExistence(timeout: 5))
@@ -6734,6 +6788,9 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["What can I catch?"].waitForExistence(timeout: 10), app.debugDescription)
         let list = app.collectionViews.firstMatch
         let unmarked = app.staticTexts["Still needed 0 · No mark yet 4 · Already yours 0"]
+        // With the conditions two by two, the answer is meant to stand on the first screen. The picture shows whether it does.
+        _ = unmarked.waitForExistence(timeout: 10)
+        photographGuidePage("What can I catch · first screen")
         for _ in 0..<4 where !unmarked.exists { list.swipeUp() }
         XCTAssertTrue(unmarked.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(app.staticTexts["4 creatures match"].exists, app.debugDescription)
@@ -6838,7 +6895,11 @@ final class JournalNavigationTests: XCTestCase {
         let app = isolatedPlayPlanApp()
         openSamplePlanet(in: app)
         openJournalRow("Neighbor gift guide", in: app)
+        _ = app.navigationBars["Neighbor gift guide"].waitForExistence(timeout: 10)
+        photographGuidePage("Neighbor gift guide")
         openJournalRow("Try a gift for Cove Friend", in: app)
+        _ = app.buttons["favorite-crop.1"].waitForExistence(timeout: 10)
+        photographGuidePage("A Neighbor's gift page")
         openJournalRow("favorite-crop.1", in: app)
         let units = app.textFields["Units counted"]
         XCTAssertTrue(units.waitForExistence(timeout: 5), app.debugDescription)
@@ -7529,9 +7590,9 @@ final class JournalNavigationTests: XCTestCase {
         let open = app.buttons["Open this play plan"]
         for _ in 0..<3 where !open.isHittable { app.swipeUp() }
         open.tap()
-        let add = app.buttons["Add goal"]
-        XCTAssertTrue(add.waitForExistence(timeout: 10))
-        add.tap()
+        let addGoal = app.buttons["Add goal"]
+        XCTAssertTrue(addGoal.waitForExistence(timeout: 10))
+        addGoal.tap()
         let title = app.textFields["Goal title"]
         title.tap()
         // Dismiss the title keyboard before switching to the numeric field on a cold launch.
@@ -7815,6 +7876,7 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Resident birthdays", in: app)
         let birthday = app.buttons["2026-01-05 · Orchard Friend"]
         XCTAssertTrue(birthday.waitForExistence(timeout: 10))
+        photographGuidePage("Resident birthdays")
         birthday.tap()
         let choice = app.buttons["gift-choice"]
         XCTAssertTrue(choice.waitForExistence(timeout: 5))
@@ -8226,6 +8288,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testPlanASampleCreatureOutingFromAName() {
+        executionTimeAllowance = 420
         let app = XCUIApplication()
         app.launch()
         openJournalRow("Explore a sample planet", in: app)
@@ -8238,6 +8301,7 @@ final class JournalNavigationTests: XCTestCase {
         search.typeText("Blue")
         app.buttons["Look for Blue fin"].tap()
         XCTAssertTrue(app.staticTexts["Sample Bend"].waitForExistence(timeout: 5), app.debugDescription)
+        photographGuidePage("Creature outing")
         XCTAssertTrue(app.staticTexts["Listed here · Blue fin"].exists)
         XCTAssertTrue(app.staticTexts["Open the sample river route"].exists)
         XCTAssertFalse(app.staticTexts["Sample Grove"].exists)

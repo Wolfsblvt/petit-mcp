@@ -28,7 +28,7 @@ struct PlantingView: View {
     }
 
     var body: some View {
-        List {
+        GuidePage(.growing, title: "What should I plant?") {
             if let comparison {
                 let answer = comparison.reporting(seedCounts: checkedSeeds, planted: planted.sorted(), fields: fields)
                 Section {
@@ -47,7 +47,7 @@ struct PlantingView: View {
                     crop(answer.rows[index], table: answer.table)
                 }
                 if !answer.unmatched.isEmpty {
-                    Section("Check these crop names") {
+                    GuideSection("Check these crop names") {
                         ForEach(answer.unmatched.indices, id: \.self) { i in Text(answer.unmatched[i].withPlainDates) }
                     }
                 }
@@ -64,8 +64,6 @@ struct PlantingView: View {
                 ProgressView("Reading crops and featured weeks…")
             }
         }
-        .tabletReadingWidth()
-        .navigationTitle("What should I plant?")
         .scrollDismissesKeyboard(.interactively)
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { typing = false } }

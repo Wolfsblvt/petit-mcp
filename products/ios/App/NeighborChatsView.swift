@@ -30,8 +30,8 @@ struct NeighborChatsView: View {
         TimelineView(.everyMinute) { tick in
             let clock = BeforeResetGuide(now: tick.date, server: server, localZone: .current,
                                          reportedReset: useReportedReset ? nextReset : nil)
-            List {
-                Section("Game reset") {
+            GuidePage(.neighbors, title: "Neighbor chats") {
+                GuideSection("Game reset") {
                     if let reset = clock.reset {
                         LabeledContent("Next reset", value: reset.formatted(date: .abbreviated, time: .shortened))
                         Text(clock.usedReportedReset ? "From your game clock" : "Published \(server?.displayName ?? "") server schedule")
@@ -51,7 +51,7 @@ struct NeighborChatsView: View {
                         }
                     }
                 }
-                Section("Neighbors to check") {
+                GuideSection("Neighbors to check") {
                     if let card, card.role == scope.role, card.roster != nil, names.isEmpty {
                         Text("\(card.source) · \(card.observedAt.formatted())").font(.footnote).foregroundStyle(.secondary)
                         if let coverage = card.roster?.coverage, !coverage.isEmpty { Text(coverage).font(.footnote) }
@@ -73,7 +73,7 @@ struct NeighborChatsView: View {
                         if !round.stops.isEmpty { stops(round.stops) }
                     }
                     if !plan.neighborChats.isEmpty {
-                        Section("Chat history") {
+                        GuideSection("Chat history") {
                             ForEach(plan.neighborChats.reversed()) { report in
                                 Button(report.summary) { selection = Selection(name: report.name, previous: report) }
                             }
@@ -85,7 +85,6 @@ struct NeighborChatsView: View {
                 } footer: { Text("Check the current conversation and any Bond or task credit in game.") }
             }
         }
-        .navigationTitle("Neighbor chats")
         .scrollDismissesKeyboard(.immediately)
         .onAppear { server = server ?? GameServerChoice.saved(for: scope) }
         .onChange(of: server) { GameServerChoice.save($0, for: scope) }
@@ -99,7 +98,7 @@ struct NeighborChatsView: View {
     }
 
     private func stops(_ stops: [NeighborChatRound.Stop]) -> some View {
-        Section("Daily chats") {
+        GuideSection("Daily chats") {
             ForEach(stops) { stop in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(stop.name).font(.headline)

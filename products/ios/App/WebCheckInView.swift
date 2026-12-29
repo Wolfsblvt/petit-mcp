@@ -17,7 +17,7 @@ struct WebCheckInView: View {
     @State private var saving = false
 
     var body: some View {
-        List {
+        GuidePage(.season, title: "Web check-in") {
             if !sample {
                 Section {
                     if let saved {
@@ -48,7 +48,7 @@ struct WebCheckInView: View {
                             }
                         }.disabled(incoming != nil || saving)
                     }
-                } header: { Text("Last saved web check-in") } footer: {
+                } header: { GuideHeading("Last saved web check-in") } footer: {
                     Text("Status belongs to the HoYoLAB account you used. This does not claim a reward.")
                 }
                 Section {
@@ -78,7 +78,7 @@ struct WebCheckInView: View {
                     }
                     if let fileMessage { Text(fileMessage) }
                 } header: {
-                    if incoming != nil { Text("Review the file") }
+                    if incoming != nil { GuideHeading("Review the file") }
                 }
                 .disabled(loading || saving)
             }
@@ -114,18 +114,17 @@ struct WebCheckInView: View {
                             .font(.headline)
                     }
                 } header: {
-                    Text(sample ? "Sample rewards" : calendar.monthName + " rewards")
+                    GuideHeading(sample ? "Sample rewards" : calendar.monthName + " rewards")
                 } footer: {
                     Text("Enter a count to try it instead of the saved count. Your entry stays on this screen.")
                 }
-                Section("In claim order") {
+                GuideSection("In claim order") {
                     ForEach(calendar.rewardLines, id: \.self) { Text($0) }
                     if !sample { Text("Read " + calendar.observedAt.formatted()).font(.footnote) }
                 }
             }
             Link("Open official web check-in", destination: WebCheckIn.page)
         }
-        .navigationTitle("Web check-in")
         .scrollDismissesKeyboard(.immediately)
         .task {
             do { saved = try await WebCheckInJournal.device.read() }

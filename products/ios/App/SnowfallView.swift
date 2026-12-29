@@ -15,7 +15,7 @@ struct SnowfallView: View {
     @State private var attempt = 0
 
     var body: some View {
-        List {
+        GuidePage(.season, title: "Season of Snowfall") {
             Section {
                 Text(Snowfall.period(at: Date()))
                 DisclosureGroup("Travel Pass timing") {
@@ -31,7 +31,7 @@ struct SnowfallView: View {
                     Text("Open Season of Snowfall from a planet to save reports.").font(.footnote)
                 }
             }
-            Section("Move-in invitations") {
+            GuideSection("Move-in invitations") {
                 ForEach(Snowfall.neighbors, id: \.self) { name in
                     NavigationLink(guide?.neighborName(name) ?? name) {
                         SnowfallPlan(journal: journal, scope: scope, sample: sample, neighbor: name,
@@ -40,7 +40,7 @@ struct SnowfallView: View {
                 }
             }
             if scope.role != nil {
-                Section("Keepsake progress") {
+                GuideSection("Keepsake progress") {
                     DisclosureGroup("Reports by Neighbor") {
                         ForEach(Snowfall.neighbors, id: \.self) { name in
                             NavigationLink(guide?.neighborName(name) ?? name) {
@@ -79,10 +79,9 @@ struct SnowfallView: View {
                     Button("Try again") { attempt += 1 }
                 } else { ProgressView("Opening Keepsakes…") }
             } header: {
-                Text(sample ? "Sample Keepsakes" : "Neighbor Keepsakes · Miracle Parade")
+                GuideHeading(sample ? "Sample Keepsakes" : "Neighbor Keepsakes · Miracle Parade")
             }
         }
-        .navigationTitle("Season of Snowfall")
         .scrollDismissesKeyboard(.immediately)
         .task(id: [String(attempt), gameNames.code]) {
             failure = nil
@@ -144,9 +143,9 @@ private struct SnowfallPlan: View {
 
     var body: some View {
         let now = Date()
-        Form {
+        GuidePage(.season, title: neighbor) {
             if !reports.isEmpty {
-                Section("Saved reports") {
+                GuideSection("Saved reports") {
                     if let selectedReport {
                         Text("Opened · \(reportLabel(selectedReport))")
                         Button("Start a new report") {
@@ -206,7 +205,7 @@ private struct SnowfallPlan: View {
                                    footprints?.details, selectedReport?.provenance].compactMap { $0 }
                     resultSection(result, title: "Check \(reward.title) with \(neighbor)", context: context.joined(separator: "\n"), at: now)
                     if let footprints {
-                        Section("Selected Footprints") {
+                        GuideSection("Selected Footprints") {
                             Text(footprints.summary)
                             Text(footprints.details)
                         }
@@ -231,7 +230,6 @@ private struct SnowfallPlan: View {
             }
             if scope.role != nil { reportSection }
         }
-        .navigationTitle(neighbor)
         .scrollDismissesKeyboard(.immediately)
         .task(id: scope) {
             do { try await refreshReports() }
@@ -267,7 +265,7 @@ private struct SnowfallPlan: View {
                 passPicker
             }
         } header: {
-            Text("Your progress with \(neighbor)")
+            GuideHeading("Your progress with \(neighbor)")
         } footer: {
             Text("Leave unknown amounts blank. Use 0 before completing stage one. Both reward tracks share one stage cost.")
         }
@@ -291,7 +289,7 @@ private struct SnowfallPlan: View {
     }
 
     private var reportSection: some View {
-        Section("Snowfall report") {
+        GuideSection("Snowfall report") {
             Picker("Source", selection: $source) {
                 ForEach(SnowfallReport.Source.allCases, id: \.self) { source in
                     Text(source.title).tag(source)
@@ -415,7 +413,7 @@ private struct SnowfallPlan: View {
                 }
             }
         } header: {
-            Text(target == nil ? "Next step" : "Your estimate")
+            GuideHeading(target == nil ? "Next step" : "Your estimate")
         } footer: {
             Text("Check your progress in game. Adding a goal saves this estimate as a note.")
         }

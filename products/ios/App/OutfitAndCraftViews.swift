@@ -34,7 +34,7 @@ struct OutfitPlanView: View {
     @FocusState private var typing: Bool
 
     var body: some View {
-        List {
+        GuidePage(.making, title: "Plan an outfit") {
             Section {
                 TextField("Style, colour or season", text: $draft.feel)
                     .submitLabel(.search).focused($typing).onSubmit(apply)
@@ -52,7 +52,7 @@ struct OutfitPlanView: View {
                 Button("Plan an outfit", action: apply)
                     .accessibilityIdentifier("outfit-apply")
             } header: {
-                Text("What should it look like?")
+                GuideHeading("What should it look like?")
             } footer: {
                 Text("Try sporty, blue, wool or winter. Your words and wardrobe are read on this device. Only the public clothing and shop tables are requested.")
             }
@@ -80,7 +80,7 @@ struct OutfitPlanView: View {
                         }
                         ForEach(look.summary, id: \.self) { Text($0) }
                     } header: {
-                        Text(look.published ? look.name + " · published set" : look.name)
+                        GuideHeading(look.published ? look.name + " · published set" : look.name)
                     }
                 }
                 Section {
@@ -90,8 +90,6 @@ struct OutfitPlanView: View {
                 }
             }
         }
-        .tabletReadingWidth()
-        .navigationTitle("Plan an outfit")
         .scrollDismissesKeyboard(.interactively)
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { typing = false } }
@@ -229,7 +227,7 @@ struct BagCraftsView: View {
     }
 
     var body: some View {
-        List {
+        GuidePage(.making, title: "What can my bag craft?") {
             Section {
                 if scope.role != nil {
                     Toggle("Use this planet’s saved counts", isOn: $draft.saved)
@@ -246,7 +244,7 @@ struct BagCraftsView: View {
                 Button("Add a material") { counts.append(Count()) }
                     .accessibilityIdentifier("craft-add-material")
             } header: {
-                Text("Your materials")
+                GuideHeading("Your materials")
             } footer: {
                 Text("Leave a count empty when you have some but did not count. Counts typed here are for this check only.")
             }
@@ -264,7 +262,7 @@ struct BagCraftsView: View {
                 Button("Check my bag", action: apply)
                     .accessibilityIdentifier("craft-apply")
             } header: {
-                Text("What to make")
+                GuideHeading("What to make")
             } footer: {
                 Text("Materials are compared on this device. Only the public recipe, furniture and material tables are requested.")
             }
@@ -286,10 +284,10 @@ struct BagCraftsView: View {
                         Section { Text("No matching designs. Try a name, or count a material first.") }
                     }
                     if !covered.isEmpty {
-                        Section("Covered · \(head.coveredCount)") { ForEach(covered) { design($0) } }
+                        GuideSection("Covered · \(head.coveredCount)", figures: true) { ForEach(covered) { design($0) } }
                     }
                     if !toCheck.isEmpty {
-                        Section("To check · \(head.toCheckCount)") { ForEach(toCheck) { design($0) } }
+                        GuideSection("To check · \(head.toCheckCount)", figures: true) { ForEach(toCheck) { design($0) } }
                     }
                     if nextOffset != nil {
                         Button(loadingMore ? "Reading more…" : "Show more designs", action: more)
@@ -304,8 +302,6 @@ struct BagCraftsView: View {
                 }
             }
         }
-        .tabletReadingWidth()
-        .navigationTitle("What can my bag craft?")
         .scrollDismissesKeyboard(.interactively)
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { typing = false } }

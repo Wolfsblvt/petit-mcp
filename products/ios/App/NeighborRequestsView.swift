@@ -16,7 +16,7 @@ struct NeighborRequestsView: View {
     @State private var goalMoment: GoalMoment?
 
     var body: some View {
-        List {
+        GuidePage(.neighbors, title: "Neighbor requests") {
             Section {
                 Button("Report a Neighbor request") { draft = Draft() }.disabled(plan == nil)
                 if !sample { Link("Published Neighbor request examples", destination: NeighborRequest.catalogue) }
@@ -33,7 +33,6 @@ struct NeighborRequestsView: View {
                 Button("Reload requests") { Task { await load() } }
             }
         }
-        .navigationTitle("Neighbor requests")
         .task(id: scope) { await load() }
         .sheet(item: $draft, onDismiss: { Task { await load() } }) { draft in
             NeighborRequestEditor(journal: journal, scope: scope, previous: draft.goal,
@@ -43,7 +42,7 @@ struct NeighborRequestsView: View {
     }
 
     private func saved(_ report: NeighborRequest, on goal: PlayGoal) -> some View {
-        Section(report.kind.label) {
+        GuideSection(report.kind.label) {
             Text(report.goalTitle).font(.headline)
             Text(report.objective)
             Text("\(report.status.label) · \(report.provenance)").font(.footnote).foregroundStyle(.secondary)

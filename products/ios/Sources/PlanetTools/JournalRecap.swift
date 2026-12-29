@@ -21,7 +21,7 @@ enum JournalRecap {
     }
 
     static let tool = Tool(name: "what_did_i_do", title: "What did I do this week?",
-        description: "Recap the open journal for any stretch, including pages and places when available, gifts and visits, cooking, donations, discoveries, finished goals and profile changes. Use period for this week or other local calendar dates, or since inclusive and before exclusive with UTC offsets (end defaults to now, start to seven days before it). Distinguish what happened from what was only written down. Say what was missing. Follow see_more with the same window, section and offset.",
+        description: "Recap the open journal for any stretch, including pages and places when available, gifts and visits, cooking, donations, discoveries, finished goals and profile changes. Use period for this week or other local calendar dates, or since inclusive and before exclusive with UTC offsets (end defaults to now, start to seven days before it). Distinguish what happened from what was only written down. Say what was missing. A busy section shows a spread. Follow see_more with the same window, section and offset to read all.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "period": ["type": "string", "enum": .array(JournalPeriod.allCases.map { .string($0.rawValue) })],
             "since": ["type": "string", "format": "date-time"], "before": ["type": "string", "format": "date-time"],
@@ -160,7 +160,12 @@ enum JournalRecap {
                     }
                     lines.append("Places · " + summaries.joined(separator: ", "))
                 }
-                append(pageBatch(Array(pages.reversed()), offset: offset, limit: limit),
+                let oldestFirst = Array(pages.reversed())
+                if args["section"] == nil, oldestFirst.count > limit {
+                    lines += overview(oldestFirst.map(\.date), section: section, limit: limit) { pageEvent(oldestFirst[$0]).text }
+                    continue
+                }
+                append(pageBatch(oldestFirst, offset: offset, limit: limit),
                        total: pages.count, offset: offset, section: section, to: &lines)
                 continue
             case .giftsAndVisits:
@@ -208,9 +213,32 @@ enum JournalRecap {
                 lines.append(try profile(readings, window: window))
                 continue
             }
-            let batch = events.sorted { ($0.date, $0.text) < ($1.date, $1.text) }.dropFirst(offset).prefix(limit)
-            append(Array(batch), total: events.count, offset: offset, section: section, to: &lines)
+            let ordered = events.sorted { ($0.date, $0.text) < ($1.date, $1.text) }
+            if args["section"] == nil, ordered.count > limit {
+                lines += overview(ordered.map(\.date), section: section, limit: limit) { ordered[$0].text }
+                continue
+            }
+            append(Array(ordered.dropFirst(offset).prefix(limit)), total: events.count, offset: offset, section: section, to: &lines)
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// A busy section opens with entries from its first to its last, so a season isn't told from its first weeks.
+    /// Years of pages can qualify, so only the chosen entries are written out.
+    private static func overview(_ dates: [Date], section: Section, limit: Int, text: (Int) -> String) -> [String] {
+        let last = dates.count - 1
+        let chosen = limit > 1 ? (0..<limit).map { Int((Double($0 * last) / Double(limit - 1)).rounded()) } : [last]
+        var lines = ["\(section.rawValue) · \(dates.count) saved",
+                     "\(limit) of \(dates.count), picked from across the whole stretch. Tell the player so. "
+                     + "These can’t show what came most often, first or last, or how things changed."]
+        let calendar = Calendar(identifier: .gregorian)
+        let months = Dictionary(grouping: dates) { date -> String in
+            let day = calendar.dateComponents([.year, .month], from: date)
+            return String(format: "%04d-%02d", day.year ?? 0, day.month ?? 0)
+        }
+        if months.count > 1 {
+            lines.append("By month · " + months.keys.sorted().map { "\($0): \(months[$0]?.count ?? 0)" }.joined(separator: ", "))
+        }
+        return lines + chosen.map(text) + ["see_more · section \(section.rawValue), offset 0"]
     }
 }

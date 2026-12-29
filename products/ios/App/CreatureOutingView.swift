@@ -33,7 +33,7 @@ struct CreatureOutingView: View {
     }
 
     var body: some View {
-        List {
+        GuidePage(.catching, title: "Creature outing") {
             if let error {
                 Section {
                     Text(error)
@@ -74,12 +74,12 @@ struct CreatureOutingView: View {
                         }
                     }
                 } header: {
-                    Text(sample ? "Sample creatures" : "Find a target")
+                    GuideHeading(sample ? "Sample creatures" : "Find a target")
                 } footer: {
                     Text("Add a creature to this planet’s wanted list. Search and matching happen on this device.")
                 }
                 if !wanted.isEmpty || !wantedQuery.isEmpty {
-                    Section("On your wanted list") {
+                    GuideSection("On your wanted list") {
                         TextField("Wanted creature or clue", text: $wantedQuery)
                             .focused($filtering)
                         if !wantedQuery.isEmpty {
@@ -108,7 +108,7 @@ struct CreatureOutingView: View {
                                 if let unlock = stop.unlock { Text(unlock).font(.footnote).foregroundStyle(.secondary) }
                             }
                         }
-                    } header: { Text(conditions.includesIslets ? "Possible islet stops" : "Possible catches here") } footer: {
+                    } header: { GuideHeading(conditions.includesIslets ? "Possible islet stops" : "Possible catches here") } footer: {
                         if conditions.includesIslets {
                             Text("Stops with more matches come first. Other possible catches break ties. Check access in game.")
                         }
@@ -121,13 +121,13 @@ struct CreatureOutingView: View {
                                 Text(unlock).font(.footnote).foregroundStyle(.secondary)
                             }
                         } header: {
-                            Text(conditions.includesIslets ? "Later on the islets" : "Later here")
+                            GuideHeading(conditions.includesIslets ? "Later on the islets" : "Later here")
                         } footer: {
                             Text("This hour is inside a listed window. Check the weather and season again before you go.")
                         }
                     }
                     if !sample { vignetteStops(for: outing.targets) }
-                    Section("Your targets") {
+                    GuideSection("Your targets") {
                         ForEach(outing.targets) { creature in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(creature.title).font(.headline)
@@ -145,7 +145,7 @@ struct CreatureOutingView: View {
                     }
                 }
                 if !outing.unmatched.isEmpty {
-                    Section("No unique match") { Text(outing.unmatched.joined(separator: ", ")) }
+                    GuideSection("No unique match") { Text(outing.unmatched.joined(separator: ", ")) }
                 }
                 if !sample {
                     Link("Community data from Miracle Parade", destination: URL(string: "https://miracleparade.com")!)
@@ -159,7 +159,6 @@ struct CreatureOutingView: View {
                 }
             }
         }
-        .navigationTitle("Creature outing")
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) {
             if let lastCatch {
@@ -218,7 +217,7 @@ struct CreatureOutingView: View {
                 Button("Check Vignettes for these creatures") { vignetteAttempt += 1 }
             } else { ProgressView("Checking Vignettes…") }
         } header: {
-            Text("Vignettes on your planet")
+            GuideHeading("Vignettes on your planet")
         } footer: {
             Text("A listed setup may attract these creatures. Check its placement and catch conditions in game.")
         }
@@ -251,9 +250,9 @@ private struct OutingVignetteView: View {
     @State private var saved = false
 
     var body: some View {
-        List {
-            Section("May attract") { Text(lead.creatures.map(\.title).joined(separator: ", ")) }
-            Section("Published setup") {
+        GuidePage(.catching, title: lead.name) {
+            GuideSection("May attract") { Text(lead.creatures.map(\.title).joined(separator: ", ")) }
+            GuideSection("Published setup") {
                 ForEach(lead.match.fields.filter { $0.id != "name" && $0.id != "attracts" }) { field in
                     LabeledContent(field.label, value: field.value)
                 }
@@ -264,7 +263,6 @@ private struct OutingVignetteView: View {
             }
             Link("Vignette catalogue on Miracle Parade", destination: ReferenceTable.source("vignettes"))
         }
-        .navigationTitle(lead.name)
         .goalMomentOffer($goalMoment, in: scope)
         .sheet(item: $draft) { goal in
             PlayGoalEditor(goal: goal, existing: false, journal: journal, scope: scope, sample: false,
@@ -345,7 +343,7 @@ private struct CreatureConditionsView: View {
     @Binding var conditions: CreatureGuide.Conditions
 
     var body: some View {
-        Section("On your planet") {
+        GuideSection("On your planet") {
             Picker("Location", selection: $conditions.biome) {
                 Text("Any").tag(CreatureGuide.Biome?.none)
                 ForEach(CreatureGuide.Biome.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
@@ -411,7 +409,7 @@ struct CreatureSightingView: View {
     }
 
     var body: some View {
-        List {
+        GuidePage(.catching, title: "What did I see?") {
             if directory == nil {
                 if let failure {
                     Text(failure)
@@ -439,7 +437,7 @@ struct CreatureSightingView: View {
                         }
                     }
                 } header: {
-                    Text(sample ? "Sample sighting" : "Where did you see it?")
+                    GuideHeading(sample ? "Sample sighting" : "Where did you see it?")
                 } footer: {
                     Text("Use only what you noticed in the game. Names stay hidden until you ask.")
                 }
@@ -472,7 +470,7 @@ struct CreatureSightingView: View {
                             }
                         }
                     } header: {
-                        Text("Field clues")
+                        GuideHeading("Field clues")
                     } footer: {
                         if directory != nil {
                             Text("Counts include uncertain entries and omit missing traits. Locations can overlap.")
@@ -502,7 +500,6 @@ struct CreatureSightingView: View {
                 }
             }
         }
-        .navigationTitle("What did I see?")
         .goalMomentOffer($goalMoment, in: scope)
         .sheet(item: $draft) { item in
             if let journal {

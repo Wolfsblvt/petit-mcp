@@ -100,6 +100,9 @@ final class JournalScaleTests: XCTestCase {
             }
             XCTAssertEqual(reply.pageIDs, Array(pages.filter(\.allowsRecall).prefix(4).map(\.id)))
             XCTAssertTrue(reply.text.contains("More at offset 4."))
+            XCTAssertTrue(reply.text.contains("\(pages.filter(\.allowsRecall).count) pages match in all."), reply.text)
+            let first = try await tools.reply("search_journal_pages", argumentsJSON: #"{"query":"orchard","oldest_first":true}"#)
+            XCTAssertEqual(first.pageIDs, Array(pages.filter(\.allowsRecall).reversed().prefix(4).map(\.id)))
             let recap = try await sample("Sprout dated journal question") {
                 try await tools.reply("what_did_i_do", argumentsJSON:
                     #"{"section":"pages","since":"2024-01-01T00:00:00Z","before":"2027-01-02T00:00:00Z","offset":1,"limit":1}"#)

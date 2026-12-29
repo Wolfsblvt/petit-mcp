@@ -19,12 +19,14 @@ struct MuseumGuideView: View {
     @State private var visible = 30
 
     var body: some View {
-        List {
+        GuidePage(.gallery, title: "Omni-Gallery") {
             if sample { Text("Sample planet · practice reports").font(.footnote).foregroundStyle(.secondary) }
             if let plan {
-                Section("My donation reports") {
-                    Text("\(plan.museumDonations.filter { $0.mark == .donated }.count) marked donated · \(plan.museumDonations.filter { $0.mark == .notDonated }.count) marked not donated")
-                    Text("Other creatures remain unknown. Omnidex discoveries do not confirm donations.").font(.footnote)
+                Section {
+                    // What the planet has reported so far is this page's answer.
+                    GuideAnswer("\(plan.museumDonations.filter { $0.mark == .donated }.count) marked donated · \(plan.museumDonations.filter { $0.mark == .notDonated }.count) marked not donated") {
+                        Text("Other creatures remain unknown. Omnidex discoveries do not confirm donations.").font(.footnote)
+                    }
                     ForEach(plan.museumDonations.filter { query.isEmpty || $0.name.localizedStandardContains(query) }) { entry in
                         VStack(alignment: .leading) {
                             Text(entry.name).font(.headline)
@@ -38,14 +40,16 @@ struct MuseumGuideView: View {
                             }
                         }
                     }
+                } header: {
+                    GuideHeading("My donation reports")
                 }
             }
             if let notice { Text(notice).foregroundStyle(.secondary) }
             if let guide, let plan {
-                NavigationLink("Plan a catch trip") {
+                NavigationLink {
                     MuseumCatchTripView(guide: guide, plan: plan)
-                }
-                Section("Find a creature to mark") {
+                } label: { GuideLinkLabel("Plan a catch trip", symbol: "fish") }
+                Section {
                     let matches = guide.creatures.filter { query.isEmpty || $0.title.localizedStandardContains(query) || $0.id == query }
                     if matches.isEmpty { Text("No matching public creatures.") }
                     ForEach(matches.prefix(visible)) { creature in
@@ -63,16 +67,17 @@ struct MuseumGuideView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
                         }
-                        .tint(.primary)
+                        .tint(GuidePagePalette.ink)
                         .accessibilityIdentifier("museum-mark-" + creature.id)
                         .disabled(scope.role == nil)
                     }
                     if matches.count > visible { Button("Show more creatures") { visible += 30 } }
+                } header: {
+                    GuideHeading("Find a creature to mark")
                 }
             } else if notice == nil { ProgressView("Opening creature directory…") }
             else { Button("Try again") { attempt += 1 } }
         }
-        .navigationTitle("Omni-Gallery")
         .searchable(text: $query, prompt: "Creature name or ID")
         .onChange(of: query) { _ in visible = 30 }
         .task(id: [String(attempt), gameNames.code]) {
@@ -135,8 +140,8 @@ private struct MuseumCatchTripView: View {
 
     var body: some View {
         let outing = guide.outing(for: plan.museumOutingNotes(in: guide.directory), conditions: conditions)
-        List {
-            Section("Game conditions") {
+        GuidePage(.catching, title: "Catch trip") {
+            Section {
                 Picker("Location", selection: $conditions.biome) {
                     Text("All locations").tag(nil as CreatureGuide.Biome?)
                     ForEach(CreatureGuide.Biome.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
@@ -153,8 +158,10 @@ private struct MuseumCatchTripView: View {
                     Text("Unknown").tag(nil as Int?)
                     ForEach(0..<24, id: \.self) { Text("\($0):00").tag(Optional($0)) }
                 }
+            } header: {
+                GuideHeading("Game conditions")
             }
-            Section("Confirmed not donated") {
+            Section {
                 if outing.targets.isEmpty { Text("No confirmed undonated targets matched the directory.") }
                 ForEach(outing.targets) { creature in
                     VStack(alignment: .leading) {
@@ -168,8 +175,10 @@ private struct MuseumCatchTripView: View {
                         } else { Text("Bag count unknown").font(.caption) }
                     }
                 }
+            } header: {
+                GuideHeading("Confirmed not donated")
             }
-            Section("Possible stops") {
+            Section {
                 ForEach(outing.stops) { stop in
                     VStack(alignment: .leading) {
                         Text(stop.title).font(.headline)
@@ -181,7 +190,9 @@ private struct MuseumCatchTripView: View {
                 if let offline = guide.directory.offlineNotice { Text(offline).font(.footnote) }
                 if let offline = guide.isletNotice { Text(offline).font(.footnote) }
                 Text("Check current bag, access and catch conditions in game. Donation requires a separate confirmation.").font(.footnote)
+            } header: {
+                GuideHeading("Possible stops")
             }
-        }.navigationTitle("Catch trip")
+        }
     }
 }

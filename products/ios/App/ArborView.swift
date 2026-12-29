@@ -12,8 +12,8 @@ struct ArborView: View {
     @State private var attempt = 0
 
     var body: some View {
-        Form {
-            Section("Your tree") {
+        GuidePage(.growing, title: "Luca Arbor") {
+            GuideSection("Your tree") {
                 TextField("Current tree level (optional)", text: $level).keyboardType(.numberPad)
                 TextField("Luca available (optional)", text: $budget).keyboardType(.numberPad)
             }
@@ -23,7 +23,7 @@ struct ArborView: View {
                         ForEach(guide.nodes, id: \.self) { Text($0).tag($0) }
                     }
                 }
-                Section("Rewards and costs") {
+                GuideSection("Rewards and costs") {
                     if !level.isEmpty && (Int(level) ?? 0) < 1 {
                         Text("Enter a positive whole tree level.")
                     } else if !budget.isEmpty && (Int(budget) ?? -1) < 0 {
@@ -38,7 +38,6 @@ struct ArborView: View {
                 Button("Try again") { attempt += 1 }
             } else { ProgressView("Opening the public Arbor table…") }
         }
-        .navigationTitle("Luca Arbor")
         .task(id: attempt) {
             error = nil
             do {

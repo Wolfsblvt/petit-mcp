@@ -26,7 +26,7 @@ struct VoyagePlanView: View {
     @State private var skill: VoyageGuide.Skill?
 
     var body: some View {
-        List {
+        GuidePage(.voyage, title: "Starsea voyage") {
             if context.sample { Text("Sample planet · fictional islets and crew").font(.footnote) }
             if let notice = visit?.notice { Text(notice).font(.footnote) }
             if let error = reportError {
@@ -39,7 +39,7 @@ struct VoyagePlanView: View {
             } else {
                 ProgressView("Checking the map and skills…")
             }
-            Section("Departure") {
+            GuideSection("Departure") {
                 Picker("Voyage unlocked?", selection: $unlocked) {
                     Text("Unsure").tag(Bool?.none)
                     Text("Yes").tag(Optional(true))
@@ -48,7 +48,7 @@ struct VoyagePlanView: View {
                 number("Star Anchors on hand", value: $anchors)
                 number("Planned dockings", value: $landings)
             }
-            Section("In your game tonight") {
+            GuideSection("In your game tonight") {
                 Picker("In-game hour", selection: $hour) {
                     Text("Unsure").tag(Int?.none)
                     ForEach(0..<24, id: \.self) { Text("\($0):00").tag(Optional($0)) }
@@ -71,7 +71,7 @@ struct VoyagePlanView: View {
                 TextField("Islets you can dock at", text: $dockable)
                 if !zone.isEmpty { number("Different islets already visited", value: $distinctLandings) }
             } header: {
-                Text("Chart")
+                GuideHeading("Chart")
             } footer: {
                 Text("Separate dockable islets with commas. Leave blank if you’re unsure. Your entries stay on this device.")
             }
@@ -83,13 +83,13 @@ struct VoyagePlanView: View {
                 TextField("Selectable Neighbor names", text: $companions)
                 if companions.isEmpty { Toggle("I checked and have no crew", isOn: $crewChecked) }
             } header: {
-                Text("Crew")
+                GuideHeading("Crew")
             } footer: {
                 Text("Separate names with commas. Leave this blank if you’re unsure who can come.")
             }
             if let plan = answer?.plan {
                 if let skill = plan.skill {
-                    Section(plan.crewIsReported ? "\(skill.label) crew" : "\(skill.label) talents to check") {
+                    GuideSection(plan.crewIsReported ? "\(skill.label) crew" : "\(skill.label) talents to check") {
                         if let place = plan.crewFor { Text(place).font(.subheadline) }
                         if !plan.crew.isEmpty { Text("Suggested crew · " + plan.crew.map(\.name).joined(separator: ", ")) }
                         ForEach(plan.companions) { person in Text("\(person.name) · \(person.rating ?? "Skill not listed")") }
@@ -102,7 +102,7 @@ struct VoyagePlanView: View {
                 }
                 let stops = answer?.chartStops ?? []
                 if !stops.isEmpty {
-                    Section("Islets to check") {
+                    GuideSection("Islets to check") {
                         ForEach(stops.prefix(6)) { stop in isletRow(stop) }
                         if stops.count > 6 {
                             Text("Showing 6 of \(stops.count). Enter the name or resource to narrow the list.")
@@ -124,8 +124,6 @@ struct VoyagePlanView: View {
                 }
             }
         }
-        .tabletReadingWidth()
-        .navigationTitle("Starsea voyage")
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { typing = false } }
         }
@@ -157,15 +155,15 @@ struct VoyagePlanView: View {
     }
 
     @ViewBuilder private func choices(_ answer: VoyageGuide.Tonight) -> some View {
-        Section("Your next move") {
-            Text(answer.plan.anchorSummary).font(.headline)
+        GuideSection("Your next move") {
+            GuideAnswer(answer.plan.anchorSummary)
             ForEach(answer.plan.actions.indices, id: \.self) { Text(answer.plan.actions[$0]) }
             ForEach(guide.notices, id: \.self) { Text($0.withPlainDates).font(.footnote) }
         }
         ForEach(answer.choices.indices, id: \.self) { index in
             let choice = answer.choices[index]
             let stop = choice.destination
-            Section(index == 0 ? "First choice" : "Alternative") {
+            GuideSection(index == 0 ? "First choice" : "Alternative") {
                 Text(stop.islet.displayName).font(.headline)
                 Text(stop.islet.zone.title + " · " + stop.access.label)
                 if let end = stop.seasonEnd { Text("Season ends \(end.formatted()).") }

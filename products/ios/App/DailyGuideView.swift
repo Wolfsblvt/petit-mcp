@@ -109,8 +109,19 @@ struct DailyGuideView: View {
         }
     }
 
+    /// A screenshot review comes up as a sheet, which stays a plain list. From the Almanac this is a guide page.
+    @ViewBuilder private func page<Rows: View>(@ViewBuilder rows: () -> Rows) -> some View {
+        if screenshot == nil {
+            GuidePage(.daily, title: "Daily tasks", content: rows)
+        } else {
+            List(content: rows)
+                .tabletReadingWidth()
+                .navigationTitle("Review open tasks")
+        }
+    }
+
     private var boards: some View {
-        List {
+        page {
             if let screenshot {
                 Section {
                     if let evidence = screenshot.observation.note { Text(evidence).font(.footnote).foregroundStyle(.secondary) }
@@ -186,7 +197,7 @@ struct DailyGuideView: View {
                         }
                     }
                 } header: {
-                    Text(sample ? "Sample tasks" : "Miracle Parade · English")
+                    GuideHeading(sample ? "Sample tasks" : "Miracle Parade · English")
                 } footer: {
                     Text("Check the active season and rewards in game. First Bazaar milestones are one-time rewards.")
                 }
@@ -197,8 +208,6 @@ struct DailyGuideView: View {
                 Button("Try again") { attempt += 1 }
             } else { ProgressView("Opening task boards…") }
         }
-        .tabletReadingWidth()
-        .navigationTitle(screenshot == nil ? "Daily tasks" : "Review open tasks")
         .scrollDismissesKeyboard(.immediately)
         .searchable(text: $query, prompt: "Task, objective or set")
         .task(id: [String(attempt), gameNames.code]) {
@@ -305,7 +314,7 @@ struct DailyGuideView: View {
                 }
             }
         } header: {
-            Text("This visit · \(openIDs.count) selected")
+            GuideHeading("This visit · \(openIDs.count) selected", figures: true)
         } footer: {
             Text("Shared objectives come first. Check each counter after you play.")
         }
@@ -336,12 +345,12 @@ struct LaunchRewardsView: View {
     @State private var failure = false
 
     var body: some View {
-        List {
+        GuidePage(.daily, title: "In-game launch rewards") {
             if let focusedReminder { SavedOccasionSummary(occasion: focusedReminder) }
             if let guide {
                 Text("Complete \(guide.unlockMemo) to unlock the Event Center.")
                 ForEach(guide.events) { event in
-                    Section(event.title) {
+                    GuideSection(event.title) {
                         Text(event.nextStep(at: .now)).font(.headline)
                         Text(event.description)
                         if let end = event.endsExclusive {
@@ -360,7 +369,6 @@ struct LaunchRewardsView: View {
                 ProgressView()
             }
         }
-        .navigationTitle("In-game launch rewards")
         .task {
             do { guide = try LaunchRewardGuide.load() }
             catch { failure = true }
@@ -530,7 +538,7 @@ struct SavedChecklistView: View {
         let current = checklist.currentOpen(at: now)
         let old = checklist.entries.filter { checklist.needsRecheck($0, at: now) }
         let checked = checklist.entries.filter { checklist.completed.contains($0.id) && !checklist.needsRecheck($0, at: now) }
-        List {
+        GuidePage(.daily, title: "Saved checklist") {
             Section {
                 Text(checklist.advice(at: now) ?? "All selected tasks are checked off.").font(.headline)
                 Text("Saved \(checklist.savedAt.formatted())").foregroundStyle(.secondary)
@@ -547,17 +555,17 @@ struct SavedChecklistView: View {
                 Text("Check your boards after a reset. These checkmarks only change this plan.")
             }
             ForEach(current) { activity in
-                Section(activity.action) {
+                GuideSection(activity.action) {
                     ForEach(activity.tasks) { entry in row(entry, done: false) }
                 }
             }
             if !old.isEmpty {
-                Section("Check in game") {
+                GuideSection("Check in game") {
                     ForEach(old) { entry in row(entry, done: checklist.completed.contains(entry.id), recheck: true) }
                 }
             }
             if !checked.isEmpty {
-                Section("Checked off") {
+                GuideSection("Checked off") {
                     ForEach(checked) { entry in
                         row(entry, done: true)
                     }
@@ -569,7 +577,6 @@ struct SavedChecklistView: View {
                 }
         }
         .disabled(saving)
-        .navigationTitle("Saved checklist")
         .toolbar {
             TaskByNameButton(journal: journal, scope: scope, checklist: checklist) { plan in
                 if let next = plan.checklist { checklist = next }
@@ -717,7 +724,7 @@ private struct BeforeResetView: View {
     }
 
     var body: some View {
-        List {
+        GuidePage(.daily, title: "Plan before reset") {
             Group {
                 clockOptions
                 snowOptions
@@ -731,7 +738,7 @@ private struct BeforeResetView: View {
             }
             if let problem { Text(problem) }
             if let result, result.options == options {
-                Section("Before reset") {
+                GuideSection("Before reset") {
                     Text("Checked \(result.checkedAt.formatted())").font(.footnote).foregroundStyle(.secondary)
                     if let end = result.answer.nextPriceChange {
                         TimelineView(.explicit([Date.now, end].sorted())) { context in
@@ -753,8 +760,6 @@ private struct BeforeResetView: View {
         }
         .onAppear { if !sample { server = server ?? GameServerChoice.saved(for: scope) } }
         .onChange(of: server) { if !sample { GameServerChoice.save($0, for: scope) } }
-        .navigationTitle("Plan before reset")
-        .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.immediately)
         .task {
             guard let plan = try? await journal.read(scope), !Task.isCancelled else { return }
@@ -784,7 +789,7 @@ private struct BeforeResetView: View {
                 Text("Use 1–1,440 minutes and a game date like 2026-12-27, or leave them blank.").font(.footnote)
             }
         } header: {
-            Text("Game clock")
+            GuideHeading("Game clock")
         } footer: {
             if server == nil {
                 Text("Enter the date shown in game to see featured crops. To see the rotation in local time, choose your server.")
@@ -793,7 +798,7 @@ private struct BeforeResetView: View {
     }
 
     private var snowOptions: some View {
-        Section("Snowman rewards") {
+        GuideSection("Snowman rewards") {
             Toggle("Check snowman rewards", isOn: $includeSnow)
             if includeSnow {
                 reportedCondition("Snow on the ground", value: $snowOnGround)
@@ -811,7 +816,7 @@ private struct BeforeResetView: View {
     }
 
     private var marketOptions: some View {
-        Section("Saved crop bids") {
+        GuideSection("Saved crop bids") {
             Toggle("Home bids only", isOn: $homeOnly)
             if !bag.isEmpty {
                 DisclosureGroup("Keep crops from my bag") {

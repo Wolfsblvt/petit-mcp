@@ -7,8 +7,8 @@ struct MakeItMineView: View {
     let scope: PlayGoalScope
 
     var body: some View {
-        List {
-            Section("Home and garden") {
+        GuidePage(.making, title: "Make it mine") {
+            GuideSection("Home and garden") {
                 NavigationLink {
                     DecorateView(journal: journal, scope: scope)
                 } label: {
@@ -20,14 +20,14 @@ struct MakeItMineView: View {
                     entry("How do I get this piece?", "Shop prices, recipes and materials for one piece.")
                 }
             }
-            Section("Wardrobe") {
+            GuideSection("Wardrobe") {
                 NavigationLink {
                     OutfitPlanView(journal: journal, scope: scope)
                 } label: {
                     entry("Plan an outfit", "A look for a style or season, with what is still missing.")
                 }
             }
-            Section("Workbench") {
+            GuideSection("Workbench") {
                 NavigationLink {
                     BagCraftsView(journal: journal, scope: scope)
                 } label: {
@@ -35,8 +35,6 @@ struct MakeItMineView: View {
                 }
             }
         }
-        .tabletReadingWidth()
-        .navigationTitle("Make it mine")
     }
 
     private func entry(_ title: String, _ detail: String) -> some View {
@@ -122,7 +120,7 @@ struct DecorateView: View {
     }
 
     var body: some View {
-        List {
+        GuidePage(.making, title: "Decorate") {
             Section {
                 TextField("Your words, such as cozy cottage", text: $draft.feel)
                     .submitLabel(.search).focused($typing).onSubmit(apply)
@@ -160,7 +158,7 @@ struct DecorateView: View {
                 Button("Suggest pieces", action: apply)
                     .accessibilityIdentifier("decorate-apply")
             } header: {
-                Text("How should it feel?")
+                GuideHeading("How should it feel?")
             } footer: {
                 Text("Your words are read on this device. Only the public furniture and shop tables are requested.")
             }
@@ -201,13 +199,13 @@ struct DecorateView: View {
                             }
                         }
                     } header: {
-                        Text("Sets that fit")
+                        GuideHeading("Sets that fit")
                     } footer: {
                         Text("Open a set to tick what you already have and see what the rest costs.")
                     }
                 }
                 if !answer.ideas.isEmpty {
-                    Section("Single pieces") {
+                    GuideSection("Single pieces") {
                         ForEach(answer.ideas) { idea in
                             NavigationLink {
                                 FurniturePriceView(journal: journal, scope: scope, id: idea.piece.id, name: idea.piece.name)
@@ -221,13 +219,11 @@ struct DecorateView: View {
                     }
                 }
                 if !answer.rating.isEmpty {
-                    Section("Home Rating") { ForEach(answer.rating, id: \.self) { Text($0) } }
+                    GuideSection("Home Rating") { ForEach(answer.rating, id: \.self) { Text($0) } }
                 }
                 DecoratingFooter()
             }
         }
-        .tabletReadingWidth()
-        .navigationTitle("Decorate")
         .scrollDismissesKeyboard(.interactively)
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { typing = false } }
@@ -318,7 +314,7 @@ struct DecorLookView: View {
     @State private var attempt = 0
 
     var body: some View {
-        List {
+        GuidePage(.making, title: set.name) {
             if let failure {
                 Section {
                     Text(failure)
@@ -356,12 +352,12 @@ struct DecorLookView: View {
                             }
                         }
                     } header: {
-                        Text("\(look.setPieces) pieces in this set")
+                        GuideHeading("\(look.setPieces) pieces in this set", figures: true)
                     } footer: {
                         Text("Turn on the pieces you already have. This stays on this page and is not saved.")
                     }
                     if !missing.isEmpty {
-                        Section("Get what is missing") {
+                        GuideSection("Get what is missing") {
                             ForEach(missing) { piece in
                                 NavigationLink(piece.name) {
                                     FurniturePriceView(journal: journal, scope: scope, id: piece.id, name: piece.name)
@@ -371,15 +367,13 @@ struct DecorLookView: View {
                     }
                 }
                 if !answer.rating.isEmpty {
-                    Section("Home Rating") { ForEach(answer.rating, id: \.self) { Text($0) } }
+                    GuideSection("Home Rating") { ForEach(answer.rating, id: \.self) { Text($0) } }
                 }
                 DecoratingFooter()
             } else if failure == nil {
                 ProgressView("Opening the set…")
             }
         }
-        .tabletReadingWidth()
-        .navigationTitle(set.name)
         .task(id: [have.sorted().joined(separator: ","), gameNames.code, String(attempt)]) {
             failure = nil
             do {
@@ -414,7 +408,7 @@ struct FurnitureFinderView: View {
     @State private var attempt = 0
 
     var body: some View {
-        List {
+        GuidePage(.making, title: "How do I get this piece?") {
             if let failure {
                 Section {
                     Text(failure)
@@ -432,7 +426,8 @@ struct FurnitureFinderView: View {
                 let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !text.isEmpty {
                     let found = names.filter { $0.matches(text) }
-                    Section(found.isEmpty ? "No matching pieces" : found.count > 25 ? "First 25 of \(found.count) pieces" : "Matching pieces") {
+                    GuideSection(found.isEmpty ? "No matching pieces" : found.count > 25 ? "First 25 of \(found.count) pieces" : "Matching pieces",
+                                 figures: found.count > 25) {
                         ForEach(found.prefix(25)) { piece in
                             NavigationLink {
                                 FurniturePriceView(journal: journal, scope: scope, id: piece.id, name: piece.name)
@@ -452,8 +447,6 @@ struct FurnitureFinderView: View {
                 ProgressView("Reading the furniture list…")
             }
         }
-        .tabletReadingWidth()
-        .navigationTitle("How do I get this piece?")
         .scrollDismissesKeyboard(.interactively)
         .task(id: [gameNames.code, String(attempt)]) {
             failure = nil
@@ -483,7 +476,7 @@ struct FurniturePriceView: View {
     @State private var attempt = 0
 
     var body: some View {
-        List {
+        GuidePage(.making, title: plan?.name ?? name) {
             Section {
                 Stepper("Pieces wanted: \(quantity)", value: $quantity, in: 1...99)
                     .accessibilityIdentifier("furniture-quantity")
@@ -497,11 +490,11 @@ struct FurniturePriceView: View {
             if let message { Section { Text(message) } }
             if let plan {
                 if let notice = plan.notice { Text(notice.withPlainDates).font(.footnote) }
-                Section("Where the catalogue points") {
+                GuideSection("Where the catalogue points") {
                     if plan.clues.isEmpty { Text("The catalogue lists no acquisition clue for this piece.") }
                     ForEach(plan.clues, id: \.self) { Text($0) }
                 }
-                Section("Shop prices") {
+                GuideSection("Shop prices") {
                     let standing = plan.prices.filter { !$0.temporary }
                     let temporary = plan.prices.filter(\.temporary)
                     ForEach(standing.indices, id: \.self) { ListedPriceRow(price: standing[$0], quantity: plan.quantity) }
@@ -520,7 +513,7 @@ struct FurniturePriceView: View {
                         Text("Published prices could not be read for " + plan.unreadOffers.joined(separator: " and ") + ".")
                     }
                 }
-                Section("Crafting") {
+                GuideSection("Crafting") {
                     if let options = plan.craftingOptions {
                         if options.isEmpty { Text("No published recipe makes this piece. Other sources remain possible.") }
                         ForEach(options) { option in
@@ -565,8 +558,6 @@ struct FurniturePriceView: View {
                 ProgressView("Reading shops and recipes…")
             }
         }
-        .tabletReadingWidth()
-        .navigationTitle(plan?.name ?? name)
         .task(id: [id, String(quantity), gameNames.code, String(attempt)]) {
             failure = nil
             message = nil
