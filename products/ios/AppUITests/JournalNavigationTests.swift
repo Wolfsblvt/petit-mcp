@@ -1678,16 +1678,14 @@ final class JournalNavigationTests: XCTestCase {
             app.launchArguments += [
                 "-AppleLanguages", german ? "(de)" : "(en)",
                 "-AppleLocale", german ? "de_DE" : "en_US",
-                "-gameLanguage", german ? "deu" : "eng"
+                "-gameLanguage", german ? "deu" : "eng",
+                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"
             ]
-            if german {
-                app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXL"]
-            }
             app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
             let berry = german ? "Erdbeere" : "Strawberry"
             let fish = german ? "Regenbogenforelle" : "Rainbow Trout"
             let dish = german ? "Pilzsuppe" : "Mushroom Soup"
-            let missing = german ? "Speiserübe" : "Turnip"
+            let missing = "Turnip"
             app.launchEnvironment["JOURNAL_TEST_GUIDE_TABLES"] = """
                 {"search-index":[{"id":"crop.120110","name":"\(berry)"},{"id":"critter.41003","name":"\(fish)"},{"id":"recipe.18","name":"\(dish)"}],
                  "crop":[{"id":"crop.120110","sellPrice":{"value":24}}],
@@ -1697,7 +1695,7 @@ final class JournalNavigationTests: XCTestCase {
 
             let room = german ? "Almanach" : "Market"
             let title = german ? "Was bringt der Verkauf?" : "What does it sell for?"
-            let language = german ? "German, large text" : "English"
+            let language = german ? "German, largest text" : "English, largest text"
             openJournalRow(room, in: app)
             openJournalRow(title, in: app)
             let field = app.textFields["normal-sell-query"]
@@ -1732,10 +1730,16 @@ final class JournalNavigationTests: XCTestCase {
 
             field.tap()
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: dish.count) + missing + "\n")
-            let notFound = app.staticTexts[german ? "Gegenstand nicht gefunden" : "Item not found"]
+            let notFound = app.staticTexts[german ? "Kein Treffer in der öffentlichen Gegenstandsliste" : "No match in the public item list"]
             XCTAssertTrue(notFound.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(app.staticTexts["normal-sell-list-date"].exists, app.debugDescription)
             XCTAssertFalse(amount.exists, app.debugDescription)
             photographGuidePage("Normal price · \(language) · \(missing)")
+            let listed = app.buttons["normal-sell-pick-crop.120110"]
+            revealVisitRow(listed, in: app)
+            listed.tap()
+            XCTAssertTrue(amount.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertEqual(amount.label, german ? "24 Moneten pro Stück" : "24 Dough for one")
             app.terminate()
         }
     }

@@ -825,9 +825,9 @@ public struct LocalPlanetSession: Sendable {
     }
 
     /// Public lookups use an empty in-memory plan, without a handle to any saved journal or shop.
-    public static func openGuides(gradeReader: CatalogueReader = .shared, webSession: URLSession = .shared,
+    public static func openGuides(gradeReader: CatalogueReader = .shared, recipes: RecipeGuide = .shared, webSession: URLSession = .shared,
                                   displayAdviceCards: Bool = false) async throws -> Self {
-        try await connect(in: .personal, readings: [], goals: PlayGoalJournal(), recipes: .shared, homeShop: nil,
+        try await connect(in: .personal, readings: [], goals: PlayGoalJournal(), recipes: recipes, homeShop: nil,
                           neighbors: .shared, gradeReader: gradeReader, samplePrices: false, guidesOnly: true,
                           webSession: webSession, displayAdviceCards: displayAdviceCards)
     }
@@ -942,6 +942,7 @@ public struct LocalPlanetSession: Sendable {
                       CatchAndGiveLookup.catchTool, CatchAndGiveLookup.giftTool, CatchAndGiveLookup.outingTool, CreatureHomesLookup.tool,
                       OutfitAndCraftLookup.outfit, OutfitAndCraftLookup.crafts, BagReviewLookup.tool, BagReviewLookup.earnings, FriendVisitLookup.tool,
                       BiggerProjectLookup.tool, MyWeekLookup.tool, FoundThingLookup.tool]
+            + [CropBagTools.normalPrices]
             + (guidesOnly ? [ReadingReport.returning] : [])
         let accountTools: [Tool] = checkIn == nil ? [] : [
             Tool(name: "get_saved_web_check_in", title: "Did I check in on HoYoLAB?",
@@ -1017,7 +1018,7 @@ public struct LocalPlanetSession: Sendable {
                     "harvest": CropBagTools.harvestSchema, "include_weeks": ["type": "boolean"]
                  ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
         ] : []
-        let bagTools = [CropBagTools.list, CropBagTools.change, CropBagTools.named, BagChangeTools.change, BagChangeTools.undo, CropBagTools.normalPrices, PantryLookup.tool, PantryLookup.discover]
+        let bagTools = [CropBagTools.list, CropBagTools.change, CropBagTools.named, BagChangeTools.change, BagChangeTools.undo, PantryLookup.tool, PantryLookup.discover]
             + (canReadShop ? [CropBagTools.sale] : [])
         let refresh = Tool(name: "refresh_market", title: "Check current Starmigo prices",
             description: "Request a fresh Starmigo display when accurate right-now prices or listings matter. Uses the game's existing sign-in and the player's live-check permission, saves the dated reading and reports the outcome. Then use the saved bid or listing tools for the new result. If sign-in or permission is missing, explain the returned next step. Never assume a refresh succeeded.",
@@ -1989,6 +1990,9 @@ public struct LocalPlanetSession: Sendable {
                     report = await recipes.normalPriceAnswer(harvest: try CropBagTools.harvestStacks(harvest), language: language,
                                                              showPlayer: showTranslatedCards)
                 } else {
+                    guard !guidesOnly, scope.role != nil else {
+                        throw MCPError.invalidParams("Give the item name and use a quantity of one for a unit price.")
+                    }
                     let keep = try CropBagTools.quantitiesToKeep(arguments["keep"])
                     report = await recipes.normalPriceAnswer(bag: try await goals.read(scope), keeping: keep, language: language,
                                                              showPlayer: showTranslatedCards)

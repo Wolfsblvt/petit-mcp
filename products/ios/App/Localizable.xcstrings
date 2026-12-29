@@ -309,24 +309,24 @@
         }
       }
     },
-    "Item not found": {
+    "No match in the public item list": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gegenstand nicht gefunden"
+            "value": "Kein Treffer in der öffentlichen Gegenstandsliste"
           }
         }
       }
     },
-    "Check the name as it appears in the game.": {
+    "Item list read on %@.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prüfe, wie der Gegenstand im Spiel heißt."
+            "value": "Gegenstandsliste vom %@."
           }
         }
       }

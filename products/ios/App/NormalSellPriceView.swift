@@ -71,15 +71,17 @@ private struct NormalSellPriceView: View {
                     .accessibilityIdentifier("normal-sell-query")
             }
             if let lookup { priceSection(lookup) }
-            if let matches {
+            if let matches, let index {
                 let choices = matches.items.filter { $0.id != lookup?.item.id }
                 if matches.items.isEmpty && lookup == nil {
                     Section {
-                        GuideAnswer("Item not found") {
-                            Text("Check the name as it appears in the game.")
+                        GuideAnswer("No match in the public item list") {
+                            let date = index.readAt.formatted(.dateTime.year().month().day().locale(PlayerLanguage.locale))
+                            Text("Item list read on \(date).")
+                                .accessibilityIdentifier("normal-sell-list-date")
                         }
-                        .accessibilityIdentifier("normal-sell-not-found")
                     }
+                    if !index.examples.isEmpty { choiceSection(index.examples, examples: true) }
                 } else if !choices.isEmpty {
                     choiceSection(choices, examples: query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }

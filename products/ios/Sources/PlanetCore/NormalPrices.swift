@@ -94,10 +94,12 @@ public struct NormalSellIndex: Sendable {
     }
 
     public let language: String
+    public let readAt: Date
     private let items: [Item]
 
-    fileprivate init(rows: [(row: IndexName, english: IndexName?)], language: String) {
+    fileprivate init(rows: [(row: IndexName, english: IndexName?)], language: String, readAt: Date) {
         self.language = language
+        self.readAt = readAt
         var seen = Set<String>()
         items = rows.compactMap { row, english in
             guard RecipeGuide.isPublicItemID(row.id), let name = row.displayName ?? english?.displayName,
@@ -110,7 +112,8 @@ public struct NormalSellIndex: Sendable {
 
     /// Two familiar items to try, if the catalogue lists them.
     public var examples: [Item] {
-        ["crop.120110", "critter.41003"].compactMap { id in items.first { $0.id == id } }
+        let familiar = ["crop.120110", "critter.41003"].compactMap { id in items.first { $0.id == id } }
+        return Array((familiar + items.prefix(2).filter { !familiar.contains($0) }).prefix(2))
     }
 
     public func matches(_ text: String) -> Matches {
@@ -146,8 +149,8 @@ extension PlayGoals {
 extension CatalogueReader {
     /// Read whole public language indexes; the typed name is only used on the resulting value.
     public func normalSellIndex(language: String) async throws -> NormalSellIndex {
-        let rows = try await nameIndex(language: language, publicGuide: true)
-        return NormalSellIndex(rows: rows, language: language)
+        let reading = try await publicNameReading(language: language)
+        return NormalSellIndex(rows: reading.rows, language: language, readAt: reading.readAt)
     }
 
     /// The same whole-table price reading as Sprout. Only the public category and language go to the server.
@@ -167,18 +170,26 @@ extension CatalogueReader {
 
     /// Match said names against the public list on this device. The catalogue never sees the player's words.
     func resolve(_ said: SaidStacks, language: String = "eng", allowSavedIndex: Bool = false,
-                 player: PlayerPassage? = nil) async throws -> SaidCounts {
+                 player: PlayerPassage? = nil, forNormalPrice: Bool = false) async throws -> SaidCounts {
         let counted: [(name: String, quantity: Int?)] = said.counted.map { ($0.crop, $0.quantity) }
         let spoken = counted + said.named.map { ($0, nil) }
         let labels = spoken.map(\.name)
         let aliases = labels + labels.compactMap(Self.singular)
         let index: NameMatching
         let savedAt: Date?
-        if allowSavedIndex {
+        let priceIndex: NormalSellIndex?
+        if forNormalPrice {
+            let reading = try await publicNameReading(language: language)
+            index = try matchNames(aliases, in: reading.rows, kind: nil, inventoryOnly: true, close: 0)
+            savedAt = nil
+            priceIndex = NormalSellIndex(rows: reading.rows, language: language, readAt: reading.readAt)
+        } else if allowSavedIndex {
             (index, savedAt) = try await giftNames(aliases, language: language, close: 0)
+            priceIndex = nil
         } else {
             index = try await matchNames(aliases, inventoryOnly: true, language: language)
             savedAt = nil
+            priceIndex = nil
         }
         let open = Dictionary(index.unresolved.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
         var names: [String: String] = [:]
@@ -203,8 +214,15 @@ extension CatalogueReader {
                     uncertain.formUnion(choices.map(\.id))
                 }
                 issue { copy in
-                    choices.isEmpty ? copy.core("%@ · no exact match in the public list", stack.name)
-                        : copy.core("%@ · could mean %@", stack.name, choices.prefix(5).map(\.line).joined(separator: "; "))
+                    if !choices.isEmpty {
+                        return copy.core("%@ · could mean %@", stack.name, choices.prefix(5).map(\.line).joined(separator: "; "))
+                    }
+                    guard let priceIndex else { return copy.core("%@ · no exact match in the public list", stack.name) }
+                    let date = priceIndex.readAt.formatted(.dateTime.year().month().day().locale(copy.isTool ? Locale(identifier: "en_US") : PlayerLanguage.locale))
+                    let miss = copy.core("%@ · no exact match in the public item list read on %@.", stack.name, date)
+                    let matches = priceIndex.matches(stack.name).items
+                    let alternatives = (matches.isEmpty ? priceIndex.examples : Array(matches.prefix(3))).map(\.name)
+                    return alternatives.isEmpty ? miss : miss + " " + copy.core("Listed options to try: %@.", copy.names(alternatives))
                 }
             }
         }
@@ -253,7 +271,8 @@ extension CatalogueReader {
         }
         guard !positive.isEmpty else {
             return render { copy, issues in
-                issues.map { copy.core("Not matched · %@", $0) } + [copy.core("Nothing to price. Give a name and a count.")]
+                issues.isEmpty ? [copy.core("Nothing to price. Give a name and a count.")]
+                    : issues.map { copy.core("Not matched · %@", $0) }
             }
         }
         do {
@@ -321,7 +340,7 @@ extension RecipeGuide {
         var shownIssues: [String]?
         if !named.isEmpty {
             do {
-                let said = try await reader.resolve(SaidStacks(counted: named), language: language, player: player)
+                let said = try await reader.resolve(SaidStacks(counted: named), language: language, player: player, forNormalPrice: true)
                 for (id, count) in said.counts { ids[id, default: 0] += count }
                 names = said.names
                 unresolved = said.unresolved

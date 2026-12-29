@@ -78,6 +78,20 @@ final class KeepingUpTests: XCTestCase {
         return URLSession(configuration: config)
     }
 
+    func testPublicSproutPriceMissReturnsChoicesWithoutSendingTheQuery() async throws {
+        let session = try await LocalPlanetSession.openGuides(recipes: RecipeGuide(session: transport()))
+        let tools = try await session.catalogue()
+        for language in ["eng", "deu"] {
+            let result = try await tools.perform("get_normal_sell_prices", argumentsJSON: """
+                {"language":"\(language)","harvest":[{"crop":"Turnip","quantity":1}]}
+                """)
+            XCTAssertTrue(result.contains("Turnip · no exact match in the public item list read on"), result)
+            XCTAssertTrue(result.contains("Listed options to try:"), result)
+            XCTAssertTrue(result.contains(language == "deu" ? "Birne" : "Egg"), result)
+        }
+        await session.close()
+    }
+
     func testGameNamesAndEnglishAliasesShareOneStackAndKeepCollisionsOpen() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: role)
         let journal = PlayGoalJournal()

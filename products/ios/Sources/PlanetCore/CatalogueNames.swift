@@ -98,14 +98,26 @@ extension CatalogueReader {
     /// Each index has one display name per entry. Join by ID so an English spelling and its
     /// translation identify the same stack, while a collision across languages stays open.
     func nameIndex(language: String, publicGuide: Bool = false) async throws -> [(row: IndexName, english: IndexName?)] {
+        if publicGuide { return try await publicNameReading(language: language).rows }
         let rows = try await read([IndexName].self, path: "search-index", route: "search-index",
-                                  params: [.init(name: "lang", value: language)], language: language, publicGuide: publicGuide)
+                                  params: [.init(name: "lang", value: language)], language: language)
         guard !rows.isEmpty else { throw Failure.unavailable }
         if language == "eng" { return rows.map { ($0, nil) } }
         let english = try await read([IndexName].self, path: "search-index", route: "search-index",
-                                     params: [.init(name: "lang", value: "eng")], publicGuide: publicGuide)
+                                     params: [.init(name: "lang", value: "eng")])
         guard !english.isEmpty else { throw Failure.unavailable }
         return joinedIndex(rows, english: english)
+    }
+
+    /// Require both selected indexes, and carry the oldest saved reading if either came from cache.
+    func publicNameReading(language: String) async throws -> (rows: [(row: IndexName, english: IndexName?)], readAt: Date) {
+        let local = try await wholeTable([IndexName].self, path: "search-index", route: "search-index", language: language)
+        guard !local.table.isEmpty else { throw Failure.unavailable }
+        if language == "eng" { return (local.table.map { ($0, nil) }, local.savedAt ?? .now) }
+        let english = try await wholeTable([IndexName].self, path: "search-index", route: "search-index")
+        guard !english.table.isEmpty else { throw Failure.unavailable }
+        let readAt = [local.savedAt, english.savedAt].compactMap { $0 }.min() ?? .now
+        return (joinedIndex(local.table, english: english.table), readAt)
     }
 
     private func joinedIndex(_ rows: [IndexName], english: [IndexName]) -> [(row: IndexName, english: IndexName?)] {
@@ -237,7 +249,7 @@ extension CatalogueReader {
         return (try matchNames(names, in: rows, kind: nil, inventoryOnly: true, close: close), dates.compactMap { $0 }.min())
     }
 
-    private func matchNames(_ names: [String], in rows: [(row: IndexName, english: IndexName?)],
+    func matchNames(_ names: [String], in rows: [(row: IndexName, english: IndexName?)],
                             kind: String?, inventoryOnly: Bool, close: Int) throws -> NameMatching {
         var labels: [String] = []
         for name in names where !labels.contains(name) { labels.append(name) }
