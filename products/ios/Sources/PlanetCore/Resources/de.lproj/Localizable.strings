@@ -684,7 +684,7 @@
 "Galaxy unknown. Choose Hexia or Taffeh to narrow this to your planet." = "Die Galaxie ist unbekannt. Wähle Hexia oder Taffeh, um die Suche auf deinen Planeten einzugrenzen.";
 "%@ · this question" = "%@ · für diese Frage";
 "%@ · saved from you · %@" = "%@ · von dir gespeichert · %@";
-"%@ · latest reading · %@" = "%@ · letzte Ablesung · %@";
+"%@ · latest reading · %@" = "%@ · letzter Stand · %@";
 
 "One spot" = "Ein Fangplatz";
 "weather" = "Wetter";

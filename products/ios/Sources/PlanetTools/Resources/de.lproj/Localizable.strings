@@ -154,7 +154,7 @@
 "Vignette attraction reference unavailable." = "Der Guide zu Szenen, die Lebewesen anlocken, ist gerade nicht verfügbar.";
 "Catch and donation remain separate. Verify access, bag and game conditions before visiting." = "Fang und Spende sind getrennt. Prüfe vor dem Aufbruch den Zugang, deinen Rucksack und die Bedingungen im Spiel.";
 
-"The saved readings have no unfinished category with both a collected count and a total." = "In den gespeicherten Ablesungen gibt es keine offene Kategorie, für die sowohl dein Stand als auch die Gesamtzahl bekannt sind.";
+"The saved readings have no unfinished category with both a collected count and a total." = "In den gespeicherten Ständen gibt es keine offene Kategorie, für die sowohl dein Stand als auch die Gesamtzahl bekannt sind.";
 
 "The public name list could not be read. Stacks without a name keep their catalogue ID." = "Die öffentliche Namensliste konnte nicht gelesen werden. Bei Stapeln ohne Namen bleibt die Katalog-ID sichtbar.";
 "Check task credit in game. Gift reports are separate." = "Prüfe im Spiel, was für die Aufgabe zählt. Geschenkmeldungen werden getrennt erfasst.";
@@ -372,7 +372,7 @@
 "Not reported" = "Nicht gemeldet";
 "Unfinished collections with the same count" = "Offene Sammlungen mit gleichem Stand";
 "%@ · %@ of %@" = "%1$@ · %2$@ von %3$@";
-"Both readings show these counts. They can’t tell what you played in between." = "Beide Erfassungen zeigen diese Zahlen. Was du dazwischen gespielt hast, lässt sich daraus nicht ablesen.";
+"Both readings show these counts. They can’t tell what you played in between." = "Diese Zahlen stehen in beiden Ständen. Was du dazwischen gespielt hast, lässt sich daraus nicht ablesen.";
 "Only in the earlier reading: %@" = "Nur in der älteren Erfassung: %@";
 "Only in the latest reading: %@" = "Nur in der neueren Erfassung: %@";
 "Starmigo · No planet ID. These dates don’t confirm a live connection." = "Starmigo · Ohne Planetenzuordnung. Die Zeiten bestätigen keine aktuelle Verbindung.";
