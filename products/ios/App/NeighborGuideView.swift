@@ -1268,7 +1268,7 @@ private struct NeighborGiftComparisonView: View {
                 if sample { Text("Sample planet · fictional gifts and traits").font(.subheadline).foregroundStyle(.secondary) }
 
                 if !selected.isEmpty {
-                    Text("Your comparison").font(.headline)
+                    GuideHeading("Your comparison")
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12)], alignment: .leading, spacing: 12) {
                         ForEach(selected) { choice in candidateCard(choice) }
                     }
@@ -1280,8 +1280,8 @@ private struct NeighborGiftComparisonView: View {
                 }
 
                 if let hints = visit.hints {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Gift clues").font(.headline)
+                    GuideHeading("Gift clues")
+                    GuidePaper {
                         ForEach(hints.lines, id: \.self) { Text($0).font(.subheadline) }
                         let sources = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading))
                             : AnyLayout(HStackLayout())
@@ -1296,8 +1296,8 @@ private struct NeighborGiftComparisonView: View {
                     $0.lowercased().hasPrefix("also likes:") || $0.lowercased().hasPrefix("also dislikes:")
                 }
                 if !broaderPreferences.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Miracle Parade preferences").font(.headline)
+                    GuideHeading("Miracle Parade preferences")
+                    GuidePaper {
                         ForEach(broaderPreferences, id: \.self) { Text($0).font(.subheadline) }
                         Text("Individual gift reactions still need confirmation.").font(.footnote).foregroundStyle(.secondary)
                     }
@@ -1305,28 +1305,32 @@ private struct NeighborGiftComparisonView: View {
                 if searchRequest != nil { ProgressView("Searching Miracle Parade…") }
                 if let searchError { Text(searchError).foregroundStyle(.secondary) }
                 if let choices = sample ? (matches ?? practiceChoices) : matches {
-                    Text(sample ? String(localized: "Try these gifts") : String(localized: "Search results")).font(.headline)
+                    GuideHeading(sample ? String(localized: "Try these gifts") : String(localized: "Search results"))
                     if choices.isEmpty { Text("No matching gifts. Try the in-game item name.").foregroundStyle(.secondary) }
-                    ForEach(choices) { choice in
-                        let added = selected.contains { $0.id == choice.id }
-                        Button {
-                            if !selected.contains(where: { $0.id == choice.id }) { selected.append(choice) }
-                        } label: {
-                            HStack(spacing: 12) {
-                                icon(choice)
-                                Text(gameNames.name(choice.id, fallback: choice.name)).foregroundStyle(.primary)
-                                Spacer()
-                                Image(systemName: added ? "checkmark.circle.fill" : "plus.circle")
-                                    .accessibilityHidden(true)
+                    if !choices.isEmpty {
+                        GuidePaper {
+                            ForEach(choices) { choice in
+                                if choice.id != choices.first?.id { Divider() }
+                                let added = selected.contains { $0.id == choice.id }
+                                Button {
+                                    if !selected.contains(where: { $0.id == choice.id }) { selected.append(choice) }
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        icon(choice)
+                                        Text(gameNames.name(choice.id, fallback: choice.name)).foregroundStyle(.primary)
+                                        Spacer()
+                                        Image(systemName: added ? "checkmark.circle.fill" : "plus.circle")
+                                            .accessibilityHidden(true)
+                                    }
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(added)
+                                .accessibilityLabel(added ? String(localized: "\(gameNames.name(choice.id, fallback: choice.name)), in comparison", locale: PlayerLanguage.locale) : String(localized: "Add \(gameNames.name(choice.id, fallback: choice.name)) to comparison", locale: PlayerLanguage.locale))
+                                .accessibilityIdentifier("compare-gift-" + choice.id)
                             }
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
-                        .disabled(added)
-                        .accessibilityLabel(added ? String(localized: "\(gameNames.name(choice.id, fallback: choice.name)), in comparison", locale: PlayerLanguage.locale) : String(localized: "Add \(gameNames.name(choice.id, fallback: choice.name)) to comparison", locale: PlayerLanguage.locale))
-                        .accessibilityIdentifier("compare-gift-" + choice.id)
-                        Divider()
                     }
                 } else if searchRequest == nil && searchError == nil {
                     Text("Search for an item's public in-game name. Add any gifts you want to compare.")
@@ -1419,7 +1423,7 @@ private struct NeighborGiftComparisonView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+        .background(GuidePagePalette.slip, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 }
 

@@ -29,7 +29,7 @@ GuidePage(.gallery, title: "Omni-Gallery") {
 
 `GuidePage` draws the sky card, the paper ground, the ink and the tint, and sets the navigation title itself. On iPad it also keeps the rows in their reading column, so drop the page’s own `.tabletReadingWidth()`. Don't set `.navigationTitle` or the title display mode on the page again.
 
-A page that reads as a column of text and cards, such as the game calendar, takes `GuideReadingPage` in place of its `ScrollView`. A page shown beside the list it was chosen from, as a Neighbor's page is on iPad, takes `besideIndex: true` and leaves the title bar to that list.
+A page that reads as a column of text and cards, such as the game calendar, takes `GuideReadingPage` in place of its `ScrollView`. What belongs together there stands on one `GuidePaper { … }` with a `Divider()` between its rows, and a link or a button on it is a `GuidePaperRow("…")`. A page shown beside the list it was chosen from, as a Neighbor's page is on iPad, takes `besideIndex: true` and leaves the title bar to that list.
 
 The kind chooses the stamp on the sky card, which is how a player tells the pages apart. The kinds follow the Almanac's shelves: `.tonight` and `.voyage` under the late sky, `.cooking`, `.neighbors`, `.growing`, `.season`, `.daily`, `.catching`, `.gallery`, `.collecting`, `.shopping`, `.making`, `.reference`. A new family of pages gets a new case with its SF Symbol in `GuidePageKind`.
 

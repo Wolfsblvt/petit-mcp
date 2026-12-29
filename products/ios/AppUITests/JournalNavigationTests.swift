@@ -7904,6 +7904,7 @@ final class JournalNavigationTests: XCTestCase {
         let unknown = app.staticTexts["Unlisted · reaction unknown"]
         XCTAssertTrue(unknown.waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(app.staticTexts["Color: Blue"].exists, app.debugDescription)
+        photographGuidePage("Compare gifts")
         let wheat = app.buttons["compare-gift-crop.1"]
         for _ in 0..<4 where !wheat.isHittable { app.swipeUp() }
         XCTAssertTrue(wheat.isHittable, app.debugDescription)

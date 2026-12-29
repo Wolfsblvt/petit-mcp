@@ -146,35 +146,25 @@ struct GameGuidesView: View {
                     GuideHeading("What would you like to know?")
                     Text("Explore community explanations of the little things that make your planet tick.")
                         .foregroundStyle(.secondary)
-                    ForEach(suggestions, id: \.self) { suggestion in
-                        Button {
-                            query = suggestion
-                            search(suggestion)
-                        } label: {
-                            Label(suggestionTitle(suggestion), systemImage: "magnifyingglass")
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                    GuidePaper {
+                        ForEach(suggestions, id: \.self) { suggestion in
+                            if suggestion != suggestions.first { Divider() }
+                            Button {
+                                query = suggestion
+                                search(suggestion)
+                            } label: { GuidePaperRow(suggestionTitle(suggestion), symbol: "magnifyingglass") }
                         }
-                        .buttonStyle(.bordered)
                     }
-                    NavigationLink {
-                        GameCalendarView()
-                    } label: {
-                        Label("Seasons and crop calendar", systemImage: "calendar")
-                    }
-                    NavigationLink {
-                        GameEventCalendarView()
-                    } label: {
-                        Label("Event deadlines", systemImage: "calendar.badge.clock")
-                    }
-                    NavigationLink {
-                        GameNewsView()
-                    } label: {
-                        Label("Latest game announcements", systemImage: "newspaper")
-                    }
-                    NavigationLink {
-                        ReferenceTablesView(journal: journal, scope: scope, sample: sample)
-                    } label: {
-                        Label("Gameplay reference tables", systemImage: "books.vertical")
+                    GuidePaper {
+                        NavigationLink { GameCalendarView() } label: { GuidePaperRow("Seasons and crop calendar") }
+                        Divider()
+                        NavigationLink { GameEventCalendarView() } label: { GuidePaperRow("Event deadlines") }
+                        Divider()
+                        NavigationLink { GameNewsView() } label: { GuidePaperRow("Latest game announcements") }
+                        Divider()
+                        NavigationLink {
+                            ReferenceTablesView(journal: journal, scope: scope, sample: sample)
+                        } label: { GuidePaperRow("Gameplay reference tables") }
                     }
                 }
                 if loading { ProgressView("Finding guide passages…") }
@@ -189,17 +179,13 @@ struct GameGuidesView: View {
                     }
                     ForEach(Array(passages.enumerated()), id: \.offset) { result in
                         let passage = result.element
-                        VStack(alignment: .leading, spacing: 10) {
+                        GuidePaper {
                             Text(passage.title).font(.headline)
                             Text(passage.text).textSelection(.enabled)
                             if let source = passage.sourceURL {
-                                Link(destination: source) {
-                                    Label("Read the full guide", systemImage: "arrow.up.right")
-                                        .font(.subheadline.weight(.semibold))
-                                }
+                                Link(destination: source) { GuidePaperRow("Read the full guide", symbol: "arrow.up.right") }
                             }
                         }
-                        Divider()
                     }
                 }
                 Link("Community guides by Miracle Parade", destination: URL(string: "https://miracleparade.com/guides/life-guide")!)
@@ -270,15 +256,7 @@ struct GameCalendarView: View {
                     Text("Use the date shown in your game. Rotation times are on the game server clock.")
                         .font(.footnote).foregroundStyle(.secondary)
                     Divider()
-                    NavigationLink { GameEventCalendarView(initialDate: day) } label: {
-                        HStack {
-                            Text("Event deadlines")
-                            Spacer(minLength: 8)
-                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
-                                .foregroundStyle(.secondary).accessibilityHidden(true)
-                        }
-                        .contentShape(Rectangle())
-                    }
+                    NavigationLink { GameEventCalendarView(initialDate: day) } label: { GuidePaperRow("Event deadlines") }
                 }
                 if let focusedReminder { SavedOccasionSummary(occasion: focusedReminder) }
                 if let schedule {
@@ -723,7 +701,7 @@ private struct ReferenceRowsView: View {
                     let matches = candidates?.map(\.match) ?? table.matches(query: query, section: section)
                     Text("\(matches.count) matching entries").font(.footnote).foregroundStyle(.secondary)
                     ForEach(matches.prefix(visible)) { match in
-                        VStack(alignment: .leading, spacing: 6) {
+                        GuidePaper {
                             Text(match.sectionTitle).font(.caption).foregroundStyle(.secondary)
                             if let candidate = candidates?.first(where: { $0.id == match.id }) {
                                 Text(candidate.summary).font(.headline)
@@ -752,7 +730,6 @@ private struct ReferenceRowsView: View {
                             }
                         }
                         .textSelection(.enabled)
-                        Divider()
                     }
                     if matches.count > visible {
                         Button("Show more entries") { visible += 12 }
