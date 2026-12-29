@@ -163,6 +163,14 @@ public struct ReferenceTable: Decodable, Sendable {
             copy.core("Check the current Vignette checklist and confirm flexible items before building.")
         }
 
+        /// The closing sentence in every shipped language. A saved note keeps the language it was written in.
+        static let vignetteClosings: Set<String> = Set(Bundle.module.localizations.compactMap { identifier in
+            Bundle.module.path(forResource: identifier, ofType: "lproj").flatMap(Bundle.init(path:))?
+                .localizedString(forKey: vignetteClosing, value: nil, table: nil)
+        })
+
+        private static let vignetteClosing = "Check the current Vignette checklist and confirm flexible items before building."
+
         static let vignetteNote = "Published reference. Check the actual setup checklist and confirm flexible or unresolved requirements before building."
     }
 
