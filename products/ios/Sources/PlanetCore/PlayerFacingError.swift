@@ -153,7 +153,7 @@ extension PlayPlanFileError: PlayerFacingError {
             AdviceLanguage.player.core("This play plan couldn’t be read. Choose another play-plan file from Dear Little Planet.")
         case .wrongPlan(let role):
             if let role {
-                AdviceLanguage.player.core("Open the play plan for planet %@ on %@, then import this file again.", role.uid, role.server)
+                AdviceLanguage.player.core("Open the play plan for planet %@ on %@, then import this file again.", role.uid, role.serverTitle)
             } else {
                 AdviceLanguage.player.core("Open My play plan from the journal home screen, then import this file again.")
             }

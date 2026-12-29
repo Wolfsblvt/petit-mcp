@@ -44,7 +44,7 @@ struct ScreenshotButton: View {
         if planets.isEmpty {
             Button { open(nil) } label: { label }
                 .sheet(isPresented: $presenting, onDismiss: changed) {
-                    ScreenshotInbox(scope: scope, name: name ?? scope.role.map { String(localized: "Planet \($0.uid) · \($0.server)") }
+                    ScreenshotInbox(scope: scope, name: name ?? scope.role.map { String(localized: "Planet \($0.uid) · \($0.serverTitle)") }
                                         ?? String(localized: "Personal journal"),
                                     shared: shared, place: place) { presenting = false }
                         .modifier(ScreenshotSheetLook(scheme: colorScheme))

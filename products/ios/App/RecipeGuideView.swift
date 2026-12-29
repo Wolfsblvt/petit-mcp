@@ -402,7 +402,7 @@ struct CookingPlanView: View {
                 Picker("Game server", selection: $gameServer) {
                     Text("Unknown").tag(nil as BeforeResetGuide.Server?)
                     ForEach(BeforeResetGuide.Server.allCases, id: \.self) { server in
-                        Text(server.displayName).tag(Optional(server))
+                        Text(server.title()).tag(Optional(server))
                     }
                 }
                 if gameServer == nil {

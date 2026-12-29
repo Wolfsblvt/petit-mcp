@@ -204,7 +204,7 @@ struct FirstMoveView: View {
 
         var title: String {
             let source = origin == .planetCard ? String(localized: "Planet Card") : String(localized: "Files")
-            return String(localized: "Planet \(role.uid) · \(role.server) · \(source)")
+            return String(localized: "Planet \(role.uid) · \(role.serverTitle) · \(source)")
         }
 
         /// Older Shortcuts can still pass a label copied before the planet picker was localized.

@@ -126,7 +126,7 @@ struct HomeScreenPlanView: View {
                     Picker("Server", selection: $server) {
                         Text("Unknown").tag(BeforeResetGuide.Server?.none)
                         ForEach(BeforeResetGuide.Server.allCases, id: \.self) { server in
-                            Text(server.displayName).tag(Optional(server))
+                            Text(server.title()).tag(Optional(server))
                         }
                     }
                 } footer: {

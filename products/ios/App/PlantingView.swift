@@ -35,7 +35,7 @@ struct PlantingView: View {
                     Text(answer.guidance[0]).font(.headline)
                     if let notice = answer.notice { Text(notice.withPlainDates).font(.footnote) }
                     if let fieldNotice { Text(fieldNotice).font(.footnote) }
-                    if !sample, let server { Text("\(server.displayName) game time").font(.footnote) }
+                    if !sample, let server { Text("\(server.title()) game time").font(.footnote) }
                     Text("Leave unchecked seeds blank. Enter 0 if you counted none. Your entries clear when you leave.")
                     DisclosureGroup("Watering, prices and featured weeks") {
                         ForEach(answer.guidance.dropFirst(), id: \.self) { Text($0) }

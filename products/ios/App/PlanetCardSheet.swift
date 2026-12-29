@@ -985,7 +985,7 @@ struct PlanetCardSheet: View {
                     .padding(.vertical, 6)
                     if let galaxy = reading.galaxyName { PlanetCardFact(String(localized: "Galaxy"), value: galaxy, color: valueColor) }
                     PlanetCardFact(String(localized: "Planet UID"), value: reading.role.uid, color: valueColor)
-                    PlanetCardFact(String(localized: "Region"), value: reading.role.server, color: valueColor)
+                    PlanetCardFact(String(localized: "Region"), value: reading.role.serverTitle, color: valueColor)
                     PlanetCardFact(String(localized: "Observed"), value: reading.observedAt.formatted(), color: valueColor)
                 } footer: {
                     Text("This reading is for the planet that was open on the game’s page.")
@@ -1079,7 +1079,7 @@ struct PlanetCardSheet: View {
                 .padding(.horizontal, 12).padding(.vertical, 8)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
             if let expectedRole {
-                Text("Refreshing planet \(expectedRole.uid) · \(expectedRole.server)")
+                Text("Refreshing planet \(expectedRole.uid) · \(expectedRole.serverTitle)")
                     .font(.subheadline).padding(8)
             }
             ProviderPage(browser: browser)

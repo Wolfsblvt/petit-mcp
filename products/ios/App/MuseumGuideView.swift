@@ -93,7 +93,6 @@ struct MuseumGuideView: View {
             NavigationStack {
                 Form {
                     Text(gameNames.name(creature.id, fallback: creature.title)).font(.headline)
-                    Text(creature.id).font(.caption)
                     Picker("Visible mark", selection: $mark) {
                         Text("Donated").tag(MuseumDonation.Mark.donated)
                         Text("Not donated").tag(MuseumDonation.Mark.notDonated)

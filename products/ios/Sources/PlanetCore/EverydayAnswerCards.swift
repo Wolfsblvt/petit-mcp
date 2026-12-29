@@ -56,7 +56,7 @@ extension CatchGuide.Answer {
         let time = question.hour.map { hour in
             let clock = "\(hour):00"
             if let server = question.clock?.server {
-                return String(localized: "\(clock) in game · \(server.displayName)", bundle: .module)
+                return String(localized: "\(clock) in game · \(server.title())", bundle: .module)
             }
             return String(localized: "\(clock) in game", bundle: .module)
         }

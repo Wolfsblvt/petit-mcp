@@ -70,7 +70,7 @@ struct CropBagView: View {
                         }
                     }
                 } header: { GuideHeading("Counts you reported") } footer: {
-                    if let role = scope.role { Text("Planet \(role.uid) · \(role.server)") }
+                    if let role = scope.role { Text("Planet \(role.uid) · \(role.serverTitle)") }
                 }
                 let ingredients = plan.recordedIngredients
                 if !ingredients.isEmpty {

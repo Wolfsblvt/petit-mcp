@@ -10,6 +10,9 @@ public struct PlanetReading: Decodable, Hashable, Sendable {
             self.uid = uid
             self.server = server
         }
+
+        /// The game's own name for the server. Show this to players instead of the provider's region code.
+        public var serverTitle: String { BeforeResetGuide.Server(region: server)?.title() ?? server }
     }
 
     /// What the profile reported at this observation, never live presence.

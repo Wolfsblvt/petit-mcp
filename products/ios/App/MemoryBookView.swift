@@ -3245,7 +3245,7 @@ private struct SendJournalPage: View {
             }
             Text(connection.endpoint.absoluteString).font(.footnote).textSelection(.enabled)
             if let role = scope.role {
-                LabeledContent("Planet journal", value: role.server + " / " + role.uid)
+                LabeledContent("Planet journal", value: role.serverTitle + " / " + role.uid)
             } else {
                 Text("Personal journal")
             }

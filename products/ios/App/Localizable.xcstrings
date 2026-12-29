@@ -89,39 +89,6 @@
         }
       }
     },
-    "America": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Amerika"
-          }
-        }
-      }
-    },
-    "Europe": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Europa"
-          }
-        }
-      }
-    },
-    "Asia": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Asien"
-          }
-        }
-      }
-    },
     "%@ in game · %@": {
       "extractionState": "manual",
       "localizations": {
