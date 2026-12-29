@@ -13,17 +13,24 @@ Revision = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 PREVIEW_TOOL = (
     "Preview Delete this planet for one exact UID and server. Use this for 'forget my planet'. "
     "Keep journal pages and their pictures unless the player specifically asks to delete them too. "
-    "Tell the player the planet, what will go and what will stay, with the counts and the note about other copies. "
-    "Ask for a clear yes to this preview. A request to forget the planet starts the preview."
+    "Tell the player the planet, what will go and what will stay, with the counts and any notes about page markers and copies. "
+    "Ask for a clear yes only when the status is review_required. If it is write_access_required, explain how to "
+    "reconnect before asking for confirmation. A request to forget the planet starts the preview."
 )
 DELETE_TOOL = (
     "Permanently delete the saved planet only after showing preview_forget_planet and receiving the player's "
     "clear yes to that exact planet and choice of journal pages. Pass the same UID, server, delete_pages "
     "and reviewed_revision, and set confirmed=true only after that yes. There is no undo. "
-    "If the data changed, show a fresh preview and ask again. Relay the outcome and how readings can return."
+    "If the data changed, show a fresh preview and ask again. Relay the outcome, any notes about page markers and copies, "
+    "and how readings can return."
 )
-COPIES = ("Exported files, books, backups, the phone journal, and copies already shared with other services "
-          "or conversations stay where they are.")
+COPIES = ("Files, books and postcards you already saved, backups, the phone journal, and copies already shared "
+          "with other services or conversations stay where they are.")
+WAITING_COPIES = ("The companion withdraws waiting books, postcards and links that contain a page it deletes, "
+                  "including books made from several journals.")
+PAGE_MARKERS = "Page take-back markers"
+MARKER_NOTE = ("Small markers keep only the page ID and its journal, with no words or pictures. Retrying an old save cannot "
+               "bring back a page you took back or kept just for you.")
 PRIVATE_READINGS = ("A new refresh from a connected HoYoLAB account or collector, an import, or a backup restore "
                     "can bring readings back. A signed-in game account can still show the live planet. "
                     "Stop its collector and sign out of HoYoLAB to prevent new automatic readings.")
@@ -130,7 +137,7 @@ def selections(planet: PlanetRole, delete_pages: bool, owner: tuple[str, str] | 
     visibility = "recall" if hosted else "recall=1"
     image = "entry_id" if hosted else "id"
     # Read the saved picture digests, not the original bytes. The paired digests describe the originals.
-    page_columns = (f"scope,{image},request_hash,recorded_at,image_sha256,corrected_at,recall,undo_id")
+    page_columns = f"scope,{image} AS entry_id,request_hash,recorded_at,image_sha256,corrected_at,recall,undo_id"
     add("journal_pages", f"{scope} AND {visibility}", scope_args, "Journal pages you let the assistant recall",
         remove=delete_pages, columns=page_columns)
     add("journal_pages", f"{scope} AND NOT ({visibility})", scope_args, "Journal pages kept just for you",
@@ -139,8 +146,7 @@ def selections(planet: PlanetRole, delete_pages: bool, owner: tuple[str, str] | 
         remove=delete_pages, cascades=True, columns=f"{image},image_sha256")
     add("journal_page_pictures", scope, scope_args, "Additional journal pictures",
         remove=delete_pages, cascades=True, columns="entry_id,position,image_sha256")
-    add("journal_taken_back", scope, scope_args, "Page take-back markers",
-        remove=delete_pages)
+    add("journal_taken_back", scope, scope_args, None, remove=False, columns=f"{image} AS entry_id")
     return rows
 
 
@@ -184,12 +190,19 @@ class Review:
         self.digest = sha256(json.dumps(["delete-saved-planet", workspace, planet.model_dump(), delete_pages]).encode())
         self.remove = {}
         self.keep = {}
+        self.page_markers: set[str] = set()
+        self.deleted_pages: list[tuple[str, str]] = []
         self.readings = HOSTED_READINGS if hosted else PRIVATE_READINGS
 
     def record(self, selection: Rows, rows):
         rows = [dict(row) for row in rows]
         if selection.table in ("told_planets", "petit_told_planets") and rows:
             self.planet_name = rows[0]["name"]
+        if selection.table in ("journal_taken_back", "petit_journal_taken_back"):
+            self.page_markers.update(row["entry_id"] for row in rows)
+        if selection.table in ("journal_pages", "petit_journal_pages") and selection.remove and not selection.cascades:
+            self.deleted_pages.extend((row["scope"], row["entry_id"]) for row in rows)
+            self.page_markers.update(row["entry_id"] for row in rows if not row["recall"])
         if selection.label:
             counts = self.remove if selection.remove else self.keep
             counts[selection.label] = counts.get(selection.label, 0) + len(rows)
@@ -210,11 +223,14 @@ class Review:
         if self.planet_name:
             planet["name"] = self.planet_name
         context = {"workspace": self.workspace} if self.workspace else {}
+        copies = f"{WAITING_COPIES} {COPIES}" if self.delete_pages else COPIES
         return {"status": status, "planet": planet, "delete_pages": self.delete_pages, **context,
                 **({"reviewed_revision": self.digest.hexdigest()} if status == "review_required" else {}),
                 "will_delete" if status == "review_required" else "deleted": self.remove,
-                "stays": self.keep, "other_saved_data": "Other planets and your personal journal pages stay.",
-                "other_copies": COPIES, "new_readings": self.readings, "message": action}
+                "stays": {**self.keep, PAGE_MARKERS: len(self.page_markers)},
+                **({"page_marker_note": MARKER_NOTE} if self.page_markers else {}),
+                "other_saved_data": "Other planets and your personal journal pages stay.",
+                "other_copies": copies, "new_readings": self.readings, "message": action}
 
     def matches(self, revision: str) -> bool:
         return revision == self.digest.hexdigest()

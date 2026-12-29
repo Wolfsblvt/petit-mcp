@@ -1171,8 +1171,9 @@ class Journal:
                 "next_step": "The next refresh or import saves a new reading. To prevent that, stop refreshing and sign the "
                              "collector out of HoYoLAB."}
 
-    def delete_saved_planet(self, planet: PlanetRole, delete_pages: bool, reviewed_revision: str | None = None) -> dict:
-        """Preview or permanently delete this planet from one consistent journal snapshot."""
+    def delete_saved_planet(self, planet: PlanetRole, delete_pages: bool,
+                            reviewed_revision: str | None = None) -> tuple[dict, list[tuple[str, str]]]:
+        """Review or delete one planet. Return page keys only after their deletion commits."""
         review = planet_deletion.Review(planet, delete_pages, str(self.path.resolve()), hosted=False)
         selections = planet_deletion.selections(planet, delete_pages)
         with self.open() as db:
@@ -1182,13 +1183,17 @@ class Journal:
             for selection in planet_deletion.retained_selections():
                 review.retain(selection, db.execute(selection.select, selection.args).fetchone()["total"])
             if reviewed_revision is None:
-                return review.receipt("review_required")
+                return review.receipt("review_required"), []
             if not review.matches(reviewed_revision):
-                return planet_deletion.CHANGED.copy()
+                return planet_deletion.CHANGED.copy(), []
+            if delete_pages:
+                db.execute("""INSERT INTO journal_taken_back(scope,id)
+                    SELECT scope,id FROM journal_pages WHERE scope=? AND recall=0 ON CONFLICT DO NOTHING""",
+                           (f"{planet.server}/{planet.uid}",))
             for selection in selections:
                 if selection.remove and not selection.cascades:
                     db.execute(selection.delete, selection.args)
-        return review.receipt("deleted")
+        return review.receipt("deleted"), review.deleted_pages
 
     def remember(self, snap: dict):
         role = snap["role"]

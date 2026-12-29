@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
-from petit_mcp import pages, planet_deletion, server
+from petit_mcp import book, pages, planet_deletion, server
 from petit_mcp.gathering import SavedSetup
 from petit_mcp.goal_edits import GoalPage
 from petit_mcp.ingredients import PlanetRole
@@ -109,6 +109,25 @@ class PrivatePlanetDeletion(unittest.IsolatedAsyncioTestCase):
 
     async def test_optional_pages_and_pictures_are_deleted_only_after_an_atomic_commit(self):
         entry, _ = self.seed()
+        private_id = next(row["entry_id"] for row in pages.book_rows(self.book, PLANET, include_private=True)
+                          if not row["recall"])
+        undone_id = uuid4()
+        saved = pages.save(self.book, PLANET, undone_id, "Tea", "A cup by the river.", "", None, None)
+        undo = await self.call("undo_journal_save", {
+            "planet": PLANET.model_dump(), "entry_id": str(undone_id), "undo_id": saved["undo_id"],
+            "expected_saved_at": saved["recorded_at"],
+        })
+        self.assertEqual(undo["status"], "removed")
+        shelf = self.enterContext(patch.object(server, "books", book.Shelf()))
+        shelf.public_base = "https://planet.example.test/mcp/books/"
+        self.enterContext(patch.object(server, "book_folder", self.book.path.parent / "books"))
+        combined = await server.make_journal_book("All journals", all_journals=True)
+        postcard = await server.make_journal_postcard([entry], "Greetings", planet=PLANET)
+        elsewhere = await server.make_journal_book("Other planet", planet=OTHER)
+        handle = combined.meta["book_id"]
+        ticket = shelf.link("local", handle)["url"].rsplit("/", 1)[1]
+        saved_file = Path(combined.structuredContent["saved_to"])
+        saved_bytes = saved_file.read_bytes()
         with self.book.open() as db:
             db.execute("""INSERT INTO journal_page_pictures
                 SELECT scope,id,2,image,image_format,image_sha256 FROM journal_pages WHERE scope=? AND id=?""",
@@ -118,16 +137,35 @@ class PrivatePlanetDeletion(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(review["will_delete"]["Additional journal pictures"], 1)
         self.assertEqual(review["will_delete"]["Journal pages kept just for you"], 1)
         self.assertEqual(review["will_delete"]["Goal links to journal pages"], 3)
+        self.assertEqual(review["stays"]["Page take-back markers"], 2)
+        self.assertNotIn("Page take-back markers", review["will_delete"])
+        self.assertIn("no words or pictures", review["page_marker_note"])
+        self.assertIn("already saved", review["other_copies"])
         with self.book.open() as db:
             db.execute("""CREATE TRIGGER refuse_planet_delete BEFORE DELETE ON journal_pages
                 BEGIN SELECT RAISE(ABORT, 'fixture failure'); END""")
         with self.assertRaisesRegex(sqlite3.IntegrityError, "fixture failure"):
             self.book.delete_saved_planet(PLANET, True, review["reviewed_revision"])
         self.assertEqual(await self.call("preview_forget_planet", args), review)
+        self.assertEqual(book.download_response(shelf, ticket, head=True).status_code, 200)
+        self.assertEqual(shelf.file("local", postcard.meta["book_id"])["status"], "ready")
         with self.book.open() as db:
+            self.assertEqual(pages.export_taken_back(db), [{"scope": pages.scope(PLANET), "id": str(undone_id)}])
             db.execute("DROP TRIGGER refuse_planet_delete")
         result = await self.call("forget_planet", {**args, "confirmed": True, "reviewed_revision": review["reviewed_revision"]})
         self.assertEqual(result["deleted"], review["will_delete"])
+        self.assertEqual(result["stays"]["Page take-back markers"], 2)
+        for made in (combined, postcard):
+            with self.assertRaises(book.BookProblem):
+                shelf.file("local", made.meta["book_id"])
+        self.assertEqual(book.download_response(shelf, ticket).status_code, 404)
+        self.assertEqual(shelf.file("local", elsewhere.meta["book_id"])["status"], "ready")
+        self.assertEqual(saved_file.read_bytes(), saved_bytes)
+        for entry_id in (str(undone_id), private_id):
+            retry = await self.call("remember_journal_page", {
+                "planet": PLANET.model_dump(), "entry_id": entry_id, "player_text": "An earlier save."
+            })
+            self.assertEqual(retry["status"], "taken_back")
         listed = await server.list_planets()
         self.assertEqual([row["server"] for row in listed["roles"]], [OTHER.server])
         with self.book.open() as db:

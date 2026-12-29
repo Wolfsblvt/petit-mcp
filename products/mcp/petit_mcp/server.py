@@ -103,7 +103,7 @@ PLAYER_QUESTIONS = (
     "For a recap to read in chat, use what_did_i_do, then search_journal_pages for more of the player's own words "
     "and get_progress_timeline for profile numbers. "
     "For how a named place changed, use revisit_journal_place. For a recipe dare to a friend, use make_traveling_recipe. "
-    "For forget my planet, use preview_forget_planet and let the player confirm the list before deleting. "
+    "For forget my planet, use preview_forget_planet. Ask for confirmation only when it says review_required. "
     "Pass the confirmed game server or reported reset, and the player's time zone, in clock where a tool accepts it. "
     "Give the date of each reading you rely on. A missing count or mark is unknown, never zero or locked. "
     "For achievements give dated gaps and points, preserve bounds and say once that completion is unknown. "
@@ -306,7 +306,7 @@ def keep_journal_page_private(entry_id: UUID, expected_saved_at: AwareDatetime,
     Only the local player's journal controls can enable recall again."""
     receipt = pages.withdraw_recall(journal(), planet, entry_id, expected_saved_at)
     if receipt["status"] == "private":
-        books.drop("local", [str(entry_id)])
+        books.drop("local", [(pages.scope(planet), str(entry_id))])
     return receipt
 
 
@@ -322,7 +322,7 @@ def forget_journal_page(entry_id: UUID, planet: PlanetRole | None = None) -> dic
     Earlier conversations, other pages and exported copies remain separate."""
     receipt = pages.forget(journal(), planet, entry_id)
     if receipt["status"] == "removed":
-        books.drop("local", [str(entry_id)])
+        books.drop("local", [(pages.scope(planet), str(entry_id))])
     return receipt
 
 
@@ -333,7 +333,7 @@ def undo_journal_save(entry_id: UUID, undo_id: UUID, expected_saved_at: AwareDat
     Never substitute forget_journal_page if this refuses an old, changed or copied page."""
     receipt = pages.undo_save(journal(), planet, entry_id, undo_id, expected_saved_at)
     if receipt["status"] == "removed":
-        books.drop("local", [str(entry_id)])
+        books.drop("local", [(pages.scope(planet), str(entry_id))])
     return receipt
 
 
@@ -564,7 +564,8 @@ def forget_planet_readings(uid: PlanetUid, server: Region) -> dict:
 
 @mcp.tool(title="Review Delete this planet", annotations=READ_LOCAL, description=planet_deletion.PREVIEW_TOOL)
 def preview_forget_planet(uid: PlanetUid, server: Region, delete_pages: StrictBool = False) -> dict[str, Any]:
-    return journal().delete_saved_planet(PlanetRole(uid=uid, server=server), delete_pages)
+    receipt, _ = journal().delete_saved_planet(PlanetRole(uid=uid, server=server), delete_pages)
+    return receipt
 
 
 @mcp.tool(title="Delete this planet", description=planet_deletion.DELETE_TOOL,
@@ -573,7 +574,10 @@ def forget_planet(uid: PlanetUid, server: Region, reviewed_revision: planet_dele
                   delete_pages: StrictBool = False) -> dict[str, Any]:
     if not confirmed:
         return planet_deletion.NEEDS_YES.copy()
-    return journal().delete_saved_planet(PlanetRole(uid=uid, server=server), delete_pages, reviewed_revision)
+    receipt, deleted_pages = journal().delete_saved_planet(PlanetRole(uid=uid, server=server), delete_pages, reviewed_revision)
+    if deleted_pages:
+        books.drop("local", deleted_pages)
+    return receipt
 
 
 @mcp.tool(title="Check your connected readings", annotations=READ_LOCAL, meta={"ui": {"resourceUri": CONNECTION_VIEW}})

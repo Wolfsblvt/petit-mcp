@@ -38,6 +38,7 @@ AssistantName = Annotated[str, Field(max_length=40)]
 TimeZone = Annotated[str, Field(max_length=64, description="IANA time zone for printed dates, such as Europe/Berlin")]
 ScopedPage = Annotated[str, Field(max_length=142, pattern=r"^(personal|[a-zA-Z0-9_-]{1,80}/[0-9]{1,24}):[0-9a-fA-F-]{36}$")]
 PageReference = UUID | ScopedPage
+PageKey = tuple[str, str]
 BookLanguage = Literal["en", "de"]
 MAX_BOOK_PAGES = 400
 MAX_BOOK_BYTES = 40 * 1024 * 1024
@@ -210,6 +211,10 @@ class Selection:
     @property
     def picture_ids(self) -> list[str]:
         return [page["entry_id"] for page in self.pages if page.get("image_size")]
+
+    @property
+    def page_keys(self) -> list[PageKey]:
+        return [(page["scope"], page["entry_id"]) for page in self.pages]
 
     def pictures(self) -> Iterable[dict]:
         for page in self.pages:
@@ -630,7 +635,7 @@ class BookDraft:
     def volumes(self, shelf: "Shelf", owner, since: float) -> CallToolResult:
         """Give exact selections, including when dates overlap or the player specified an order."""
         volumes = self.volume_pages()
-        shelf.check_withdrawals(owner, (page["entry_id"] for page in self.selection.pages), since)
+        shelf.check_withdrawals(owner, self.selection.page_keys, since)
         language = self.render_options["language"]
         combined = "book_reference" in self.selection.pages[0]
         handover = ("Offer these volumes by date and page count. To make one, repeat the request with its exact "
@@ -701,7 +706,7 @@ def make_book(selection: Selection, originals: dict[str, bytes], shelf: "Shelf",
             missing += len(keys) - made
         result["picture_count"] -= missing
         result["pictures_unavailable"] = missing
-    return deliver(shelf, owner, result, html, folder, since)
+    return deliver(shelf, owner, result, html, folder, page_keys=selection.page_keys, since=since)
 
 
 def select_postcard(rows: Iterable[dict], pages: list[UUID]) -> Selection:
@@ -719,15 +724,17 @@ def make_postcard(selection: Selection, originals: dict[str, bytes], shelf: "She
     copies = [prepared_copy(original(page, originals.get(page["entry_id"].lower()))) for page in selection.pages]
     html = postcard(copies, caption, reply_caption)
     title = (caption.strip() or "A postcard for you").splitlines()[0][:60]
-    return deliver(shelf, owner, summary("postcard", title, html, selection.pages, [], None), html, folder, since)
+    result = summary("postcard", title, html, selection.pages, [], None)
+    return deliver(shelf, owner, result, html, folder, page_keys=selection.page_keys, since=since)
 
 
-def deliver(shelf: "Shelf", owner, result: dict, html: str | bytes, folder: Path | None, since: float | None = None) -> dict:
+def deliver(shelf: "Shelf", owner, result: dict, html: str | bytes, folder: Path | None, *,
+            page_keys: Iterable[PageKey], since: float | None = None) -> dict:
     """Hold the file for the card. A local stdio companion also writes it beside the player's journal."""
     from .private_files import write_private
 
     data = html.encode("utf-8") if isinstance(html, str) else html
-    result.update(shelf.put(owner, result["file_name"], data, [page["entry_id"] for page in result["pages"]], since=since))
+    result.update(shelf.put(owner, result["file_name"], data, page_keys, since=since))
     if folder is not None:
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         stem = result["file_name"].removesuffix(".html")
@@ -768,7 +775,7 @@ class Shelved:
     file_name: str
     data: bytes
     until: float
-    pages: frozenset[str]
+    pages: frozenset[PageKey]
 
 
 class Shelf:
@@ -785,7 +792,7 @@ class Shelf:
         self.public_base: str | None = None
         # True when an access check stands in front of every link, so a link in the assistant's hands opens nothing for it.
         self.access_guarded = False
-        self.withdrawn: list[tuple[float, object, frozenset[str] | None]] = []
+        self.withdrawn: list[tuple[float, object, frozenset[PageKey] | None]] = []
         self.lock = threading.Lock()
 
     def _expire(self, now: float) -> None:
@@ -802,7 +809,7 @@ class Shelf:
     def _held(self, owner=None) -> int:
         return sum(len(item.data) for item in self.books.values() if owner is None or item.owner == owner)
 
-    def _check_withdrawals(self, owner, pages: frozenset[str], since: float | None, now: float) -> None:
+    def _check_withdrawals(self, owner, pages: frozenset[PageKey], since: float | None, now: float) -> None:
         if since is None:
             return
         if now - since >= WITHDRAWAL_MEMORY or any(
@@ -810,16 +817,17 @@ class Shelf:
                 for when, who, gone in self.withdrawn):
             raise BookProblem(CHANGED)
 
-    def check_withdrawals(self, owner, pages: Iterable[str], since: float) -> None:
+    def check_withdrawals(self, owner, pages: Iterable[PageKey], since: float) -> None:
         """Apply the same privacy boundary to a returned volume plan as to a shelved file."""
         with self.lock:
-            self._check_withdrawals(owner, frozenset(page.lower() for page in pages), since, time.monotonic())
+            self._check_withdrawals(owner, frozenset((scope, entry_id.lower()) for scope, entry_id in pages),
+                                    since, time.monotonic())
 
-    def put(self, owner, name: str, html: str | bytes, pages: Iterable[str] = (), *, since: float | None = None) -> dict:
+    def put(self, owner, name: str, html: str | bytes, pages: Iterable[PageKey] = (), *, since: float | None = None) -> dict:
         """Hold a file for its owner. `pages` names the journal pages it contains, so taking one back can drop it.
         With `since` from begin(), a file whose page was taken back while it was being made is refused instead."""
         data = html.encode("utf-8") if isinstance(html, str) else html
-        mine = frozenset(str(page).lower() for page in pages)
+        mine = frozenset((scope, entry_id.lower()) for scope, entry_id in pages)
         with self.lock:
             now = time.monotonic()
             self._expire(now)
@@ -837,13 +845,13 @@ class Shelf:
         expires = datetime.now(UTC) + timedelta(seconds=self.keep_for)
         return {"book_id": book_id, "collect_before": expires.isoformat(timespec="seconds")}
 
-    def drop(self, owner, pages: Iterable[str] | None = None) -> None:
+    def drop(self, owner, pages: Iterable[PageKey] | None = None) -> None:
         """Forget this player's waiting files and their links: every one, or those that contain any of the given pages."""
-        gone = None if pages is None else {str(page).lower() for page in pages}
+        gone = None if pages is None else frozenset((scope, entry_id.lower()) for scope, entry_id in pages)
         with self.lock:
             for key in [key for key, item in self.books.items() if item.owner == owner and (gone is None or item.pages & gone)]:
                 del self.books[key]
-            self.withdrawn.append((time.monotonic(), owner, None if gone is None else frozenset(gone)))
+            self.withdrawn.append((time.monotonic(), owner, gone))
             self._expire(time.monotonic())
 
     def get(self, owner, book_id: str) -> Shelved:
