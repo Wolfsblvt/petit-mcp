@@ -381,17 +381,13 @@ private struct GuideSkyCard: View {
         }
         .clipShape(shape)
         .overlay { shape.strokeBorder(GuidePagePalette.skyEdge).allowsHitTesting(false) }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(.isHeader)
     }
 
     private var name: some View {
         title.font(.system(.title, design: .serif, weight: .semibold))
             .foregroundStyle(.white)
             .fixedSize(horizontal: false, vertical: true)
-            // A title is already large. Beyond this size it would leave no room for the answer.
-            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+            .accessibilityAddTraits(.isHeader)
     }
 
     /// The home's planet rising at the corner, with the stamp where the orbit ring comes round.
