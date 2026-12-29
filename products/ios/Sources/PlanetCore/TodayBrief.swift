@@ -68,7 +68,9 @@ public struct TodayBrief: Sendable {
         public let detail: String?
         public let destination: Destination
 
-        public var line: String { [title, detail].compactMap { $0 }.joined(separator: " ") }
+        public var line: String { [title, detail].compactMap { $0 }.joined(separator: " · ") }
+        /// The same words for a card, which shows the detail below its title.
+        public var lines: String { [title, detail].compactMap { $0 }.joined(separator: "\n") }
     }
 
     private enum EventState { case ending, starting, ended, open }

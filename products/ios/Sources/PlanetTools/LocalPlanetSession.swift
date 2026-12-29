@@ -717,7 +717,7 @@ public struct LocalPlanetSession: Sendable {
                      outing: outing, sighting: sighting, priceCheck: check, observations: observations,
                      goal: goal, matchingBag: matchingBag, pageIDs: pageIDs, journalPageLinks: journalPageLinks, placeStoryPageID: placeStoryPageID,
                      pageSavedAt: pageSavedAt, book: book, cards: cards,
-                     localizedCards: AdviceLanguage.player.usesLocalizedProse ? presentation.cards : [], localizedText: shown)
+                     localizedCards: presentation.cards, localizedText: shown)
     }
 
     public static func open(for role: PlanetReading.Role, readings: [PlanetReading],
@@ -2569,11 +2569,12 @@ public struct LocalPlanetSession: Sendable {
                     try Task.checkCancellation()
                     let publicLines = brief.rows(copy: .tool).map(\.line)
                     moves.insert(contentsOf: publicLines, at: 0)
-                    extras.lead = Array(publicLines.prefix(1))
-                    extras.notes.insert(contentsOf: publicLines.dropFirst(), at: 0)
+                    let filed = brief.rows(copy: .tool).map(\.lines)
+                    extras.lead = Array(filed.prefix(1))
+                    extras.notes.insert(contentsOf: filed.dropFirst(), at: 0)
                     if let status = brief.status(copy: .tool) { extras.caution(status, in: &moves) }
                     if showTranslatedCards {
-                        let display = brief.rows().map(\.line)
+                        let display = brief.rows().map(\.lines)
                         shown.lead = Array(display.prefix(1))
                         shown.notes.insert(contentsOf: display.dropFirst(), at: 0)
                         if let status = brief.status() { shown.cautions.append(status) }
@@ -2592,13 +2593,11 @@ public struct LocalPlanetSession: Sendable {
                                                       player.stamp(counted)), at: min(1, displayed.count))
                     }
                     presentation.text = displayed.joined(separator: "\n")
-                    if player.usesLocalizedProse {
-                        let cardAdvice = Self.firstMoveAdvice(plan: plan, agenda: agenda, visit: collection, focus: focus,
-                            rosterCard: rosterCard, interactiveRows: false, lowestFavorFirst: lowest,
-                            includeCollectionLine: true, names: visitNames, playerFacing: true)
-                        presentation.cards = [AnswerCard.visitPlan(cardAdvice, agenda: agenda, budget: minutes ?? plan.minutes,
-                            collection: collection, extras: shown, names: visitNames, language: .player)]
-                    }
+                    let cardAdvice = Self.firstMoveAdvice(plan: plan, agenda: agenda, visit: collection, focus: focus,
+                        rosterCard: rosterCard, interactiveRows: false, lowestFavorFirst: lowest,
+                        includeCollectionLine: true, names: visitNames, playerFacing: true)
+                    presentation.cards = [AnswerCard.visitPlan(cardAdvice, agenda: agenda, budget: minutes ?? plan.minutes,
+                        collection: collection, extras: shown, names: visitNames, language: .player)]
                 }
             case "set_neighbor_visited":
                 guard let args = request.arguments, args.keys.allSatisfy(["name", "visited", "note", "visited_on", "visited_at"].contains),

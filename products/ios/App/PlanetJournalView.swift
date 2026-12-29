@@ -3914,14 +3914,14 @@ private struct JournalAnswer: View {
                     }
                 }
                 if answer != nil, !answerCards.isEmpty {
-                    Section("From your journal") {
+                    Section("Answer") {
                         AnswerCards(cards: answerCards, scope: scope, readings: cards, goals: goals, sample: sample)
                             .listRowInsets(EdgeInsets())
                             .listRowBackground(Color.clear)
                     }
                 }
                 // The dated words stay in full under a card, for reading closely, copying and VoiceOver.
-                Section(answerCards.isEmpty ? String(localized: "From your journal") : String(localized: "In full")) {
+                Section(answerCards.isEmpty ? String(localized: "Answer") : String(localized: "In full")) {
                     if let answer {
                         Text(answer).textSelection(.enabled).accessibilityIdentifier("journal-answer-text")
                     }
