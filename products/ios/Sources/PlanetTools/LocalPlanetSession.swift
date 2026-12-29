@@ -50,7 +50,8 @@ public struct LocalPlanetSession: Sendable {
         CreatureOutingTool.sighting.name, CreatureHomesLookup.tool.name, FoundThingLookup.tool.name, FarmingLookup.shopping.name,
         FarmingLookup.planting.name, FarmingLookup.tool.name, CropBreedingLookup.tool.name, FarmingLookup.homeBidAssessment.name,
         "get_crop_price_history", FarmingLookup.compareCrops.name, ShoppingLookup.weeks.name, CropBagTools.normalPrices.name,
-        BagReviewLookup.tool.name, OutfitAndCraftLookup.crafts.name, CraftingSessionLookup.tool.name, CatalogueLookup.uses.name,
+        BagReviewLookup.tool.name, OutfitAndCraftLookup.crafts.name, CraftingSessionLookup.tool.name,
+        GoalShoppingLookup.tool.name, CatalogueLookup.uses.name,
         NeighborLookup.birthdays.name, NeighborGiftRoundLookup.wardrobe.name, MuseumLookup.preview.name, OmnidexLookup.tool.name,
         CollectionTools.compareBook.name, CatalogueLookup.chefProgress.name, HairDyeLookup.tool.name, "get_web_check_in_calendar",
         DailyLookup.launchRewards.name, JournalOutingTool.tool.name, SnowfallLookup.keepsake.name, SnowfallLookup.invitation.name,
@@ -351,7 +352,7 @@ public struct LocalPlanetSession: Sendable {
 
         /// These have a useful local answer even if optional public reference is unavailable.
         private static let localUntilAsked: Set<String> = ["plan_play_session", "get_home_crop_bids", CropBagTools.sale.name,
-                                                         ReadingReport.returning.name, "get_recorded_wallet"]
+                                                         ReadingReport.returning.name, "get_recorded_wallet", GoalShoppingLookup.tool.name]
 
         private func readQuestions(includeCatchAndGive: Bool = false, accepting accept: ([String: Value]) -> Bool) -> [Question] {
             tools.filter { tool in
@@ -957,7 +958,7 @@ public struct LocalPlanetSession: Sendable {
         }
         let reportTools = scope.role == nil ? [] : SnowfallLookup.journalTools + CropBreedingLookup.journalTools + NeighborBondJournal.tools
         let moveInTools = deviceMoveIn ? MoveInLookup.tools : []
-        let sharedTools = guides + accountTools + memoryTools + reportTools + moveInTools + [NeighborLookup.plan, planTool, ReadingReport.returning, JournalRecap.tool, PlayGoalTools.list, PlayGoalTools.tasks,
+        let sharedTools = guides + accountTools + memoryTools + reportTools + moveInTools + [NeighborLookup.plan, planTool, ReadingReport.returning, JournalRecap.tool, PlayGoalTools.list, GoalShoppingLookup.tool, PlayGoalTools.tasks,
                                    PlayGoalTools.addTask, DailyLookup.save, PlayGoalTools.setTask, PlayGoalTools.change,
                                    PlayGoalTools.delete, PlayGoalTools.undoDelete,
                                    CatalogueLookup.vignette, CatalogueLookup.saveVignette, CatalogueLookup.vignetteCandidates,
@@ -1599,6 +1600,12 @@ public struct LocalPlanetSession: Sendable {
             if request.name == CraftingSessionLookup.tool.name {
                 let report = try await CraftingSessionLookup.run(request.arguments ?? [:], guide: recipes, goals: goals,
                                                                  scope: scope, sample: samplePrices, showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
+            }
+            if request.name == GoalShoppingLookup.tool.name {
+                let report = try await GoalShoppingLookup.run(request.arguments ?? [:], guide: recipes, reader: gradeReader,
+                                                              journal: goals, scope: scope, sample: samplePrices, showPlayer: showTranslatedCards)
                 presentation.setPlayerText(report.display, requested: showTranslatedCards)
                 return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }

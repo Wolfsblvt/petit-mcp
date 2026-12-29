@@ -390,20 +390,23 @@ extension CatalogueReader {
     public func shopAnswer(shop: String?, item: String?, kind: String?, currency: String?, budget: Int?,
                            affordable: Bool, plan: PlayGoals?, limit: Int, offset: Int, language: String = "eng", at now: Date = .now) async throws -> ShopAnswer {
         guard (1...50).contains(limit), offset >= 0, budget.map({ $0 >= 0 }) != false else { throw Failure.invalidQuery }
+        let listings = try await shopListings(language: language)
+        var answer = try await compare(listings.rows, saved: listings.dates, shop: shop, item: item, kind: kind, currency: currency,
+                                       budget: budget, affordable: affordable, plan: plan, limit: limit, offset: offset, language: language, at: now)
+        answer.giftariumRead = listings.giftariumRead
+        return answer
+    }
+
+    func shopListings(language: String) async throws -> (rows: [ShopListing], dates: [Date?], giftariumRead: Bool) {
         let (table, tableDate) = try await wholeTable(CatalogueValue.self, path: "datasets/shops", route: "datasets", language: language)
         let listed = ShopListing.read(table, language: language)
         guard !listed.isEmpty else { throw Failure.unavailable }
-        var vouchers: [ShopListing] = []
-        var saved = [tableDate]
         do {
             let (services, date) = try await wholeTable(CatalogueValue.self, path: "datasets/neighbor-services", route: "datasets", language: language)
-            vouchers = ShopListing.readGiftarium(services, language: language)
-            saved.append(date)
+            let vouchers = ShopListing.readGiftarium(services, language: language)
+            return (listed + vouchers, [tableDate, date], !vouchers.isEmpty)
         } catch { try Task.checkCancellation() }
-        var answer = try await compare(listed + vouchers, saved: saved, shop: shop, item: item, kind: kind, currency: currency, budget: budget,
-                                       affordable: affordable, plan: plan, limit: limit, offset: offset, language: language, at: now)
-        answer.giftariumRead = !vouchers.isEmpty
-        return answer
+        return (listed, [tableDate], false)
     }
 
     private func compare(_ listed: [ShopListing], saved dates: [Date?], shop: String?, item: String?, kind: String?, currency: String?,
@@ -548,7 +551,7 @@ extension CatalogueReader {
         }
     }
 
-    private func savedBalance(_ currency: String, in plan: PlayGoals, language: String) async throws -> (BagCrop?, Date?) {
+    func savedBalance(_ currency: String, in plan: PlayGoals, language: String) async throws -> (BagCrop?, Date?) {
         let counts = plan.ingredientBag.filter { $0.itemID.hasPrefix("currency.") }
         guard !counts.isEmpty else { return (nil, nil) }
         let (table, date) = try await wholeTable([CatalogueValue].self, path: "currency", route: "currency", language: language)

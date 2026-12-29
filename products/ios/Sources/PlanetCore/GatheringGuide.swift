@@ -81,8 +81,21 @@ public struct GatheringGuide: Sendable {
     }
 }
 
-private struct PlaceEntry: Decodable, Sendable {
-    struct Text: Decodable { let eng: String? }
+struct PlaceEntry: Decodable, Sendable {
+    struct Text: Decodable, Sendable {
+        let eng: String?
+        private let names: IngredientTables.LocalText?
+
+        init(eng: String?) { self.eng = eng; names = nil }
+
+        init(from decoder: Decoder) throws {
+            let value = try IngredientTables.LocalText(from: decoder)
+            eng = value.eng
+            names = value
+        }
+
+        func localized(_ language: String) -> String? { names?.localized(language) ?? eng }
+    }
     struct Location: Decodable { let id: String }
     struct Fact: Decodable { let label, value: Text }
 

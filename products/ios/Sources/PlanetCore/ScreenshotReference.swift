@@ -9,6 +9,8 @@ public struct SavedSetup: Codable, Equatable, Sendable {
         public private(set) var selectedName: String?
         private var marketID: String?
         private var requiresChoice: Bool?
+        var shoppingMarketID: String? { marketID }
+        var canMatchShoppingName: Bool { selectedID == nil && requiresChoice != true }
 
         public init(requirement: ScreenshotText.SetupRequirement, selected: CatalogueReader.BackpackItem?, requiresChoice: Bool = false) {
             name = requirement.name
