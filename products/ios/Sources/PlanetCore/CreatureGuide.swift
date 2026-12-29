@@ -72,14 +72,16 @@ public struct CreatureGuide: Decodable, Sendable {
             }
         }
 
+        /// A season, hour or weather the window leaves out has no limit. One it lists but we can't read stays uncertain.
         func fit(_ conditions: Conditions) -> Fit {
+            guard raw.object != nil, conditions.hasWindowFilters || conditions.biome != nil else { return .unknown }
             var checks: [Bool?] = []
             if let location = conditions.biome { checks.append(biomes?.contains(location.rawValue)) }
-            if let season = conditions.season { checks.append(seasons?.contains(season.rawValue)) }
-            if let sky = conditions.weather { checks.append(raw["weather"].flatMap { CatchGuide.weatherMatches($0, weather: sky) }) }
-            if let hour = conditions.hour { checks.append(raw["hours"].flatMap { CatchGuide.hourMatches($0, hour: hour) }) }
+            if let season = conditions.season, raw["seasons"] != nil { checks.append(seasons?.contains(season.rawValue)) }
+            if let sky = conditions.weather, let listed = raw["weather"] { checks.append(CatchGuide.weatherMatches(listed, weather: sky)) }
+            if let hour = conditions.hour, let listed = raw["hours"] { checks.append(CatchGuide.hourMatches(listed, hour: hour)) }
             if checks.contains(false) { return .outside }
-            return checks.isEmpty || checks.contains(nil) ? .unknown : .possible
+            return checks.contains(nil) ? .unknown : .possible
         }
 
         /// A plain region says nothing about when to go.
@@ -98,6 +100,7 @@ public struct CreatureGuide: Decodable, Sendable {
         public let id: String
         private let name: [String: String]
         public let habitat: String?
+        private let category: String?
         private let spawn: [Window]?
         private let extra: [Field]?
         fileprivate var language = "eng"
@@ -124,6 +127,7 @@ public struct CreatureGuide: Decodable, Sendable {
             self.id = id
             name = row["name"]?.object?.compactMapValues(\.string) ?? [:]
             habitat = row["habitat"]?.string
+            category = row["category"]?.string
             spawn = row["spawn"]?.array?.map(Window.init)
             extra = row["extra"]?.array?.compactMap { field in
                 guard let label = field["label"]?.object, let value = field["value"]?.object else { return nil }
@@ -136,6 +140,9 @@ public struct CreatureGuide: Decodable, Sendable {
             guard let field = extra?.first(where: { $0.label["eng"] == "Exhibit" }) else { return nil }
             return field.value[language] ?? field.value["eng"]
         }
+
+        /// Only what swims shows a shadow.
+        fileprivate var castsShadow: Bool { category != "bug" }
 
         fileprivate func trait(_ label: String) -> String? {
             extra?.first { $0.label["eng"] == label }?.value["eng"]
@@ -288,7 +295,7 @@ public struct CreatureGuide: Decodable, Sendable {
 
         public func candidates(in creatures: [Creature]) -> [Lead] {
             var leads: [Lead] = []
-            for creature in creatures where creature.habitat == habitat {
+            for creature in creatures where creature.habitat == habitat && (shadow == nil || creature.castsShadow) {
                 var uncertain: [Lead.Missing] = []
                 if conditions.hasWindowFilters || conditions.biome != nil {
                     switch creature.fit(conditions) {

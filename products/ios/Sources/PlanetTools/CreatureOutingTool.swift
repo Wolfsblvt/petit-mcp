@@ -154,10 +154,15 @@ enum CreatureOutingTool {
             let habitats = Set(directory.creatures.compactMap(\.habitat)).sorted()
             throw MCPError.invalidParams("Choose a listed habitat: " + habitats.joined(separator: ", "))
         }
-        let leads = sighting.candidates(in: directory.creatures)
+        // Someone describing a sighting means the season they are in, unless they name another.
+        let calendar = sighting.conditions.season == nil && !sample ? await CatchGuide.Question().resolvingSeason(using: reader) : nil
+        var search = sighting
+        search.conditions.season = sighting.conditions.season ?? calendar?.season
+        let leads = search.candidates(in: directory.creatures)
         return PlayerPassage.answer(showPlayer: showPlayer) { copy in
-            var lines = [CreatureGuide.habitatTitle(sighting.habitat, copy: copy), sighting.hint(for: leads, copy: copy),
-                         copy.tools("Missing traits are omitted. Locations can overlap. Check the possibilities in game.")]
+            var lines = [CreatureGuide.habitatTitle(sighting.habitat, copy: copy), search.hint(for: leads, copy: copy)]
+            if calendar?.season != nil, let notice = calendar?.seasonNotice(copy: copy) { lines.append(notice) }
+            lines += [copy.tools("Missing traits are omitted. Locations can overlap. Check the possibilities in game.")]
             if let notice = directory.notice(copy: copy) { lines.append(notice) }
             if reveal {
                 let page = leads.dropFirst(offset).prefix(10)

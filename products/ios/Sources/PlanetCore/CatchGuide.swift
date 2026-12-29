@@ -164,7 +164,7 @@ public enum CatchGuide {
                     hour.map { copy.core("%@:00 in game", $0) }, weather?.cardLabel].compactMap { $0 }
         }
 
-        func seasonNotice(copy: AdviceLanguage) -> String? {
+        public func seasonNotice(copy: AdviceLanguage) -> String? {
             guard copy.usesLocalizedProse, seasonNotice != nil else { return seasonNotice }
             if wholeYear { return copy.core("Whole year") }
             if season != nil { return copy.core("Season inferred from the published calendar. Check it in game.") }
