@@ -1690,7 +1690,7 @@ final class JournalNavigationTests: XCTestCase {
                 """
             app.launch()
             openJournalRow(german ? "Almanach" : "Almanac", in: app)
-            openAlmanacGuide(german ? "Rezeptführer" : "Recipe guide", in: app)
+            openAlmanacGuide(german ? "Rezept-Guide" : "Recipe guide", in: app)
             let field = app.textFields[german ? "Rezeptname" : "Recipe name"]
             revealVisitRow(field, in: app)
             let query = german ? "Brot" : "Bread"

@@ -7365,7 +7365,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schau im gespeicherten Fangführer für diese Stunde nach. Du kannst nach Fischen, Insekten oder Strandlebewesen fragen."
+            "value": "Schau im gespeicherten Fang-Guide für diese Stunde nach. Du kannst nach Fischen, Insekten oder Strandlebewesen fragen."
           }
         }
       }
@@ -7937,7 +7937,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rezeptführer und Rucksack werden geprüft …"
+            "value": "Rezept-Guide und Rucksack werden geprüft …"
           }
         }
       }
@@ -9323,7 +9323,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Community-Spielführer von Miracle Parade"
+            "value": "Community-Guides von Miracle Parade"
           }
         }
       }
@@ -10772,7 +10772,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Szenenführer ließ sich nicht öffnen."
+            "value": "Der Szenen-Guide ließ sich nicht öffnen."
           }
         }
       }
@@ -11344,7 +11344,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Rucksack dieses Planeten ließ sich nicht öffnen. Geh zum Rezeptführer zurück und versuch es noch einmal."
+            "value": "Der Rucksack dieses Planeten ließ sich nicht öffnen. Geh zum Rezept-Guide zurück und versuch es noch einmal."
           }
         }
       }
@@ -11718,7 +11718,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Bild oder der Rezeptführer ließ sich nicht lesen. Versuch es noch einmal."
+            "value": "Das Bild oder der Rezept-Guide ließ sich nicht lesen. Versuch es noch einmal."
           }
         }
       }
@@ -14977,7 +14977,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spielführer erkunden"
+            "value": "Spiel-Guides erkunden"
           }
         }
       }
@@ -16462,7 +16462,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Möbelführer von Miracle Parade"
+            "value": "Möbel-Guide von Miracle Parade"
           }
         }
       }
@@ -16605,7 +16605,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spielführer"
+            "value": "Spiel-Guides"
           }
         }
       }
@@ -16848,7 +16848,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Geschenkführer für %@"
+            "value": "Geschenke-Guide für %@"
           }
         }
       }
@@ -18320,7 +18320,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Einladungsführer"
+            "value": "Einladungs-Guide"
           }
         }
       }
@@ -23277,7 +23277,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Es gibt noch keinen gespeicherten Guide zu Lebewesen. Öffne den Fangführer, um nachzusehen."
+            "value": "Es gibt noch keinen gespeicherten Guide zu Lebewesen. Öffne den Fang-Guide, um nachzusehen."
           }
         }
       }
@@ -25048,7 +25048,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rezeptführer öffnen"
+            "value": "Rezept-Guide öffnen"
           }
         }
       }
@@ -25565,7 +25565,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Geschenkeführer wird geöffnet …"
+            "value": "Geschenke-Guide wird geöffnet …"
           }
         }
       }
@@ -28297,7 +28297,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur öffentliche Spielführer. Das Modell kann dein gespeichertes Tagebuch weder lesen noch ändern."
+            "value": "Nur öffentliche Spiel-Guides. Das Modell kann dein gespeichertes Tagebuch weder lesen noch ändern."
           }
         }
       }
@@ -28308,7 +28308,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur öffentliche Spielführer. Dieser Chat kann verwenden, was du eingibst. Dein gespeichertes Tagebuch kann er weder lesen noch ändern."
+            "value": "Nur öffentliche Spiel-Guides. Dieser Chat kann verwenden, was du eingibst. Dein gespeichertes Tagebuch kann er weder lesen noch ändern."
           }
         }
       }
@@ -29375,7 +29375,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rezeptführer"
+            "value": "Rezept-Guide"
           }
         }
       }
@@ -29386,7 +29386,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rezeptführer für diesen Planeten"
+            "value": "Rezept-Guide für diesen Planeten"
           }
         }
       }
@@ -37390,7 +37390,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Kategorien sind Hinweise aus öffentlichen Spielführern. Die Reaktion auf ein bestimmtes Geschenk bleibt unbekannt."
+            "value": "Die Kategorien sind Hinweise aus öffentlichen Spiel-Guides. Die Reaktion auf ein bestimmtes Geschenk bleibt unbekannt."
           }
         }
       }

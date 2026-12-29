@@ -751,7 +751,7 @@
 "1 × %@ for %@" = "1 × %1$@ für %2$@";
 "%@’s gift" = "Geschenk für %@";
 "%@ has no ingredient IDs. Check the requirements in game." = "Die gespeicherten Zutaten für %@ sind unvollständig. Schau im Spiel nach, was du brauchst.";
-"%@ has no ingredient IDs. Open the Recipe guide and save the detailed recipe again to check its requirements." = "Die gespeicherten Zutaten für %@ sind unvollständig. Öffne den Rezeptführer und speichere das Rezept erneut, um die Zutaten zu prüfen.";
+"%@ has no ingredient IDs. Open the Recipe guide and save the detailed recipe again to check its requirements." = "Die gespeicherten Zutaten für %@ sind unvollständig. Öffne den Rezept-Guide und speichere das Rezept erneut, um die Zutaten zu prüfen.";
 "The saved goal and bag disagree on the market grade for %@. Check the grade before selling." = "Das gespeicherte Ziel und dein Rucksack zeigen für %@ verschiedene Qualitätsstufen. Prüfe die Stufe vor dem Verkauf.";
 "The saved goals disagree on the market grade for %@. Refresh them before selling." = "Die gespeicherten Ziele zeigen für %@ verschiedene Qualitätsstufen. Aktualisiere die Ziele vor dem Verkauf.";
 "Two items point to the same market stack. Refresh the goals before selling." = "Zwei Gegenstände verweisen auf denselben Marktstapel. Aktualisiere deine Ziele vor dem Verkauf.";
@@ -946,7 +946,7 @@
 "Several recipes share this name" = "Mehrere Rezepte haben diesen Namen";
 "Unrecorded" = "Kein Eintrag";
 "Wanted" = "Gesucht";
-"No eating effects available in this menu. Check the cooking guide in game." = "Für dieses Menü sind keine Effekte beim Essen verzeichnet. Schau im Kochführer im Spiel nach.";
+"No eating effects available in this menu. Check the cooking guide in game." = "Für dieses Menü sind keine Effekte beim Essen verzeichnet. Schau im Spiel beim Kochen nach.";
 "Miracle Parade · When eaten. Match the activity to a description, then ask again with that effect name." = "Miracle Parade · Beim Essen. Suche die passende Beschreibung für deine Aktivität und frage dann nach dem Namen dieses Effekts.";
 "Check your bag first. Each line is a gap in the recorded counts. Choose among alternatives for the same slot. Check access and availability in game." = "Schau zuerst in deinen Rucksack. Jede Zeile zeigt eine Lücke in den erfassten Mengen. Wähle eine passende Alternative pro Zutatenplatz. Prüfe Zugang und Verfügbarkeit im Spiel.";
 "Other sources and items to check" = "Weitere Quellen und Gegenstände zum Prüfen";
