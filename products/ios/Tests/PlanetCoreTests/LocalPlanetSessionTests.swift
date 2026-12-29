@@ -251,8 +251,8 @@ final class LocalPlanetSessionTests: XCTestCase {
         let reply = try await catalogue.reply("get_reading_coverage", argumentsJSON: "{}")
         XCTAssertEqual(reply.observations.map(\.latest), [cards[1], cards[0]])
         XCTAssertTrue(reply.observations.allSatisfy { $0.earlier == nil })
-        XCTAssertTrue(reply.text.contains("Synthetic Chronicle · 2026-01-03T10:30:00Z\nProfile, Record card, Omnidex summary, Omnidex categories"), reply.text)
-        XCTAssertTrue(reply.text.contains("Synthetic Planet Card · 2026-01-03T10:00:00Z\nNeighbor list"), reply.text)
+        XCTAssertTrue(reply.text.contains("Sample Chronicle · 2026-01-03T10:30:00Z\nProfile, Record card, Omnidex summary, Omnidex categories"), reply.text)
+        XCTAssertTrue(reply.text.contains("Sample Planet Card · 2026-01-03T10:00:00Z\nNeighbor list"), reply.text)
         XCTAssertTrue(reply.text.contains("1 entry had no name."))
         XCTAssertTrue(reply.text.contains("No saved data for Account activity"))
         XCTAssertFalse(reply.text.contains("Different server"))
@@ -458,7 +458,7 @@ final class LocalPlanetSessionTests: XCTestCase {
         XCTAssertTrue(rewards.contains("A Letter to Planet Tenders"))
         XCTAssertTrue(rewards.contains("HoYoLAB web check-in is separate."))
         let residents = try await session.answer("get_resident_roster")
-        XCTAssertTrue(residents.contains("Synthetic Planet Card · 2026-01-03T10:00:00Z"))
+        XCTAssertTrue(residents.contains("Sample Planet Card · 2026-01-03T10:00:00Z"))
         XCTAssertTrue(residents.contains("Orchard Friend"))
         XCTAssertTrue(residents.contains("1 entry had no name."))
         let empty = PlanetReading(role: role, source: "Newer card", observedAt: .distantFuture, counters: [:], roster: .init(names: [], unnamedCount: 0))
@@ -473,20 +473,20 @@ final class LocalPlanetSessionTests: XCTestCase {
         await updated.close()
         let latestReply = try await session.reply("latest_planet_reading")
         XCTAssertNil(latestReply.observations.first?.earlier)
-        XCTAssertEqual(latestReply.observations.first?.latest.source, "Synthetic Chronicle")
+        XCTAssertEqual(latestReply.observations.first?.latest.source, "Sample Chronicle")
         let latest = latestReply.text
-        XCTAssertTrue(latest.contains("Synthetic Chronicle · 2026-01-03T10:30:00Z"))
+        XCTAssertTrue(latest.contains("Sample Chronicle · 2026-01-03T10:30:00Z"))
         XCTAssertTrue(latest.contains("Profile · Level: 5"))
         XCTAssertTrue(latest.contains("Record Card · Residents: 0"))
         XCTAssertTrue(latest.contains("Record card · Omnidex progress: 16/25"))
         XCTAssertFalse(latest.contains("Plants · Total"))
         let answer = try await session.answer("next_collection_visit")
         XCTAssertTrue(answer.contains("7 of 8"))
-        XCTAssertTrue(answer.contains("Synthetic Chronicle"))
+        XCTAssertTrue(answer.contains("Sample Chronicle"))
         let change = try await session.answer("compare_planet_readings")
         XCTAssertTrue(change.contains("profile.active_days: 0 → 1"))
         XCTAssertTrue(change.contains("Record card · Omnidex progress: Not reported → 16/25"))
-        let same = try await session.answer("compare_planet_readings", source: "Synthetic Planet Card")
+        let same = try await session.answer("compare_planet_readings", source: "Sample Planet Card")
         XCTAssertTrue(same.contains("Plants · 3 of 8"), same)
         XCTAssertTrue(same.contains("omnidex.categories.dishes.collected: 6 → 7"), same)
         await session.close()
@@ -568,7 +568,7 @@ final class LocalPlanetSessionTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: file) }
         let role = PlanetReading.Role(uid: "1", server: "fixture")
         let scope = PlayGoalScope(journalID: UUID(), role: role)
-        let card = PlanetReading(role: role, source: "Synthetic Chronicle", observedAt: Date(timeIntervalSince1970: 0), counters: [
+        let card = PlanetReading(role: role, source: "Sample Chronicle", observedAt: Date(timeIntervalSince1970: 0), counters: [
             "omnidex.categories.dishes.collected": 7, "omnidex.categories.dishes.total": 8,
             "omnidex.categories.creatures.collected": 1, "omnidex.categories.creatures.total": 20,
             "omnidex.categories.plants.collected": 4,

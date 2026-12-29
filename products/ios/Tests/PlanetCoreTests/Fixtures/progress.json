@@ -1,7 +1,7 @@
 [
   {
     "role": {"uid": "1", "server": "fixture"},
-    "source": "Synthetic Planet Card",
+    "source": "Sample Planet Card",
     "observed_at": "2026-01-03T11:00:00.123456+01:00",
     "facts": {
       "profile": {"level": "5", "active_days": 0, "tree_level": false, "planet": "Pebble", "galaxy": "Little Dipper"},
@@ -11,7 +11,7 @@
   },
   {
     "role": {"uid": "1", "server": "fixture"},
-    "source": "Synthetic Chronicle",
+    "source": "Sample Chronicle",
     "observed_at": "2026-01-03T10:30:00Z",
     "facts": {
       "profile": {"level": 5, "active_days": "1", "planet": "Mooncake", "galaxy": "Little Dipper"},
@@ -21,7 +21,7 @@
   },
   {
     "role": {"uid": "1", "server": "fixture"},
-    "source": "Synthetic Planet Card",
+    "source": "Sample Planet Card",
     "observed_at": "2026-01-02T10:00:00Z",
     "facts": {
       "profile": {"level": 5, "active_days": 0},

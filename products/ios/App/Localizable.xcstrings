@@ -19414,7 +19414,7 @@
         }
       }
     },
-    "Live check-in is unavailable for this synthetic Card.": {
+    "Live check-in is unavailable for this sample Card.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -27367,7 +27367,7 @@
         }
       }
     },
-    "Practice with synthetic readings. Your changes stay in this temporary visit.": {
+    "Practice with made-up readings. Your changes stay in this temporary visit.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -31310,7 +31310,7 @@
         }
       }
     },
-    "Sample shop · synthetic bids": {
+    "Sample shop · made-up bids": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -35802,7 +35802,7 @@
         }
       }
     },
-    "Synthetic home bids.": {
+    "Made-up home bids.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -35813,7 +35813,7 @@
         }
       }
     },
-    "Synthetic prices at the time of the sample reading.": {
+    "Made-up prices at the time of the sample reading.": {
       "extractionState": "manual",
       "localizations": {
         "de": {

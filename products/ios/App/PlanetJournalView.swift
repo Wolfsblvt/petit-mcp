@@ -2816,7 +2816,7 @@ private struct PlanetTimeline: View {
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Dear sample planet,").font(.system(.title2, design: .serif, weight: .semibold))
-                            Text("Practice with synthetic readings. Your changes stay in this temporary visit.")
+                            Text("Practice with made-up readings. Your changes stay in this temporary visit.")
                                 .font(.subheadline).foregroundStyle(.secondary)
                         }
                     }

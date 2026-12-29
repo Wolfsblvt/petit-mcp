@@ -30,7 +30,7 @@ final class PlanetProgressTests: XCTestCase {
         XCTAssertEqual(progress.onlyInLatest, ["record_card.residents"])
         XCTAssertEqual(progress.recordCardProgressComparison, "Not reported → 16/25")
         XCTAssertTrue(progress.comparable.contains("profile.level"))
-        XCTAssertEqual(progress.latest.source, "Synthetic Chronicle")
+        XCTAssertEqual(progress.latest.source, "Sample Chronicle")
     }
 
     func testRejectsAnotherPlanetAndReversedTime() throws {

@@ -789,7 +789,7 @@
 "Quality: %@" = "Quality: %@";
 "No ingredient list was supplied." = "No ingredient list was supplied.";
 "Community recipe reference: %@" = "Community recipe reference: %@";
-"Synthetic recipe for the sample planet." = "Synthetic recipe for the sample planet.";
+"Made-up recipe for the sample planet." = "Made-up recipe for the sample planet.";
 "Chef Level %@" = "Chef Level %@";
 "Check cooking reports dated after this plan: %@." = "Check cooking reports dated after this plan: %@.";
 "conflicting reports" = "conflicting reports";
