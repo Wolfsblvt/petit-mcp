@@ -10,6 +10,8 @@ struct CropFieldPlanView: View {
     private typealias Tile = CropFieldReport.Tile
     private typealias Target = CropBreedingAdvice.Target
 
+    @Environment(\.gameNames) private var gameNames
+
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool
@@ -47,7 +49,7 @@ struct CropFieldPlanView: View {
             GuideSection("Crop and target") {
                 TextField("Base crop name in English", text: $draft.crop).focused($typing)
                 Picker("Crown grade", selection: $draft.target) {
-                    ForEach(Target.allCases, id: \.self) { Text($0.label).tag($0) }
+                    ForEach(Target.allCases, id: \.self) { Text($0.title(.player)).tag($0) }
                 }
                 if sample { Button("Try the sample bed", action: loadSample) }
             }
@@ -83,14 +85,14 @@ struct CropFieldPlanView: View {
             }
             Section {
                 DisclosureGroup("Seeds, plant stock and crop care") {
-                    count("Seeds left", value: $draft.seeds)
-                    count("Plump whole plants already dug up", value: $draft.dugPlump)
-                    count("Strange whole plants already dug up", value: $draft.dugStrange)
-                    count("Plump harvested produce", value: $draft.pickedPlump)
-                    count("Strange harvested produce", value: $draft.pickedStrange)
-                    count("Farming Skill", value: $draft.skill)
-                    condition("Watered this stage?", value: $draft.watered)
-                    condition("Pests present?", value: $draft.pests)
+                    count(String(localized: "Seeds left"), value: $draft.seeds)
+                    count(String(localized: "Plump whole plants already dug up"), value: $draft.dugPlump)
+                    count(String(localized: "Strange whole plants already dug up"), value: $draft.dugStrange)
+                    count(String(localized: "Plump harvested produce"), value: $draft.pickedPlump)
+                    count(String(localized: "Strange harvested produce"), value: $draft.pickedStrange)
+                    count(String(localized: "Farming Skill"), value: $draft.skill)
+                    condition(String(localized: "Watered this stage?"), value: $draft.watered)
+                    condition(String(localized: "Pests present?"), value: $draft.pests)
                 }
                 Button("Check breeding layout") {
                     typing = false
@@ -150,7 +152,7 @@ struct CropFieldPlanView: View {
     private var savedBeds: some View {
         GuideSection("Saved Crown beds") {
             if let opened {
-                Text("\(opened.name) · \(opened.provenance)").font(.subheadline)
+                Text("\(opened.name) · \(opened.playerProvenance)").font(.subheadline)
                 Text("This is an earlier observation. Check which plants, seeds and conditions still apply before acting.")
                     .font(.footnote).foregroundStyle(.secondary)
                 Button("Start another bed") { startAnotherBed(after: opened) }
@@ -161,7 +163,7 @@ struct CropFieldPlanView: View {
                 } label: {
                     VStack(alignment: .leading) {
                         Text(report.name)
-                        Text(report.provenance).font(.footnote).foregroundStyle(.secondary)
+                        Text(report.playerProvenance).font(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 .swipeActions(allowsFullSwipe: false) {
@@ -286,7 +288,7 @@ struct CropFieldPlanView: View {
     private func tileButton(at position: Position) -> some View {
         let tile = draft.tile(at: position)
         let actions = result?.actions[position] ?? []
-        let caption = [tile.state.fieldLabel, tile.crop, tile.grade?.label].compactMap { $0 }
+        let caption = [tile.state.fieldLabel, tile.crop, tile.grade?.title(.player)].compactMap { $0 }
         return Button {
             typing = false
             editing = TileDraft(tile)
@@ -294,7 +296,7 @@ struct CropFieldPlanView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(tile.state.fieldLabel).font(.subheadline)
                 if let crop = tile.crop { Text(crop).font(.caption) }
-                if let grade = tile.grade { Text(grade.label).font(.caption) }
+                if let grade = tile.grade { Text(grade.title(.player)).font(.caption) }
                 ForEach(actions, id: \.self) { action in
                     Text(action).font(.caption.weight(.semibold))
                 }
@@ -306,8 +308,8 @@ struct CropFieldPlanView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(position.label)
-        .accessibilityValue((caption + actions).joined(separator: ", "))
+        .accessibilityLabel(position.title(.player))
+        .accessibilityValue(AdviceLanguage.player.names(caption + actions))
     }
 
     private func count(_ title: String, value: Binding<String>) -> some View {
@@ -367,14 +369,16 @@ struct CropFieldPlanView: View {
                 let layout = try field.plan(crop: crop, includeUnreportedTiles: false)
                 let grade: FarmingGuide.Grade = draft.target == .dreamcrown ? .dreamcrown : .radiantCrown
                 let care = sampleGuide?.plan(grade: grade, skill: field.farmingSkill, watered: field.wateredThisStage,
-                                             pests: field.pestsPresent, crop: crop)
+                                             pests: field.pestsPresent, crop: crop, prose: .player)
                 let skillStatus = care?.skillStatus ?? .unknown
-                let lines = ["\(crop) · \(draft.target.label)"] + field.report(layout, skillStatus: skillStatus)
+                let heading = String(localized: "\(crop) · \(draft.target.title(.player))")
+                let lines = [heading] + field.report(layout, skillStatus: skillStatus, language: .player)
                     + (care.map { $0.target + $0.care } ?? [])
                 next = FieldResult(layout: layout, skillStatus: skillStatus, lines: lines)
             } else {
                 let advice = try await CropBreedingAdvice.preview(crop: crop, target: draft.target, field: field,
-                                                                includeUnreportedTiles: draft.sparse)
+                                                                includeUnreportedTiles: draft.sparse, language: .player,
+                                                                gameLanguage: gameNames.language)
                 next = FieldResult(layout: advice.layout, skillStatus: advice.skillStatus, lines: advice.lines)
             }
             guard !Task.isCancelled, request == id else { return }
@@ -438,18 +442,20 @@ struct CropFieldPlanView: View {
             let layout = sparse ? tiles.values.sorted { $0.position < $1.position } : rows.flatMap { row in
                 columns.map { column in tile(at: .init(row: row, column: column)) }
             }
-            let dug = try stock(dugPlump, dugStrange, "whole plants")
-            let picked = try stock(pickedPlump, pickedStrange, "produce")
+            let dug = try stock(dugPlump, dugStrange, wholePlants: true)
+            let picked = try stock(pickedPlump, pickedStrange, wholePlants: false)
             return try CropFieldReport(tiles: layout, source: source, observedAt: observedAt,
-                                       farmingSkill: whole(skill, "Farming Skill", minimum: 1),
-                                       seedsOnHand: whole(seeds, "Seeds left"),
+                                       farmingSkill: whole(skill, String(localized: "Farming Skill"), minimum: 1),
+                                       seedsOnHand: whole(seeds, String(localized: "Seeds left")),
                                        wateredThisStage: watered, pestsPresent: pests,
                                        dugUpPlants: dug, harvestedProduce: picked)
         }
 
-        private func stock(_ plump: String, _ strange: String, _ label: String) throws -> CropFieldReport.Stock? {
-            let first = try whole(plump, "Plump " + label)
-            let second = try whole(strange, "Strange " + label)
+        private func stock(_ plump: String, _ strange: String, wholePlants: Bool) throws -> CropFieldReport.Stock? {
+            let first = try whole(plump, wholePlants
+                                  ? String(localized: "Plump whole plants") : String(localized: "Plump produce"))
+            let second = try whole(strange, wholePlants
+                                   ? String(localized: "Strange whole plants") : String(localized: "Strange produce"))
             return first == nil && second == nil ? nil : .init(plump: first, strange: second)
         }
 
@@ -466,7 +472,7 @@ struct CropFieldPlanView: View {
 
         var errorDescription: String? {
             switch self {
-            case .crop: "Enter the base crop you want to grow."
+            case .crop: String(localized: "Enter the base crop you want to grow.")
             case .count(let label, let minimum): String(localized: "Enter a whole number of \(minimum) or more for \(label), or leave it blank.", locale: PlayerLanguage.locale)
             }
         }
@@ -479,26 +485,26 @@ struct CropFieldPlanView: View {
         init(layout: CropFieldReport.Plan, skillStatus: FarmingGuide.SkillStatus, lines: [String]) {
             self.lines = lines
             let ready = layout.canPlant(with: skillStatus)
-            for parent in layout.parents { actions[parent.tile, default: []].append("Protect") }
+            for parent in layout.parents { actions[parent.tile, default: []].append(String(localized: "Protect")) }
             for candidate in layout.candidates {
                 let action: String
                 switch candidate.action {
-                case .sow: action = ready ? "Sow if you have seeds" : "Possible sowing plot"
+                case .sow: action = ready ? String(localized: "Sow if you have seeds") : String(localized: "Possible sowing plot")
                 case .keepGrowing: action = String(localized: "Keep growing")
                 case .harvestThenCheck: action = String(localized: "Harvest and check")
                 }
                 actions[candidate.tile, default: []].append(action)
             }
-            for tile in layout.checkTiles { actions[tile, default: []].append("Check") }
-            for tile in layout.harvests where actions[tile] == nil { actions[tile] = ["Harvest"] }
-            for tile in layout.crowns { actions[tile, default: []].append("Keep Crown") }
+            for tile in layout.checkTiles { actions[tile, default: []].append(String(localized: "Check")) }
+            for tile in layout.harvests where actions[tile] == nil { actions[tile] = [String(localized: "Harvest")] }
+            for tile in layout.crowns { actions[tile, default: []].append(String(localized: "Keep Crown")) }
             if let replanting = layout.replanting {
                 for move in replanting.moves {
-                    if let origin = move.fromTile, ready { actions[origin] = ["Move whole plant"] }
-                    actions[move.parent.tile, default: []].append(ready ? "Move parent here" : "Possible parent position")
+                    if let origin = move.fromTile, ready { actions[origin] = [String(localized: "Move whole plant")] }
+                    actions[move.parent.tile, default: []].append(ready ? String(localized: "Move parent here") : String(localized: "Possible parent position"))
                 }
                 for tile in replanting.sowAfterReplanting {
-                    actions[tile, default: []].append(ready ? "Sow after moving parents" : "Possible sowing plot")
+                    actions[tile, default: []].append(ready ? String(localized: "Sow after moving parents") : String(localized: "Possible sowing plot"))
                 }
             }
         }
@@ -545,12 +551,14 @@ struct CropFieldPlanView: View {
                         Picker("Grade", selection: $draft.grade) {
                             Text("Unknown").tag(FarmingGuide.Grade?.none)
                             ForEach(FarmingGuide.Grade.allCases, id: \.self) { grade in
-                                Text(grade.label).tag(Optional(grade))
+                                Text(grade.title(.player)).tag(Optional(grade))
                             }
                         }
                     }
                 }
-                .navigationTitle(draft.id.label.capitalized)
+                .navigationTitle(AdviceLanguage.player.usesLocalizedProse
+                    ? String(localized: "Row \(draft.id.row), column \(draft.id.column)", locale: PlayerLanguage.locale)
+                    : draft.id.label.capitalized)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: cancel) }
@@ -566,11 +574,11 @@ private extension CropFieldReport.Tile.State {
 
     var fieldLabel: String {
         switch self {
-        case .unknown: "Unknown"
-        case .empty: "Empty tilled soil"
-        case .untilled: "Untilled"
-        case .growing: "Growing"
-        case .ripe: "Ripe"
+        case .unknown: String(localized: "Unknown")
+        case .empty: String(localized: "Empty tilled soil")
+        case .untilled: String(localized: "Untilled")
+        case .growing: String(localized: "Growing")
+        case .ripe: String(localized: "Ripe")
         }
     }
 }

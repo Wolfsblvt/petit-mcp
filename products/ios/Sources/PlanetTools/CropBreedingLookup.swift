@@ -14,6 +14,7 @@ public struct CropBreedingAdvice: Sendable {
     /// Evaluate only the confirmed field. The reader supplies public reference tables.
     public static func preview(crop input: String, target: Target, field: CropFieldReport,
                                includeUnreportedTiles: Bool = true,
+                               language: AdviceLanguage = .tool, gameLanguage: GameLanguage = .eng,
                                reader: CatalogueReader = .shared) async throws -> Self {
         let crop = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !crop.isEmpty else { throw MCPError.invalidParams("Choose an English base crop name.") }
@@ -22,14 +23,16 @@ public struct CropBreedingAdvice: Sendable {
         if let skill = field.farmingSkill { care["farming_skill"] = .int(skill) }
         if let watered = field.wateredThisStage { care["watered_this_stage"] = .bool(watered) }
         if let pests = field.pestsPresent { care["pests_present"] = .bool(pests) }
+        if gameLanguage != .eng { care["language"] = .string(gameLanguage.rawValue) }
         let assessment: (skillStatus: FarmingGuide.SkillStatus, lines: [String])
         do {
-            assessment = try await FarmingLookup.assessment(care, reader: reader)
+            assessment = try await FarmingLookup.assessment(care, reader: reader, prose: language)
         } catch {
             try Task.checkCancellation()
-            assessment = (.unknown, ["Crop and skill reference unavailable. Check the grade unlock and care conditions in GreenNote."])
+            assessment = (.unknown, [language.tools("Crop and skill reference unavailable. Check the grade unlock and care conditions in GreenNote.")])
         }
-        let lines = ["\(crop) · \(target.label)"] + field.report(layout, skillStatus: assessment.skillStatus) + assessment.lines
+        let heading = language.tools("%@ · %@", crop, target.title(language))
+        let lines = [heading] + field.report(layout, skillStatus: assessment.skillStatus, language: language) + assessment.lines
         return CropBreedingAdvice(layout: layout, skillStatus: assessment.skillStatus, lines: lines)
     }
 }

@@ -170,7 +170,7 @@ private struct NeighborChatEditor: View {
                         Text("Screenshot").tag(NeighborReportSource.screenshot)
                     }
                     Toggle("I only know the date", isOn: $dateOnly)
-                    DatePicker(dateOnly ? "Date of chat" : "Time of chat", selection: $date, in: ...Date.now,
+                    DatePicker(dateOnly ? String(localized: "Date of chat") : String(localized: "Time of chat"), selection: $date, in: ...Date.now,
                                displayedComponents: dateOnly ? .date : [.date, .hourAndMinute])
                         .environment(\.timeZone, zone)
                     if dateOnly { Text("Calendar time zone · \(zone.identifier)").font(.footnote) }

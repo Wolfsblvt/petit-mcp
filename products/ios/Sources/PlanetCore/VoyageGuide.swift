@@ -120,7 +120,7 @@ extension VoyageGuide {
 
     /// Use the same access checks and departure budget as a named trip. Only this tool asks for a ranking.
     public func tonight(_ asked: Report, saved: PlayGoals?, reader: CatalogueReader,
-                        language: String, at now: Date, home: HomeGalaxy = HomeGalaxy()) async throws -> Tonight {
+                        language: String, at now: Date, home: HomeGalaxy = HomeGalaxy(), prose: AdviceLanguage = .tool) async throws -> Tonight {
         let question = await CatchGuide.Question(region: .starsea, season: asked.season, hour: asked.planetHour,
                                                  weather: asked.weather).resolvingSeason(using: reader)
         var report = asked.changing(season: question.season)
@@ -290,7 +290,7 @@ extension VoyageGuide {
         }
         let choices = Array(options.prefix(3))
         if choices.isEmpty { warnings.append("Check the chart or change the target before spending an anchor.") }
-        let selected = try plan(report, at: now, preferred: choices.map(\.destination.id), choosing: true)
+        let selected = try plan(report, at: now, preferred: choices.map(\.destination.id), choosing: true, prose: prose)
         // A resource search may open the whole map to find its tree. Only show its matches on the page.
         var stops = expandedSearch ? choices.map(\.destination) : selected.destinations
         if report.dockableIslets != nil { stops.removeAll { $0.access != .reportedDockable } }
@@ -317,6 +317,17 @@ public struct VoyageGuide: Sendable {
     public enum Skill: String, CaseIterable, Decodable, Sendable {
         case mining, woodcutting, fishing, bugCatching = "bug-catching", beachcombing, harvesting
         public var label: String { rawValue.capitalized }
+
+        public var displayTitle: String {
+            switch self {
+            case .mining: AdviceLanguage.player.core("Mining")
+            case .woodcutting: AdviceLanguage.player.core("Woodcutting")
+            case .fishing: AdviceLanguage.player.core("Fishing")
+            case .bugCatching: AdviceLanguage.player.core("Bug-Catching")
+            case .beachcombing: AdviceLanguage.player.core("Beachcombing")
+            case .harvesting: AdviceLanguage.player.core("Harvesting")
+            }
+        }
     }
 
     public struct Report: Decodable, Sendable, Equatable {
@@ -375,6 +386,11 @@ public struct VoyageGuide: Sendable {
     public struct Zone: Identifiable, Hashable, Sendable {
         public let id, title: String
         var translated: String? = nil
+
+        public func displayTitle(gameLanguage: GameLanguage) -> String {
+            if let translated { return translated }
+            return gameLanguage == .eng ? title : AdviceLanguage.player.core("%@ (game name unconfirmed)", title)
+        }
     }
 
     public struct Islet: Identifiable, Sendable {
@@ -390,14 +406,16 @@ public struct VoyageGuide: Sendable {
     public enum Access: Int, Sendable {
         case reportedDockable, checkChart, checkEncounter, moreDistinctLandings, seasonUpcoming, seasonEnded
 
-        public var label: String {
+        public var label: String { title(language: .tool) }
+
+        public func title(language: AdviceLanguage) -> String {
             switch self {
-            case .reportedDockable: "Reported dockable"
-            case .checkChart: "Check the current chart"
-            case .checkEncounter: "Check for this encounter"
-            case .moreDistinctLandings: "More first-time landings needed"
-            case .seasonUpcoming: "Season has not opened"
-            case .seasonEnded: "Season has ended"
+            case .reportedDockable: language.core("Reported dockable")
+            case .checkChart: language.core("Check the current chart")
+            case .checkEncounter: language.core("Check for this encounter")
+            case .moreDistinctLandings: language.core("More first-time landings needed")
+            case .seasonUpcoming: language.core("Season has not opened")
+            case .seasonEnded: language.core("Season has ended")
             }
         }
     }
@@ -413,6 +431,15 @@ public struct VoyageGuide: Sendable {
         public let id, name: String
         public let rating: String?
         public var canHelp: Bool { rating == "Expert" || rating == "Enthusiast" }
+
+        public var displayRating: String? {
+            switch rating {
+            case "Expert": AdviceLanguage.player.core("Expert")
+            case "Enthusiast": AdviceLanguage.player.core("Enthusiast")
+            case "Weak": AdviceLanguage.player.core("Weak")
+            default: rating
+            }
+        }
     }
 
     public struct Plan: Sendable {
@@ -429,12 +456,17 @@ public struct VoyageGuide: Sendable {
         public let unmatchedCompanions: [String]
         public var crew: [Companion] { Array(companions.filter(\.canHelp).prefix(2)) }
 
-        public var anchorSummary: String {
-            let cost = needed == 1 ? "One Star Anchor for one docking" : "\(needed) Star Anchors for \(needed) dockings"
-            guard let anchors else { return cost + " · Your count is unknown." }
-            if let shortage, shortage > 0 { return cost + " · \(anchors) reported · \(shortage) more needed." }
-            guard let remaining else { return cost + " · \(anchors) reported · Check this count." }
-            return cost + " · \(anchors) reported · \(remaining) left if you make every landing."
+        public var anchorSummary: String { anchorSummary(language: .tool) }
+
+        public func anchorSummary(language: AdviceLanguage) -> String {
+            let cost = needed == 1 ? language.core("One Star Anchor for one docking")
+                : language.core("%@ Star Anchors for %@ dockings", needed, needed)
+            guard let anchors else { return language.core("%@ · Your count is unknown.", cost) }
+            if let shortage, shortage > 0 {
+                return language.core("%@ · %@ reported · %@ more needed.", cost, anchors, shortage)
+            }
+            guard let remaining else { return language.core("%@ · %@ reported · Check this count.", cost, anchors) }
+            return language.core("%@ · %@ reported · %@ left if you make every landing.", cost, anchors, remaining)
         }
     }
 
@@ -496,7 +528,8 @@ public struct VoyageGuide: Sendable {
         try plan(report, at: now, preferred: [], choosing: false)
     }
 
-    private func plan(_ report: Report, at now: Date, preferred: [String], choosing: Bool) throws -> Plan {
+    private func plan(_ report: Report, at now: Date, preferred: [String], choosing: Bool,
+                      prose: AdviceLanguage = .tool) throws -> Plan {
         let needed = report.plannedLandings ?? 1
         let names = [report.zone, report.destination, report.craft].compactMap { $0 }
             + (report.dockableIslets ?? []) + (report.companions ?? []) + (report.want ?? [])
@@ -543,7 +576,7 @@ public struct VoyageGuide: Sendable {
         let shortage = validCount.map { max(0, needed - $0) }
         let remaining = validCount.flatMap { $0 >= needed ? $0 - needed : nil }
         return Plan(checkedAt: now, observedAt: report.observedAt, anchors: report.anchors, shortage: shortage,
-                    remaining: remaining, needed: needed, actions: actions(report, shortage: shortage, target: target),
+                    remaining: remaining, needed: needed, actions: actions(report, shortage: shortage, target: target, prose: prose),
                     destinations: destinations, skill: skill, crewFor: report.skill == nil ? target?.islet.displayName : nil,
                     crewIsReported: report.companions != nil, companions: crew, unmatchedCompanions: unmatched)
     }
@@ -559,47 +592,49 @@ public struct VoyageGuide: Sendable {
         }
     }
 
-    private func actions(_ report: Report, shortage: Int?, target: Destination?) -> [String] {
+    private func actions(_ report: Report, shortage: Int?, target: Destination?, prose: AdviceLanguage) -> [String] {
         var lines: [String] = []
         if report.voyageUnlocked == false {
-            lines.append("Follow Travel Preparations with Elsasani and check the Starboat at the Planet Station. Check for the two free introductory anchors before buying any.")
+            lines.append(prose.core("Follow Travel Preparations with Elsasani and check the Starboat at the Planet Station. Check for the two free introductory anchors before buying any."))
         } else if report.voyageUnlocked == nil {
-            lines.append("Open the Starboat with Elsasani and check whether you can depart.")
+            lines.append(prose.core("Open the Starboat with Elsasani and check whether you can depart."))
         }
         if let anchors = report.anchors, anchors > Self.anchorCapacity {
-            lines.append("Recount your Star Anchors. The guide lists a bag limit of ten.")
+            lines.append(prose.core("Recount your Star Anchors. The guide lists a bag limit of ten."))
         } else if (report.plannedLandings ?? 1) > Self.anchorCapacity {
-            lines.append("A bag holds ten Star Anchors. Plan another departure for the remaining landings and check the shop before sailing again.")
+            lines.append(prose.core("A bag holds ten Star Anchors. Plan another departure for the remaining landings and check the shop before sailing again."))
         } else if let shortage, shortage > 0 {
-            let unit = shortage == 1 ? "Star Anchor" : "Star Anchors"
-            var action = "Find \(shortage) more \(unit) or plan fewer landings. Check today’s remaining stock at Loomix Mart."
-            if shortage > 3 {
-                action += " If you’ve claimed the introductory anchors, this takes more than one day of purchases."
+            let action: String
+            if shortage == 1 {
+                action = prose.core("Find 1 more Star Anchor or plan fewer landings. Check today’s remaining stock at Loomix Mart. The shop sells up to three per day at 300 Footprints each.")
+            } else if shortage <= 3 {
+                action = prose.core("Find %@ more Star Anchors or plan fewer landings. Check today’s remaining stock at Loomix Mart. The shop sells up to three per day at 300 Footprints each.", shortage)
+            } else {
+                action = prose.core("Find %@ more Star Anchors or plan fewer landings. Check today’s remaining stock at Loomix Mart. If you’ve claimed the introductory anchors, this takes more than one day of purchases. The shop sells up to three per day at 300 Footprints each.", shortage)
             }
-            action += " The shop sells up to three per day at 300 Footprints each."
             lines.append(action)
         } else if shortage == nil {
-            lines.append("Count your Star Anchors before setting out.")
+            lines.append(prose.core("Count your Star Anchors before setting out."))
         }
         if let target {
             let name = target.islet.displayName
             switch target.access {
-            case .seasonEnded: lines.append("The published Snowfall voyage window has ended. Choose another zone.")
-            case .seasonUpcoming: lines.append("Wait for the published Snowfall window or choose another zone.")
+            case .seasonEnded: lines.append(prose.core("The published Snowfall voyage window has ended. Choose another zone."))
+            case .seasonUpcoming: lines.append(prose.core("Wait for the published Snowfall window or choose another zone."))
             case .moreDistinctLandings:
-                lines.append("Land on eight different islets for the published unlock, then recheck the chart.")
+                lines.append(prose.core("Land on eight different islets for the published unlock, then recheck the chart."))
             case .checkEncounter:
-                lines.append("Look for \(name) on this voyage’s chart. Encounters can change between trips.")
+                lines.append(prose.core("Look for %@ on this voyage’s chart. Encounters can change between trips.", name))
             case .checkChart:
-                lines.append("Check whether you can dock at \(name) on the current voyage chart.")
+                lines.append(prose.core("Check whether you can dock at %@ on the current voyage chart.", name))
             case .reportedDockable:
-                if lines.isEmpty { lines.append("Prepare to dock at \(name). Recheck the chart before spending an anchor.") }
+                if lines.isEmpty { lines.append(prose.core("Prepare to dock at %@. Recheck the chart before spending an anchor.", name)) }
             }
         } else {
-            lines.append("Choose an islet from the current chart or enter a destination or resource to find in the catalogue.")
+            lines.append(prose.core("Choose an islet from the current chart or enter a destination or resource to find in the catalogue."))
         }
         if (report.plannedLandings ?? 1) > 1 {
-            lines.append("Check the remaining stops on the chart before spending their anchors.")
+            lines.append(prose.core("Check the remaining stops on the chart before spending their anchors."))
         }
         return lines
     }

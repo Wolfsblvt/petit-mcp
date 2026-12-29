@@ -1199,12 +1199,12 @@ private struct ScreenshotCard: View {
             ForEach(ScreenshotText.Subject.allCases, id: \.self) { Text($0.reviewTitle).tag($0) }
         }.pickerStyle(.menu)
         let guidance: LocalizedStringKey? = switch item.subject {
-        case .setup: "These are required materials. They won’t change what’s in your bag."
-        case .placement: "This shows a possible location. Placement is still unconfirmed."
-        case .quest: "Keep the objective as a clue. Check completion in the game."
-        case .taskBoard: "Save the picture, then review which tasks are still open."
-        case .cookingBook: "Save the picture, then review learned recipes and cooking progress."
-        case .tradingRack: "Check current stock at the rack before traveling."
+        case .setup: String(localized: "These are required materials. They won’t change what’s in your bag.")
+        case .placement: String(localized: "This shows a possible location. Placement is still unconfirmed.")
+        case .quest: String(localized: "Keep the objective as a clue. Check completion in the game.")
+        case .taskBoard: String(localized: "Save the picture, then review which tasks are still open.")
+        case .cookingBook: String(localized: "Save the picture, then review learned recipes and cooking progress.")
+        case .tradingRack: String(localized: "Check current stock at the rack before traveling.")
         default: nil
         }
         if let guidance {
@@ -1692,7 +1692,7 @@ private struct CookingBookProgressReview: View {
                 }
                 TextField("Game day for daily limits (optional)", text: $day)
                     .textInputAutocapitalization(.never)
-                capPicker("Repeat XP cap", selection: $repeatCap)
+                capPicker(String(localized: "Repeat XP cap"), selection: $repeatCap)
                 ForEach(dishes) { dish in
                     DisclosureGroup(gameNames.name(dish.id, fallback: dish.name ?? dish.id)) {
                         ForEach(DishCounter.allCases, id: \.self) { counter in
@@ -1701,7 +1701,7 @@ private struct CookingBookProgressReview: View {
                                 set: { dishCounters[dish.id, default: [:]][counter] = $0 }))
                                 .keyboardType(.numberPad)
                         }
-                        capPicker("Dish limit", selection: Binding(get: { cappedDishes[dish.id] }, set: { cappedDishes[dish.id] = $0 }))
+                        capPicker(String(localized: "Dish limit"), selection: Binding(get: { cappedDishes[dish.id] }, set: { cappedDishes[dish.id] = $0 }))
                     }
                 }
                 if capture == nil {
@@ -2417,7 +2417,7 @@ struct BackpackItemPicker: View {
             }
         }
         .navigationTitle("Find a backpack item")
-        .searchable(text: $query, prompt: "Item name")
+        .searchable(text: $query, prompt: Text("Item name"))
         .onSubmit(of: .search, submitSearch)
         .task {
             if let reference, let catalogueShelf, !catalogueShelf.entries.isEmpty, matches == nil {

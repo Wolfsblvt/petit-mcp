@@ -118,7 +118,7 @@ struct ShopPeriodReminderView: View {
             defer { busy = false }
             Self.cancelReminder()
             scheduled = await pendingReminder()
-            feedback = scheduled == nil ? "Reminder canceled." : "Still scheduled. Try canceling again."
+            feedback = scheduled == nil ? String(localized: "Reminder canceled.") : String(localized: "Still scheduled. Try canceling again.")
         }
     }
 

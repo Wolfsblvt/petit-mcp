@@ -431,21 +431,23 @@ public struct CropTable: Decodable, Sendable {
         return lines
     }
 
-    public func details(for crop: String, grade: FarmingGuide.Grade, currency: String = "Dough") -> [String] {
+    public func details(for crop: String, grade: FarmingGuide.Grade, currency: String = "Dough",
+                        prose: AdviceLanguage = .tool) -> [String] {
         let term = crop.trimmingCharacters(in: .whitespacesAndNewlines)
         let matches = seeds.filter { [$0.crop?["eng"], $0.crop?[language]].contains { $0?.caseInsensitiveCompare(term) == .orderedSame } }
         guard matches.count == 1, let row = matches.first, let name = row.crop?["eng"] else {
-            return names.isEmpty ? ["No seed details listed."] : ["Choose one crop: " + names.joined(separator: ", ")]
+            return names.isEmpty ? [prose.core("No seed details listed.")]
+                : [prose.core("Choose one crop: %@", names.joined(separator: ", "))]
         }
         var result = [cropName(name)]
         let seedNames = (row.seed ?? []).compactMap { $0.name?.gameName(language) }
         if !seedNames.isEmpty { result.append(seedNames.joined(separator: ", ")) }
-        if let price = row.seed_price?.value { result.append("Seed price · \(price) \(currency)") }
-        if let stages = row.stages?.value { result.append("Growth stages · \(stages)") }
+        if let price = row.seed_price?.value { result.append(prose.core("Seed price · %@ %@", price, currency)) }
+        if let stages = row.stages?.value { result.append(prose.core("Growth stages · %@", stages)) }
         let variants = sections.filter { $0.id != "crops" && $0.title?["eng"] == name }
             .flatMap(\.rows).filter { $0.grade?["eng"] == grade.label }
             .flatMap { $0.item ?? [] }.compactMap { $0.name?.gameName(language) }
-        result.append(variants.isEmpty ? "No \(grade.label) variant listed." : variants.joined(separator: ", "))
+        result.append(variants.isEmpty ? prose.core("No %@ variant listed.", grade.title(prose)) : variants.joined(separator: ", "))
         return result
     }
 }

@@ -78,7 +78,7 @@ struct ShopGuideView: View {
                     }
                     .accessibilityIdentifier("shop-currency")
                 }
-                NumberField(title: "Amount to spend", text: $amountDraft, typing: $typing)
+                NumberField(title: String(localized: "Amount to spend"), text: $amountDraft, typing: $typing)
                     .accessibilityIdentifier("shop-amount")
                 if scope.role != nil {
                     Toggle("Use the count saved on this planet", isOn: $asked.saved)

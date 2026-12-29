@@ -13,7 +13,7 @@ struct JournalAboutView: View {
                     LabeledContent("Version", value: "\(version) (\(build))")
                 }
                 Link("Source code on GitHub", destination: Self.sourceCode)
-                license("Dear Little Planet · AGPL-3.0-or-later", file: "LICENSE")
+                license("Dear Little Planet · AGPL-3.0-or-later", file: "LICENSE") // localization-verbatim: Product name and SPDX identifier.
             }
             GuideSection("Help and privacy") {
                 Link("Dear Little Planet support", destination: Self.documentation.appendingPathComponent("support.md"))
@@ -26,12 +26,12 @@ struct JournalAboutView: View {
                 }
             }
             GuideSection("Third-party licenses") {
-                license("Shantell Sans", file: "shantell-sans", in: "OpenSourceNotices")
-                license("Swift MCP SDK", file: "swift-sdk", in: "OpenSourceNotices")
-                license("EventSource", file: "eventsource", in: "OpenSourceNotices")
-                license("Swift Log", file: "swift-log", in: "OpenSourceNotices")
-                license("Swift Log notices", file: "swift-log-notice", in: "OpenSourceNotices")
-                license("Swift System", file: "swift-system", in: "OpenSourceNotices")
+                license("Shantell Sans", file: "shantell-sans", in: "OpenSourceNotices") // localization-verbatim: Typeface name in its license.
+                license("Swift MCP SDK", file: "swift-sdk", in: "OpenSourceNotices") // localization-verbatim: Upstream project name.
+                license("EventSource", file: "eventsource", in: "OpenSourceNotices") // localization-verbatim: Upstream project name.
+                license("Swift Log", file: "swift-log", in: "OpenSourceNotices") // localization-verbatim: Upstream project name.
+                license(String(localized: "Swift Log notices"), file: "swift-log-notice", in: "OpenSourceNotices")
+                license("Swift System", file: "swift-system", in: "OpenSourceNotices") // localization-verbatim: Upstream project name.
             }
         }
         .navigationTitle("About Dear Little Planet")

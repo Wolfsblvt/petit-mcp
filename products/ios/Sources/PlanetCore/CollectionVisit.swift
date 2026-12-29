@@ -21,7 +21,11 @@ public struct CollectionVisit: Sendable {
         case "dishes": return language.core("Dishes")
         case "furniture": return language.core("Furniture")
         case "clothing": return language.core("Clothing")
-        default: return id.capitalized
+        case "creatures": return language.core("Creatures")
+        case "plants": return language.core("Plants")
+        case "miscellaneous": return language.core("Miscellaneous")
+        default:
+            return language.usesLocalizedProse ? language.core("%@ (game name unconfirmed)", id.capitalized) : id.capitalized
         }
     }
 

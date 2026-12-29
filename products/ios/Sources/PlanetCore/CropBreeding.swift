@@ -5,6 +5,10 @@ public struct CropFieldReport: Codable, Equatable, Sendable {
     public enum Target: String, CaseIterable, Codable, Sendable {
         case dreamcrown, radiantCrown = "radiant_crown"
         public var label: String { self == .dreamcrown ? "Dreamcrown" : "Radiant Crown" }
+
+        public func title(_ language: AdviceLanguage) -> String {
+            self == .dreamcrown ? language.core("Dreamcrown") : language.core("Radiant Crown")
+        }
     }
 
     /// The player-confirmed facts for a named bed, without a copy of the reference picture or the advice.
@@ -30,6 +34,11 @@ public struct CropFieldReport: Codable, Equatable, Sendable {
         public static var fields: Set<String> { Set(CodingKeys.allCases.map(\.rawValue)) }
         public var provenance: String { "\(field.provenance) · \(crop) · \(target.label)" }
 
+        /// Native display uses the app's prose language without changing the saved report.
+        public var playerProvenance: String {
+            AdviceLanguage.player.core("%@ · %@ · %@", field.reportProvenance(.player), crop, target.title(.player))
+        }
+
         func validate(at now: Date) throws {
             guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   !crop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -51,6 +60,10 @@ public struct CropFieldReport: Codable, Equatable, Sendable {
             (left.row, left.column) < (right.row, right.column)
         }
         public var label: String { "row \(row), column \(column)" }
+
+        public func title(_ language: AdviceLanguage) -> String {
+            language.core("row %@, column %@", row, column)
+        }
 
         fileprivate func bed() -> [Self] {
             [self, .init(row: row, column: column + 1), .init(row: row + 1, column: column),
@@ -97,6 +110,12 @@ public struct CropFieldReport: Codable, Equatable, Sendable {
     public let source: Source?
     public let dugUpPlants, harvestedProduce: Stock?
     public var provenance: String { "\((source ?? .playerReport).label) · \(observedAt ?? "observation time unknown")" }
+
+    private func reportProvenance(_ language: AdviceLanguage) -> String {
+        let origin = source == .screenshot ? language.core("Screenshot") : language.core("Player report")
+        let time = observedAt ?? language.core("observation time unknown")
+        return language.core("%@ · %@", origin, time)
+    }
 
     /// Omitted facts carry no evidence about the field or available supplies.
     public init(tiles: [Tile], source: Source, observedAt: String? = nil, farmingSkill: Int? = nil,
@@ -315,61 +334,79 @@ public struct CropFieldReport: Codable, Equatable, Sendable {
     }
 
     /// Turn the same field result into lines the companion can use without reinterpreting the layout.
-    public func report(_ plan: Plan, skillStatus: FarmingGuide.SkillStatus = .unknown) -> [String] {
+    public func report(_ plan: Plan, skillStatus: FarmingGuide.SkillStatus = .unknown,
+                       language: AdviceLanguage = .tool) -> [String] {
         let ready = plan.canPlant(with: skillStatus)
-        var lines = [provenance]
+        var lines = [reportProvenance(language)]
         switch skillStatus {
-        case .met: lines.append("Use the layout for Crown planting once the target grade is unlocked.")
-        case .needsHigherLevel: lines.append("Protect the parents. Raise your Farming Skill before planting for this grade.")
-        case .unknown: lines.append("Check your Farming Skill and the grade unlock in GreenNote before moving parents or sowing.")
+        case .met: lines.append(language.core("Use the layout for Crown planting once the target grade is unlocked."))
+        case .needsHigherLevel: lines.append(language.core("Protect the parents. Raise your Farming Skill before planting for this grade."))
+        case .unknown: lines.append(language.core("Check your Farming Skill and the grade unlock in GreenNote before moving parents or sowing."))
         }
         for grade in Parent.Grade.allCases {
-            let positions = plan.parents.filter { $0.grade == grade }.map(\.tile.label)
-            let title = grade.rawValue.capitalized
-            if !positions.isEmpty { lines.append("Protect ripe \(title) plants at \(positions.joined(separator: " / ")).") }
-            if let count = dugUpPlants?[grade] { lines.append("\(title) whole plants already dug up · \(count)") }
-            if let count = harvestedProduce?[grade] { lines.append("\(title) harvested produce · \(count)") }
+            let positions = plan.parents.filter { $0.grade == grade }.map { $0.tile.title(language) }
+            let title = grade == .plump ? language.core("Plump") : language.core("Strange")
+            if !positions.isEmpty {
+                lines.append(language.core("Protect ripe %@ plants at %@.", title, positions.joined(separator: " / ")))
+            }
+            if let count = dugUpPlants?[grade] {
+                lines.append(language.core("%@ whole plants already dug up · %@", title, count))
+            }
+            if let count = harvestedProduce?[grade] {
+                lines.append(language.core("%@ harvested produce · %@", title, count))
+            }
         }
         for candidate in plan.candidates {
             let action: String
             switch candidate.action {
-            case .sow: action = ready ? "Sow if you have seeds" : "Possible sowing plot"
-            case .keepGrowing: action = "Leave the seedling growing"
-            case .harvestThenCheck: action = "Harvest the ordinary crop and check for empty soil before sowing"
+            case .sow: action = ready ? language.core("Sow if you have seeds") : language.core("Possible sowing plot")
+            case .keepGrowing: action = language.core("Leave the seedling growing")
+            case .harvestThenCheck: action = language.core("Harvest the ordinary crop and check for empty soil before sowing")
             }
-            let pair = candidate.parents.map { "\($0.grade.rawValue) at \($0.tile.label)" }.joined(separator: " and ")
-            lines.append("\(action) · \(candidate.tile.label) · \(pair)")
+            let parents = candidate.parents.map { parent in
+                let grade = parent.grade == .plump ? language.core("plump") : language.core("strange")
+                return language.core("%@ at %@", grade, parent.tile.title(language))
+            }
+            let pair = language.usesLocalizedProse ? language.names(parents) : parents.joined(separator: " and ")
+            lines.append(language.core("%@ · %@ · %@", action, candidate.tile.title(language), pair))
         }
         if !plan.checkTiles.isEmpty {
-            lines.append("Check unclear tiles · " + plan.checkTiles.map(\.label).joined(separator: " / "))
-            if plan.candidates.isEmpty { lines.append("Check those squares before moving either parent.") }
+            lines.append(language.core("Check unclear tiles · %@", plan.checkTiles.map { $0.title(language) }.joined(separator: " / ")))
+            if plan.candidates.isEmpty { lines.append(language.core("Check those squares before moving either parent.")) }
         }
         if let replant = plan.replanting {
-            if seedsOnHand == nil { lines.append("Check how many seeds you have before moving either parent.") }
-            else if seedsOnHand == 0 { lines.append("Get more seeds for this crop before moving either parent.") }
-            let moveAction = ready ? "Move" : "Possible placement for"
+            if seedsOnHand == nil { lines.append(language.core("Check how many seeds you have before moving either parent.")) }
+            else if seedsOnHand == 0 { lines.append(language.core("Get more seeds for this crop before moving either parent.")) }
             lines += replant.moves.map { move in
-                let from = move.fromTile.map { "from \($0.label)" } ?? "from the dug-up plants"
-                return "\(moveAction) the whole \(move.parent.grade.rawValue) plant \(from) to \(move.parent.tile.label)."
+                let from = move.fromTile.map { language.core("from %@", $0.title(language)) }
+                    ?? language.core("from the dug-up plants")
+                let grade = move.parent.grade == .plump ? language.core("plump") : language.core("strange")
+                let destination = move.parent.tile.title(language)
+                return ready ? language.core("Move the whole %@ plant %@ to %@.", grade, from, destination)
+                    : language.core("Possible placement for the whole %@ plant %@ to %@.", grade, from, destination)
             }
-            let sowAction = ready ? "Once both parents stand ripe, choose where to sow" : "Possible sowing plots"
-            lines.append(sowAction + " · " + replant.sowAfterReplanting.map(\.label).joined(separator: " / "))
+            let plots = replant.sowAfterReplanting.map { $0.title(language) }.joined(separator: " / ")
+            lines.append(ready ? language.core("Once both parents stand ripe, choose where to sow · %@", plots)
+                              : language.core("Possible sowing plots · %@", plots))
         } else if plan.candidates.isEmpty && plan.checkTiles.isEmpty {
-            let missing = plan.gradesToFind.map { $0.rawValue.capitalized }.joined(separator: " and ")
-            if !missing.isEmpty { lines.append("Check for whole \(missing) plants. Grow Plump crops among the same crop and Strange crops among different crops.") }
-            else { lines.append("Find a clear 2×2 bed with room for both ripe parents and at least one seedling.") }
+            let grades = plan.gradesToFind.map { $0 == .plump ? language.core("Plump") : language.core("Strange") }
+            let missing = language.usesLocalizedProse ? language.names(grades) : grades.joined(separator: " and ")
+            if !missing.isEmpty {
+                lines.append(language.core("Check for whole %@ plants. Grow Plump crops among the same crop and Strange crops among different crops.", missing))
+            }
+            else { lines.append(language.core("Find a clear 2×2 bed with room for both ripe parents and at least one seedling.")) }
         }
-        if let budget = plan.seedBudget { lines.append("Reported seeds cover \(budget) of the empty candidate tiles.") }
-        else { lines.append("Check how many seeds you have before sowing.") }
+        if let budget = plan.seedBudget { lines.append(language.core("Reported seeds cover %@ of the empty candidate tiles.", budget)) }
+        else { lines.append(language.core("Check how many seeds you have before sowing.")) }
         if !plan.harvests.isEmpty {
-            lines.append("Ordinary ripe crops to harvest · " + plan.harvests.map(\.label).joined(separator: " / "))
+            lines.append(language.core("Ordinary ripe crops to harvest · %@", plan.harvests.map { $0.title(language) }.joined(separator: " / ")))
         }
         if !plan.crowns.isEmpty {
-            lines.append("Ripe Crown crops to keep until you choose a use · " + plan.crowns.map(\.label).joined(separator: " / "))
+            lines.append(language.core("Ripe Crown crops to keep until you choose a use · %@", plan.crowns.map { $0.title(language) }.joined(separator: " / ")))
         }
         lines += [
-            "The layout uses the same base crop for both ripe parents and the seedling. Digging moves a whole plant. Harvested produce goes in the bag.",
-            "A shared square indicates a chance. Confirm the unlock in GreenNote and the current soil before planting or harvesting.",
+            language.core("The layout uses the same base crop for both ripe parents and the seedling. Digging moves a whole plant. Harvested produce goes in the bag."),
+            language.core("A shared square indicates a chance. Confirm the unlock in GreenNote and the current soil before planting or harvesting."),
             "https://tooltip.gg/petit-planet/tutorials/farming/",
             "https://miracleparade.com/guides/how-to-grow-dreamcrown-crops",
         ]

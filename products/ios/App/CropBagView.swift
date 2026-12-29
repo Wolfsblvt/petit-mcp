@@ -45,7 +45,7 @@ struct CropBagView: View {
                             editor = CropDraft(existing: crop)
                         } label: {
                             VStack(alignment: .leading) {
-                                LabeledContent(gameNames.stack(crop), value: "\(crop.quantity) units")
+                                LabeledContent(gameNames.playerStack(crop), value: String(localized: "\(crop.quantity) units", locale: PlayerLanguage.locale))
                                 if !uses.isEmpty {
                                     Text("Can use this grade · \(uses.map(gameNames.goal).formatted(.list(type: .and).locale(PlayerLanguage.locale)))")
                                         .font(.footnote).foregroundStyle(.secondary)
@@ -92,7 +92,7 @@ struct CropBagView: View {
                     GuideSection("Items you named") {
                         ForEach(plan.namedStacks) { stack in
                             VStack(alignment: .leading) {
-                                LabeledContent(gameNames.stack(stack), value: "\(stack.quantity)")
+                                LabeledContent(gameNames.playerStack(stack), value: "\(stack.quantity)")
                                 Text("\(stack.sourceLabel) · \(stack.observedAt.formatted())").font(.caption)
                             }.swipeActions {
                                 Button("Forget", role: .destructive) {
@@ -154,7 +154,7 @@ struct CropBagView: View {
 
     private func ingredientRow(_ stack: BagCrop, in plan: PlayGoals) -> some View {
         VStack(alignment: .leading) {
-            LabeledContent(gameNames.stack(stack), value: "\(stack.quantity) units")
+            LabeledContent(gameNames.playerStack(stack), value: String(localized: "\(stack.quantity) units", locale: PlayerLanguage.locale))
             if plan.needsRecount(stack, ingredientID: stack.itemID) {
                 Text("Counted before a recipe or gift was finished. Check how much is left.").font(.footnote)
             }
@@ -268,10 +268,10 @@ private struct ItemUsesView: View {
 
     private func relationTitle(_ relation: String) -> String {
         switch relation {
-        case "lovedBy": "Loved by"
-        case "likedBy": "Liked by"
-        case "usedIn": "Crafting and other uses"
-        case "cooksInto": "Cooking ideas"
+        case "lovedBy": String(localized: "Loved by")
+        case "likedBy": String(localized: "Liked by")
+        case "usedIn": String(localized: "Crafting and other uses")
+        case "cooksInto": String(localized: "Cooking ideas")
         default: relation
         }
     }
@@ -494,7 +494,7 @@ struct ScreenshotReview: View {
         if let backInBook {
             VStack(spacing: 0) {
                 ScreenshotBookHeader(title: target.title, identifier: "back-to-screenshot-review",
-                                     actionTitle: "Back", closeDisabled: saving, close: backInBook)
+                                     actionTitle: String(localized: "Back"), closeDisabled: saving, close: backInBook)
                 fields.scrollContentBackground(.hidden)
             }
         } else {
@@ -702,8 +702,8 @@ struct ScreenshotReview: View {
             }
         } catch {
             guard !Task.isCancelled else { return }
-            self.error = preview == nil ? "Couldn’t open this image. Choose a screenshot available on this device."
-                : "Couldn’t recognize the text. You can still enter what you see manually."
+            self.error = preview == nil ? String(localized: "Couldn’t open this image. Choose a screenshot available on this device.")
+                : String(localized: "Couldn’t recognize the text. You can still enter what you see manually.")
         }
     }
 }
@@ -757,7 +757,7 @@ private struct ScreenshotGradePicker: View {
                     }
                 }
             }
-            .searchable(text: $query, prompt: "Crop name or market ID")
+            .searchable(text: $query, prompt: Text("Crop name or market ID"))
             .navigationTitle("Add a crop grade")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
@@ -817,7 +817,7 @@ struct BagSaleView: View {
         let otherGoals = plan.openPackingGoals.filter { !packed.contains($0.id) }
         GuideRoom {
             if let minutes = availableMinutes ?? plan.minutes {
-                LabeledContent("Visit budget", value: "\(minutes) min")
+                LabeledContent("Visit budget", value: String(localized: "\(minutes) min", locale: PlayerLanguage.locale))
             }
             ForEach(visit.skipped.filter { !$0.packingItems.isEmpty }) { goal in
                 Text("Skipped this visit · \(gameNames.goal(goal))").font(.footnote)
@@ -832,7 +832,7 @@ struct BagSaleView: View {
             if !otherGoals.isEmpty {
                 Section {
                     ExtraPackingGoals(goals: otherGoals, selection: $reserveGoalIDs,
-                                      explanation: "Pack once for each selected goal before pricing. This won’t change your schedule or counts.")
+                                      explanation: String(localized: "Pack once for each selected goal before pricing. This won’t change your schedule or counts."))
                 }
             }
             Section {

@@ -25,7 +25,7 @@ struct WebCheckInView: View {
                         if let calendar, count.isEmpty {
                             if calendar.matches(saved) {
                                 Text("Estimate from the saved count").font(.subheadline)
-                                Text(calendar.next(after: saved.daysClaimed, reward: reward.isEmpty ? nil : reward))
+                                Text(calendar.next(after: saved.daysClaimed, reward: reward.isEmpty ? nil : reward, language: .player))
                                     .font(.headline)
                             } else {
                                 Text("Check the month before using this count. Read the rewards again or enter a count below.")
@@ -74,7 +74,7 @@ struct WebCheckInView: View {
                         }
                         Button("Cancel import", role: .cancel) { self.incoming = nil; fileMessage = nil }
                     } else {
-                        JournalImportButton(title: "Import web check-in", select: preview, fileKind: .readings)
+                        JournalImportButton(title: String(localized: "Import web check-in"), select: preview, fileKind: .readings)
                     }
                     if let fileMessage { Text(fileMessage) }
                 } header: {
@@ -110,16 +110,16 @@ struct WebCheckInView: View {
                     .accessibilityIdentifier("web-reward")
                     if !count.isEmpty || (!reward.isEmpty && (sample || saved.map { !calendar.matches($0) } ?? true)) {
                         Text(calendar.next(after: count.isEmpty ? nil : (Int(count) ?? -1),
-                                           reward: reward.isEmpty ? nil : reward))
+                                           reward: reward.isEmpty ? nil : reward, language: .player))
                             .font(.headline)
                     }
                 } header: {
-                    GuideHeading(sample ? String(localized: "Sample rewards") : String(localized: "\(calendar.monthName) rewards"))
+                    GuideHeading(sample ? String(localized: "Sample rewards") : String(localized: "\(calendar.monthName(language: .player)) rewards"))
                 } footer: {
                     Text("Enter a count to try it instead of the saved count. Your entry stays on this screen.")
                 }
                 GuideSection("In claim order") {
-                    ForEach(calendar.rewardLines, id: \.self) { Text($0) }
+                    ForEach(calendar.rewardLines(language: .player), id: \.self) { Text($0) }
                     if !sample { Text("Read \(calendar.observedAt.formatted())").font(.footnote) }
                 }
             }

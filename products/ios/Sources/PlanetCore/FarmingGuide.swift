@@ -5,6 +5,17 @@ public struct FarmingGuide: Decodable, Sendable {
     public enum Grade: String, CaseIterable, Codable, Sendable {
         case regular, plump, strange, dreamcrown, radiantCrown = "radiant_crown", stunted
         public var label: String { rawValue.replacingOccurrences(of: "_", with: " ").capitalized }
+
+        public func title(_ language: AdviceLanguage) -> String {
+            switch self {
+            case .regular: language.core("Regular")
+            case .plump: language.core("Plump")
+            case .strange: language.core("Strange")
+            case .dreamcrown: language.core("Dreamcrown")
+            case .radiantCrown: language.core("Radiant Crown")
+            case .stunted: language.core("Stunted")
+            }
+        }
     }
 
     private struct Section: Decodable {
@@ -42,6 +53,14 @@ public struct FarmingGuide: Decodable, Sendable {
     public static let coverage = "Conditions and skill are your report. Growth stages don’t give a harvest time. A grade is never guaranteed."
     public static let thresholdCoverage = "These thresholds come from the guide. Check your plot for its actual conditions."
 
+    public static func coverage(_ prose: AdviceLanguage) -> String {
+        prose.core("Conditions and skill are your report. Growth stages don’t give a harvest time. A grade is never guaranteed.")
+    }
+
+    public static func thresholdCoverage(_ prose: AdviceLanguage) -> String {
+        prose.core("These thresholds come from the guide. Check your plot for its actual conditions.")
+    }
+
     private enum CodingKeys: CodingKey { case sections }
     private var language = "eng"
 
@@ -65,40 +84,50 @@ public struct FarmingGuide: Decodable, Sendable {
         }
     }
 
-    public func plan(grade: Grade, skill: Int?, watered: Bool?, pests: Bool?, crop: String? = nil) -> Plan {
+    public func plan(grade: Grade, skill: Int?, watered: Bool?, pests: Bool?, crop: String? = nil,
+                     prose: AdviceLanguage = .tool) -> Plan {
+        let copyLanguage = GameLanguage.preferred([PlayerLanguage.identifier]).rawValue
+        func sourceText(_ labels: [String: String]?) -> String? {
+            guard let english = labels?["eng"] else { return nil }
+            guard prose.usesLocalizedProse else { return english }
+            if let translated = labels?[copyLanguage], !translated.isEmpty, translated != english { return translated }
+            let translated = prose.core(english)
+            return translated == english ? prose.core("%@ (source wording)", english) : translated
+        }
+
         var care: [String] = []
         if grade != .stunted {
             for (check, needed, question, action) in [
-                ("The plot is watered", watered.map { !$0 }, "Check whether you watered this stage.", "Water this plot."),
-                ("Pests are on the plant", pests, "Check the plant for pests.", "Remove the pests.")
+                ("The plot is watered", watered.map { !$0 }, prose.core("Check whether you watered this stage."), prose.core("Water this plot.")),
+                ("Pests are on the plant", pests, prose.core("Check the plant for pests."), prose.core("Remove the pests."))
             ] where needed != false {
                 guard let rule = rows("care").first(where: { $0.check?["eng"] == check }) else {
-                    care.append("No guide entry for “\(check)”.")
+                    care.append(prose.core("No guide entry for “%@”.", prose.core(check)))
                     continue
                 }
-                let reason = rule.effect?["eng"].map { " " + $0 } ?? ""
-                care.append((needed == nil ? question : action) + reason)
+                let instruction = needed == nil ? question : action
+                care.append(sourceText(rule.effect).map { prose.core("%@ %@", instruction, $0) } ?? instruction)
             }
-            if care.isEmpty { care.append("Watered and free of pests at this stage.") }
+            if care.isEmpty { care.append(prose.core("Watered and free of pests at this stage.")) }
         }
 
-        var target = [grade.label]
+        var target = [grade.title(prose)]
         var skillStatus = SkillStatus.unknown
         if let row = rows("grades").first(where: { $0.grade?["eng"] == grade.label }) {
             if let level = row.level {
-                target.append("Requires Farming Skill \(level).")
+                target.append(prose.core("Requires Farming Skill %@.", level))
                 if let skill {
                     skillStatus = skill >= level ? .met : .needsHigherLevel
-                    target.append(skill >= level ? "Your level meets the requirement." : "Your current level is \(skill). Level up first.")
+                    target.append(skill >= level ? prose.core("Your level meets the requirement.") : prose.core("Your current level is %@. Level up first.", skill))
                 }
             }
-            if let how = row.how?["eng"] { target.append(how) }
-        } else { target.append("No growing conditions listed for this grade.") }
+            if let how = sourceText(row.how) { target.append(how) }
+        } else { target.append(prose.core("No growing conditions listed for this grade.")) }
         if grade == .radiantCrown, let crop = crop?.trimmingCharacters(in: .whitespacesAndNewlines) {
             for row in rows("radiant-colors") where [row.crop?["eng"], row.crop?[language]].contains(where: { $0?.caseInsensitiveCompare(crop) == .orderedSame }) {
                 let variants = (row.variant ?? []).compactMap { $0.label(language: language) }
-                guard let color = row.color?["eng"], !variants.isEmpty else { continue }
-                target.append("\(color) plants nearby favor \(variants.joined(separator: ", ")).")
+                guard let color = sourceText(row.color), !variants.isEmpty else { continue }
+                target.append(prose.core("%@ plants nearby favor %@.", color, variants.joined(separator: ", ")))
             }
         }
 
@@ -107,26 +136,29 @@ public struct FarmingGuide: Decodable, Sendable {
         if let skill {
             let later = rows("levels").filter { ($0.level ?? 0) > skill }
             if let row = later.min(by: { ($0.level ?? 0) < ($1.level ?? 0) }), let level = row.level {
-                next = ["Farming Skill \(level)"] + [row.goal?["eng"], row.perk?["eng"]].compactMap { $0 }
+                next = [prose.core("Farming Skill %@", level)] + [sourceText(row.goal), sourceText(row.perk)].compactMap { $0 }
                 next += (row.reward ?? []).compactMap { $0.label(language: language) }
                 let unlocks = (row.unlockedItems ?? []).compactMap { $0.label(language: language) }
-                if !unlocks.isEmpty { next.append("Unlocks \(unlocks.joined(separator: ", ")).") }
+                if !unlocks.isEmpty { next.append(prose.core("Unlocks %@.", unlocks.joined(separator: ", "))) }
             }
             for row in rows("fertilizers") {
                 guard let level = row.level, level <= skill else { continue }
                 let names = (row.fertilizer ?? []).compactMap { $0.label(language: language) }
                 guard !names.isEmpty else { continue }
-                let notes = [row.effect?["eng"], row.limits?["eng"], row.mix?["eng"]].compactMap { $0 }
-                fertilizers.append((["\(names.joined(separator: ", ")) · Level \(level)"] + notes).joined(separator: "\n"))
+                let notes = [row.effect, row.limits, row.mix].compactMap(sourceText)
+                let heading = prose.core("%@ · Level %@", names.joined(separator: ", "), level)
+                fertilizers.append(([heading] + notes).joined(separator: "\n"))
             }
         }
         let yieldSteps = rows("yield", forCrop: crop).compactMap { row -> String? in
-            guard let points = row.points, let effect = row.effect?["eng"] else { return nil }
-            return "\(points) yield points · \(effect)"
+            guard let points = row.points, let effect = sourceText(row.effect) else { return nil }
+            return prose.core("%@ yield points · %@", points, effect)
         }
         let pestRiskSteps = rows("pests", forCrop: crop).compactMap { row -> String? in
             guard let points = row.points, let chance = row.chance else { return nil }
-            return "\(points) pest points · \((chance / 100).formatted(.percent)) chance"
+            let percent = prose.usesLocalizedProse
+                ? (chance / 100).formatted(.percent.locale(PlayerLanguage.locale)) : (chance / 100).formatted(.percent)
+            return prose.core("%@ pest points · %@ chance", points, percent)
         }
         return Plan(skillStatus: skillStatus, care: care, target: target, nextLevel: next, fertilizers: fertilizers,
                     yieldSteps: yieldSteps, pestRiskSteps: pestRiskSteps)

@@ -190,7 +190,7 @@ struct PlanetChat: View {
                     Spacer()
                 }
                 if !sample && selectedEntry == .device {
-                    ReadStarmigoButton(title: "Market").accessibilityLabel("Read current Starmigo prices")
+                    ReadStarmigoButton(title: String(localized: "Market")).accessibilityLabel("Read current Starmigo prices")
                 }
                 if !sample { Button("Reminders") { showingReminderChat = true } }
                 if selectedEntry == .device {
@@ -336,6 +336,16 @@ struct JournalMessage: Identifiable {
         return readings.map(\.displayText).joined(separator: "\n")
     }
 
+    // Speaker keys also identify conversation roles. Only the displayed name follows the app language.
+    var displaySpeaker: String {
+        switch speaker {
+        case "You": String(localized: "You")
+        case "Journal": String(localized: "Journal")
+        case "Planet companion": String(localized: "Planet companion")
+        default: speaker
+        }
+    }
+
     var priceChecks: [LocalPlanetSession.PriceCheck] {
         var seen = Set<LocalPlanetSession.PriceCheck>()
         return readings.compactMap(\.priceCheck).filter { seen.insert($0).inserted }
@@ -409,7 +419,7 @@ struct JournalMessageRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(message.speaker).font(.caption).foregroundStyle(.secondary)
+            Text(message.displaySpeaker).font(.caption).foregroundStyle(.secondary)
             if !message.priceChecks.isEmpty {
                 JournalPriceAdvice(checks: message.priceChecks, catalogue: catalogue, sample: sample,
                                    scope: scope, readings: cards, goals: goals)

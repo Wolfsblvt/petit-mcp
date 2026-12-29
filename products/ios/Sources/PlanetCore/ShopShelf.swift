@@ -225,13 +225,14 @@ public struct ShopShelfComparison: Identifiable, Sendable {
         }
     }
 
-    public func period(at now: Date) -> String {
-        Self.period(observedAt: observedAt, endsAt: endsAt, at: now)
+    public func period(at now: Date, language: AdviceLanguage = .tool) -> String {
+        Self.period(observedAt: observedAt, endsAt: endsAt, at: now, language: language)
     }
 
-    fileprivate static func period(observedAt: Date?, endsAt: Date?, at now: Date) -> String {
-        guard let observedAt, observedAt <= now, let endsAt else { return "Shelf period unknown" }
-        return now < endsAt ? "Within recorded shelf period" : "Shelf period ended"
+    fileprivate static func period(observedAt: Date?, endsAt: Date?, at now: Date,
+                                  language: AdviceLanguage = .tool) -> String {
+        guard let observedAt, observedAt <= now, let endsAt else { return language.core("Shelf period unknown") }
+        return now < endsAt ? language.core("Within recorded shelf period") : language.core("Shelf period ended")
     }
 
     public func report(at now: Date) -> String {

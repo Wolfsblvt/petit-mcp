@@ -324,7 +324,7 @@ struct FirstMoveView: View {
                     } label: {
                         HStack(spacing: 5) {
                             Text("Plan").foregroundStyle(.secondary)
-                            Text(planet.map { planetNames[$0] ?? "Planet \($0.role.uid)" } ?? String(localized: "My device plan"))
+                            Text(planet.map { planetNames[$0] ?? String(localized: "Planet \($0.role.uid)") } ?? String(localized: "My device plan"))
                                 .fontWeight(.semibold)
                                 .lineLimit(timeTextSize.isAccessibilitySize ? nil : 1)
                             Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).accessibilityHidden(true)
@@ -535,7 +535,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     Button(action: addSampleGoals) { OrbitHomeAction(title: String(localized: "Try two sample goals"), prominent: true) }
                         .buttonStyle(.plain).disabled(updating)
                 } else if let suggestion = saved.progress?.unfinished(draft.focus ?? saved.plan.collectionFocus ?? .nearestFinish).first {
-                    Text("Open \(suggestion.category.capitalized) in your Omnidex")
+                    Text("Open \(CollectionVisit.displayCategory(suggestion.category)) in your Omnidex")
                         .font(.system(.title2, design: .rounded, weight: .bold))
                     Text("\(suggestion.collected) of \(suggestion.total) recorded · Time needed is unknown")
                         .font(.subheadline)
@@ -646,7 +646,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
             if let outingMood = draft.outingMood {
                 NavigationLink("Take me somewhere") {
                     JournalOutingView(scope: saved.scope, goals: goals, sample: sample,
-                                      name: saved.readings.first?.planetName ?? "Your journal",
+                                      name: saved.readings.first?.planetName ?? String(localized: "Your journal"),
                                       mood: outingMood, minutes: max(1, Int(draft.minutes) ?? saved.plan.minutes ?? 15))
                 }
                 Text("An outing leaves your saved goals and visit plan as they are.")
@@ -755,15 +755,15 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
             Section(shop == nil ? String(localized: "Not known yet · Market") : String(localized: "Market for this visit")) {
                 if let shop {
                     LabeledContent("Observed", value: shop.observedAt.formatted())
-                    Text(shop.period(at: now)).font(.footnote).foregroundStyle(.secondary)
+                    Text(shop.period(at: now, language: .player)).font(.footnote).foregroundStyle(.secondary)
                     ForEach(Array(shop.bids.prefix(2).enumerated()), id: \.offset) { _, bid in
                         VStack(alignment: .leading, spacing: 3) {
                             Text(gameNames.bid(bid)).font(.subheadline.weight(.semibold))
-                            Text(shop.price(for: bid)).font(.caption)
+                            Text(shop.price(for: bid, language: .player)).font(.caption)
                         }
                     }
                     ForEach(shop.unavailableBoards ?? [], id: \.self) { board in
-                        Text(board.title + " was unavailable during this read.").font(.footnote).foregroundStyle(.secondary)
+                        Text("\(board.displayTitle) was unavailable during this read.").font(.footnote).foregroundStyle(.secondary)
                     }
                     if shop.board != nil, let end = shop.comparisonEnd, now >= end {
                         Text("The saved buyer comparison has ended. Read the crop board with the home bids before traveling.")
@@ -929,7 +929,8 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 }
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text((offer.needsTime ? "Try a time for “" : "Resume “") + playerTitle(offer.goal) + "”")
+                    let title = playerTitle(offer.goal)
+                    Text(offer.needsTime ? String(localized: "Try a time for “\(title)”") : String(localized: "Resume “\(title)”"))
                     Text(offer.bookmark.text).foregroundStyle(.primary).lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
                     if let note = offer.goal.note {
                         Text(note).lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2).foregroundStyle(.secondary)
@@ -954,7 +955,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
             Button("Use usual focus · \(usual.title)") { draft.focus = nil }
                 .disabled(updating)
         } else if let other = saved.progress?.alternative(to: usual) {
-            Button("Try \(other.focus.title.lowercased()) · \(other.visit.category.capitalized)") {
+            Button("Try \(other.focus.title.lowercased()) · \(CollectionVisit.displayCategory(other.visit.category))") {
                 draft.focus = other.focus
             }
             .disabled(updating)
@@ -1568,7 +1569,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 if !wide, let saved {
                     if inBook && !sample {
                         ScreenshotButton(scope: saved.scope, name: saved.readings.first?.planetName,
-                                         title: "Add screenshots to this visit", changed: { attempt += 1 })
+                                         title: String(localized: "Add screenshots to this visit"), changed: { attempt += 1 })
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
                     }
@@ -1610,43 +1611,22 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     @ViewBuilder private func compactVisitSources(at now: Date) -> some View {
         if let saved {
             glassPanel {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 180 : 88), alignment: .leading)], alignment: .leading, spacing: 5) {
-                    if let latest = saved.readings.first {
-                        freshness(label: latest.source == "HoYoLAB Planet Card" ? "Card" : "Reading", source: latest.source,
-                                  observed: latest.observedAt, now: now)
-                    } else {
-                        Text("○ Card unknown")
-                    }
-                    if showsMarket(for: saved) {
-                        if let shop {
-                            freshness(label: "Shop", source: "Starmigo", observed: shop.observedAt, now: now)
-                        } else {
-                            Text(shopFailed ? String(localized: "○ Shop unavailable") : String(localized: "○ Shop unknown"))
-                        }
-                    }
-                    let counts = saved.plan.cropBag + saved.plan.ingredientBag
-                    if let oldest = counts.min(by: { $0.observedAt < $1.observedAt }) {
-                        freshness(label: "Bag", source: "Oldest bag count · \(oldest.sourceLabel)",
-                                  observed: oldest.observedAt, now: now)
-                    } else if saved.scope.role != nil {
-                        Text("○ Bag unknown")
-                    }
-                }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("compact-visit-sources")
-                if showsMarket(for: saved) && shop != nil || openReadingStatus != nil {
-                    let layout = dynamicTypeSize.isAccessibilitySize
-                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
-                    layout {
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
+                layout {
+                    VStack(alignment: .leading, spacing: 5) {
+                        WrappingRow { visitSources(of: saved, at: now) }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("compact-visit-sources")
                         if showsMarket(for: saved), let shop {
-                            Text(shop.period(at: now)).font(.caption)
+                            Text(shop.period(at: now, language: .player)).font(.caption)
                         }
-                        if let openReadingStatus {
-                            Spacer(minLength: 0)
-                            readingStatusButton(openReadingStatus)
-                        }
+                    }
+                    if let openReadingStatus {
+                        Spacer(minLength: 0)
+                        readingStatusButton(openReadingStatus)
                     }
                 }
                 if checkingCard { Text("Asking the game…").font(.footnote) }
@@ -1656,10 +1636,33 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         }
     }
 
+    @ViewBuilder private func visitSources(of saved: Visit, at now: Date) -> some View {
+        if let latest = saved.readings.first {
+            freshness(label: latest.source == "HoYoLAB Planet Card" ? String(localized: "Card") : String(localized: "Reading"),
+                      source: latest.source, observed: latest.observedAt, now: now)
+        } else {
+            Text("○ Card unknown")
+        }
+        if showsMarket(for: saved) {
+            if let shop {
+                freshness(label: String(localized: "Shop"), source: String(localized: "Starmigo"), observed: shop.observedAt, now: now)
+            } else {
+                Text(shopFailed ? String(localized: "○ Shop unavailable") : String(localized: "○ Shop unknown"))
+            }
+        }
+        let counts = saved.plan.cropBag + saved.plan.ingredientBag
+        if let oldest = counts.min(by: { $0.observedAt < $1.observedAt }) {
+            freshness(label: String(localized: "Bag"), source: String(localized: "Oldest bag count · \(oldest.sourceLabel)"),
+                      observed: oldest.observedAt, now: now)
+        } else if saved.scope.role != nil {
+            Text("○ Bag unknown")
+        }
+    }
+
     private func freshness(label: String, source: String, observed: Date, now: Date) -> some View {
         let age = max(0, now.timeIntervalSince(observed))
         let today = Calendar.current.isDate(observed, inSameDayAs: now)
-        let ageText = age < 60 ? "Just now" : (today ? "Earlier today" : (age < 86400 ? "Yesterday" : "A day or more ago"))
+        let ageText = age < 60 ? String(localized: "Just now") : (today ? String(localized: "Earlier today") : (age < 86400 ? String(localized: "Yesterday") : String(localized: "A day or more ago")))
         let dot = age < 60 ? "●" : (today ? "◐" : "○")
         return Text("\(dot) \(label) \(observed.formatted(date: today ? .omitted : .abbreviated, time: .shortened))")
             .accessibilityLabel("\(source) · \(observed.formatted(date: .abbreviated, time: .shortened)) · \(ageText)")
@@ -1828,10 +1831,10 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 Section {
                     if shop.observedAt <= now {
                         if let end = shop.comparisonEnd, end > now {
-                            deadlineRow("Buyer board closes", end: end, detail: "From the saved Starmigo comparison.")
+                            deadlineRow(String(localized: "Buyer board closes"), end: end, detail: String(localized: "From the saved Starmigo comparison."))
                         }
                         if let end = shop.endsAt, end > now {
-                            deadlineRow("Home bids refresh", end: end, detail: "Prices read before this time may no longer apply after it.")
+                            deadlineRow(String(localized: "Home bids refresh"), end: end, detail: String(localized: "Prices read before this time may no longer apply after it."))
                         }
                         if !(shop.endsAt.map { $0 > now } ?? false) && !(shop.comparisonEnd.map { $0 > now } ?? false) {
                             Text("No current price deadline known").font(.footnote)
@@ -1911,7 +1914,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 }
                 if !sample {
                     ScreenshotButton(scope: visit.scope, name: visit.readings.first?.planetName,
-                                     title: "Add a backpack screenshot", changed: { attempt += 1 })
+                                     title: String(localized: "Add a backpack screenshot"), changed: { attempt += 1 })
                 }
             }
             .listRowBackground(Color.clear)

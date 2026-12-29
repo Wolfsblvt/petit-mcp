@@ -291,3 +291,7 @@
 "\nPlayer's guess (saved %@): %@" = "\nPlayer's guess (saved %@): %@";
 "Saved in this play plan." = "Saved in this play plan.";
 "%@ (slug: %@)" = "%@ (slug: %@)";
+"Seed and variant details unavailable. %@" = "Seed and variant details unavailable. %@";
+"Next unlock · %@" = "Next unlock · %@";
+"%@ · %@" = "%@ · %@";
+"Crop and skill reference unavailable. Check the grade unlock and care conditions in GreenNote." = "Crop and skill reference unavailable. Check the grade unlock and care conditions in GreenNote.";

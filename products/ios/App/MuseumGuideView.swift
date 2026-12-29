@@ -61,7 +61,7 @@ struct MuseumGuideView: View {
                         } label: {
                             VStack(alignment: .leading) {
                                 Text(gameNames.name(creature.id, fallback: creature.title)).font(.headline)
-                                Text(plan.museumDonations.first { $0.id == creature.id }.map { $0.mark == .donated ? "Donated" : "Not donated" } ?? String(localized: "Unknown"))
+                                Text(plan.museumDonations.first { $0.id == creature.id }.map { $0.mark == .donated ? String(localized: "Donated") : String(localized: "Not donated") } ?? String(localized: "Unknown"))
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -78,7 +78,7 @@ struct MuseumGuideView: View {
             } else if notice == nil { ProgressView("Opening creature directory…") }
             else { Button("Try again") { attempt += 1 } }
         }
-        .searchable(text: $query, prompt: "Creature name or ID")
+        .searchable(text: $query, prompt: Text("Creature name or ID"))
         .onChange(of: query) { _ in visible = 30 }
         .task(id: [String(attempt), gameNames.code]) {
             notice = nil
@@ -118,7 +118,7 @@ struct MuseumGuideView: View {
             let entry = MuseumDonation(role: role, creature: creature, mark: mark, source: source, at: observed)
             let saved = try await journal.recordMuseumDonations([entry], in: scope)
             plan = try await journal.read(scope)
-            notice = saved == 0 ? "Existing same or newer mark retained." : "Saved \(creature.title)."
+            notice = saved == 0 ? String(localized: "Existing same or newer mark retained.") : String(localized: "Saved \(creature.title).")
             selected = nil
         } catch { notice = String(localized: "Couldn’t save this mark. Review its date and any existing observation.") }
     }

@@ -197,33 +197,33 @@ import WebKit
         #if targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard"),
            ProcessInfo.processInfo.environment["JOURNAL_TEST_AUTOMATIC_SHOP"] == nil, qualificationFactory == nil {
-            return "Live checks are unavailable for the sample display."
+            return String(localized: "Live checks are unavailable for the sample display.")
         }
         #endif
-        guard !reviewing, !clearingSession else { return "Starmigo is being reviewed or disconnected. Try again shortly." }
+        guard !reviewing, !clearingSession else { return String(localized: "Starmigo is being reviewed or disconnected. Try again shortly.") }
         guard let grant = UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) else {
-            return "Live price checks are off. Open Market, review Starmigo and enable live price checks. The saved display remains available."
+            return String(localized: "Live price checks are off. Open Market, review Starmigo and enable live price checks. The saved display remains available.")
         }
         if checking {
-            guard checkingGrant == grant else { return "The price-check permission changed. Try again after the current check finishes." }
+            guard checkingGrant == grant else { return String(localized: "The price-check permission changed. Try again after the current check finishes.") }
             return await withCheckedContinuation { waiting.append($0) }
         }
         do {
             guard let previous = try await HomeShopJournal.appDisplay.read() else {
-                return "No saved Starmigo display. Open Market to review one first."
+                return String(localized: "No saved Starmigo display. Open Market to review one first.")
             }
             try Task.checkCancellation()
-            guard !reviewing else { return "Starmigo is open for review. Finish or close it before checking prices." }
+            guard !reviewing else { return String(localized: "Starmigo is open for review. Finish or close it before checking prices.") }
             guard UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant else {
-                return "Live price-check permission changed. Open Market to check it."
+                return String(localized: "Live price-check permission changed. Open Market to check it.")
             }
             if checking {
-                guard checkingGrant == grant else { return "The price-check permission changed. Try again after the current check finishes." }
+                guard checkingGrant == grant else { return String(localized: "The price-check permission changed. Try again after the current check finishes.") }
                 return await withCheckedContinuation { waiting.append($0) }
             }
             return await performCheck(previous, grant: grant)
         } catch {
-            return "Couldn’t open the saved display. Open Market to check it."
+            return String(localized: "Couldn’t open the saved display. Open Market to check it.")
         }
     }
 
@@ -278,13 +278,14 @@ import WebKit
             return (nextRequest == .distantPast ? 1 : interval, result)
         } catch {
             guard !Task.isCancelled else { return (interval, nil) }
-            let result = "Couldn’t open the saved display."
+            let result = String(localized: "Couldn’t open the saved display.")
             message = result
             return (interval, result)
         }
     }
 
-    private func performCheck(_ previous: HomeShopReading, grant: String, allowed: @escaping @Sendable () -> Bool = { true }) async -> String {
+    private func performCheck(_ previous: HomeShopReading, grant: String,
+                              allowed: @escaping @Sendable () -> Bool = { true }) async -> String {
         let permission = OSAllocatedUnfairLock(initialState: true)
         activePermission = permission
         defer {
@@ -296,8 +297,11 @@ import WebKit
         } onCancel: { permission.withLock { $0 = false } }
     }
 
-    private func performAdmittedCheck(_ previous: HomeShopReading, grant: String, allowed: @escaping @Sendable () -> Bool) async -> String {
-        guard allowed(), !Task.isCancelled else { return "The live check was interrupted. Your saved display is still available." }
+    private func performAdmittedCheck(_ previous: HomeShopReading, grant: String,
+                                      allowed: @escaping @Sendable () -> Bool) async -> String {
+        guard allowed(), !Task.isCancelled else {
+            return String(localized: "The live check was interrupted. Your saved display is still available.")
+        }
         checking = true
         checkingGrant = grant
         lastGrant = grant
@@ -318,10 +322,17 @@ import WebKit
                 await PriceWatchAlerts.check(updated, allowed: allowed)
                 saved = updated
                 nextRequest = .distantPast
-                let unavailable = (updated.unavailableBoards ?? []).map(\.title)
-                result = String(localized: "Saved a fresh Starmigo display at \(updated.observedAt.ISO8601Format()). ", locale: PlayerLanguage.locale) + updated.period(at: .now)
-                    + (unavailable.isEmpty ? "" : ". Unavailable: " + unavailable.joined(separator: ", "))
-                    + ". Read current saved bids or seed listings for the updated results."
+                let unavailable = (updated.unavailableBoards ?? []).map(\.displayTitle)
+                let time = updated.observedAt.ISO8601Format()
+                let now = Date.now
+                let period = updated.period(at: now, language: .player)
+                if unavailable.isEmpty {
+                    result = String(localized: "Saved a fresh Starmigo display at \(time). \(period). Read current saved bids or seed listings for the updated results.")
+                } else {
+                    let boards = AdviceLanguage.player.usesLocalizedProse
+                        ? AdviceLanguage.player.names(unavailable) : unavailable.joined(separator: ", ")
+                    result = String(localized: "Saved a fresh Starmigo display at \(time). \(period). Unavailable: \(boards). Read current saved bids or seed listings for the updated results.")
+                }
             } else {
                 result = String(localized: "The display or live-check permission changed during refresh. Read the latest saved display.")
             }
@@ -343,8 +354,8 @@ import WebKit
         checkingGrant = nil
         let recipients = waiting
         waiting.removeAll()
-        let receipt = requiresReview || UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant
-            ? result : "Live price-check permission changed. Open Market to check it."
+        let validReceipt = requiresReview || UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey) == grant
+        let receipt = validReceipt ? result : String(localized: "Live price-check permission changed. Open Market to check it.")
         for recipient in recipients { recipient.resume(returning: receipt) }
         return receipt
     }
@@ -477,9 +488,9 @@ struct BuyerListings: View {
         ForEach(Array(board.offers.enumerated()), id: \.offset) { _, offer in
             VStack(alignment: .leading, spacing: 4) {
                 Text(offer.code).font(.headline).textSelection(.enabled)
-                Text(gameNames.market(offer.itemID, fallback: offer.name ?? "Item") + " · " + offer.itemID)
+                Text(gameNames.market(offer.itemID, fallback: offer.name ?? String(localized: "Item")) + " · " + offer.itemID)
                     .font(.subheadline)
-                Text(offer.unitPrice.map { "\($0) Dough per unit" } ?? String(localized: "Price unknown"))
+                Text(offer.unitPrice.map { String(localized: "\($0) Dough per unit") } ?? String(localized: "Price unknown"))
                     .foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .combine)
@@ -509,7 +520,7 @@ struct SeedListings: View {
 
 /// Open the provider's market review and save to the same journal all market answers use.
 struct ReadStarmigoButton: View {
-    var title = "Read current Starmigo prices"
+    var title = String(localized: "Read current Starmigo prices")
     var beforeOpening: () -> Void = {}
     var saved: () -> Void = {}
     @State private var presenting = false
@@ -570,12 +581,12 @@ struct StarmigoShopSheet: View {
                         Section("Display to save") {
                             LabeledContent("Observed", value: reviewed.observedAt.formatted())
                             if let end = reviewed.endsAt { LabeledContent("Period ends", value: end.formatted()) }
-                            Text(reviewed.period(at: .now))
-                            if let board = reviewed.board { LabeledContent("Crop board", value: "\(board.rowsSeen) listings") }
+                            Text(reviewed.period(at: .now, language: .player))
+                            if let board = reviewed.board { LabeledContent("Crop board", value: String(localized: "\(board.rowsSeen) listings", locale: PlayerLanguage.locale)) }
                         }
                         if let unavailable = reviewed.unavailableBoards, !unavailable.isEmpty {
                             Section("Listings unavailable") {
-                                ForEach(unavailable, id: \.self) { board in Text(board.title + " didn’t return a reading.") }
+                                ForEach(unavailable, id: \.self) { board in Text("\(board.displayTitle) didn’t return a reading.") }
                                 Text("Save the readings shown here or try the shop and boards together again before choosing a trip.")
                                     .font(.footnote).foregroundStyle(.secondary)
                                 Button(busy ? String(localized: "Reading…") : String(localized: "Read this display again")) { review() }.disabled(busy)
@@ -595,7 +606,7 @@ struct StarmigoShopSheet: View {
                         Section("Crop bids") {
                             if reviewed.bids.isEmpty { Text("No crops were listed in this display.") }
                             ForEach(Array(reviewed.bids.enumerated()), id: \.offset) { _, bid in
-                                LabeledContent(gameNames.bid(bid), value: reviewed.price(for: bid))
+                                LabeledContent(gameNames.bid(bid), value: reviewed.price(for: bid, language: .player))
                                 if let comparison = reviewed.boardComparison(for: bid, units: nil, at: .now) {
                                     Text(comparison).font(.footnote)
                                 }

@@ -232,7 +232,10 @@ struct MoveInCheck: View {
         if let comparison {
             Text(readable(comparison.roster))
             Text(readable(comparison.galaxy))
-            if let wish { Text((choice?.name ?? gameNames.name(wish.id, fallback: wish.name)) + " · Saved " + wish.savedAt.formatted()) }
+            if let wish {
+                let name = choice?.name ?? gameNames.name(wish.id, fallback: wish.name)
+                Text("\(name) · Saved \(wish.savedAt.formatted())")
+            }
             if wish == nil {
                 TextField("Perk or skill", text: $perk)
                 let interest = perk.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1342,7 +1345,7 @@ private struct NeighborGiftComparisonView: View {
             .frame(maxWidth: 780, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
-        .searchable(text: $query, prompt: "Gift name")
+        .searchable(text: $query, prompt: Text("Gift name"))
         .onSubmit(of: .search) {
             let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
             if sample {

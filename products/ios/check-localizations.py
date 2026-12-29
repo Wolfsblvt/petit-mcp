@@ -24,19 +24,62 @@ SWIFT_STATIC_COPY = re.compile(
     r'(?<![\w.])(?:Text|Label|Toggle|Picker|Button|Menu|GroupBox|Section|TextField|SecureField|Link|NavigationLink'
     r'|ProgressView|ShareLink|LabeledContent|ContentUnavailableView|Summary|IntentDescription'
     r'|GuideHeading|GuideLinkLabel|GuideCondition|GuideSection|GuideAnswer'
-    r'|DatePicker|Stepper|SharePreview|DisplayRepresentation|DisclosureGroup)\s*\(\s*(?:title:\s*)?'
+    r'|DatePicker|Stepper|SharePreview|DisplayRepresentation|DisclosureGroup|PhotosPicker)\s*\(\s*(?:title:\s*)?'
     r'|\bGuide(?:Reading)?Page\(\.\w+,\s*title:\s*'
     r'|@Parameter\(\s*title:\s*'
     r'|\.(?:alert|confirmationDialog|navigationTitle|accessibilityLabel|accessibilityHint|help'
     r'|accessibilityValue|configurationDisplayName|description|needsValueError)\s*\(\s*'
-    r'|\bString\(localized:\s*|\bLocalizedString(?:Resource|Key)\s*=\s*'
+    r'|\bString\(localized:\s*|\b(?:LocalizedString(?:Resource|Key)|TypeDisplayRepresentation)\s*=\s*'
     r'|\b(?:requestValueDialog|shortTitle|dialog):\s*'
 )
 SWIFT_BRANCH_CALL = re.compile(
-    r'(?:\b(?:Text|Button|Label|Menu|GuideHeading|GuideSection|ProgressView|NavigationLink)'
+    r'(?:\b(?:Text|Button|Label|Menu|GuideHeading|GuideSection|ProgressView|NavigationLink|PhotosPicker)'
     r'|\.(?:accessibilityLabel|accessibilityHint|accessibilityValue|navigationTitle|confirmationDialog))\('
 )
 SWIFT_EXPRESSION_START = re.compile(r'(?<!\?)\?(?![?.])|(?<!\?)\?\?|(?<!:):(?!:)')
+
+# These screen entry points take String arguments whose wording SwiftUI does not extract.
+PLAIN_SCREEN_ARGUMENTS = {
+    'LabeledContent': {'value'},
+    'searchable': {'prompt'},
+    'Text': {'verbatim'},
+    'freshness': {'label', 'source'},
+    'deadlineRow': {0, 'detail'},
+    'entry': {0, 1},
+    'count': {0},
+    'number': {0},
+    'progress': {0},
+    'condition': {0},
+    'countField': {0},
+    'reportedCondition': {0},
+    'capPicker': {0},
+    'categorySection': {0},
+    'goalSection': {0},
+    'counterList': {0},
+    'dateRow': {0},
+    'marketRow': {0},
+    'status': {0},
+    'begin': {0},
+    'step': {0},
+    'postcardSide': {'heading'},
+    'stage': {0},
+    'license': {0},
+    'craftCount': {0, 'prompt'},
+    'destinationPicker': {0, 'personal'},
+    'PlanetCardFact': {0, 'value'},
+    'JournalImportButton': {'title'},
+    'NumberField': {'title', 'spoken'},
+    'ReadStarmigoButton': {'title'},
+}
+SCREEN_EXPRESSIONS = {
+    'Text', 'Label', 'Button', 'Menu', 'GuideHeading', 'GuideSection', 'ProgressView',
+    'NavigationLink', 'accessibilityLabel', 'accessibilityHint', 'accessibilityValue',
+    'navigationTitle', 'confirmationDialog', 'PhotosPicker',
+}
+SCREEN_CALL = re.compile(
+    r'\b(' + '|'.join(sorted(PLAIN_SCREEN_ARGUMENTS.keys() | SCREEN_EXPRESSIONS)) + r')\s*\('
+)
+ARGUMENT_LABEL = re.compile(r'\s*(\w+)\s*:(?!:)')
 
 
 def swift_literal(line: str, start: int, intent_metadata: bool = False) -> tuple[str, int, bool] | None:
@@ -86,8 +129,8 @@ def swift_expression_end(line: str, start: int, stops: str) -> int:
     index = start
     while index < len(line):
         char = line[index]
-        if char == '"' and (literal := swift_literal(line, index)):
-            index = literal[1]
+        if skipped := skip_swift_comment_or_literal(line, index):
+            index = skipped
             continue
         if not stack and char in stops:
             break
@@ -128,6 +171,100 @@ def first_argument_branches(line: str):
                     index = literal[1]
                     continue
             index += 1
+
+
+def skip_swift_comment_or_literal(source: str, index: int) -> int | None:
+    """Keep commented-out examples, script strings and string contents out of the call scan."""
+    if source.startswith('//', index):
+        end = source.find('\n', index)
+        return end if end != -1 else len(source)
+    if source.startswith('/*', index):
+        end = source.find('*/', index + 2)
+        return end + 2 if end != -1 else len(source)
+    if source.startswith('"""', index) or source[index] == '#':
+        delimiter = re.match(r'(#*)("""|")', source[index:index + 12])
+        if delimiter and (delimiter[1] or delimiter[2] == '"""'):
+            end = source.find(delimiter[2] + delimiter[1], index + len(delimiter[0]))
+            if end != -1:
+                return end + len(delimiter[0])
+    if source[index] == '"' and (literal := swift_literal(source, index)):
+        return literal[1]
+    return None
+
+
+def unlocalized_operands(source: str, start: int, end: int):
+    """Read plain literal operands while leaving nested calls and their arguments alone."""
+    index = start
+    while index < end:
+        if literal := swift_literal(source, index):
+            prefix = source[start:index].rstrip()
+            suffix = source[literal[1]:end].lstrip()
+            if (not prefix or prefix.endswith(('?', ':', '+'))) and not suffix.startswith(('==', '!=')):
+                yield index, literal[1], literal[0]
+            index = literal[1]
+        elif skipped := skip_swift_comment_or_literal(source, index):
+            index = skipped
+        elif source[index] == '(':
+            close = swift_expression_end(source, index + 1, ')')
+            # An identifier before the parenthesis means a nested call, such as String(localized:).
+            prefix = source[start:index].rstrip()
+            if not prefix or not (prefix[-1].isalnum() or prefix[-1] in '_.)]'):
+                yield from unlocalized_operands(source, index + 1, close)
+            index = close + 1
+        elif source[index] in '[{':
+            index = swift_expression_end(source, index + 1, ']' if source[index] == '[' else '}') + 1
+        else:
+            index += 1
+
+
+def check_plain_screen_copy(path: Path, source: str) -> list[str]:
+    """Find plain copy at known screen boundaries, including multiline calls and choices."""
+    errors = []
+    reported = set()
+    cursor = 0
+    while cursor < len(source):
+        if skipped := skip_swift_comment_or_literal(source, cursor):
+            cursor = skipped
+            continue
+        if not (call := SCREEN_CALL.match(source, cursor)):
+            cursor += 1
+            continue
+        name = call[1]
+        cursor = call.end()
+        start = cursor
+        position = 0
+        while start < len(source):
+            label = ARGUMENT_LABEL.match(source, start)
+            argument = label[1] if label else position
+            start = label.end() if label else start
+            end = swift_expression_end(source, start, ',)')
+            expression = source[start:end].strip()
+            direct_string = swift_literal(expression, 0)
+            composed = (
+                name in SCREEN_EXPRESSIONS and argument == 0
+                and not (direct_string and expression[direct_string[1]:].lstrip().startswith('+'))
+                and swift_expression_end(expression, 0, '+') < len(expression)
+            )
+            if argument in PLAIN_SCREEN_ARGUMENTS.get(name, ()) or composed:
+                for offset, literal_end, key in unlocalized_operands(source, start, end):
+                    if offset in reported or not re.search(r'[a-zA-Z]', key):
+                        continue
+                    number = source.count('\n', 0, offset) + 1
+                    line_end = source.find('\n', literal_end)
+                    tail = source[literal_end:line_end if line_end != -1 else len(source)]
+                    if re.search(r'// localization-verbatim: \S', tail):
+                        continue
+                    reported.add(offset)
+                    display = key.replace('\0', '{argument}')
+                    errors.append(
+                        f'{path}:{number}: {display!r} reaches {name} as a plain string. '
+                        'Localize it at the display boundary or use a whole localizable template.'
+                    )
+            if end >= len(source) or source[end] != ',':
+                break
+            start = end + 1
+            position += 1
+    return errors
 
 
 def signature(text: str) -> Counter[tuple[int, str]]:
@@ -245,7 +382,8 @@ def check_static_copy() -> tuple[int, list[str]]:
     errors = []
     count = 0
     for path, tables in sources:
-        for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+        source = path.read_text(encoding='utf-8')
+        for number, line in enumerate(source.splitlines(), 1):
             if line.lstrip().startswith('//'):
                 continue
             literals = list(first_argument_branches(line))
@@ -273,6 +411,7 @@ def check_static_copy() -> tuple[int, list[str]]:
                             f'{path.relative_to(IOS)}:{number}: {display_key!r}: add the English key and translation '
                             f'to {table.relative_to(IOS)}, or use a verbatim initializer for an identifier.'
                         )
+        errors.extend(check_plain_screen_copy(path.relative_to(IOS), source))
     return count, errors
 
 

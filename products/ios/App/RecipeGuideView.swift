@@ -670,7 +670,7 @@ struct TravelingRecipeView: View {
 
     var body: some View {
         GuidePage(.cooking, title: "Pass the Bowl") {
-            JournalImportButton(title: "Open a traveling recipe from Files", select: open, fileKind: .recipe)
+            JournalImportButton(title: String(localized: "Open a traveling recipe from Files"), select: open, fileKind: .recipe)
             if let received {
                 Section {
                     Text(received.readableCard).textSelection(.enabled)
@@ -927,7 +927,7 @@ private struct CookingIngredientPicker: View {
                 }
             }
         }
-        .searchable(text: $search, prompt: "Ingredient name or ID")
+        .searchable(text: $search, prompt: Text("Ingredient name or ID"))
         .task(id: [String(attempt), gameNames.code]) {
             failure = nil
             do {
@@ -966,7 +966,7 @@ private struct CookingFilters: View {
         NavigationLink {
             CookingIngredientPicker(sample: sample, selection: $ingredient)
         } label: {
-            LabeledContent("Ingredient", value: ingredient.map { gameNames.name($0.id, fallback: $0.name) } ?? "Any")
+            LabeledContent("Ingredient", value: ingredient.map { gameNames.name($0.id, fallback: $0.name) } ?? String(localized: "Any"))
         }
         .accessibilityIdentifier("choose-cooking-ingredient")
         if !sample {

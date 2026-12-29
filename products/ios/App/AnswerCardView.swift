@@ -47,7 +47,10 @@ struct AnswerCardView: View {
         date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(PlayerLanguage.locale))
     }
 
-    private func shown(_ line: String) -> String { AnswerCard.reading(line, date: Self.readable) }
+    /// An operation's line with its exact timestamps worded for the player.
+    nonisolated static func playerLine(_ line: String) -> String { AnswerCard.reading(line, date: readable) }
+
+    private func shown(_ line: String) -> String { Self.playerLine(line) }
 
     var body: some View {
         // Ages and the end of a price period are read from the clock, so an open chat does not keep them looking fresh.

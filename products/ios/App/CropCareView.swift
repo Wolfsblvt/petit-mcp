@@ -38,7 +38,7 @@ struct CropCareView: View {
                 NavigationLink("Upcoming crop rotations") { GameCalendarView() }
             }
             if let guide {
-                let plan = guide.plan(grade: grade, skill: level, watered: watered, pests: pests, crop: crop)
+                let plan = guide.plan(grade: grade, skill: level, watered: watered, pests: pests, crop: crop, prose: .player)
                 Section {
                     if let table {
                         Picker("Crop", selection: $crop) {
@@ -48,30 +48,32 @@ struct CropCareView: View {
                     }
                     Picker("Target grade", selection: $grade) {
                         ForEach(FarmingGuide.Grade.allCases, id: \.self) { item in
-                            Text(item.label).tag(item)
+                            Text(item.title(.player)).tag(item)
                         }
                     }
                     TextField("Farming Skill (optional)", text: $skill).keyboardType(.numberPad)
                     if !skill.isEmpty && level == nil { Text("Use a whole level starting at 1.") }
                     if grade != .stunted {
-                        condition("Watered this stage?", value: $watered)
-                        condition("Pests present?", value: $pests)
+                        condition(String(localized: "Watered this stage?"), value: $watered)
+                        condition(String(localized: "Pests present?"), value: $pests)
                     }
                 } header: {
                     GuideHeading(sample ? String(localized: "Sample plot") : String(localized: "Your plot"))
                 }
-                lines("Care now", plan.care)
+                lines(String(localized: "Care now"), plan.care)
                 Section {
                     Text(plan.target.joined(separator: "\n"))
                     if let table, !crop.isEmpty {
-                        Text(table.details(for: crop, grade: grade).joined(separator: "\n"))
+                        Text(table.details(for: crop, grade: grade, currency: GameMoney.name("Dough", language: gameNames.code),
+                                           prose: .player).joined(separator: "\n"))
                     }
                     Button("Plan a plot check") {
                         let name = crop.isEmpty ? "the plot" : "the \(crop) plot"
                         var goal = PlayGoal(title: "Check \(name) for \(grade.label) growth")
                         // Water and pest reports can be obsolete by the time the player starts the visit.
                         let source = sample ? "Sample plot" : "Miracle Parade · Check the current growth stage in game."
-                        goal.setNote((plan.target + [source]).joined(separator: "\n"))
+                        let savedTarget = guide.plan(grade: grade, skill: level, watered: watered, pests: pests, crop: crop).target
+                        goal.setNote((savedTarget + [source]).joined(separator: "\n"))
                         draft = goal
                     }
                     if let saved { Text("In your plan · \(saved)").foregroundStyle(.secondary) }
@@ -82,13 +84,13 @@ struct CropCareView: View {
                                          counts: crop.isEmpty ? [:] : [crop: "1"])
                     }
                 }
-                lines("Next skill level", plan.nextLevel)
-                lines("Fertilizers at your level", plan.fertilizers)
-                lines("Yield thresholds", plan.yieldSteps)
-                lines("Pest risk thresholds", plan.pestRiskSteps)
+                lines(String(localized: "Next skill level"), plan.nextLevel)
+                lines(String(localized: "Fertilizers at your level"), plan.fertilizers)
+                lines(String(localized: "Yield thresholds"), plan.yieldSteps)
+                lines(String(localized: "Pest risk thresholds"), plan.pestRiskSteps)
                 Section {
-                    Text(FarmingGuide.coverage)
-                    if !plan.yieldSteps.isEmpty || !plan.pestRiskSteps.isEmpty { Text(FarmingGuide.thresholdCoverage) }
+                    Text(FarmingGuide.coverage(.player))
+                    if !plan.yieldSteps.isEmpty || !plan.pestRiskSteps.isEmpty { Text(FarmingGuide.thresholdCoverage(.player)) }
                     if !sample {
                         Link("Miracle Parade · Farming", destination: FarmingGuide.source)
                         if table != nil { Link("Crops and seeds", destination: CropTable.source) }
@@ -116,7 +118,8 @@ struct CropCareView: View {
                 else { table = try await CropTable.load(language: gameNames.code) }
             } catch {
                 if !Task.isCancelled {
-                    failure = (guide == nil ? "" : "Seed and grade details unavailable. ") + error.localizedDescription
+                    failure = guide == nil ? error.localizedDescription
+                        : String(localized: "Seed and grade details unavailable. \(error.localizedDescription)")
                 }
             }
         }
@@ -175,13 +178,13 @@ struct SeedShoppingView: View {
 
     private var estimate: SeedEstimate {
         let funds = Int(budget)
-        if !budget.isEmpty && (funds ?? -1) < 0 { return .init(lines: ["Enter a whole Dough budget of zero or more."]) }
+        if !budget.isEmpty && (funds ?? -1) < 0 { return .init(lines: [String(localized: "Enter a whole Dough budget of zero or more.")]) }
         var order: [String: Int] = [:]
         for (crop, text) in counts where !text.isEmpty {
             guard let count = Int(text), count > 0 else { return .init(lines: ["Use a positive whole number for \(crop) or clear the field."]) }
             order[crop] = count
         }
-        if order.isEmpty { return .init(lines: ["Enter seed quantities below. Leave other crops blank."]) }
+        if order.isEmpty { return .init(lines: [String(localized: "Enter seed quantities below. Leave other crops blank.")]) }
         let saved = plan?.dough.flatMap { $0.observedAt <= Date.now ? $0 : nil }
         return table.seedEstimate(order, availableDough: funds ?? saved?.quantity,
                                   doughCounts: budget.isEmpty ? plan?.doughCounts ?? [] : [],

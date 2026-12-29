@@ -420,13 +420,13 @@ public struct DailyGuide: Decodable, Sendable {
         }
 
         /// Separate previous-day counters from confirmed completion and open work.
-        public func statusSummary(at date: Date = .now) -> String {
+        public func statusSummary(at date: Date = .now, language: AdviceLanguage = .tool) -> String {
             let boards = boardProgress(at: date)
             let current = boards.map(\.recordedToday).reduce(0, +)
             let done = boards.map(\.checkedToday).reduce(0, +)
             let old = entries.count - current
-            if old == 0 { return "\(done) of \(entries.count) checked off" }
-            return "\(done) checked off · \(current - done) open · \(old) to recheck"
+            if old == 0 { return language.core("%@ of %@ checked off", done, entries.count) }
+            return language.core("%@ checked off · %@ open · %@ to recheck", done, current - done, old)
         }
 
         /// The row number alone can refer to an unrelated counter after the player replaces the list.

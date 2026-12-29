@@ -12,16 +12,16 @@ struct HomePrices: Codable, Equatable, Sendable {
         bids = reading.bids
     }
 
-    func quote(for itemID: String) -> (value: Int?, label: String) {
+    func quote(for itemID: String, language: AdviceLanguage = .tool) -> (value: Int?, label: String) {
         let prices = Set(bids.filter { $0.itemID == itemID }.map(\.unitPrice))
         if prices.isEmpty {
             let unidentified = bids.contains { ($0.itemID ?? "").isEmpty }
-            return (nil, unidentified ? "Unidentified crops in display" : "Not listed")
+            return (nil, unidentified ? language.core("Unidentified crops in display") : language.core("Not listed"))
         }
         guard prices.count == 1, let first = prices.first, let value = first else {
-            return (nil, prices.count == 1 ? "Price unknown" : "Conflicting or incomplete bids")
+            return (nil, prices.count == 1 ? language.core("Price unknown") : language.core("Conflicting or incomplete bids"))
         }
-        return (value, "\(value) Dough per unit")
+        return (value, language.core("%@ Dough per unit", value))
     }
 }
 
@@ -33,22 +33,22 @@ public struct CropPricePoint: Identifiable, Sendable {
     public let change: Int?
 
     /// Compare the newest displayed price only with confirmed bids in the same chronological page.
-    public static func summary(_ points: [Self]) -> String {
+    public static func summary(_ points: [Self], language: AdviceLanguage = .tool) -> String {
         let bids = points.compactMap(\.unitBid)
-        var lines = ["Displays with a confirmed price · \(bids.count) of \(points.count)"]
+        var lines = [language.core("Displays with a confirmed price · %@ of %@", bids.count, points.count)]
         if bids.count > 1, let low = bids.min(), let high = bids.max() {
-            lines.append("Observed low \(low) · high \(high) Dough per unit.")
+            lines.append(language.core("Observed low %@ · high %@ Dough per unit.", low, high))
             if let periods = comparePeriods(points) {
-                lines.append("Earlier periods with a better bid · \(periods.higher) of \(periods.total). Repeat checks count once.")
+                lines.append(language.core("Earlier periods with a better bid · %@ of %@. Repeat checks count once.", periods.higher, periods.total))
             } else {
-                lines.append("No clear comparison across price periods in these readings.")
+                lines.append(language.core("No clear comparison across price periods in these readings."))
             }
             if let newest = points.last?.unitBid {
                 let earlier = bids.dropLast()
                 let lower = earlier.filter { $0 < newest }.count
                 let higher = earlier.filter { $0 > newest }.count
                 let equal = earlier.count - lower - higher
-                lines.append("Earlier displays compared with the newest · \(lower) lower · \(equal) equal · \(higher) higher.")
+                lines.append(language.core("Earlier displays compared with the newest · %@ lower · %@ equal · %@ higher.", lower, equal, higher))
             }
         }
         return lines.joined(separator: "\n")
@@ -78,15 +78,17 @@ public struct CropPricePoint: Identifiable, Sendable {
     }
 
     /// Try a watch threshold against this page of home bids without changing the saved target.
-    public static func targetHistory(_ points: [Self], minimum: Int,
+    public static func targetHistory(_ points: [Self], minimum: Int, language: AdviceLanguage = .tool,
                                      formatDate: (Date) -> String = { $0.formatted() }) -> String {
         let periods = confirmedPeriods(points)
-        guard !periods.isEmpty else { return "No confirmed home price periods to check against this target." }
+        guard !periods.isEmpty else { return language.core("No confirmed home price periods to check against this target.") }
         let met = periods.values.filter { $0.bid >= minimum }
-        let unit = periods.count == 1 ? "period" : "periods"
-        let result = "Home bids at \(minimum) Dough or more · \(met.count) of \(periods.count) confirmed \(unit)."
+        let result = periods.count == 1
+            ? language.core("Home bids at %@ Dough or more · %@ of %@ confirmed period.", minimum, met.count, periods.count)
+            : language.core("Home bids at %@ Dough or more · %@ of %@ confirmed periods.", minimum, met.count, periods.count)
         guard let last = met.max(by: { $0.seen < $1.seen }) else { return result }
-        return result + "\nLast seen at or above target · \(last.bid) Dough per unit · \(formatDate(last.seen))"
+        let date = language.usesLocalizedProse ? language.stamp(last.seen) : formatDate(last.seen)
+        return [result, language.core("Last seen at or above target · %@ Dough per unit · %@", last.bid, date)].joined(separator: "\n")
     }
 
     // The exported cursor must select the very same instant, even for sub-millisecond readings.
@@ -98,10 +100,13 @@ public struct CropPricePoint: Identifiable, Sendable {
         return fraction == 0 ? stamp : String(stamp.dropLast()) + String(format: ".%09dZ", fraction)
     }
 
-    public var comparison: String? {
+    public var comparison: String? { comparison(language: .tool) }
+
+    public func comparison(language: AdviceLanguage) -> String? {
         guard let change else { return nil }
-        if change == 0 { return "Unchanged" }
-        return "\(change > 0 ? "+" : "")\(change) Dough per unit"
+        if change == 0 { return language.core("Unchanged") }
+        let amount = "\(change > 0 ? "+" : "")\(change)"
+        return language.core("%@ Dough per unit", amount)
     }
 }
 
@@ -165,10 +170,10 @@ extension HomeShopReading {
     }
 
     /// Only adjacent observations of the same grade earn a change.
-    public func priceHistory(itemID: String) -> [CropPricePoint] {
+    public func priceHistory(itemID: String, language: AdviceLanguage = .tool) -> [CropPricePoint] {
         var previous: Int?
         return pricesByDate.map { display in
-            let quote = display.quote(for: itemID)
+            let quote = display.quote(for: itemID, language: language)
             let change = previous.flatMap { old in quote.value.map { $0 - old } }
             previous = quote.value
             return CropPricePoint(id: display.observedAt, endsAt: display.endsAt, price: quote.label,
@@ -176,8 +181,9 @@ extension HomeShopReading {
         }
     }
 
-    public func priceHistoryReport(crop: String, limit: Int, before: Date?, minimumUnitBid: Int? = nil) -> String {
-        let matches = Self.matchingGrades(crop, in: pricesByDate.flatMap(\.bids))
+    public func priceHistoryReport(crop: String, limit: Int, before: Date?, minimumUnitBid: Int? = nil,
+                                   names: GameNames = .init()) -> String {
+        let matches = Self.matchingGrades(crop, in: pricesByDate.flatMap(\.bids), names: names)
         guard let id = matches.first else { return "No saved home bid matches that crop name or grade ID." }
         guard matches.count == 1 else { return "Choose one grade ID: " + matches.sorted().joined(separator: ", ") }
         let points = priceHistory(itemID: id).filter { point in before.map { point.id < $0 } ?? true }
@@ -199,12 +205,13 @@ extension HomeShopReading {
     }
 
     /// Quote the current saved display only. An old price cannot fill a gap in that display.
-    public func savedPrice(crop: String, names: GameNames = .init()) -> String {
+    public func savedPrice(crop: String, names: GameNames = .init(), language: AdviceLanguage = .tool) -> String {
         let matches = Self.matchingGrades(crop, in: bids, names: names)
-        guard let id = matches.first else { return "No matching crop in the saved home bids." }
-        guard matches.count == 1 else { return "Several grades match. Open Market to choose the exact grade." }
-        guard let bid = bids.first(where: { $0.itemID == id }) else { return "No matching crop in the saved home bids." }
-        return "\(names.bid(bid)). \(HomePrices(self).quote(for: id).label)."
+        guard let id = matches.first else { return language.core("No matching crop in the saved home bids.") }
+        guard matches.count == 1 else { return language.core("Several grades match. Open Market to choose the exact grade.") }
+        guard let bid = bids.first(where: { $0.itemID == id }) else { return language.core("No matching crop in the saved home bids.") }
+        let name = language.usesLocalizedProse ? names.playerMarket(bid.itemID, fallback: bid.label) : names.bid(bid)
+        return language.core("%@. %@.", name, HomePrices(self).quote(for: id, language: language).label)
     }
 
     private static func matchingGrades(_ crop: String, in bids: [Bid], names: GameNames? = nil) -> Set<String> {

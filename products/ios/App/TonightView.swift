@@ -32,7 +32,7 @@ struct TonightContext {
             return TonightVisit(reader: reader, plan: try await journal.read(scope))
         } catch {
             try Task.checkCancellation()
-            return TonightVisit(reader: reader, notice: "Couldn’t open this planet’s plan. Check your saved counts and goals before acting.")
+            return TonightVisit(reader: reader, notice: String(localized: "Couldn’t open this planet’s plan. Check your saved counts and goals before acting."))
         }
     }
 
@@ -153,9 +153,9 @@ struct TonightView: View {
 
     private var inputTitle: String {
         switch topic {
-        case .dough: "Conditions and counts"
-        case .bonds: "Check Bond Levels or a Neighbor"
-        case .achievements: "Check an achievement or count"
+        case .dough: String(localized: "Conditions and counts")
+        case .bonds: String(localized: "Check Bond Levels or a Neighbor")
+        case .achievements: String(localized: "Check an achievement or count")
         }
     }
 
@@ -179,7 +179,7 @@ struct TonightView: View {
                 ForEach(0..<24, id: \.self) { Text("\($0):00").tag(Optional($0)) }
             }
             TextField("Item name", text: $draft.name).focused($typing)
-            countField("Units counted")
+            countField(String(localized: "Units counted"))
             if !draft.label.isEmpty && draft.count.isEmpty { Text("Enter a count for this item or clear the name.") }
             Text("Enter a name and count to check one stack. Leave both blank to use saved counts.")
                 .font(.footnote)
@@ -191,17 +191,17 @@ struct TonightView: View {
             if draft.label.isEmpty {
                 Toggle("Start with the oldest saved visit", isOn: $draft.visits)
                 ForEach(context.roster, id: \.self) { name in
-                    NumberField(title: "Bond Level · " + name, text: Binding(get: { draft.levels[name] ?? "" },
+                    NumberField(title: String(localized: "Bond Level · \(name)"), text: Binding(get: { draft.levels[name] ?? "" },
                         set: { draft.levels[name] = $0 }), typing: $typing)
                 }
                 if !draft.valid { Text("Use whole numbers of zero or more. Leave unchecked levels blank.") }
             } else {
-                countField("Bond Level in Starcove")
+                countField(String(localized: "Bond Level in Starcove"))
             }
         case .achievements:
             TextField("Achievement or goal", text: $draft.name).focused($typing)
                 .onChange(of: draft.name) { _ in draft.count = "" }
-            countField("Count in game")
+            countField(String(localized: "Count in game"))
             Text("Leave the count blank to use saved evidence. Enter a count for one goal to check its next tier.")
                 .font(.footnote)
         }
@@ -224,19 +224,19 @@ struct TonightView: View {
                 }
             }
             // A row that names an item sets its name, its price and its place apart. A notice stays a sentence.
-            section("Keep for your plans", items: plan.holds)
-            section("Check before selling", items: plan.recounts, plan.checks)
-            section("Sell spare stock", items: plan.sales, plan.market)
-            section("Dough from codes", [plan.codes].compactMap { $0 })
+            section(String(localized: "Keep for your plans"), items: plan.holds)
+            section(String(localized: "Check before selling"), items: plan.recounts, plan.checks)
+            section(String(localized: "Sell spare stock"), items: plan.sales, plan.market)
+            section(String(localized: "Dough from codes"), [plan.codes].compactMap { $0 })
             if plan.unavailable.contains("critter") {
-                section("Catch", ["Catch prices unavailable. Check creatures in game."])
+                section(String(localized: "Catch"), [String(localized: "Catch prices unavailable. Check creatures in game.")])
             } else {
-                section("Catch", items: plan.catches)
+                section(String(localized: "Catch"), items: plan.catches)
             }
             if plan.unavailable.contains("forage") {
-                section("Gather", ["Gathering prices unavailable. Check the game."])
+                section(String(localized: "Gather"), [String(localized: "Gathering prices unavailable. Check the game.")])
             } else {
-                section("Gather", items: plan.gathering)
+                section(String(localized: "Gather"), items: plan.gathering)
             }
             if !plan.cooking.isEmpty {
                 GuideSection("Cook instead") {
@@ -264,7 +264,7 @@ struct TonightView: View {
                     lines(resident.details)
                 }
             }
-            section("Check these names", comparison.unmatched)
+            section(String(localized: "Check these names"), comparison.unmatched)
         case .achievements(let shortlist):
             Section {
                 Text("Check earned tiers in game. An unknown gap means there’s no count to compare.")

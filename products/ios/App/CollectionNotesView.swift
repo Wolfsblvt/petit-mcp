@@ -193,7 +193,7 @@ struct CollectionNotesView: View {
                          : category.map { String(localized: "My notes · \($0.displayTitle)") }
                          ?? String(localized: "Collection notes"))
         .toolbar { if !sample { ScreenshotButton(scope: scope) } }
-        .searchable(text: $search.query, prompt: "Name, category or clue")
+        .searchable(text: $search.query, prompt: Text("Name, category or clue"))
         .task { await reload() }
         .sheet(item: $editor, onDismiss: { Task { await reload() } }) { draft in
             CollectionNoteEditor(journal: journal, scope: scope, existing: draft.existing, sample: sample,

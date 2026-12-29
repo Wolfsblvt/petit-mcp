@@ -27,7 +27,7 @@ struct TravelingInvitationView: View {
 
     var body: some View {
         GuideRoom {
-            JournalImportButton(title: "Open an invitation from Files", select: open, fileKind: .invitation)
+            JournalImportButton(title: String(localized: "Open an invitation from Files"), select: open, fileKind: .invitation)
             if let received {
                 Section {
                     InvitationPaper(card: received)
