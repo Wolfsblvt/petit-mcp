@@ -479,7 +479,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     private func playerTitle(_ goal: PlayGoal) -> String {
         if sample {
             switch goal.title {
-            case "Water the pear trees": return String(localized: "Water the pear trees")
+            case "Water the plum trees": return String(localized: "Water the plum trees")
             case "Pick orchard fruit": return String(localized: "Pick orchard fruit")
             default: break
             }
@@ -530,7 +530,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                         .buttonStyle(.plain)
                 } else if sample && saved.plan.goals.isEmpty {
                     Text("Make a little time for your planet").font(.system(.title2, design: .rounded, weight: .bold))
-                    Text("Water the pear trees in 5 minutes, then pick fruit in 10. Try changing the order or the time.")
+                    Text("Water the plum trees in 5 minutes, then pick fruit in 10. Try changing the order or the time.")
                         .font(.subheadline)
                     Button(action: addSampleGoals) { OrbitHomeAction(title: String(localized: "Try two sample goals"), prominent: true) }
                         .buttonStyle(.plain).disabled(updating)
@@ -1978,7 +1978,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         Task {
             defer { updating = false }
             do {
-                try await goals.save(PlayGoal(title: "Water the pear trees", priority: 4, minutes: 5), in: saved.scope)
+                try await goals.save(PlayGoal(title: "Water the plum trees", priority: 4, minutes: 5), in: saved.scope)
                 self.saved?.plan = try await goals.save(PlayGoal(title: "Pick orchard fruit", minutes: 10), in: saved.scope)
             } catch { changeFailed = true }
         }

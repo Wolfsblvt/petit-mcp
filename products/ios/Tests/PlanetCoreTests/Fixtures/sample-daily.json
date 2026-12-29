@@ -9,7 +9,7 @@
             "eng": "Garden day"
           },
           "goal": {
-            "eng": "Water the pear trees"
+            "eng": "Water the plum trees"
           },
           "reward": [
             {
@@ -32,7 +32,7 @@
             "eng": "Garden day"
           },
           "goal": {
-            "eng": "Gather pears"
+            "eng": "Gather plums"
           },
           "note": {
             "eng": "Choose one orchard task"
@@ -44,7 +44,7 @@
             "eng": "Garden day"
           },
           "goal": {
-            "eng": "Gather pears"
+            "eng": "Gather plums"
           },
           "note": {
             "eng": "Choose one orchard task"
@@ -57,7 +57,7 @@
       "rows": [
         {
           "task": {
-            "eng": "Water the pear trees"
+            "eng": "Water the plum trees"
           }
         }
       ]
@@ -84,7 +84,7 @@
             {
               "qty": 2,
               "name": {
-                "eng": "Pear tokens"
+                "eng": "Plum tokens"
               }
             }
           ]

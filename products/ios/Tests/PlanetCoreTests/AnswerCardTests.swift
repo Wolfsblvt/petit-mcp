@@ -57,11 +57,11 @@ final class AnswerCardTests: XCTestCase {
         let ends = try XCTUnwrap(advice.harvest).endsAt
         XCTAssertEqual(card.expires, AnswerCard.Expiry("Buyer comparison ends", ends))
 
-        let unpriced = try XCTUnwrap(shop.harvestAdvice(harvest + [.init(crop: "Pear", quantity: 3)], at: read).card())
+        let unpriced = try XCTUnwrap(shop.harvestAdvice(harvest + [.init(crop: "Plum", quantity: 3)], at: read).card())
         XCTAssertEqual(unpriced.figure, "Known subtotal: 130 Dough")
-        let pear = try XCTUnwrap(unpriced.sections.first?.rows.last)
-        XCTAssertEqual(pear.mark, AnswerCard.Mark.check)
-        XCTAssertEqual(pear.value, "No confirmed bid")
+        let plum = try XCTUnwrap(unpriced.sections.first?.rows.last)
+        XCTAssertEqual(plum.mark, AnswerCard.Mark.check)
+        XCTAssertEqual(plum.value, "No confirmed bid")
         guard case .choice(let partly)? = unpriced.picture else { return XCTFail("\(String(describing: unpriced.picture))") }
         XCTAssertEqual(partly.options.first?.notes.last, "Known subtotal · 1 stack without a bid")
 
@@ -279,7 +279,7 @@ final class AnswerCardTests: XCTestCase {
                                    doubts: ["1 stack needs a recount."])),
             sections: [.init("Ingredients", rows: [
                 .init("Fruit", mark: .short, value: "0 of 2", details: [.init("Still need 2.")]),
-                .init("Pear", mark: .ready, value: "2 of 2", details: [.init("Keep 2 × Pear · 2 counted · player count", counted: counted)]),
+                .init("Plum", mark: .ready, value: "2 of 2", details: [.init("Keep 2 × Plum · 2 counted · player count", counted: counted)]),
             ]), .init("Nothing here", rows: [])],
             evidence: [.init("Roster", nil), .init("Oldest count used", counted)],
             expires: AnswerCard.Expiry("Home bid ends", counted.addingTimeInterval(3600)),

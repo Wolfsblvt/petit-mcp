@@ -382,8 +382,8 @@ private struct APIConversation: View {
                 let input = request?["input"] as? [[String: Any]]
                 let event: String
                 if input?.count == 1 {
-                    event = #"{"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[{"type":"message","content":[{"type":"output_text","text":"Pick pears."}]}]}}"#
-                } else if input?.count == 3, input?.dropFirst().first?["content"] as? String == "Pick pears." {
+                    event = #"{"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[{"type":"message","content":[{"type":"output_text","text":"Pick plums."}]}]}}"#
+                } else if input?.count == 3, input?.dropFirst().first?["content"] as? String == "Pick plums." {
                     event = #"{"type":"response.completed","response":{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"Then plant."}]}]}}"#
                 } else {
                     throw ModelRequestError.accessDenied

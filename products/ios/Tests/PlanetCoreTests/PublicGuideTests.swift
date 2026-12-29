@@ -666,10 +666,10 @@ final class PublicGuideTests: XCTestCase {
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
         let now = Date()
         let shop = HomeShopReading(observedAt: now, endsAt: now.addingTimeInterval(3600),
-                                   bids: [.init(itemID: "001", name: "Pear", unitPrice: 3)],
+                                   bids: [.init(itemID: "001", name: "Plum", unitPrice: 3)],
                                    board: CropBoard(observedAt: now, rowsSeen: 1, offers: [
-                                    .init(itemID: "001", code: "Hill", unitPrice: 5, name: "Pear")]))
-        let plan = try await journal.recordCrop(itemID: "001", name: "Pear", quantity: 6, in: scope)
+                                    .init(itemID: "001", code: "Hill", unitPrice: 5, name: "Plum")]))
+        let plan = try await journal.recordCrop(itemID: "001", name: "Plum", quantity: 6, in: scope)
         let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, homeShop: shop,
                                                         gradeReader: fixtureReader())
         let catalogue = try await session.catalogue()
@@ -976,7 +976,7 @@ final class PublicGuideTests: XCTestCase {
         let catalogue = try await session.catalogue()
         let report = try await catalogue.perform("plan_daily_tasks", argumentsJSON:
             #"{"open":[{"board":"footprints","title":"Garden day","set":1}]}"#)
-        XCTAssertTrue(report.contains("Water the pear trees"))
+        XCTAssertTrue(report.contains("Water the plum trees"))
         let plot = try await catalogue.perform("plan_crop_care", argumentsJSON: #"{"watered_this_stage":false}"#)
         XCTAssertTrue(plot.contains("Water this plot."))
         let seeds = try await catalogue.perform("plan_seed_shopping", argumentsJSON:
@@ -1012,7 +1012,7 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(answer.contains("7 more Archiboos to earn.") || answer.contains("gap of 7 Archiboos"), answer)
         XCTAssertTrue(answer.contains(SnowfallGuide.source.absoluteString))
         let projected = try await catalogue.perform("plan_snowfall_keepsake", argumentsJSON:
-            #"{"neighbor":"Heyu","reward":"sail","completed_stage":0,"remaining_for_next_stage":2,"available_archiboos":3,"open":[{"board":"footprints","title":"Garden day"},{"board":"footprints","title":"Garden day","set":1},{"board":"footprints","title":"Water the pear trees"},{"board":"mingle","title":"Water the pear trees"}]}"#)
+            #"{"neighbor":"Heyu","reward":"sail","completed_stage":0,"remaining_for_next_stage":2,"available_archiboos":3,"open":[{"board":"footprints","title":"Garden day"},{"board":"footprints","title":"Garden day","set":1},{"board":"footprints","title":"Water the plum trees"},{"board":"mingle","title":"Water the plum trees"}]}"#)
         XCTAssertTrue(projected.contains("Which objective for Garden day?"))
         XCTAssertTrue(projected.contains("Open Footprints list 2 Archiboos."))
         XCTAssertTrue(projected.contains(DailyGuide.source.absoluteString))
@@ -1089,7 +1089,7 @@ final class PublicGuideTests: XCTestCase {
         let guide = try await DailyGuide.load(using: fixtureReader())
         let journal = PlayGoalJournal()
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
-        let board = DailyGuide.Checklist(guide: guide, openIDs: guide.search("Water the pear trees").map(\.id),
+        let board = DailyGuide.Checklist(guide: guide, openIDs: guide.search("Water the plum trees").map(\.id),
                                          at: Date(timeIntervalSince1970: 0))
         try await journal.saveChecklist(board, replacing: nil, in: scope)
         let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: fixtureReader())
@@ -1128,7 +1128,7 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(changed.contains("1 checked off · 0 open · 1 to recheck"))
         let markedFootprint = try XCTUnwrap(marked.entries.first { $0.id == footprint.id })
         XCTAssertTrue(changed.contains("Confirmed done " + marked.lastReported(markedFootprint).ISO8601Format()))
-        XCTAssertTrue(changed.contains("Mingle · Water the pear trees"))
+        XCTAssertTrue(changed.contains("Mingle · Water the plum trees"))
         XCTAssertFalse(changed.contains("Archiboos"))
         try await journal.saveChecklist(nil, replacing: marked, in: scope)
         let cleared = try await session.answer("list_saved_tasks")
@@ -1185,13 +1185,13 @@ final class PublicGuideTests: XCTestCase {
         let session = try await LocalPlanetSession.open(in: planet, readings: [], goals: journal, gradeReader: fixtureReader())
         let tools = try await session.catalogue()
         let unclear = try await tools.perform("save_daily_tasks", argumentsJSON:
-            #"{"open":[{"board":"mingle","title":"Water the pear trees"},{"board":"footprints","title":"Gather pears"}]}"#)
-        XCTAssertTrue(unclear.contains("Which set for Gather pears?"))
+            #"{"open":[{"board":"mingle","title":"Water the plum trees"},{"board":"footprints","title":"Gather plums"}]}"#)
+        XCTAssertTrue(unclear.contains("Which set for Gather plums?"))
         let before = try await journal.read(planet)
         XCTAssertNil(before.checklist)
 
         let answer = try await tools.perform("save_daily_tasks", argumentsJSON:
-            #"{"open":[{"board":"footprints","title":"Garden day","set":1},{"board":"footprints","title":"Water the pear trees"}],"screenshot":{"captured_at":"2026-12-12T18:20:00+01:00"}}"#)
+            #"{"open":[{"board":"footprints","title":"Garden day","set":1},{"board":"footprints","title":"Water the plum trees"}],"screenshot":{"captured_at":"2026-12-12T18:20:00+01:00"}}"#)
         XCTAssertTrue(answer.contains("New counters added: 1"))
         XCTAssertTrue(answer.contains("Unchecked Footprints list 2 Archiboos."))
         let saved = try await journal.read(planet)
@@ -1200,7 +1200,7 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(entry.note.contains("Screenshot captured 2026-12-12T17:20:00Z."))
         let checked = board.changing(entry.id, done: true)
         try await journal.saveChecklist(checked, replacing: board, in: planet)
-        let both = #"{"open":[{"board":"footprints","title":"Garden day","set":1},{"board":"mingle","title":"Water the pear trees"}],"screenshot":{}}"#
+        let both = #"{"open":[{"board":"footprints","title":"Garden day","set":1},{"board":"mingle","title":"Water the plum trees"}],"screenshot":{}}"#
         let extended = try await tools.perform("save_daily_tasks", argumentsJSON: both)
         XCTAssertTrue(extended.contains("New counters added: 1"))
         XCTAssertTrue(extended.contains("1 of 2 checked off"))
@@ -1220,7 +1220,7 @@ final class PublicGuideTests: XCTestCase {
     func testChatChecksOnlyTheRequestedCounterAndRejectsAnOldTaskID() async throws {
         let guide = try await DailyGuide.load(using: fixtureReader())
         let journal = PlayGoalJournal()
-        let board = DailyGuide.Checklist(guide: guide, openIDs: guide.search("Water the pear trees").map(\.id))
+        let board = DailyGuide.Checklist(guide: guide, openIDs: guide.search("Water the plum trees").map(\.id))
         try await journal.saveChecklist(board, replacing: nil, in: .personal)
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal, gradeReader: fixtureReader())
         let tools = try await session.catalogue()
@@ -1274,7 +1274,7 @@ final class PublicGuideTests: XCTestCase {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: file) }
         let journal = PlayGoalJournal(file: file)
-        let mingle = try XCTUnwrap(guide.search("Water the pear trees", on: .mingle).first)
+        let mingle = try XCTUnwrap(guide.search("Water the plum trees", on: .mingle).first)
         let board = DailyGuide.Checklist(guide: guide, openIDs: [0, mingle.id, 0])
         XCTAssertEqual(board.open.first?.tasks.count, 2)
         try await journal.saveChecklist(board, replacing: nil, in: .personal)
@@ -1321,14 +1321,14 @@ final class PublicGuideTests: XCTestCase {
         let reader = fixtureReader()
         let guide = try await DailyGuide.load(using: reader)
         let bazaar = try XCTUnwrap(guide.search("Welcome").first)
-        let activities = guide.activities(openIDs: [bazaar.id, 0] + guide.search("pear trees").map(\.id) + [1])
-        XCTAssertEqual(activities.map(\.action), ["Water the pear trees", "Visit the orchard stall", "Gather pears"])
+        let activities = guide.activities(openIDs: [bazaar.id, 0] + guide.search("plum trees").map(\.id) + [1])
+        XCTAssertEqual(activities.map(\.action), ["Water the plum trees", "Visit the orchard stall", "Gather plums"])
         let goal = try XCTUnwrap(activities.first?.goal(sample: true))
         XCTAssertNil(goal.minutes)
         let note = try XCTUnwrap(goal.note)
         XCTAssertTrue(note.contains("Garden day"))
         XCTAssertTrue(note.contains("Mingle"))
-        XCTAssertFalse(note.contains("Gather pears"))
+        XCTAssertFalse(note.contains("Gather plums"))
 
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), gradeReader: reader)
         let catalogue = try await session.catalogue()
@@ -1338,44 +1338,44 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(ambiguous.contains("3 more to reach 4"))
         XCTAssertTrue(ambiguous.contains("Ferry ticket"))
         let answer = try await catalogue.perform("plan_daily_tasks", argumentsJSON:
-            #"{"open":[{"board":"footprints","title":"Garden day","set":1},{"board":"mingle","title":"Water the pear trees"},{"board":"mingle","title":"Hilltop"}]}"#)
-        XCTAssertTrue(answer.hasPrefix("Water the pear trees\n"))
+            #"{"open":[{"board":"footprints","title":"Garden day","set":1},{"board":"mingle","title":"Water the plum trees"},{"board":"mingle","title":"Hilltop"}]}"#)
+        XCTAssertTrue(answer.hasPrefix("Water the plum trees\n"))
         XCTAssertTrue(answer.contains("Sample ribbon × 3"))
         XCTAssertTrue(answer.contains("No match for Hilltop"))
-        XCTAssertFalse(answer.contains("Gather pears"))
+        XCTAssertFalse(answer.contains("Gather plums"))
         await session.close()
     }
 
     func testSearchUsesTheSameBoardAndSetAsTheNativeGuide() async throws {
         let reader = fixtureReader()
         let guide = try await DailyGuide.load(using: reader)
-        XCTAssertEqual(guide.search("Set 3").map(\.action), ["Gather pears"])
-        XCTAssertEqual(guide.search("pear trees").map(\.board), [.footprints, .mingle])
+        XCTAssertEqual(guide.search("Set 3").map(\.action), ["Gather plums"])
+        XCTAssertEqual(guide.search("plum trees").map(\.board), [.footprints, .mingle])
         XCTAssertEqual(guide.search("  ", on: .mingle).count, 1)
         XCTAssertEqual(guide.search("Set 1", on: .footprints, sharedOnly: true).map(\.board), [.footprints, .mingle])
-        XCTAssertTrue(guide.search("Gather pears", sharedOnly: true).isEmpty)
+        XCTAssertTrue(guide.search("Gather plums", sharedOnly: true).isEmpty)
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), gradeReader: reader)
         let catalogue = try await session.catalogue()
         let answer = try await catalogue.perform("search_daily_tasks", argumentsJSON:
             #"{"query":" PEAR ","board":"footprints"}"#)
-        XCTAssertTrue(answer.contains("footprints · Garden day · Set 1 · Water the pear trees"))
-        XCTAssertTrue(answer.contains("footprints · Garden day · Set 2 · Gather pears"))
-        XCTAssertTrue(answer.contains("footprints · Garden day · Set 3 · Gather pears"))
+        XCTAssertTrue(answer.contains("footprints · Garden day · Set 1 · Water the plum trees"))
+        XCTAssertTrue(answer.contains("footprints · Garden day · Set 2 · Gather plums"))
+        XCTAssertTrue(answer.contains("footprints · Garden day · Set 3 · Gather plums"))
         XCTAssertFalse(answer.contains("mingle"))
         XCTAssertTrue(answer.contains("Check which"))
         let shared = try await catalogue.perform("search_daily_tasks", argumentsJSON: #"{"shared_only":true}"#)
         XCTAssertTrue(shared.contains("footprints · Garden day · Set 1"))
-        XCTAssertTrue(shared.contains("mingle · Water the pear trees"))
-        XCTAssertFalse(shared.contains("Gather pears"))
+        XCTAssertTrue(shared.contains("mingle · Water the plum trees"))
+        XCTAssertFalse(shared.contains("Gather plums"))
         let plan = try await catalogue.perform("plan_daily_tasks", argumentsJSON:
             #"{"open":[{"board":"footprints","title":"Garden day","set":3}]}"#)
-        XCTAssertTrue(plan.hasPrefix("Gather pears\n"))
+        XCTAssertTrue(plan.hasPrefix("Gather plums\n"))
         XCTAssertTrue(plan.contains("Garden day · Set 3"))
         XCTAssertFalse(plan.contains("Set 2"))
-        XCTAssertFalse(plan.contains("Water the pear trees"))
+        XCTAssertFalse(plan.contains("Water the plum trees"))
         let ambiguous = try await catalogue.perform("plan_daily_tasks", argumentsJSON:
-            #"{"open":[{"board":"footprints","title":"Gather pears"}]}"#)
-        XCTAssertTrue(ambiguous.hasPrefix("Which set for Gather pears?"))
+            #"{"open":[{"board":"footprints","title":"Gather plums"}]}"#)
+        XCTAssertTrue(ambiguous.hasPrefix("Which set for Gather plums?"))
         let none = try await catalogue.perform("search_daily_tasks", argumentsJSON: #"{"query":"Hilltop"}"#)
         XCTAssertTrue(none.contains("No matching task"))
         await session.close()

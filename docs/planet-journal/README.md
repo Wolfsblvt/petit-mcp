@@ -8,7 +8,7 @@ Start with a sample planet or plan a few minutes on your own. The journal works 
 
 ## Start here
 
-- **Try it without signing in.** Tap **Sample planet** or **Explore a sample planet**, then **Try a 15-minute visit → Try two sample goals**. Finish watering the pear trees and check that ten minutes remain for picking fruit. [Sample visit](#try-a-15-minute-visit)
+- **Try it without signing in.** Tap **Sample planet** or **Explore a sample planet**, then **Try a 15-minute visit → Try two sample goals**. Finish watering the plum trees and check that ten minutes remain for picking fruit. [Sample visit](#try-a-15-minute-visit)
 - **Use your own planet.** Start with **Find my planet** on the opening screen. Read and keep your Planet Card, then open **Today** and check its reading date before acting on the plan. [Connect or refresh a Card](saved-data.md#connect-a-planet-or-import-readings)
 - **Bring a screenshot from a play session.** Tap **Add screenshots**, choose a journal if asked, then pick your pictures. Use the saved planet for backpack counts and check the capture time. [Screenshot import and review](#add-a-game-screenshot)
 
@@ -292,7 +292,7 @@ The phone makes one HTML file offline. Open it in a browser to read or print it.
 </figure>
 
 1. Tap **Sample planet** on the opening screen or **Explore a sample planet** beside Sprout. The journal suggests Dishes because the sample has seven of eight discoveries. It can’t tell which dish is missing.
-2. On that planet, open **Daily tasks** and turn on **Shared objectives only**. Find **Water the pear trees**. It appears on both Footprints and Mingle.
+2. On that planet, open **Daily tasks** and turn on **Shared objectives only**. Find **Water the plum trees**. It appears on both Footprints and Mingle.
 3. Choose **Add to this visit** for **Garden day · Set 1** and for the Mingle task. Tap **Selected (2)**. You should see one activity with two counters.
 4. Choose **Save checklist** and go back to the planet. Mark just the Footprints task done. The Mingle task stays open. Use **Undo** to bring the first one back.
 
@@ -300,7 +300,7 @@ The three sample readings and your practice checklist stay separate from your ow
 
 ### Try a 15-minute visit
 
-On the sample planet, tap **Try a 15-minute visit**. If the plan has no goals, tap **Try two sample goals** to fit watering the pear trees (5 minutes) and picking fruit (10 minutes) into the visit.
+On the sample planet, tap **Try a 15-minute visit**. If the plan has no goals, tap **Try two sample goals** to fit watering the plum trees (5 minutes) and picking fruit (10 minutes) into the visit.
 
 Tap **Finish and plan for 10 min** after watering. The planner leaves enough time to pick fruit. **Undo finish** brings watering back and restores the 15 minutes. You can also try picking fruit first or change either estimate for just this visit. Returning to the sample planet keeps your practice goals until you leave the planet.
 
@@ -431,11 +431,11 @@ Ready to pick it up? Tap **Try first in a new visit** under an open result. You 
 
 If the goal needs an estimate or won’t fit, **First move** and the offline answer keep your bookmark and note beside the explanation. For a saved sighting, tap **Check saved clues** in **First move**. If one step fits, tap **Try a different time** and enter the minutes you want to spend on it. To undo the choice, tap **First choice** and then **Use usual goal order**. Trying the goal leaves its saved priority and estimate alone.
 
-Open **Edit this plan → Add goal** and give your idea a title like “Reading corner under the pear tree.” A title alone is enough. In **Where I left it**, try “Seat placed. Pick a lamp next time.” Tap **Save**. You can also tap **Leave a bookmark** on the first goal of a visit.
+Open **Edit this plan → Add goal** and give your idea a title like “Reading corner under the plum tree.” A title alone is enough. In **Where I left it**, try “Seat placed. Pick a lamp next time.” Tap **Save**. You can also tap **Leave a bookmark** on the first goal of a visit.
 
 When you come back, the plan shows the latest open bookmark at the top, together with a preview of your note. **First move** also shows that note when it offers to resume the goal. Tap the bookmark row in **Play plan** to update your stopping point, or search for words like “corner lamp” to find older goals, including completed ones. A bookmark keeps the existing note, recipe or gift intact. It doesn’t change your priority, time budget or progress in the game. Clear the bookmark field and save to remove it.
 
-In **Find goals and clues**, tap **Ask about this goal** under the result for the plan you want. You can ask about a completed or put-away idea without reopening it. Under the latest bookmark or a single match in **Play plan**, tap **Ask about “Reading corner under the pear tree”**.
+In **Find goals and clues**, tap **Ask about this goal** under the result for the plan you want. You can ask about a completed or put-away idea without reopening it. Under the latest bookmark or a single match in **Play plan**, tap **Ask about “Reading corner under the plum tree”**.
 
 Choose **Check this goal offline** to read the current bookmark, notes and any packing advice for that goal. If you have on-device chat, you can edit the question before sending it. The first message includes the current entry for that saved goal, even if you renamed it. Opening the chat sends nothing.
 
@@ -473,7 +473,7 @@ Ask “Delete my reading corner goal.” Sprout needs the goal’s ID from your 
 
 While the app is still running, ask “No, bring that goal back.” Sprout uses the deletion reply to restore the original goal, including its note, bookmark, finish date, look and available page links. It tells you if it skipped a page. A new save under the same ID wins. Clearing the plan erases the undo copies too. They stay out of exports and backups.
 
-Try asking “Put my reading corner away” and later “What was I doing under the pear tree?” The local assistant can use `change_play_goal` with `pause` or `reopen`. Search with `list_play_goals` still finds put-away goals. Plan transfers preserve this choice between versions that support it. Older versions can treat a put-away goal as open.
+Try asking “Put my reading corner away” and later “What was I doing under the plum tree?” The local assistant can use `change_play_goal` with `pause` or `reopen`. Search with `list_play_goals` still finds put-away goals. Plan transfers preserve this choice between versions that support it. Older versions can treat a put-away goal as open.
 
 For goals specific to a saved planet, open it and choose **Plan this planet visit**. **What should I do next?** uses those goals and can suggest a separate collection visit from a dated reading. In on-device chat, asking “What fits in ten minutes?” can use a one-visit budget while keeping the saved one. **Chat about this plan** on the home plan uses the device goals. Sample-planet edits last for that sample visit.
 
