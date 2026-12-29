@@ -27719,17 +27719,6 @@
         }
       }
     },
-    "Private pages stay in your book and are excluded from future assistant searches.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Private Seiten bleiben in deinem Tagebuch. Sprout findet sie bei späteren Suchen nicht."
-          }
-        }
-      }
-    },
     "Private pictures are for you alone. You can compare them here without Sprout.": {
       "extractionState": "manual",
       "localizations": {
@@ -43642,6 +43631,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Apple Intelligence · Auf diesem Gerät"
+          }
+        }
+      }
+    },
+    "This page is kept on this device, and other players can’t see it. Sprout, the helper under Ask, can read it to answer your questions, also through an online model if you connect one. Turn this on to keep the page from Sprout.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Seite bleibt auf diesem Gerät, andere Spieler sehen sie nicht. Sprout, der Helfer unter „Fragen“, kann sie für Antworten auf deine Fragen lesen, auch über ein Online-Modell, wenn du eines verbindest. Schalte das ein, damit Sprout die Seite nicht liest."
+          }
+        }
+      }
+    },
+    "This page is kept on this device, and other players can’t see it. Sprout, the helper under Ask, won’t read it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Seite bleibt auf diesem Gerät, andere Spieler sehen sie nicht. Sprout, der Helfer unter „Fragen“, liest sie nicht."
           }
         }
       }
