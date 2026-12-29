@@ -868,6 +868,36 @@
       send({id, method: "tools/call", params: {name, arguments: args}});
     }
 
+    // An assistant may leave the planet out when the player has only one. The answer then names the planet it used.
+    function adoptPlanetUsed(data) {
+      const role = data?.planet_used && (data.role ?? data.stock_comparison?.role);
+      if (!role || !toolArguments || toolArguments.uid) return;
+      toolArguments = {...toolArguments, uid: role.uid, server: role.server};
+    }
+
+    // A saved bag or book can only be compared once it's clear whose it is.
+    function asksForPlanet(data) {
+      if (data?.status === "no_saved_planet") {
+        status("Your planet isn’t saved yet. Tell your assistant what you have, or connect your planet, then ask again.");
+        return true;
+      }
+      if (data?.status !== "choose_planet" || !data.planet_choice || !data.planets?.length) return false;
+      status("Which planet do you mean?");
+      const canAsk = Boolean(hostCapabilities.message?.text);
+      const choices = element("div", "", "options");
+      for (const {uid, server} of data.planets) {
+        const choice = element(canAsk ? "button" : "span", uid + " · " + server);
+        if (canAsk) {
+          choice.type = "button";
+          choice.onclick = () => send({id: nextId++, method: "ui/message", params: {role: "user", content: [
+            {type: "text", text: `Use my planet ${uid} on ${server}.`}]}});
+        }
+        choices.append(choice);
+      }
+      byId("status").append(choices);
+      return true;
+    }
+
     function visitReceipt(receipt, plan) {
       if (!receipt?.undo) return receipt?.text ?? receipt;
       const feedback = element("span", receipt.text, "options");
@@ -979,7 +1009,8 @@
         setPending(null);
         planets = [];
         shops = [];
-        render(message.params);
+        adoptPlanetUsed(message.params?.structuredContent);
+        if (!asksForPlanet(message.params?.structuredContent)) render(message.params);
       } else if (ready && pending && message.id === pending.id && !message.method) {
         const {args, minutes, onResult, onMessage, reveal, receipt} = pending;
         setPending(null);

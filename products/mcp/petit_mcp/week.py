@@ -185,6 +185,12 @@ def profile_view(change: dict, since: datetime, before: datetime) -> dict:
     return {key: value for key, value in view.items() if value is not None}
 
 
+NO_BAG_YET = {
+    "status": "no_saved_planet",
+    "action": "No planet records are saved yet. Ask the player what they have and pass it as said_counts, or connect a planet.",
+}
+
+
 def resolve_planet(requested: PlanetRole | None, roles: list[dict]) -> tuple[PlanetRole | None, dict | None]:
     """The planet asked for, or the player's only one. With several, the player chooses; nothing is guessed."""
     if requested:

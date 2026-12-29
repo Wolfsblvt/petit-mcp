@@ -1796,7 +1796,7 @@ async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region |
     if uid is None and said_counts is None:
         if used:
             return {"status": "choose_planet", **used}
-        raise ValueError("Pass the counts the player said as said_counts, or choose a planet with list_planets.")
+        return dict(week.NO_BAG_YET)
     starting.check_only(only_said_counts, said_counts)
     states = book.recipe_planning_evidence(uid, server) if uid else {}
     records = book.ingredient_counts(uid, server) if uid else None
@@ -2792,7 +2792,7 @@ def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
 
 @mcp.tool(name="find_crop_buyers", title="Compare crop bids", annotations=READ_SOURCE, meta={"ui": {"resourceUri": CROP_QUOTE_VIEW}})
 async def crop_buyers_and_weeks(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
-                                limit: Annotated[int, Field(ge=1, le=20)] = 5, language: Language = "eng") -> dict:
+                                limit: Annotated[int, Field(ge=1, le=20)] = 5, language: Language = "eng") -> dict[str, Any]:
     """Compare current Starmigo home and board bids. When the board cannot be compared, use a returned
     home_estimate as a home-only quote through its own deadline. Check the board again before choosing a trip.
     For "sell now or wait?", greenmarket_weeks tells when the published calendar features this crop next,
