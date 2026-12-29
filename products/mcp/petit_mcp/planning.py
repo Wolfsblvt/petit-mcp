@@ -391,10 +391,10 @@ def plan_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str]
     if setups:
         details["saved_goal_setups"] = setups
     if minutes is None:
-        usual = sorted(eligible, key=lambda g: (-g["priority"], g["id"]))
+        usual = sorted(eligible, key=lambda g: -g["priority"])
     else:
-        # Within a priority, shorter tasks leave room for another goal.
-        usual = sorted(eligible, key=lambda g: (-g["priority"], g["minutes"] is None, g["minutes"] or 0, g["id"]))
+        # Within a priority, shorter tasks leave room for another goal. Equal ones keep the order they were added in.
+        usual = sorted(eligible, key=lambda g: (-g["priority"], g["minutes"] is None, g["minutes"] or 0))
     preferred = next((g for g in usual if g["id"] == first_goal_id), None)
     ranked = list(_put_first(usual, preferred)) if preferred else usual
     picked = _fit(ranked, minutes)

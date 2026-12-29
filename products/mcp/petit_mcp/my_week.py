@@ -105,7 +105,7 @@ async def plan(starting: date, days: int, goals: list[dict], open_goals: list[di
     items.sort(key=lambda item: (item.get("on") or item.get("by") or "9999", item["id"]))
     passed, recent = earlier(goals, starting)
     shown = {item["id"] for item in items} | passed
-    own = sorted((goal for goal in open_goals if goal["id"] not in shown), key=lambda goal: (-(goal.get("priority") or 0), goal["id"]))
+    own = sorted((goal for goal in open_goals if goal["id"] not in shown), key=lambda goal: -(goal.get("priority") or 0))
     items += [{"id": goal["id"], "kind": "own_goal", "title": goal["title"], "saved": True, "done": False,
                **({"minutes": goal["minutes"]} if goal.get("minutes") else {})} for goal in own[:GOALS]]
     return {"status": "ok", "starting": starting.isoformat(), "until": last.isoformat(), "items": items,

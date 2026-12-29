@@ -60,7 +60,7 @@ def split(remaining: int, days: int, starting: date) -> list[dict]:
 def own_goals(goals: list[dict], days: int, minutes: int | None) -> tuple[list, list]:
     """A saved wish comes first. One that fits a single evening is no project, but it fits beside one."""
     large, small = [], []
-    for goal in sorted(goals, key=lambda goal: (-(goal.get("priority") or 0), goal["id"])):
+    for goal in sorted(goals, key=lambda goal: -(goal.get("priority") or 0)):
         line = {"goal_id": goal["id"], "title": goal["title"], **({"minutes": goal["minutes"]} if goal.get("minutes") else {})}
         tool = "plan_crafting_session" if goal.get("crafts") else "plan_saved_setup_goal" if goal.get("setup") else None
         if goal.get("minutes") and goal["minutes"] <= (minutes or SMALL_GOAL_MINUTES):
