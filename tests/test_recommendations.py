@@ -8,6 +8,8 @@ import tempfile
 import unittest
 from unittest.mock import AsyncMock, patch
 
+from mcp.shared.memory import create_connected_server_and_client_session
+
 from petit_mcp.connect import save
 from petit_mcp import checkin, server
 from petit_mcp.journal import Journal
@@ -826,6 +828,14 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await server.crop_price_history_and_times(unknown))["status"], "no_matching_crop_in_range")
             self.assertEqual((await server.watch_crop_in_any_language("Zwilling", 15))["crop"], "Zwilling")
         self.assertNotIn("pflanze", str(asked).casefold())
+
+    async def test_a_saved_watch_says_who_can_notify_the_player(self):
+        async with create_connected_server_and_client_session(server.mcp._mcp_server) as client:
+            empty = await client.call_tool("list_crop_watches")
+            saved = await client.call_tool("watch_crop_price", {"crop": "Test Crop", "minimum_unit_bid": 18})
+        for result in (empty, saved):
+            self.assertIn("can't message the player first", result.structuredContent["notifications"])
+            self.assertIn("#crop-price-notifications", result.structuredContent["notifications"])
 
     async def test_watch_matches_current_board_or_home_and_expires(self):
         self.market()

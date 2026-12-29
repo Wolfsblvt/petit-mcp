@@ -3004,6 +3004,14 @@ def get_crop_alert_history(limit: Annotated[int, Field(ge=1, le=100)] = 20) -> d
     return {"alerts": journal().alert_history(limit), "coverage": "Collector-local receipts. Device display is unknown."}
 
 
+# A saved target reads like a promise to call. Say who can keep it.
+WATCH_NOTIFICATIONS = (
+    "This chat can't message the player first. The collector on the companion's computer can: it sends a phone notification "
+    "when a price it reads meets a saved target, once whoever runs the companion has set that up "
+    "(https://github.com/Wolfsblvt/petit-mcp/blob/main/docs/DEVELOPMENT.md#crop-price-notifications). "
+    "If get_crop_alert_history is empty, treat it as not set up yet. Tell the player this option exists.")
+
+
 def list_crop_watches(crop: Annotated[str, Field(min_length=1, max_length=100)] | None = None,
                       minimum_unit_bid: price_history.MinimumBid | None = None) -> dict[str, Any]:
     """Check saved targets, or try one, against the latest home shop and paired buyers."""
@@ -3027,7 +3035,8 @@ async def crop_watches_in_any_language(crop: Annotated[str, Field(min_length=1, 
     crop (prefer the exact grade ID) and minimum_unit_bid together. The preview leaves saved watches unchanged."""
     if crop is not None:
         crop = await crop_prices.market_name(crop, _market_rows())
-    return list_crop_watches(crop, minimum_unit_bid)
+    result = list_crop_watches(crop, minimum_unit_bid)
+    return result if "preview" in result else {**result, "notifications": WATCH_NOTIFICATIONS}
 
 
 def watch_crop_price(crop: Annotated[str, Field(min_length=1, max_length=100)],
@@ -3041,7 +3050,7 @@ def watch_crop_price(crop: Annotated[str, Field(min_length=1, max_length=100)],
 async def watch_crop_in_any_language(crop: Annotated[str, Field(min_length=1, max_length=100)],
                                      minimum_unit_bid: price_history.MinimumBid) -> dict[str, Any]:
     """Remember or update the minimum unit price you want for a crop. Evaluated when you ask for a plan or watches."""
-    return watch_crop_price(await crop_prices.market_name(crop), minimum_unit_bid)
+    return {**watch_crop_price(await crop_prices.market_name(crop), minimum_unit_bid), "notifications": WATCH_NOTIFICATIONS}
 
 
 def forget_crop_watch(crop: str) -> dict[str, Any]:
