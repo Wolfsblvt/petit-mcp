@@ -115,10 +115,10 @@ public enum CatchGuide {
                 resolved.seasonNotice = "Whole year"
             } else if season == nil {
                 // Match the server's UTC clock assumption against the published game wall times.
-                let now = String(Date.now.ISO8601Format().prefix(19))
-                let today = String(now.prefix(10))
+                let now = Date.now
+                let today = ReminderOccasion.dayText(now, timeZone: .gmt)
                 if !sample, let calendar = try? await reader.gameCalendar(starting: today, windows: 8),
-                   let window = calendar.seasons.first(where: { $0.start <= now && now <= $0.end }),
+                   let window = calendar.seasonWindow(at: now),
                    let label = window.season?.lowercased(),
                    let current = CreatureGuide.Season(rawValue: label == "fall" ? "autumn" : label) {
                     resolved.season = current
@@ -376,7 +376,8 @@ public enum CatchGuide {
     }
 
     /// Creatures listed in this season and in no window of the next one, by kind.
-    static func leaving(after season: CreatureGuide.Season, rows: [CatalogueValue], names displayNames: GameNames? = nil) -> [Kind: [String]] {
+    static func leaving(after season: CreatureGuide.Season, rows: [CatalogueValue], names displayNames: GameNames? = nil,
+                        language: GameLanguage = .eng) -> [Kind: [String]] {
         let order = CreatureGuide.Season.allCases
         guard let place = order.firstIndex(of: season) else { return [:] }
         let following = order[(place + 1) % order.count].rawValue
@@ -389,7 +390,8 @@ public enum CatchGuide {
             guard listed.count == rules.count else { continue }
             let seasons = Set(listed.joined())
             if seasons.contains(season.rawValue), !seasons.contains(following) {
-                let label = displayNames?.playerName(row["id"]?.string, fallback: name) ?? name
+                let label = displayNames?.playerName(row["id"]?.string, fallback: name)
+                    ?? row["name"]?[language.rawValue]?.string ?? name
                 names[kind, default: []].append(label)
             }
         }

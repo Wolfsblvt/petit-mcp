@@ -63,6 +63,63 @@ private final class BriefCatalogueFailure: URLProtocol, @unchecked Sendable {
 }
 
 final class OfflineGuideTests: XCTestCase {
+    func testTodayReadsThePublicWindowsAndKeepsTheReturnDateLocal() async throws {
+        let now = try XCTUnwrap(PlanetReading.instant("2026-12-29T12:00:00Z"))
+        let twoWeeksAgo = try XCTUnwrap(PlanetReading.instant("2026-12-15T12:00:00Z"))
+        let yesterday = try XCTUnwrap(PlanetReading.instant("2026-12-28T12:00:00Z"))
+        let reader = CatalogueReader(sampleTables: [
+            "datasets/events": Data(#"""
+            {"sections":[{"rows":[
+                {"id":"closed","name":{"eng":"Lantern Hunt"},"start":"2026-12-20","end":"2026-12-26"},
+                {"id":"too-old","name":{"eng":"Seed Fair"},"start":"2026-12-10","end":"2026-12-13"},
+                {"id":"timed-ended","name":{"eng":"Morning Race"},"start":"2026-12-28","end":"2026-12-29T06:00:00Z"},
+                {"id":"closing","name":{"eng":"Orchard Post","deu":"Obstgartenpost"},"start":"2026-12-20","end":"2026-12-30"},
+                {"id":"starting","name":{"eng":"Winter Parade","deu":"Winterumzug"},"start":"2026-12-29T18:00:00Z","end":"2027-01-01"}
+            ]}]}
+            """#.utf8),
+            "neighbor": Data(#"""
+            [{"id":"fern","slug":"fern","kind":"neighbor","name":{"eng":"Fern","deu":"Farn"},
+              "birthday":{"value":{"month":12,"day":30}}}]
+            """#.utf8),
+            "datasets/calendar": Data(#"""
+            {"seasons":[{"start":"2026-12-28T06:00:00","end":"2027-01-04T05:59:59","season":"winter"}],"market":[]}
+            """#.utf8),
+            "critter": Data(#"""
+            [{"id":"critter.1","category":"fish","name":{"eng":"Silver fish","deu":"Silberfisch"},"spawn":[{"seasons":["winter"]}]},
+             {"id":"critter.2","category":"fish","name":{"eng":"Everyday fish"},"spawn":[{"seasons":["winter"]},{}]}]
+            """#.utf8)
+        ])
+        let brief = await TodayBrief.load(using: reader, language: .deu, at: now)
+        let rows = brief.rows(copy: .tool)
+        XCTAssertEqual(rows.map(\.id), ["closing", "starting", "birthday", "catch"])
+        XCTAssertEqual(rows.first?.title, "Obstgartenpost")
+        XCTAssertEqual(rows.first?.detail, "Ends 2026-12-30.")
+        XCTAssertEqual(rows[1].detail, "Starts 2026-12-29T18:00:00Z.")
+        XCTAssertTrue(rows[2].title.contains("Farn"))
+        XCTAssertTrue(rows[3].title.contains("Silberfisch"))
+        XCTAssertNil(brief.status(copy: .tool))
+
+        let recap = brief.returning(since: twoWeeksAgo, copy: .tool)
+        XCTAssertTrue(recap.first.title.contains("Obstgartenpost"))
+        XCTAssertEqual(recap.ended.map(\.id), ["timed-ended", "closed"])
+        XCTAssertEqual(recap.open.map(\.id), ["closing"])
+        XCTAssertEqual(brief.returning(since: yesterday, copy: .tool).ended.map(\.id), ["timed-ended"])
+        let calendar = try await reader.eventCalendar(starting: "2026-12-29", limit: 1)
+        let focused = try await reader.eventCalendar(starting: "2026-12-29", limit: 1, focusedEventID: "closed")
+        XCTAssertEqual(focused.events.map(\.id), ["closed"])
+        XCTAssertEqual(focused.weekDeadlineCount, calendar.weekDeadlineCount)
+    }
+
+    func testTodayOfflineKeepsAnInGameFirstStepAndExplainsTheMissingConnection() async {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [OfflineCatalogue.self]
+        let reader = CatalogueReader(session: URLSession(configuration: configuration))
+        let brief = await TodayBrief.load(using: reader, language: .eng)
+        XCTAssertEqual(brief.rows(copy: .tool).map(\.id), ["event-center"])
+        XCTAssertTrue(brief.status(copy: .tool)?.contains("You’re offline") == true)
+        XCTAssertFalse(brief.returning(since: .now, copy: .tool).readEvents)
+    }
+
     func testRetryOnceAndRespectTheServerPause() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [BriefCatalogueFailure.self]

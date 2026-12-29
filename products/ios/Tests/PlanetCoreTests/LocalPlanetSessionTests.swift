@@ -504,12 +504,20 @@ final class LocalPlanetSessionTests: XCTestCase {
         await other.close()
     }
 
-    func testFreshVisitSuggestsCheckingBoardsWithoutSpendingTimeOrOverridingGoals() async throws {
+    func testFreshVisitUsesThePublicBriefWithoutSpendingTimeOrOverridingGoals() async throws {
         let journal = PlayGoalJournal()
-        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
-        let empty = try await session.answer("plan_play_session", availableMinutes: 10)
-        XCTAssertTrue(empty.hasPrefix("Look for one activity on two task boards"))
-        XCTAssertTrue(empty.contains("10 min left"))
+        let reader = CatalogueReader(sampleTables: ["datasets/events": Data(#"""
+        {"sections":[{"rows":[{"id":"orchard-fair","name":{"eng":"Orchard Fair"},"start":"2000-01-01"}]}]}
+        """#.utf8)])
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal,
+                                                        gradeReader: reader, displayAdviceCards: true)
+        let empty = try await session.reply("plan_play_session", availableMinutes: 10)
+        XCTAssertTrue(empty.text.hasPrefix("Orchard Fair"), empty.text)
+        XCTAssertTrue(empty.text.contains("10 min left"))
+        XCTAssertTrue(empty.displayText.hasPrefix("Orchard Fair"), empty.displayText)
+        XCTAssertTrue(empty.cards.first?.headline.contains("Orchard Fair") == true)
+        let returning = try await session.reply("get_returning_player_brief", since: "2026-12-15T00:00:00Z")
+        XCTAssertTrue(returning.displayText.contains("Orchard Fair"), returning.displayText)
         let untouched = try await journal.read(.personal)
         XCTAssertNil(untouched.checklist)
         XCTAssertTrue(untouched.goals.isEmpty)
@@ -632,9 +640,10 @@ final class LocalPlanetSessionTests: XCTestCase {
 
     func testTimeAloneStillProducesAnActionAndAnUnestimatedGoalCanBeUsed() async throws {
         let goals = PlayGoalJournal()
-        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: goals)
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: goals,
+                                                        gradeReader: CatalogueReader(sampleTables: [:]))
         let empty = try await session.answer("plan_play_session", availableMinutes: 15)
-        XCTAssertTrue(empty.hasPrefix("Look for one activity on two task boards"), empty)
+        XCTAssertTrue(empty.hasPrefix("Check the Event Center in game"), empty)
         XCTAssertTrue(empty.contains("15 min left"), empty)
         _ = try await session.changeGoal(action: "save", title: "Gather fruit")
         let unknown = try await session.answer("plan_play_session", availableMinutes: 15)

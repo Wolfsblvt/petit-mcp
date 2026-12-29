@@ -14,7 +14,7 @@ extension CatalogueReader {
               since.map({ $0 <= today }) ?? true else { throw Failure.invalidQuery }
 
         async let announcements = recentNews(limit: Self.searchLimit, language: language)
-        async let events = eventWindows(language: language)
+        async let events = eventReading(language: language)
         async let codes = RedeemCodes.load(using: self)
 
         typealias Line = (AdviceLanguage) -> String
@@ -47,36 +47,15 @@ extension CatalogueReader {
         }
 
         do {
-            let rows = try await events
-            var ended: [EventWindow] = []
-            var ending: [EventWindow] = []
-            var running: [EventWindow] = []
-            var open: [EventWindow] = []
-            for (event, _, last) in rows {
-                let start = String(event.start.prefix(10))
-                guard start <= today else { continue }
-                if start == today, let time = PlanetReading.instant(event.start), time > now { continue }
-                guard let end = event.end else {
-                    open.append(event)
-                    continue
-                }
-                let date = String(end.prefix(10))
-                if date < today || (date == today && PlanetReading.instant(end).map { $0 <= now } == true) {
-                    if let since, date >= since { ended.append(event) }
-                } else if let last, last < week {
-                    ending.append(event)
-                } else {
-                    running.append(event)
-                }
-            }
-            ended.sort { ($0.end ?? "") > ($1.end ?? "") }
-            ending.sort { ($0.end ?? "") < ($1.end ?? "") }
-            running.sort { ($0.end ?? "") < ($1.end ?? "") }
-            if first == nil, let event = ending.first ?? running.first ?? open.first {
+            let reading = try await events
+            let visit = GameEventVisit(reading.windows, today: today, week: week, now: now,
+                                       useExactClock: today == ReminderOccasion.dayText(now))
+            let ended = since.map { visit.ended(since: $0) } ?? []
+            if first == nil, let event = visit.ending.first ?? visit.running.first ?? visit.open.first {
                 first = { $0.core("Check %@ in the Event Center for remaining rewards.", event.title(in: language)) }
             }
-            let groups = [("Ending within seven game days", ending), ("Running", running),
-                          ("Check in game", open), ("Ended since your visit", ended)]
+            let groups = [("Ending within seven game days", visit.ending), ("Running", visit.running),
+                          ("Check in game", visit.open), ("Ended since your visit", ended)]
             for (label, group) in groups where !group.isEmpty {
                 sections.append { copy in
                     let lines = group.map { event in
@@ -86,6 +65,7 @@ extension CatalogueReader {
                 }
             }
             if groups.allSatisfy({ $0.1.isEmpty }) { sections.append { $0.core("No matching events listed.") } }
+            if reading.savedAt != nil { sections.append { $0.core("Some game updates are unavailable. Check dates in game.") } }
         } catch {
             try Task.checkCancellation()
             sections.append { $0.core("Events unavailable.") }
