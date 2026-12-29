@@ -193,7 +193,12 @@ final class GameLanguageTests: XCTestCase {
         let american = PlayerLanguage.publishedTime("2027-01-03 05:59:59", locale: english)
         XCTAssertTrue(american.contains("Jan 3, 2027") && american.contains("5:59"), american)
         XCTAssertEqual(PlayerLanguage.publishedTime("2026-12-28", locale: english), "Dec 28, 2026")
-        for untouched in ["2026-12-27 06:00:00+08:00", "To be announced", "2026-02-30", ""] {
+        let nearby = PlayerLanguage.publishedTime("2026-12-27T06:00:00", showsYear: false, locale: german)
+        XCTAssertTrue(nearby.hasPrefix("27. Dez.") && nearby.hasSuffix("06:00") && !nearby.contains("2026"), nearby)
+        let zoned = PlayerLanguage.publishedTime("2026-11-30T23:59:00+08:00", locale: german)
+        XCTAssertTrue(zoned.hasPrefix("30. Nov. 2026") && zoned.hasSuffix("23:59 (UTC+8)"), zoned)
+        XCTAssertTrue(PlayerLanguage.publishedTime("2026-11-30T23:59:00Z", locale: german).hasSuffix("23:59 (UTC)"))
+        for untouched in ["To be announced", "2026-02-30", ""] {
             XCTAssertEqual(PlayerLanguage.publishedTime(untouched, locale: german), untouched)
         }
     }
