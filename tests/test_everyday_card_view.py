@@ -121,6 +121,8 @@ async def browser_specimen(preview: Path | None = None):
                         {"catalogue_id": "critter.1", "name": "Lantern Minnow", "status": "discovered"}]})
                 await expect(card.get_by_role("status").filter(has_text="Recorded Lantern Minnow")).to_be_visible()
                 await expect(card.get_by_role("button", name="Update collection marks")).to_be_visible()
+                await show("find_what_to_catch", {**catches, "gone_next_season": {"after": "winter"}}, catch_args)
+                await expect(heading).to_have_text("Gone when winter ends")
                 await show("find_what_to_catch", {"status": "ok", "creatures": []}, calls=False)
                 await expect(heading).to_have_text("No catches on this page")
                 await expect(card.get_by_text("Choose a planet in chat")).to_be_visible()
@@ -200,6 +202,12 @@ async def browser_specimen(preview: Path | None = None):
                     {**shop, "status": "nothing_within_budget", "entries": [], "conditional_offers": [],
                      "budget": {**purse, "amount": 200}, "next_offset": None})
                 await expect(heading).to_have_text("Nothing listed within this budget")
+                await show("browse_shops", {"status": "ok", "entries": [
+                    {"shop": "Sample Square", "name": f"Sock {n}", "price": 100, "currency": "Dough"} for n in range(1, 9)]})
+                await expect(card.get_by_text("Sock 5", exact=True)).to_be_visible()
+                await expect(card.get_by_text("Sock 6", exact=True)).not_to_be_visible()
+                await card.get_by_text("3 more offers", exact=True).press("Enter")
+                await expect(card.get_by_text("Sock 8", exact=True)).to_be_visible()
                 await show("browse_shops", shop)
                 await expect(card.get_by_text("Recorded shelf refresh")).to_be_visible()
                 await page.clock.fast_forward(62_000)

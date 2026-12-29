@@ -1914,6 +1914,7 @@ async def find_what_to_catch(kind: catching.KindWord | None = None, season: catc
                              planet: PlanetRole | None = None, skip_ones_i_have: StrictBool = False, best_paid_first: StrictBool = False,
                              language: Language = "eng", limit: Annotated[int, Field(ge=1, le=50)] = catching.PAGE,
                              offset: Annotated[int, Field(ge=0)] = 0, same_spot: StrictBool = False,
+                             gone_next_season: StrictBool = False,
                              galaxy: galaxies.Galaxy | None = None,
                              game_server: before_reset.GameServer | None = None) -> dict[str, Any]:
     book = journal()
@@ -1933,7 +1934,8 @@ async def find_what_to_catch(kind: catching.KindWord | None = None, season: catc
                                       offset=offset, skip_have=skip_ones_i_have, best_paid_first=best_paid_first,
                                       collection=collection, donations=donations, same_spot=same_spot,
                                       home=_home(book, selected, galaxy) if not region else galaxies.Home(),
-                                      current_hour=clock["server_clock"]["planet_hour"] if clock else None)
+                                      current_hour=clock["server_clock"]["planet_hour"] if clock else None,
+                                      gone_next_season=gone_next_season)
     return {**result, **clock, **({"role": planet.model_dump()} if planet else {})}
 
 
