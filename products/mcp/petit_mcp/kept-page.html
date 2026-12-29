@@ -36,7 +36,7 @@
       <article id="kept-page" class="kept-page" hidden>
         <header>
           <p id="kept-book" class="source"></p>
-          <h1 id="kept-title"></h1>
+          <h1 id="kept-title" tabindex="-1"></h1>
           <p id="kept-date" class="source"></p>
         </header>
         <div class="kept-body">
@@ -68,6 +68,16 @@
       const [server, uid, extra] = receipt.scope.split("/");
       if (!server || !uid || extra !== undefined) return null;
       return {entry_id: receipt.entry_id, planet: {server, uid}};
+    }
+
+    const gameServers = {os_usa: "America", os_euro: "Europe", os_asia: "Asia", os_cht: "TW, HK, MO"};
+
+    function showBook(receipt) {
+      const server = gameServers[receipt.scope.split("/")[0]];
+      const line = byId("kept-book");
+      line.textContent = (receipt.scope === "personal" ? "Personal journal" : ["Planet journal", server].filter(Boolean).join(" · "))
+        + " · " + (receipt.storage === "hosted_workspace" ? "Workspace server" : "Connected companion");
+      line.title = receipt.scope;
     }
 
     function showKeptVoices(page) {
@@ -107,12 +117,8 @@
         byId(id).onclick = null;
       }
       toolArguments = null;
-      const recovery = receipt.storage === "hosted_workspace"
-        ? "The page stays on your workspace server. Recover it through the separate owner journal access, if enabled."
-        : "Read the page or copy its original from the local journal on the connected companion.";
-      byId("kept-message").textContent = "Future assistant recall is off. " + recovery
-        + (alreadyDisplayed ? " This card shows the copy already received by this chat." : "")
-        + " Earlier chat messages and pictures already shared here may remain. Page ID: " + receipt.entry_id;
+      byId("kept-message").textContent = receipt.message
+        + (alreadyDisplayed ? " This card shows the copy already received by this chat." : "");
       const selected = byId("kept-private");
       selected.textContent = "Just for me: on";
       selected.setAttribute("aria-pressed", "true");
@@ -172,25 +178,26 @@
       privateChoice.textContent = "Keep just for me";
       privateChoice.setAttribute("aria-pressed", "false");
       clearKeptPicture();
+      if (!result?.isError && receipt?.status === "owner_recovery_unavailable") {
+        status(receipt.message);
+        return;
+      }
       if (!result?.isError && receipt?.status === "private" && receipt.recall === false
           && typeof receipt.scope === "string" && typeof receipt.entry_id === "string") {
-        byId("kept-book").textContent = (receipt.scope === "personal" ? "Personal journal" : "Planet journal · " + receipt.scope)
-          + " · " + (receipt.storage === "hosted_workspace" ? "Workspace server" : "Connected companion");
+        showBook(receipt);
         showPrivate(receipt);
         return;
       }
       if (!result?.isError && receipt?.status === "taken_back" && typeof receipt.scope === "string"
           && typeof receipt.entry_id === "string") {
-        const place = receipt.scope === "personal" ? "Personal journal" : "Planet journal · " + receipt.scope;
-        const storage = receipt.storage === "hosted_workspace" ? "Workspace server" : "Connected companion";
-        byId("kept-book").textContent = place + " · " + storage;
+        showBook(receipt);
         showTakenBack(receipt);
         return;
       }
-      if (result?.isError || !["saved", "already_saved"].includes(receipt?.status)
+      if (result?.isError || !["saved", "already_saved", "opened"].includes(receipt?.status)
           || typeof receipt.scope !== "string" || typeof receipt.entry_id !== "string"
           || !Number.isFinite(Date.parse(receipt.recorded_at))) {
-        status("The journal save was not confirmed. Check your journal before trying again.");
+        status("This journal page could not be opened or confirmed. Check your journal.");
         return;
       }
       const article = byId("kept-page");
@@ -198,28 +205,34 @@
       const open = byId("kept-open");
       const undo = byId("kept-undo");
       const args = keptTarget(receipt);
-      const place = receipt.scope === "personal" ? "Personal journal" : "Planet journal · " + receipt.scope;
-      const storage = receipt.storage === "hosted_workspace" ? "Workspace server" : "Connected companion";
-      const saved = receipt.status === "saved" ? "Kept in your journal." : "This page was already kept.";
+      const recalled = receipt.status === "opened";
+      const beginning = " This is the beginning of a long page. Read the rest in your journal.";
+      const saved = recalled ? "From your journal."
+        : receipt.status === "saved" ? "Kept in your journal." : "This page was already kept.";
       article.classList.remove("taken-back");
       byId("kept-again").hidden = true;
       byId("kept-again").onclick = null;
-      byId("kept-book").textContent = place + " · " + storage;
-      const idea = receipt.page_kind === "idea_done" ? "Idea · Done" : receipt.page_kind === "idea" ? "Idea" : "";
-      byId("kept-title").textContent = [idea, receipt.title?.trim()].filter(Boolean).join(" · ") || "A page for your journal";
-      byId("kept-date").textContent = (!idea && receipt.happened_at ? "Event " + seenAt(receipt.happened_at) + " · " : "")
-        + "Saved " + seenAt(receipt.recorded_at);
+      showBook(receipt);
       showKeptVoices({});
-      feedback.textContent = saved + " This is the original save receipt.";
+      feedback.textContent = saved + (recalled ? "" : " This is the original save receipt.");
       open.hidden = !hostCapabilities.serverTools || !args;
       undo.hidden = true;
       byId("status").hidden = true;
       byId("card").hidden = false;
       article.hidden = false;
 
+      function showHeading(page) {
+        const idea = page.page_kind === "idea_done" ? "Idea · Done" : page.page_kind === "idea" ? "Idea" : "";
+        byId("kept-title").textContent = [idea, page.title?.trim()].filter(Boolean).join(" · ") || "A page for your journal";
+        byId("kept-date").textContent = (!idea && page.happened_at ? "Event " + seenAt(page.happened_at) + " · " : "")
+          + "Saved " + seenAt(page.recorded_at);
+      }
+
+      if (!recalled || open.hidden) showHeading(receipt);
       if (open.hidden) {
         showKeptVoices(receipt);
-        feedback.textContent += " This client cannot check the current page or retrieve its original.";
+        feedback.textContent += (receipt.text_preview ? beginning : "") + (receipt.image_format || receipt.image_saved
+          ? " This chat can’t show the picture. You can see it in your journal." : "");
         return;
       }
 
@@ -245,10 +258,11 @@
           if (!original || original.mimeType !== expected || typeof original.data !== "string"
               || !/^[A-Za-z0-9+/]+={0,2}$/.test(original.data)) {
             note.textContent = "The original picture could not be opened. Try opening the page again.";
+            open.hidden = false;
             return;
           }
           image.onload = () => { image.hidden = false; note.textContent = label + " · saved with this page"; };
-          image.onerror = () => { image.hidden = true; note.textContent = "This client could not display the original. Try opening the page again."; };
+          image.onerror = () => { image.hidden = true; open.hidden = false; note.textContent = "This client could not display the original. Try opening the page again."; };
           image.src = "data:" + expected + ";base64," + original.data;
         });
       }
@@ -256,21 +270,32 @@
       open.onclick = () => {
         clearKeptPicture();
         showKeptVoices({});
+        if (recalled) {
+          byId("kept-title").textContent = "A page from your journal";
+          byId("kept-date").textContent = "";
+        }
         privateChoice.hidden = undo.hidden = true;
         byId("kept-privacy-note").hidden = true;
         feedback.textContent = "Opening your saved page…";
-        callCardTool("search_journal_pages", {...args, limit: 1}, data => {
-          const page = data?.scope === receipt.scope && data.pages?.find(row => row.entry_id === receipt.entry_id);
-          if (!page || page.recorded_at !== receipt.recorded_at || page.recall !== true) {
+        const name = recalled ? "show_journal_page" : "search_journal_pages";
+        const request = recalled ? {...args, expected_saved_at: receipt.recorded_at} : {...args, limit: 1};
+        callCardTool(name, request, data => {
+          const page = recalled ? data : data?.pages?.[0];
+          if (data?.scope !== receipt.scope || page?.entry_id !== receipt.entry_id
+              || page.recorded_at !== receipt.recorded_at || page.recall !== true) {
             feedback.textContent = "This earlier save could not be opened. It may be private, removed or unavailable. Check your journal.";
             return;
           }
+          showHeading(page);
           showKeptVoices(page);
+          // The page is open now. The button returns if its picture needs another try.
+          if (document.activeElement === open) byId("kept-title").focus();
+          open.hidden = true;
           undo.hidden = !!page.corrected_at || receipt.status !== "saved" || typeof receipt.undo_id !== "string";
-          privateChoice.hidden = !["single_player_journal", "hosted_workspace"].includes(receipt.storage);
+          privateChoice.hidden = page.write_allowed === false
+            || !["single_player_journal", "hosted_workspace"].includes(receipt.storage);
           byId("kept-privacy-note").hidden = privateChoice.hidden;
-          feedback.textContent = saved + (page.pictures?.length > 1 ? ` With your ${page.pictures.length} original pictures.`
-            : page.image_format ? " With your original picture." : " Text only.");
+          feedback.textContent = saved + (page.text_preview ? beginning : "");
           readOriginal(page);
         });
       };
@@ -279,7 +304,7 @@
         callCardTool("keep_journal_page_private", {...args, expected_saved_at: receipt.recorded_at,
           expected_storage: receipt.storage}, data => {
           if (data?.status === "owner_recovery_unavailable") {
-            feedback.textContent = "The workspace has not enabled separate owner recovery. Nothing changed. Keep personal-only pages on your device for now.";
+            feedback.textContent = data.message;
             return;
           }
           if (data?.status !== "private" || data.recall !== false || data.entry_id !== receipt.entry_id
@@ -288,7 +313,7 @@
             return;
           }
           byId("kept-next").hidden = true;
-          showPrivate(receipt, true);
+          showPrivate(data, true);
         });
       };
       undo.onclick = () => {

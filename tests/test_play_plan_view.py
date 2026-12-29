@@ -6340,9 +6340,9 @@ async def kept_page_browser_specimen(preview: Path | None = None):
                     failures = []
                     page.on("pageerror", lambda error: failures.append(str(error)))
                     await page.set_content("""<style>body{margin:0}iframe{width:100%;height:100vh;border:0}</style>
-                        <script>window.requests=[]; onmessage=e=>{const m=e.data;
+                        <script>window.requests=[]; window.capabilities={serverTools:{},message:{text:{}}}; onmessage=e=>{const m=e.data;
                           if(m.method==='ui/initialize')e.source.postMessage({jsonrpc:'2.0',id:m.id,
-                            result:{hostCapabilities:{serverTools:{},message:{text:{}}}}},'*');
+                            result:{hostCapabilities:window.capabilities}},'*');
                           else if(m.method==='ui/notifications/initialized')window.ready=true;
                           else if(m.method==='tools/call')requests.push(m)};</script><iframe sandbox="allow-scripts allow-same-origin"></iframe>""")
                     iframe = page.locator("iframe")
@@ -6353,7 +6353,7 @@ async def kept_page_browser_specimen(preview: Path | None = None):
                     async def deliver(**message):
                         await iframe.evaluate("(f,m)=>f.contentWindow.postMessage(m,'*')", {"jsonrpc": "2.0", **message})
 
-                    async def answer(name, arguments, *, denied=False):
+                    async def answer(name, arguments, *, denied=False, unavailable=False, changes=None):
                         await page.wait_for_function("requests.length === 1")
                         request = await page.evaluate("requests.shift()")
                         assert request["params"] == {"name": name, "arguments": arguments}, request
@@ -6361,8 +6361,11 @@ async def kept_page_browser_specimen(preview: Path | None = None):
                             await deliver(id=request["id"], error={"code": -32000, "message": "Fixture denied"})
                         else:
                             result = await client.call_tool(name, arguments)
-                            assert not result.isError, result
-                            await deliver(id=request["id"], result=result.model_dump(mode="json", by_alias=True, exclude_none=True))
+                            assert bool(result.isError) == unavailable, result
+                            reply = result.model_dump(mode="json", by_alias=True, exclude_none=True)
+                            if changes:
+                                reply["structuredContent"].update(changes)
+                            await deliver(id=request["id"], result=reply)
 
                     async def open_saved(saved, *, denied=False):
                         target = {**key, "entry_id": saved["entry_id"]}
@@ -6379,6 +6382,7 @@ async def kept_page_browser_specimen(preview: Path | None = None):
                     await frame.get_by_role("button", name="Open saved page").click()
                     await open_saved(receipt)
                     await frame.locator("#kept-original").wait_for(state="visible")
+                    assert await frame.get_by_role("button", name="Open saved page").is_hidden()
                     assert await frame.locator("#kept-original").get_attribute("src") == "data:image/png;base64," + PNG
                     # Every ordered original can be opened in the card, and the last one returns to the first.
                     await frame.get_by_text("Original picture 1 of 2 · saved with this page", exact=True).wait_for()
@@ -6388,6 +6392,28 @@ async def kept_page_browser_specimen(preview: Path | None = None):
                                                               **({"picture_number": number} if number > 1 else {})})
                         await frame.get_by_text(f"Original picture {number} of 2", exact=False).wait_for()
                         assert await frame.locator("#kept-original").get_attribute("src") == "data:image/png;base64," + original
+                    assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
+                    view = {**key, "expected_saved_at": receipt["recorded_at"]}
+                    opened = await client.call_tool("show_journal_page", view)
+                    recalled = opened.model_dump(mode="json", by_alias=True)
+                    # A connection that may only read has no use for the private choice.
+                    await deliver(method="ui/notifications/tool-result", params=recalled)
+                    await answer("show_journal_page", view, changes={"write_allowed": False})
+                    await answer("open_journal_picture", {**key, "expected_saved_at": receipt["recorded_at"]})
+                    await frame.get_by_text("From your journal.", exact=True).wait_for()
+                    assert await frame.get_by_role("button", name="Keep just for me").is_hidden()
+                    assert key["planet"]["uid"] not in await frame.locator("body").inner_text()
+                    await deliver(method="ui/notifications/tool-result", params=recalled)
+                    await answer("show_journal_page", view)
+                    await answer("open_journal_picture", {**key, "expected_saved_at": receipt["recorded_at"]})
+                    await frame.get_by_text("From your journal.", exact=True).wait_for()
+                    assert await frame.get_by_role("button", name="Undo save").is_hidden()
+                    assert await frame.get_by_role("heading", name=words["title"]).is_visible()
+                    assert await frame.get_by_text(words["player_text"], exact=True).is_visible()
+                    await frame.get_by_role("button", name="Next picture").click()
+                    await answer("open_journal_picture", {**key, "expected_saved_at": receipt["recorded_at"], "picture_number": 2})
+                    await frame.get_by_text("Original picture 2 of 2", exact=False).wait_for()
+                    assert await frame.locator("#kept-original").get_attribute("src") == "data:image/png;base64," + GREEN_PNG
                     assert await frame.locator("body").evaluate("el=>el.scrollWidth <= window.innerWidth")
                     if preview is not None:
                         await frame.locator("main").screenshot(path=preview)
@@ -6406,6 +6432,13 @@ async def kept_page_browser_specimen(preview: Path | None = None):
                     assert await frame.get_by_role("button", name="Undo save").is_hidden()
                     assert await frame.get_by_role("button", name="Next picture").is_hidden()
                     assert await frame.get_by_text(words["player_text"], exact=True).is_visible()
+                    # A recalled card reopened after hiding does not revive its previous response.
+                    await deliver(method="ui/notifications/tool-result", params=opened.model_dump(mode="json", by_alias=True))
+                    await answer("show_journal_page", view, unavailable=True)
+                    await frame.get_by_text("This earlier save could not be opened.", exact=False).wait_for()
+                    assert await frame.get_by_text(words["title"], exact=True).count() == 0
+                    assert await frame.get_by_text(words["player_text"], exact=True).count() == 0
+                    assert await frame.locator("#kept-original").is_hidden()
                     # The prior receipt can arrive again, but the current search cannot rehydrate it.
                     await deliver(method="ui/notifications/tool-result", params=save.model_dump(mode="json", by_alias=True))
                     await answer("search_journal_pages", {**key, "limit": 1})
@@ -6426,6 +6459,15 @@ async def kept_page_browser_specimen(preview: Path | None = None):
                     await frame.get_by_text("Save taken back.", exact=True).wait_for()
                     assert await frame.get_by_role("button", name="Keep it after all").is_visible()
                     assert await frame.get_by_text("A second day", exact=True).count() == 0
+                    # A chat that only draws the card still says that a long page goes on.
+                    await page.evaluate("window.ready=false; window.capabilities={}")
+                    await iframe.evaluate("(f,html)=>f.srcdoc=html", source.text)
+                    await page.wait_for_function("window.ready")
+                    recalled["structuredContent"]["text_preview"] = True
+                    await deliver(method="ui/notifications/tool-result", params=recalled)
+                    await frame.get_by_text("This is the beginning of a long page.", exact=False).wait_for()
+                    await frame.get_by_text("This chat can’t show the picture.", exact=False).wait_for()
+                    assert await frame.get_by_text(words["player_text"], exact=True).is_visible()
                     assert not failures, failures
                 finally:
                     await context.close()

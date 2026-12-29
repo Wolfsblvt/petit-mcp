@@ -2250,7 +2250,8 @@ def application(settings: CommunitySettings, keys=None):
                           section=section, offset=offset, limit=limit)
 
     register_cards(app, check_in_tool="get_web_check_in_calendar")
-    books = community_pages.register(app, journal, player_subject)
+    books = community_pages.register(app, journal, player_subject,
+                                     lambda: workspace_identity(journal.settings.issuer)["write_allowed"])
     books.public_base = f"{public.scheme}://{public.netloc}/books/"
 
     @app.resource("petit://guide", name="Player workspace guide", mime_type="text/plain")
