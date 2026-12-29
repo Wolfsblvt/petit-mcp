@@ -1,9 +1,9 @@
     <section id="card" hidden>
       <div class="visit-opening">
         <p class="label" id="visit-first-label" hidden>First move</p>
-        <div class="visit-reading-dates" id="visit-reading-dates" role="group" aria-label="Readings used in this plan" hidden></div>
         <div id="first"></div>
         <div id="time" hidden></div>
+        <div class="visit-reading-dates" id="visit-reading-dates" role="group" aria-label="Readings used in this plan" hidden></div>
         <p id="visit-change" class="visit-change" role="status" aria-atomic="true"></p>
       </div>
       <div id="first-choice"></div>
@@ -553,7 +553,7 @@
           birthdayWeek.append(element("p", "Unconfirmed birthdays · " + data.unresolved.map(row => row.name).join(", "), "source"));
         }
         if (data.unnamed_roster_rows) birthdayWeek.append(element("p", "Unnamed residents · " + data.unnamed_roster_rows, "source"));
-        birthdayWeek.append(element("p", "Roster observed " + seenAt(data.roster_observed_at) + ". Check gift availability in game.", "source"));
+        birthdayWeek.append(element("p", "Neighbor list read " + seenAt(data.roster_observed_at) + ". Check gift availability in game.", "source"));
       });
     }
 
@@ -1111,17 +1111,17 @@
         }
         fields.push(minimum);
         if (writeAllowed) {
-          const location = role.uid + " · " + role.server;
           fields.push(quantityEditor({
             title: "Current bag count", picker: "Stack to correct", choices, action: "Save count and replan",
-            hint: "Check planet " + location + " now. Save the total you see, including any you’re keeping. Enter 0 for an empty stack.",
+            hint: "Check this planet’s bag now. Save the total you see, including any you’re keeping. Enter 0 for an empty stack.",
             apply(id, amount) {
               callCardTool("record_bag_counts", {...planet, counts: {[id]: amount}}, result => {
-                let receipt = "Couldn’t confirm the count for " + id + ". Check your journal before saving again.";
+                const name = stacks.get(id)?.name || id;
+                let receipt = "Couldn’t confirm the count for " + name + ". Check your journal before saving again.";
                 if (result?.recorded?.length === 1 && result.recorded[0] === id) {
-                  receipt = "Saved " + amount + " × " + id + " on planet " + location + ".";
+                  receipt = "Saved " + amount + " × " + name + " in this planet’s bag.";
                 } else if (result?.newer_counts_preserved?.includes(id) || result?.same_time_counts_preserved?.includes(id)) {
-                  receipt = "Kept the existing count for " + id + ". Check its date before selling.";
+                  receipt = "Kept the existing count for " + name + ". Check its date before selling.";
                 }
                 choose("your updated bag", planet, null, receipt);
               });
@@ -2318,7 +2318,11 @@
       block.append(element("h2", row.action));
       const estimate = !plan.target_dough && !plan.seed_plan && !row.watch_summary ? harvestEstimate(row, sale) : null;
       if (estimate) block.append(estimate);
-      else if (row.reason) block.append(element("p", row.watch_summary ?? row.reason));
+      else if (row.reason) {
+        const reason = row.goal_id ? row.reason.replace(/Player priority (\d+)\/5\./, "You set this goal’s importance to $1 out of 5.")
+          : row.reason;
+        block.append(element("p", row.watch_summary ?? reason));
+      }
       if (row.follow_up?.tool === "plan_neighbor_gift_round" && !plan.neighbor_round?.gifted_since &&
           hostCapabilities.serverTools && toolArguments !== null) {
         const role = collectionPlanet(plan);

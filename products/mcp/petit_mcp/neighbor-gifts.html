@@ -265,8 +265,27 @@
           row.append(element("p", dish.cookware_action, "source"));
           if (dish.cookware_evidence?.observed_at) row.append(giftEvidence("Cookware report", seenAt(dish.cookware_evidence.observed_at)));
         }
-        for (const slot of dish.slots ?? []) row.append(giftEvidence(slot.ingredient || "Ingredient", `${slot.needed ?? "?"} needed · ${slot.unfilled ?? "?"} unfilled`));
-        for (const count of dish.counts_used ?? []) row.append(giftEvidence(count.name || count.item_id, `${count.quantity} counted · ${seenAt(count.observed_at)}`));
+        const ingredients = new Map();
+        for (const slot of dish.slots ?? []) {
+          const name = slot.ingredient || "Ingredient";
+          const total = ingredients.get(name) ?? {needed: 0, unfilled: 0};
+          ingredients.set(name, {
+            needed: total.needed == null || slot.needed == null ? null : total.needed + slot.needed,
+            unfilled: total.unfilled == null || slot.unfilled == null ? null : total.unfilled + slot.unfilled,
+          });
+        }
+        for (const count of dish.counts_used ?? []) {
+          const name = count.name || "Ingredient";
+          const total = ingredients.get(name);
+          const dated = `${count.quantity} counted · ${seenAt(count.observed_at)}`;
+          if (total) total.dated = [...(total.dated ?? []), dated];
+          else row.append(giftEvidence(name, dated));
+        }
+        for (const [name, {needed, unfilled, dated}] of ingredients) {
+          const amount = needed == null ? "Quantity unknown" : `${needed} needed`;
+          const gap = unfilled == null ? "Coverage unknown" : unfilled ? `${unfilled} still to check or find` : "Covered";
+          row.append(giftEvidence(name, [amount, gap, ...(dated ?? [])].join(" · ")));
+        }
         for (const check of dish.recount_before_cooking ?? []) row.append(element("p", check.action, "source"));
         for (const check of dish.check_grades_for ?? []) row.append(giftEvidence(check.ingredient, `Check grade ${check.grade}`));
         for (const effect of dish.meal_effects ?? []) row.append(giftEvidence(effect.when === "gifted" ? "When gifted" : "When eaten",
@@ -292,19 +311,32 @@
     function drawJournalGifts(report, args) {
       byId("gift-neighbor").textContent = "Gifts for " + (report.neighbor?.name || args.slug);
       byId("gift-birthday").textContent = report.birthday?.month && report.birthday?.day ? `Birthday ${report.birthday.day}/${report.birthday.month}` : "";
-      byId("gift-answer").textContent = "From your recorded bag and recipes";
+      const counted = report.recorded_choices ?? [];
+      const unknown = report.check_bag_for ?? [];
+      const zero = report.recorded_zero ?? [];
+      const reserved = report.reserved_choices ?? [];
+      const available = counted.filter(gift => !gift.recount);
+      byId("gift-answer").textContent = available.length
+        ? `${available[0].name || "A listed favorite"} was in your bag at its last count`
+        : counted.length ? "Recount your recorded gifts before choosing"
+        : reserved.length ? "Your recorded favorites are set aside"
+        : zero.length && !unknown.length ? "No listed favorites were in your bag at their last counts"
+        : zero.length ? "None of the counted favorites were in your bag"
+        : "No listed favorites in your recorded bag";
       const future = report.future_counts ?? [];
       const stock = future.length
         ? "Check the dates on counts recorded after this plan: " + future.map(row => row.item_id).join(", ") + "."
         : "Check current quantities and cookware before gifting.";
-      byId("gift-date").textContent = [stock, ...reserveWarnings(report.reserve_checks),
+      const summary = unknown.length ? `Bag counts unknown for ${unknown.length} listed ${unknown.length === 1 ? "favorite" : "favorites"}.` : "";
+      byId("gift-date").textContent = [summary, stock, ...reserveWarnings(report.reserve_checks),
         recipeDateWarning(report.cooking?.future_recipe_marks)].filter(Boolean).join(" ");
       const list = byId("gift-list");
       list.replaceChildren();
-      for (const gift of [...(report.recorded_choices ?? []), ...(report.check_bag_for ?? []), ...(report.recorded_zero ?? [])]) {
+      for (const gift of [...available, ...counted.filter(gift => gift.recount), ...zero, ...reserved, ...unknown]) {
         const row = element("li", "");
-        row.append(element("h2", gift.name || gift.id), giftEvidence(giftReactions[gift.reaction], gift.quantity == null
-          ? "Check bag · count unknown" : `${gift.quantity} counted · ${seenAt(gift.counted_at)}`));
+        const amount = gift.quantity == null ? "Count unknown"
+          : [`${gift.quantity} counted`, seenAt(gift.counted_at), reserved.includes(gift) && "Set aside"].filter(Boolean).join(" · ");
+        row.append(element("h2", gift.name || "Unnamed gift"), giftEvidence(giftReactions[gift.reaction], amount));
         if (gift.recount) row.append(element("p", gift.recount, "source"));
         list.append(row);
       }

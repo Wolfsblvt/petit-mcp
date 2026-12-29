@@ -175,11 +175,16 @@ async def browser_specimen(preview: Path | None = None):
                     "cook_instead": [{"recipe_id": "recipe.1", "name": "Pear Tart", "raw_dough": 32,
                                       "cooking_sale": {"dish_dough": [34, 40]}}]}
                 await show("plan_earn_dough", dough, {"minutes": 15})
+                await expect(heading).to_have_text("About 51 Dough from the spare stacks shown")
+                await expect(card.get_by_text("17 Dough each · Bid ends Dec 28, 2026, 7:01 PM")).to_be_visible()
+                await expect(card.get_by_text("About 34–40 Dough per dish")).not_to_be_visible()
+                await card.get_by_text("Cook", exact=True).press("Enter")
                 await expect(card.get_by_text("About 34–40 Dough per dish")).to_be_visible()
                 await expect(card.get_by_text("17 Dough each · Bid ends Dec 28, 2026, 7:01 PM")).to_be_visible()
                 await picture("dough-comparison-dark-740")
                 await page.clock.set_fixed_time("2026-12-28T19:02:00Z")
                 await iframe.evaluate("f => f.contentDocument.dispatchEvent(new Event('visibilitychange'))")
+                await expect(heading).to_have_text("The sale bids expired")
                 await expect(card.get_by_text("Bid expired · Was 17 Dough each")).to_be_visible()
                 await show("plan_earn_dough", {"incomplete": "Some tables failed.", "unavailable": ["critter"], "gather": dough["gather"]})
                 await expect(card.get_by_text("Some tables failed. Unavailable: critter.")).to_be_visible()
@@ -227,7 +232,35 @@ async def browser_specimen(preview: Path | None = None):
                     "vignette": {"name": "Sample Nook", "specific_items": []}}, {"name": "Sample Nook"})
                 await expect(heading).to_have_text("Check the published setup in game.")
 
-                # Without a saved planet, or with several, the card says what is missing instead of reporting a fault.
+                menu = {"compare_bag": True, "chef_level": None, "cookware": None, "language": "eng",
+                        "ingredient_id": None, "limit": 1, "offset": 0}
+                said = {"said_counts": [{"name": "Pear", "quantity": 2}], "only_said_counts": True}
+                menu_answer = {"status": "ok", "menu": menu, "matching_or_unconfirmed": 2, "next_offset": 1,
+                               "said_counts": {"counts": {"forage.1": 2}, "saved": False}, "dishes": [
+                                   {"name": "Pear Tart", "stock_status": "check_unrecorded_counts",
+                                    "slots": [{"ingredient": "Pear", "needed": 2}, {"ingredient": "Milk", "needed": 1}],
+                                    "listed_min_sell_price": 99}]}
+                await show("find_dishes_from_my_bag", menu_answer, said)
+                await expect(heading).to_have_text("What can I cook?")
+                await expect(card.get_by_text("2 × Pear & 1 × Milk", exact=True)).to_be_visible()
+                await expect(card.get_by_text("Some ingredient counts are unknown")).to_be_visible()
+                await expect(card.get_by_text("Catalogue base from 99 Dough")).not_to_be_visible()
+                await card.locator(".dish-list summary").press("Enter")
+                await expect(card.get_by_text("Catalogue base from 99 Dough")).to_be_visible()
+                await card.get_by_role("button", name="Next dishes").press("Enter")
+                await request("find_dishes_from_my_bag", {**said, **{k: v for k, v in menu.items() if k != "compare_bag"}, "offset": 1},
+                              {**menu_answer, "menu": {**menu, "offset": 1}, "next_offset": None})
+                await expect(heading).to_be_focused()
+                await picture("dishes-chat-counts-light-320")
+                # The same ingredient in two slots is one amount for the pot.
+                soup = {"name": "Mushroom Soup", "recipe_id": "recipe.2", "stock_status": "covered_by_recorded_counts",
+                        "slots": [{"ingredient": "Any mushroom", "needed": 1, "unfilled": 0, "use": {"forage.1": 1}}] * 2
+                                 + [{"ingredient": "Herb", "needed": 1, "unfilled": 1, "use": {}}],
+                        "counts_used": [{"item_id": "forage.1", "name": "Shiitake Mushroom", "quantity": 2}]}
+                await show("find_dishes_from_my_bag", {**menu_answer, "dishes": [soup]}, said)
+                await expect(card.get_by_text("2 × Shiitake Mushroom & 1 × Herb", exact=True)).to_be_visible()
+
+                # Without any counts, or with several planets to choose from, the card explains the next step.
                 for tool in ("find_dishes_from_my_bag", "plan_dish_discoveries", "plan_recipe_from_journal", "plan_vignette",
                              "plan_setup_requirements", "plan_neighbor_gift_from_journal"):
                     await show(tool, {"status": "no_saved_planet", "action": "Connect a planet."}, {"slug": "pear-tart", "name": "Sample Nook"})

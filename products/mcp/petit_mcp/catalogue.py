@@ -551,7 +551,16 @@ def item_summary(item: dict, language: str) -> dict:
             "name": localized(item.get("name"), language)}
 
 
-async def cooking_uses(item_id: str, language: str) -> dict:
+def recipe_ingredient_line(recipe: dict, language: str) -> str | None:
+    """Keep the short ingredient description published on a recipe's index entry."""
+    fields = recipe.get("extra")
+    if not isinstance(fields, list):
+        return None
+    return next((localized(field.get("value"), language) for field in fields if isinstance(field, dict)
+                 and localized(field.get("label"), "eng") == "Ingredients"), None)
+
+
+async def cooking_uses(item_id: str, language: str, *, include_recipe_ingredients: bool = False) -> dict:
     """Combine explicit cooking links with exact ingredient labels. A label alone cannot confirm a grade."""
     if not re.fullmatch(r"(?:crop|forage|critter)\.[0-9]{1,24}", item_id):
         raise ValueError("Choose a public ingredient ID such as forage.30215.")
@@ -584,16 +593,15 @@ async def cooking_uses(item_id: str, language: str) -> dict:
         if not isinstance(recipe, dict) or not re.fullmatch(r"recipe\.[0-9]+", str(recipe.get("id"))):
             continue
         key = recipe["id"]
+        ingredients = recipe_ingredient_line(recipe, "eng")
+        description = item_summary(recipe, language)
+        if include_recipe_ingredients and (line := recipe_ingredient_line(recipe, language) or ingredients):
+            description["listed_ingredients"] = line
         if key in linked:
-            linked[key] = {**item_summary(recipe, language), "match": "recipe_link"}
+            linked[key] = {**description, "match": "recipe_link"}
             continue
-        fields = recipe.get("extra")
-        if not isinstance(fields, list):
-            continue
-        ingredients = next((localized(f.get("value"), "eng") for f in fields if isinstance(f, dict)
-                            and localized(f.get("label"), "eng") == "Ingredients"), None)
         if isinstance(ingredients, str) and any(name_key(s) in labels for s in ingredients.split("+")):
-            linked[key] = {**item_summary(recipe, language), "match": "ingredient_label"}
+            linked[key] = {**description, "match": "ingredient_label"}
     return {**result, "item": item_summary(item, language), "recipes": linked,
             "coverage": "Cooking links may be incomplete. Ingredient labels are leads. Check exact alternatives "
                         "and grades in the recipe before setting anything aside."}
@@ -684,7 +692,8 @@ async def held_items(item_ids: set[str], language: str) -> dict:
     return {"status": "ok", "source": SOURCE, "observed_at": observed_at if kinds else None, "items": items}
 
 
-async def describe_items(refs: list[dict], language: str, *, include_gift_traits: bool = False) -> dict:
+async def describe_items(refs: list[dict], language: str, *, include_gift_traits: bool = False,
+                         include_recipe_ingredients: bool = False) -> dict:
     """Resolve linked entity names together and retain known identities when lookup is unavailable."""
     items = {ref["id"]: ref for ref in refs if ref.get("id")}
     if items:
@@ -695,6 +704,10 @@ async def describe_items(refs: list[dict], language: str, *, include_gift_traits
                 if isinstance(row, dict) and row.get("id") in items:
                     items[row["id"]] = {**items[row["id"]], **row}
     descriptions = {key: item_summary(row, language) for key, row in items.items()}
+    if include_recipe_ingredients:
+        for key, row in items.items():
+            if line := recipe_ingredient_line(row, language):
+                descriptions[key]["listed_ingredients"] = line
     if include_gift_traits:
         for key, row in items.items():
             if traits := gift_traits(row, language):
