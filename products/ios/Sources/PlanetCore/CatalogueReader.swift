@@ -215,14 +215,24 @@ public actor CatalogueReader {
     /// Look up the fixed public topic selected by the native guide page.
     public func searchGuides(_ search: GameGuideSearch, limit: Int = 4) async throws -> GameGuideSearch.Result {
         guard (1...8).contains(limit) else { throw Failure.invalidQuery }
+        let chapter = search.topic.chapter == true
         if let query = search.topic.query {
-            let passages = try await localizedGuideMatches(query, limit: limit, language: search.language,
-                                                          chapter: search.topic.chapter == true)
-            if !passages.isEmpty { return .init(passages: passages, language: search.language) }
+            let passages = try await localizedGuideMatches(query, limit: limit, language: search.language, chapter: chapter)
+            if !passages.isEmpty {
+                return .init(passages: await continued(passages, search.topic.then?.query, limit: limit, language: search.language),
+                             language: search.language)
+            }
         }
-        let passages = try await localizedGuideMatches(search.topic.english, limit: limit, language: .eng,
-                                                      chapter: search.topic.chapter == true)
-        return .init(passages: passages, language: .eng)
+        let passages = try await localizedGuideMatches(search.topic.english, limit: limit, language: .eng, chapter: chapter)
+        return .init(passages: await continued(passages, search.topic.then?.english, limit: limit, language: .eng), language: .eng)
+    }
+
+    /// Add the chapter that continues an answer. The first one still helps without it.
+    private func continued(_ passages: [GuidePassage], _ title: String?, limit: Int, language: GameLanguage) async -> [GuidePassage] {
+        guard let first = passages.first, let title,
+              let next = try? await localizedGuideMatches(title, limit: limit, language: language, chapter: true) else { return passages }
+        let known = Set(passages.map(\.title))
+        return Array(([first] + next.filter { !known.contains($0.title) } + passages.dropFirst()).prefix(limit))
     }
 
     private func localizedGuideMatches(_ query: String, limit: Int, language: GameLanguage,

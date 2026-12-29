@@ -411,6 +411,17 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
                 found = await catalogue.search_guides(question, 4, language)
                 self.assertEqual([passage["title"] for passage in found["passages"]], [chapters[language], other["title"]])
 
+    async def test_a_fishing_question_also_brings_the_chapter_on_reeling_in(self):
+        titles = {"eng": ("How do I fish?", "Life Guide: How do I fish?", "Life Guide: How do I reel in the line?"),
+                  "deu": ("Wie angle ich?", "Lebensguide: Wie man angelt", "Lebensguide: Wie man die Schnur einholt")}
+        for language, (question, *chapters) in titles.items():
+            async def fetch(path, **params):
+                title = params["q"] if params["q"] in chapters else "Sample Fish"
+                return {"status": "ok", "data": {"chunks": [{"title": title, "path": "/guides/life-guide", "text": "A sample passage."}]}}
+            with self.subTest(language), patch.object(catalogue, "fetch", side_effect=fetch):
+                found = await catalogue.search_guides(question, 4, language)
+                self.assertEqual([passage["title"] for passage in found["passages"]], [*chapters, "Sample Fish"])
+
     async def test_a_gallery_filter_is_a_page_of_the_guide_site(self):
         rows = [{"title": "Vegetables", "path": path, "text": "A sample passage."}
                 for path in ("/gallery?class=vegetables", "/gallery?next=//other.example", "/gallery?class=a&b=c")]
@@ -421,10 +432,10 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
     async def test_a_search_that_already_found_a_guide_or_lost_the_second_one_keeps_its_answer(self):
         guide, fish = ({"title": "Sample", "path": path, "text": "A sample passage."} for path in ("/guides/sample", "/gallery/sample"))
         with patch.object(catalogue, "fetch", return_value={"status": "ok", "data": {"chunks": [guide]}}) as lookup:
-            await catalogue.search_guides("fishing", 4, "eng")
+            await catalogue.search_guides("museum", 4, "eng")
             lookup.assert_awaited_once()
         with patch.object(catalogue, "fetch", side_effect=[{"status": "ok", "data": {"chunks": [fish]}}, {"status": "rate_limited"}]):
-            found = await catalogue.search_guides("fishing", 4, "eng")
+            found = await catalogue.search_guides("museum", 4, "eng")
         self.assertEqual((found["status"], len(found["passages"])), ("ok", 1))
 
     async def test_earning_guides_send_the_assistant_to_the_players_own_bag_first(self):

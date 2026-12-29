@@ -63,6 +63,8 @@ private final class LocalizedGuideCatalogue: URLProtocol, @unchecked Sendable {
              {"kind":"guide","title":"Lebensguide: Wie man angelt","path":"/guides/life-guide","text":"Ein Absatz übers Angeln."},
              {"kind":"critter","title":"Beispielfisch","path":"/gallery/sample-fish","text":"Ein Katalogeintrag."}]}
             """#
+        case ("deu", "Lebensguide: Wie man die Schnur einholt"):
+            body = #"{"chunks":[{"kind":"guide","title":"Lebensguide: Wie man die Schnur einholt","path":"/guides/life-guide","text":"Bei Rot loslassen."}]}"#
         case ("deu", "Lebensguide: Wie man Insekten fängt"):
             body = #"{"chunks":[{"kind":"guide","title":"Lebensguide","path":"/guides/life-guide","text":"Übersicht."}]}"#
         case ("eng", "Life Guide: How do I catch insects?"):
@@ -213,7 +215,7 @@ final class OfflineGuideTests: XCTestCase {
         XCTAssertEqual(fishing, GameGuideSearch("ANGELN!", language: .deu))
         let chapters = try await reader.searchGuides(fishing)
         XCTAssertEqual(chapters.language, .deu)
-        XCTAssertEqual(chapters.passages.map(\.title), ["Lebensguide: Wie man angelt", "Lebensguide"])
+        XCTAssertEqual(chapters.passages.map(\.title), ["Lebensguide: Wie man angelt", "Lebensguide: Wie man die Schnur einholt", "Lebensguide"])
         let gifts = try XCTUnwrap(GameGuideSearch("Welche Geschenke mögen meine Nachbarn?", language: .deu))
         let passages = try await reader.searchGuides(gifts)
         XCTAssertEqual(passages.language, .deu)
@@ -226,7 +228,7 @@ final class OfflineGuideTests: XCTestCase {
         }
         // English only adds everyday words to its ordinary search, so it has no topic list to offer.
         XCTAssertEqual(GameGuideSearch("How do I chop trees?", language: .eng), GameGuideSearch("wood", language: .eng))
-        XCTAssertNil(GameGuideSearch("fishing", language: .eng))
+        XCTAssertNil(GameGuideSearch("museum", language: .eng))
         XCTAssertNil(GameGuideSearch.examples(for: .eng))
         let examples = try XCTUnwrap(GameGuideSearch.examples(for: .deu))
         XCTAssertFalse(examples.isEmpty)

@@ -17,6 +17,14 @@
         "chapter": true
       },
       {
+        "aliases": ["how do i fish", "how to fish", "fishing", "catch fish", "catch a fish", "catching fish", "reel", "reeling"],
+        "english": "Life Guide: How do I fish?",
+        "chapter": true,
+        "then": {
+          "english": "Life Guide: How do I reel in the line?"
+        }
+      },
+      {
         "aliases": ["shell", "shells", "clam", "clams"],
         "english": "Life Guide: How do I go beachcombing?",
         "chapter": true
@@ -96,7 +104,11 @@
         "aliases": ["angeln", "angle", "angel", "angele", "angelrute", "fischen", "fisch", "fische", "fischfang", "angelt", "fischt", "fische fangen"],
         "query": "Lebensguide: Wie man angelt",
         "english": "Life Guide: How do I fish?",
-        "chapter": true
+        "chapter": true,
+        "then": {
+          "query": "Lebensguide: Wie man die Schnur einholt",
+          "english": "Life Guide: How do I reel in the line?"
+        }
       },
       {
         "aliases": ["insekt", "insekten", "käfer", "schmetterling", "insektennetz", "insekten fangen"],

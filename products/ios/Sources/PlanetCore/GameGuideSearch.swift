@@ -8,6 +8,13 @@ public struct GameGuideSearch: Equatable, Sendable {
         let query: String?
         let english: String
         let chapter: Bool?
+        /// The chapter that continues this one, such as reeling in after fishing.
+        let then: Chapter?
+    }
+
+    struct Chapter: Decodable, Equatable, Sendable {
+        let query: String?
+        let english: String
     }
 
     private struct Vocabulary: Decodable {
