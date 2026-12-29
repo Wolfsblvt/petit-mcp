@@ -259,6 +259,10 @@ async def browser_specimen(preview: Path | None = None):
                         "counts_used": [{"item_id": "forage.1", "name": "Shiitake Mushroom", "quantity": 2}]}
                 await show("find_dishes_from_my_bag", {**menu_answer, "dishes": [soup]}, said)
                 await expect(card.get_by_text("2 × Shiitake Mushroom & 1 × Herb", exact=True)).to_be_visible()
+                # A sentence written for assistants can carry a full timestamp. The card shows a date.
+                shown = await card.locator("body").evaluate(
+                    "() => element('p', 'Board reported 2026-12-27T12:25:33.401977+00:00. Check in game.').textContent")
+                assert "Dec 27, 2026" in shown and "T12" not in shown and shown.endswith("Check in game."), shown
 
                 # Without any counts, or with several planets to choose from, the card explains the next step.
                 for tool in ("find_dishes_from_my_bag", "plan_dish_discoveries", "plan_recipe_from_journal", "plan_vignette",
