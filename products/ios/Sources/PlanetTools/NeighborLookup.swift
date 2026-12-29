@@ -309,10 +309,12 @@ enum NeighborLookup {
     }
 
     static let tool = Tool(name: "lookup_neighbor_gifts", title: "What should I bring a Neighbor?",
-        description: "Search Miracle Parade by Neighbor name. Use a returned slug for birthday, listed gifts, pastimes and the selected planet’s saved Bond reading. For specific gifts the player asks about, supply public candidate IDs to look up their catalogue traits, including color, material and dish type. Use the traits with dated community category hints, while keeping unlisted reactions unknown. The explicit IDs are sent to Miracle Parade; do not send the player's saved bag. If the catalogue is unavailable, an exact covered name can still return dated community category hints.",
+        description: "Search by public Neighbor name, then use the slug for birthday, listed gifts, pastimes, saved Bond, dated bag counts and recent gift reports on this planet. If the player mentions a gift they just gave, pass gift_given and any gift_reaction with the slug. Use their reaction beside the public preferences even for unlisted gifts. Say nothing was saved by this lookup and offer to remember it. Use record_neighbor_gift only when asked, with their reaction in note. Pass only explicitly requested public candidate IDs to look up item traits and compare dated category clues. The saved bag, gift and reaction stay out of public requests. Bundled clues may be available offline.",
         inputSchema: ["type": "object", "additionalProperties": false,
                       "oneOf": [["required": ["query"]], ["required": ["slug"]]],
                       "properties": ["query": ["type": "string", "minLength": 1], "slug": ["type": "string", "minLength": 1],
+                                     "gift_given": ["type": "string", "minLength": 1, "maxLength": 300],
+                                     "gift_reaction": ["type": "string", "minLength": 1, "maxLength": 300],
                                      "candidate_ids": ["type": "array", "items": ["type": "string", "minLength": 1]]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
@@ -324,7 +326,7 @@ enum NeighborLookup {
                       showTranslation: Bool, names: GameNames = .init()) async throws -> (text: String, display: String?) {
         let player = AdviceLanguage.player
         let isQuery = arguments["query"] != nil
-        let allowed: Set<String> = isQuery ? ["query"] : ["slug", "candidate_ids"]
+        let allowed: Set<String> = isQuery ? ["query"] : ["slug", "candidate_ids", "gift_given", "gift_reaction"]
         guard Set(arguments.keys).isSubset(of: allowed),
               case .string(let name) = arguments[isQuery ? "query" : "slug"],
               case .array(let entries) = arguments["candidate_ids"] ?? .array([]) else {
@@ -335,6 +337,73 @@ enum NeighborLookup {
                 throw MCPError.invalidParams("Use public catalogue item IDs for candidate gifts.")
             }
             return id
+        }
+        func reportText(_ key: String) throws -> String? {
+            guard let value = arguments[key] else { return nil }
+            guard case .string(let text) = value else { throw MCPError.invalidParams("Use text for the gift and reaction.") }
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, trimmed.count <= 300 else {
+                throw MCPError.invalidParams("Give the gift or reaction in 1 to 300 characters.")
+            }
+            return trimmed
+        }
+        let gift = try reportText("gift_given")
+        let reaction = try reportText("gift_reaction")
+        guard gift != nil || reaction == nil else { throw MCPError.invalidParams("Name the gift that got this reaction.") }
+
+        func journalReport(_ copy: AdviceLanguage, visit: NeighborGuide.Visit? = nil) -> String {
+            var lines: [String] = []
+            if let plan {
+                let aliases = (visit?.neighbor.bondNames ?? []).union([name])
+                let keys = Set(aliases.map { ReportedVisit.nameKey($0.trimmingCharacters(in: .whitespacesAndNewlines)) })
+                let now = Date.now
+                let history = plan.giftReports.filter { keys.contains(ReportedVisit.nameKey($0.name)) && $0.timing.hasBegun(by: now) }
+                    .sorted { ($0.timing.earliest ?? .distantPast) > ($1.timing.earliest ?? .distantPast) }
+                if plan.ingredientBag.isEmpty && plan.cropBag.isEmpty {
+                    lines.append(copy.tools("No bag counts saved for this planet."))
+                } else if let visit {
+                    let favorites = visit.favorites(in: plan).filter {
+                        guard let count = $0.count else { return false }
+                        return count.quantity > 0 && count.observedAt <= now
+                    }
+                    let latest = (plan.ingredientBag.map(\.observedAt) + plan.cropBag.map(\.observedAt)).max()
+                    if !favorites.isEmpty {
+                        lines.append(copy.tools("Listed favorites in the saved bag:"))
+                    } else if copy == .player {
+                        lines.append(copy.tools("None of the listed favorites are in your counted Bag."))
+                    } else {
+                        lines.append("The saved bag was checked. No positive dated counts match the listed favorites."
+                                     + (latest.map { " Latest count: \($0.ISO8601Format())." } ?? ""))
+                    }
+                    lines += favorites.map { favorite in
+                        let label = copy.usesLocalizedProse ? names.playerName(favorite.id, fallback: favorite.gift.title) : favorite.gift.title
+                        return "\(label) · \(favorite.gift.reaction.label(copy: copy)) · \(favorite.detail(copy: copy))"
+                    }
+                } else {
+                    lines.append(copy.tools("Couldn’t compare saved bag counts with the public gift list."))
+                }
+                lines.append(copy.tools(history.isEmpty ? "No gifts saved for this Neighbor." : "Recent saved gifts for this Neighbor:"))
+                lines += history.prefix(5).map { $0.report(copy: copy) }
+                if history.count > 5 {
+                    lines.append(copy == .player ? copy.tools("Ask me for earlier gift reports.")
+                                                 : "For more, use list_neighbor_gifts with the recorded Neighbor name.")
+                }
+            } else {
+                lines.append(copy.tools("No planet selected for saved bag counts or gifts."))
+            }
+            if let gift {
+                lines.append(copy.tools("Gift reported in this conversation: %@", gift))
+                if let reaction {
+                    lines.append(copy == .player ? copy.tools("The reaction you saw: %@", reaction) : "Player-reported reaction: \(reaction)")
+                }
+                lines.append(copy == .player ? copy.tools("I haven’t saved this gift.") : "This lookup saved nothing.")
+                if plan != nil {
+                    lines.append(copy == .player
+                        ? copy.tools("Ask me to remember it and tell me when you gave it.")
+                        : "Offer to remember it. On request, use record_neighbor_gift with the Neighbor, actual gift, and its reported time or date and time zone. Put the player's reaction in note.")
+                }
+            }
+            return lines.joined(separator: "\n")
         }
         do {
             if isQuery {
@@ -359,17 +428,21 @@ enum NeighborLookup {
             }
             let unavailable = "What they do all day: couldn’t read the guide."
             let bond = plan?.bondReading(for: visit.neighbor.bondNames.union([name]))
-            return ([visit.report, bond?.report, day?.report ?? unavailable].compactMap { $0 }.joined(separator: "\n"),
-                    showTranslation ? [visit.playerReport(names: names), bond?.report(copy: player), day?.playerReport() ?? player.tools(unavailable)]
+            return ([visit.report, bond?.report, day?.report ?? unavailable, journalReport(.tool, visit: visit)].compactMap { $0 }.joined(separator: "\n"),
+                    showTranslation ? [visit.playerReport(names: names), bond?.report(copy: player), day?.playerReport() ?? player.tools(unavailable),
+                                       journalReport(player, visit: visit)]
                         .compactMap { $0 }.joined(separator: "\n") : nil)
+        } catch CatalogueReader.Failure.invalidSlug {
+            throw CatalogueReader.Failure.invalidSlug
         } catch {
-            guard !Task.isCancelled else { throw error }
+            try Task.checkCancellation()
             let hints = NeighborGuide.giftHints(for: name)
             let bond = plan?.bondReading(for: [name])
-            guard hints != nil || bond != nil else { throw error }
+            guard hints != nil || bond != nil || (!isQuery && (plan != nil || gift != nil)) else { throw error }
             func report(_ copy: AdviceLanguage) -> String {
                 let clues = hints.map { copy.tools("Only the bundled gift clues are available.") + "\n" + $0.report(copy: copy) }
-                return [copy.tools("Couldn’t read this Neighbor from Miracle Parade."), bond?.report(copy: copy), clues]
+                return [copy.tools("Couldn’t read this Neighbor from Miracle Parade."), bond?.report(copy: copy), clues,
+                        (!isQuery || hints != nil) ? journalReport(copy) : nil]
                     .compactMap { $0 }.joined(separator: "\n")
             }
             return (report(.tool), showTranslation ? report(player) : nil)

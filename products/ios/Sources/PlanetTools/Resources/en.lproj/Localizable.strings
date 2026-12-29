@@ -696,3 +696,14 @@
 "Bag comparison · Saved reports matched by name. Confirm the items and current quantities in the game. Unrecorded counts are unknown." = "Bag comparison · Saved reports matched by name. Confirm the items and current quantities in the game. Unrecorded counts are unknown.";
 "Saved setup choices · %@" = "Saved setup choices · %@";
 "No readable setup requirements to compare with the Bag." = "No readable setup requirements to compare with the Bag.";
+"No bag counts saved for this planet." = "No bag counts saved for this planet.";
+"Couldn’t compare saved bag counts with the public gift list." = "Couldn’t compare saved bag counts with the public gift list.";
+"Listed favorites in the saved bag:" = "Listed favorites in the saved bag:";
+"No gifts saved for this Neighbor." = "No gifts saved for this Neighbor.";
+"Recent saved gifts for this Neighbor:" = "Recent saved gifts for this Neighbor:";
+"No planet selected for saved bag counts or gifts." = "No planet selected for saved bag counts or gifts.";
+"Gift reported in this conversation: %@" = "Gift reported in this conversation: %@";
+"None of the listed favorites are in your counted Bag." = "None of the listed favorites are in your counted Bag.";
+"The reaction you saw: %@" = "The reaction you saw: %@";
+"I haven’t saved this gift." = "I haven’t saved this gift.";
+"Ask me to remember it and tell me when you gave it." = "Ask me to remember it and tell me when you gave it.";

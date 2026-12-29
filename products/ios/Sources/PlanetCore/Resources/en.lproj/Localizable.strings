@@ -1635,8 +1635,7 @@
 "Some gift names are unavailable; check the Neighbor’s tastes in game." = "Some gift names are unavailable; check the Neighbor’s tastes in game.";
 "Source: %@" = "Source: %@";
 "Compared public candidates:" = "Compared public candidates:";
-"Unlisted (reaction unknown)" = "Unlisted (reaction unknown)";
-"An unlisted gift has an unknown reaction. Check your bag and today's gift availability." = "An unlisted gift has an unknown reaction. Check your bag and today's gift availability.";
+"Unlisted in the public guide" = "Unlisted in the public guide";
 "What they do all day: not published. Shopkeepers have no listed pastimes." = "What they do all day: not published. Shopkeepers have no listed pastimes.";
 "%@ more in the guide." = "%@ more in the guide.";
 "What they do all day:" = "What they do all day:";
@@ -1862,3 +1861,4 @@
 "Rewards claimed: %@." = "Rewards claimed: %@.";
 "This reading is for the website account. Check again for current status. In-game tasks are separate." = "This reading is for the website account. Check again for current status. In-game tasks are separate.";
 "Move-in wish · %@ · %@" = "Move-in wish · %@ · %@";
+"What you saw a Neighbor enjoy counts too. Check today’s gift availability in the game." = "What you saw a Neighbor enjoy counts too. Check today’s gift availability in the game.";
