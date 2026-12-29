@@ -30,7 +30,7 @@ public enum AdviceLanguage: Sendable, Equatable {
         }
         let template = isTool ? source : bundle.localizedString(forKey: source, value: nil, table: nil)
         let texts = arguments.map(\.description)
-        let shown = isTool ? texts : AssistantReference.hide(in: source, texts)
+        let shown = isTool ? texts : AssistantReference.hide(in: source, texts).endingOnce(in: template)
         let values: [any CVarArg] = shown.map { $0 }
         guard !values.isEmpty else { return template }
         let text = String(format: template, arguments: values)

@@ -738,6 +738,15 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertNil(cleared)
     }
 
+    func testAnAbbreviatedMonthDoesNotEndASentenceTwice() {
+        func german(_ source: String, _ argument: String) -> String? {
+            PlayerPassage.render(identifier: "de", locale: Locale(identifier: "de_DE")) { AdviceLanguage.passage($0).core(source, argument) }
+        }
+        XCTAssertEqual(german("Ends %@.", "31. Dez."), "Endet am 31. Dez.")
+        XCTAssertEqual(german("Ends %@.", "31. Dezember"), "Endet am 31. Dezember.")
+        XCTAssertEqual(german("Try %@ in game if unused.", "A."), "Probier den Code A. im Spiel, falls du ihn noch nicht eingelöst hast.")
+    }
+
     func testPlanFromPageKeepsOnlyChosenWordsAndLeavesCompletionOpen() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

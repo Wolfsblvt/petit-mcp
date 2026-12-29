@@ -50,7 +50,8 @@ public final class PlayerPassage: @unchecked Sendable {
         // English has player wording of its own. The source is readable English, so a missing entry is no gap.
         guard let template = language?.identifier == "en" ? storedTemplate(source, in: bundle) ?? source
             : localizedTemplate(source, in: bundle) else { return "" }
-        let values: [any CVarArg] = AssistantReference.hide(in: source, arguments).map { $0 }
+        let shown = AssistantReference.hide(in: source, arguments).endingOnce(in: template)
+        let values: [any CVarArg] = shown.map { $0 }
         return values.isEmpty ? template : AssistantReference.clean(String(format: template, arguments: values))
     }
 
@@ -94,6 +95,21 @@ public final class PlayerPassage: @unchecked Sendable {
     /// The number comes first, as in `AdviceLanguage.coreCount`.
     func coreCount(_ source: String, _ count: Int, _ arguments: String...) -> String {
         countedMessage(source, count, arguments, in: .module)
+    }
+}
+
+extension Array where Element == String {
+    /// A German date such as "31. Dez." brings its own dot. A sentence that ends there keeps only one.
+    func endingOnce(in template: String) -> [String] {
+        guard contains(where: { $0.hasSuffix(".") }) else { return self }
+        var result = self
+        var next = 1
+        for match in template.matches(of: #/%(?:([0-9]+)\$)?@(\.)?/#) {
+            let index = (match.output.1.flatMap { Int($0) } ?? next) - 1
+            next += 1
+            if match.output.2 != nil, result.indices.contains(index), result[index].hasSuffix(".") { result[index].removeLast() }
+        }
+        return result
     }
 }
 
