@@ -27,47 +27,34 @@ public struct LocalPlanetSession: Sendable {
     private let nativeAdvice: (@Sendable (CallTool.Parameters, inout NativePresentation) async throws -> CallTool.Result)?
     /// Reads the app can show in the player's language. A failed display lookup may safely run one again.
     static let playerWordedReads: Set<String> = [
-        "plan_play_session", "get_home_crop_bids", CropBagTools.sale.name, BeforeResetLookup.tool.name,
-        "plan_neighbor_round", NeighborGiftRoundLookup.tool.name, NeighborGiftHistory.list.name,
-        NeighborChatLookup.plan.name, NeighborChatLookup.history.name, "get_recorded_wallet",
-        CatchAndGiveLookup.catchTool.name, ShoppingLookup.tool.name, "next_collection_visit",
-        MuseumLookup.list.name, MuseumLookup.plan.name, DecoratingLookup.tool.name, OutfitAndCraftLookup.outfit.name,
-        CollectionTools.list.name, BagReviewLookup.earnings.name, RecipeLookup.tool.name, RecipeLookup.gathering.name,
-        PlayGoalTools.list.name, PantryLookup.tool.name, PantryLookup.discover.name,
+        "plan_play_session", "get_home_crop_bids", CropBagTools.sale.name, BeforeResetLookup.tool.name, "plan_neighbor_round",
+        NeighborGiftRoundLookup.tool.name, NeighborGiftHistory.list.name, NeighborChatLookup.plan.name,
+        NeighborChatLookup.history.name, "get_recorded_wallet", CatchAndGiveLookup.catchTool.name, ShoppingLookup.tool.name,
+        "next_collection_visit", MuseumLookup.list.name, MuseumLookup.plan.name, DecoratingLookup.tool.name,
+        OutfitAndCraftLookup.outfit.name, CollectionTools.list.name, BagReviewLookup.earnings.name, RecipeLookup.tool.name,
+        RecipeLookup.gathering.name, PlayGoalTools.list.name, PantryLookup.tool.name, PantryLookup.discover.name,
         "list_cooking_reports", "plan_cooking_progress", "resolve_quest_dish", "compare_neighbor_rosters",
-        CatalogueLookup.events.name, CatalogueLookup.calendar.name,
-        "find_seed_listings", "find_shop_stock", "get_shop_stock_changes", "get_resident_roster", "list_neighbor_visits",
-        "get_collection_progress", "latest_planet_reading", NeighborLookup.tool.name,
-        PlayPreferenceTools.read.name,
-        "compare_planet_readings", ReadingReport.timeline.name, "get_reading_coverage",
-        CatalogueLookup.guides.name,
-        CatalogueLookup.tool.name, CatalogueLookup.entry.name, CatalogueLookup.matchNames.name,
-        CatalogueLookup.news.name, CatalogueLookup.redeemCodes.name, FarmingLookup.compareBids.name,
-        DailyLookup.search.name, DailyLookup.tool.name, MyWeekLookup.tool.name, BiggerProjectLookup.tool.name,
-        FurnitureLookup.tool.name, AchievementLookup.tool.name, FriendVisitLookup.tool.name, CropGradeLookup.tool.name, MemoLookup.tool.name,
-        "check_price_watches",
-        PlayGoalTools.tasks.name,
-        NeighborRequestLookup.list.name,
-        CollectionTools.listBook.name,
-        JournalSearch.tool.name,
-        CropBagTools.list.name,
-        NeighborBondJournal.list.name, SnowfallLookup.reports.name,
-        CropBreedingLookup.history.name,
-        OmnidexLookup.list.name,
-        "get_saved_web_check_in", "check_web_check_in_now",
-        VoyageLookup.tool.name, FriendVisitLookup.special.name,
-        CreatureOutingTool.tool.name, CreatureOutingTool.sighting.name, CreatureHomesLookup.tool.name, FoundThingLookup.tool.name,
-        FarmingLookup.shopping.name, FarmingLookup.planting.name, FarmingLookup.tool.name,
-        CropBreedingLookup.tool.name, FarmingLookup.homeBidAssessment.name, "get_crop_price_history",
-        FarmingLookup.compareCrops.name, ShoppingLookup.weeks.name, CropBagTools.normalPrices.name,
-        BagReviewLookup.tool.name, OutfitAndCraftLookup.crafts.name,
-        CraftingSessionLookup.tool.name, CatalogueLookup.uses.name,
-        NeighborLookup.birthdays.name, MoveInLookup.plan.name,
-        NeighborBondLookup.tool.name, NeighborGiftRoundLookup.wardrobe.name,
-        MuseumLookup.preview.name, OmnidexLookup.tool.name,
-        CollectionTools.compareBook.name, CatalogueLookup.chefProgress.name, HairDyeLookup.tool.name,
-        "get_web_check_in_calendar", DailyLookup.launchRewards.name, JournalOutingTool.tool.name,
-        SnowfallLookup.keepsake.name, SnowfallLookup.invitation.name, JournalRecap.tool.name, ReadingReport.returning.name,
+        CatalogueLookup.events.name, CatalogueLookup.calendar.name, "find_seed_listings", "find_shop_stock",
+        "get_shop_stock_changes", "get_resident_roster", "list_neighbor_visits", "get_collection_progress",
+        "latest_planet_reading", NeighborLookup.tool.name, PlayPreferenceTools.read.name, "compare_planet_readings",
+        ReadingReport.timeline.name, "get_reading_coverage", CatalogueLookup.guides.name, CatalogueLookup.tool.name,
+        CatalogueLookup.entry.name, CatalogueLookup.matchNames.name, CatalogueLookup.news.name, CatalogueLookup.redeemCodes.name,
+        FarmingLookup.compareBids.name, DailyLookup.search.name, DailyLookup.tool.name, MyWeekLookup.tool.name,
+        BiggerProjectLookup.tool.name, FurnitureLookup.tool.name, AchievementLookup.tool.name, FriendVisitLookup.tool.name,
+        CropGradeLookup.tool.name, MemoLookup.tool.name, "check_price_watches", MoveInLookup.plan.name,
+        CatchAndGiveLookup.giftTool.name, NeighborBondLookup.tool.name, PlayGoalTools.tasks.name, NeighborRequestLookup.list.name,
+        CollectionTools.listBook.name, JournalSearch.tool.name, CropBagTools.list.name, NeighborBondJournal.list.name,
+        SnowfallLookup.reports.name, CropBreedingLookup.history.name, OmnidexLookup.list.name, "get_saved_web_check_in",
+        "check_web_check_in_now", VoyageLookup.tool.name, FriendVisitLookup.special.name, CreatureOutingTool.tool.name,
+        CreatureOutingTool.sighting.name, CreatureHomesLookup.tool.name, FoundThingLookup.tool.name, FarmingLookup.shopping.name,
+        FarmingLookup.planting.name, FarmingLookup.tool.name, CropBreedingLookup.tool.name, FarmingLookup.homeBidAssessment.name,
+        "get_crop_price_history", FarmingLookup.compareCrops.name, ShoppingLookup.weeks.name, CropBagTools.normalPrices.name,
+        BagReviewLookup.tool.name, OutfitAndCraftLookup.crafts.name, CraftingSessionLookup.tool.name, CatalogueLookup.uses.name,
+        NeighborLookup.birthdays.name, NeighborGiftRoundLookup.wardrobe.name, MuseumLookup.preview.name, OmnidexLookup.tool.name,
+        CollectionTools.compareBook.name, CatalogueLookup.chefProgress.name, HairDyeLookup.tool.name, "get_web_check_in_calendar",
+        DailyLookup.launchRewards.name, JournalOutingTool.tool.name, SnowfallLookup.keepsake.name, SnowfallLookup.invitation.name,
+        JournalRecap.tool.name, ReadingReport.returning.name, CatalogueLookup.reference.name, JournalBookRequest.tool.name,
+        ArborLookup.tool.name,
     ]
     /// Changes write once. Their receipt is worded from that one result and never by running them again.
     static let playerWordedChanges: Set<String> = [
@@ -421,7 +408,11 @@ public struct LocalPlanetSession: Sendable {
 
     /// Discover the operations offered by this session through MCP.
     public func questions() async throws -> [Question] {
-        try await catalogue().questions
+        let copy = AdviceLanguage.player
+        return try await catalogue().questions.map {
+            let title = $0.title == $0.id ? "Journal question" : $0.title
+            return Question(id: $0.id, title: copy.tools(title), detail: $0.detail)
+        }
     }
 
     /// Read the text answer for one of this journal's local operations.
@@ -1166,8 +1157,9 @@ public struct LocalPlanetSession: Sendable {
                 let proposal = try JournalBookRequest(request.arguments ?? [:])
                 let encoded = try JSONEncoder().encode(proposal)
                 let metadata = Metadata(additionalFields: [Self.bookKey: .string(String(decoding: encoded, as: UTF8.self))])
-                return .init(content: [.text(text: "Open Review book to choose the pages and make the offline file on this phone.",
-                                             annotations: nil, _meta: metadata)])
+                let message = "Open Review book to choose the pages and make the offline file on this phone."
+                if showTranslatedCards { presentation.text = AdviceLanguage.player.tools(message) }
+                return .init(content: [.text(text: message, annotations: nil, _meta: metadata)])
             }
             if request.name == FriendVisitLookup.special.name, let memories {
                 guard request.arguments?.isEmpty != false else { throw MCPError.invalidParams("No arguments needed.") }
@@ -1326,8 +1318,10 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == ArborLookup.tool.name {
-                let report = try await ArborLookup.run(request.arguments ?? [:], readings: selected, role: scope.role, reader: gradeReader)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                let report = try await ArborLookup.run(request.arguments ?? [:], readings: selected, role: scope.role,
+                                                      reader: gradeReader, showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == FarmingLookup.compareCrops.name {
                 let report = try await FarmingLookup.comparison(request.arguments ?? [:], reader: gradeReader, role: scope.role,
@@ -1459,8 +1453,10 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == CatalogueLookup.reference.name {
-                let report = try await CatalogueLookup.referenceReport(request.arguments ?? [:], reader: gradeReader)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                let report = try await CatalogueLookup.referenceReport(request.arguments ?? [:], reader: gradeReader,
+                                                                   showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == CatalogueLookup.uses.name {
                 let report = try await CatalogueLookup.usesReport(request.arguments ?? [:], reader: gradeReader, showPlayer: showTranslatedCards)
@@ -1808,8 +1804,9 @@ public struct LocalPlanetSession: Sendable {
             if request.name == CatchAndGiveLookup.giftTool.name {
                 let report = try await CatchAndGiveLookup.giftReport(BeforeResetLookup.homeClock(request.arguments, role: scope.role), role: scope.role,
                                                                      plan: try await goals.read(scope), card: rosterCard,
-                                                                     reader: gradeReader)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                                                                     reader: gradeReader, showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == CreatureOutingTool.tool.name {
                 let plan = try await goals.read(scope)
@@ -2281,14 +2278,25 @@ public struct LocalPlanetSession: Sendable {
                 let plan = try await goals.read(scope)
                 answer = plan.checklist?.report ?? "No checklist saved in this plan. Select tasks in Daily tasks and choose Save checklist."
                 if showTranslatedCards {
-                    presentation.text = plan.checklist?.playerReport() ?? player.tools(answer)
+                    if let checklist = plan.checklist {
+                        let gameLanguage = GameLanguage.selected
+                        let catalogue = try await DailyGuide.displayCatalogue(using: gradeReader, gameLanguage: gameLanguage)
+                        presentation.text = checklist.playerReport(catalogue: catalogue, gameLanguage: gameLanguage)
+                    } else {
+                        presentation.text = player.tools(answer)
+                    }
                 }
-            case PlayGoalTools.addTask.name:
-                let report = try await PlayGoalTools.addCounter(request.arguments ?? [:], journal: goals, scope: scope)
-                answer = report.text
-                if showTranslatedCards { presentation.text = report.display }
-            case PlayGoalTools.setTask.name:
-                let report = try await PlayGoalTools.setCheckmark(request.arguments ?? [:], journal: goals, scope: scope)
+            case PlayGoalTools.addTask.name, PlayGoalTools.setTask.name:
+                let gameLanguage = GameLanguage.selected
+                let catalogue = showTranslatedCards
+                    ? try await DailyGuide.displayCatalogue(using: gradeReader, gameLanguage: gameLanguage) : nil
+                let report = if request.name == PlayGoalTools.addTask.name {
+                    try await PlayGoalTools.addCounter(request.arguments ?? [:], journal: goals, scope: scope,
+                                                       catalogue: catalogue, gameLanguage: gameLanguage)
+                } else {
+                    try await PlayGoalTools.setCheckmark(request.arguments ?? [:], journal: goals, scope: scope,
+                                                        catalogue: catalogue, gameLanguage: gameLanguage)
+                }
                 answer = report.text
                 if showTranslatedCards { presentation.text = report.display }
             case PlayGoalTools.list.name:
@@ -2547,7 +2555,7 @@ public struct LocalPlanetSession: Sendable {
                     let metadata = Metadata(additionalFields: [Self.neighborPagesKey: .array(pages.pages.map { page in
                         .object(["id": .string(page.id.uuidString), "personal": .bool(page.scope == .personal)])
                     })])
-                    if let display = presentation.text { presentation.text = pages.text + "\n\n" + display }
+                    if let display = presentation.text { presentation.text = pages.display + "\n\n" + display }
                     return .init(content: [.text(text: pages.text + "\n\n" + visits, annotations: nil, _meta: metadata)])
                 } catch {
                     try Task.checkCancellation()

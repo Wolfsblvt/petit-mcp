@@ -187,8 +187,10 @@ enum CreatureOutingTool {
             let directory = try await CreatureGuide.loadDirectory(using: reader, language: language)
             let candidates = directory.museumCandidates(query)
             if candidates.count > 1 {
-                let names = candidates.map { "\($0.title) [\($0.id)]" }
-                return PlayerPassage.answer(showPlayer: showPlayer) { $0.tools("Which creature do you mean? %@", $0.names(names)) }
+                return PlayerPassage.answer(showPlayer: showPlayer) { copy in
+                    let names = candidates.map { copy.isTool ? "\($0.title) [\($0.id)]" : $0.title }
+                    return copy.tools("Which creature do you mean? %@", copy.names(names))
+                }
             }
             if let creature = candidates.first {
                 wanted = plan.wantedCreatures(matching: "").filter { $0.portableEntryID == creature.id || creature.matchesName($0.name) }
@@ -256,7 +258,7 @@ enum CreatureOutingTool {
                 }
             }
             for name in outing.unmatched {
-                let options = guide.directory.museumCandidates(name).map { "\($0.title) [\($0.id)]" }
+                let options = guide.directory.museumCandidates(name).map { copy.isTool ? "\($0.title) [\($0.id)]" : $0.title }
                 let message = copy.isTool && language == "eng" ? "No unique English match · %@" : "No unique match · %@"
                 lines.append(options.isEmpty ? copy.tools(message, name) : copy.tools("Which creature is “%@”? %@", name, copy.names(options)))
             }

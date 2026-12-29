@@ -3521,7 +3521,7 @@ struct PlanetQuestions: View {
             if session == nil && failure == nil { ProgressView("Opening planet questions…") }
             if terms.isEmpty, let savedGoal, let list = choices.first(where: { $0.id == "list_play_goals" }) {
                 Section("From your play plan") {
-                    Button("Check “\(gameNames.goal(savedGoal))”") {
+                    Button("Check “\(gameNames.playerGoal(savedGoal))”") {
                         selected = Selection(question: list, harvest: nil, goalID: savedGoal.id)
                     }
                 }

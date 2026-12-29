@@ -255,7 +255,7 @@ public enum CraftGuide {
             if matches.isEmpty {
                 matches = keys.filter { aliases[$0]?.contains(where: { $0.contains(key) }) == true }
             }
-            let choices = matches.compactMap { id in stacks[id].map { "\($0.name) [\(id)]" } }
+            let choices = matches.compactMap { id in stacks[id].map { copy.isTool ? "\($0.name) [\(id)]" : $0.name } }
             let amount = reading.quantity.map(String.init) ?? copy.core("some")
             notes.append(copy.core("Confirm %@ (%@) · %@", reading.name, amount,
                                    choices.isEmpty ? copy.core("No matching material.") : copy.names(choices)))
@@ -589,7 +589,7 @@ public enum CraftGuide {
         }
         let exact = designs.filter { $0.match == 3 }
         if !question.forDough && Set(exact.map(\.id)).count > 1 {
-            let names = exact.map { "\($0.name) [\($0.id)]" }
+            let names = exact.map { copy.isTool ? "\($0.name) [\($0.id)]" : $0.name }
             return ([], [], nil, copy.core("Which piece do you mean? %@", copy.names(names)), [])
         }
         var confirm: [String] = []

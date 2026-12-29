@@ -239,7 +239,7 @@ struct MoveInCheck: View {
             if wish == nil {
                 TextField("Perk or skill", text: $perk)
                 let interest = perk.trimmingCharacters(in: .whitespacesAndNewlines)
-                Text(comparison.suggestion(perk: interest.isEmpty ? nil : interest))
+                Text(comparison.suggestion(perk: interest.isEmpty ? nil : interest, copy: .player))
                 if !comparison.candidates.isEmpty {
                     Picker("Neighbor", selection: $selected) {
                         Text("Choose a Neighbor").tag("")
@@ -252,7 +252,7 @@ struct MoveInCheck: View {
                 }
             }
             if let choice {
-                Text(readable(choice.details))
+                Text(readable(choice.details(copy: .player)))
                 if choice.goal == nil && wish == nil {
                     Button("Save move-in goal for \(choice.name)") {
                         busy = true
@@ -347,7 +347,7 @@ struct MoveInCheck: View {
     @MainActor private func reload() async {
         do {
             let plan = try await journal.read(scope)
-            let result = try await MoveIn.load(language: gameNames.code, readings: readings, plan: plan)
+            let result = try await MoveIn.load(language: gameNames.code, readings: readings, plan: plan, copy: .player)
             try Task.checkCancellation()
             comparison = result
             // A typed name or a selected ID remains the player's choice during a reload.

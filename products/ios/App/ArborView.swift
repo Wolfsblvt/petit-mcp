@@ -30,7 +30,7 @@ struct ArborView: View {
                         Text("Enter a nonnegative whole Luca amount.")
                     } else {
                         Text(guide.report(readings: readings, role: role, level: Int(level),
-                                          node: selected, availableLuca: Int(budget))).textSelection(.enabled)
+                                          node: selected, availableLuca: Int(budget), copy: .player)).textSelection(.enabled)
                     }
                 }
             } else if let error {

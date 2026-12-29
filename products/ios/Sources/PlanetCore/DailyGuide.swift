@@ -189,6 +189,17 @@ public struct DailyGuide: Decodable, Sendable {
         return Self.unconfirmedTaskLabel(original, gameLanguage: gameLanguage)
     }
 
+    /// Resolve labels without making a missing public guide prevent access to the saved checklist.
+    public static func displayCatalogue(using reader: CatalogueReader = .shared,
+                                        gameLanguage: GameLanguage) async throws -> Self? {
+        guard gameLanguage != .eng else { return nil }
+        do { return try await load(using: reader, language: gameLanguage.rawValue) }
+        catch {
+            try Task.checkCancellation()
+            return nil
+        }
+    }
+
     public static func unconfirmedTaskLabel(_ original: String, gameLanguage: GameLanguage) -> String {
         gameLanguage == .eng ? original : AdviceLanguage.player.core("%@ (game name unconfirmed)", original)
     }
@@ -501,7 +512,8 @@ public struct DailyGuide: Decodable, Sendable {
         }
 
         /// Explain saved checkmarks with the original task descriptions and rewards as source evidence.
-        public func playerReport(at now: Date = .now) -> String {
+        public func playerReport(at now: Date = .now, catalogue: DailyGuide? = nil,
+                                 gameLanguage: GameLanguage = .selected) -> String {
             let copy = AdviceLanguage.player
             var lines = [copy.core("Checklist saved %@ · %@.", copy.stamp(savedAt), statusSummary(at: now, language: copy)),
                          copy.core("These are your checkmarks. Recheck the tasks in the game after a reset.")]
@@ -510,7 +522,12 @@ public struct DailyGuide: Decodable, Sendable {
                 let previous = completed.contains(entry.id)
                     ? copy.core("Checked off") : copy.core("Open")
                 let state = needsRecheck(entry, at: now) ? copy.core("Recheck in game · previously %@", previous) : previous
-                lines.append([state + " · " + entry.label(copy: copy), entry.action, entry.prizes,
+                let title = catalogue?.playerTitle(entry, gameLanguage: gameLanguage)
+                    ?? DailyGuide.unconfirmedTaskLabel(entry.title, gameLanguage: gameLanguage)
+                let action = catalogue?.playerAction(entry, gameLanguage: gameLanguage)
+                    ?? DailyGuide.unconfirmedTaskLabel(entry.action, gameLanguage: gameLanguage)
+                let rewards = entry.prizes.isEmpty ? "" : copy.core("Saved board rewards: “%@”", entry.prizes)
+                lines.append([state + " · " + entry.label(copy: copy, title: title), action, rewards,
                               copy.core("Last reported %@", copy.stamp(lastReported(entry)))]
                     .filter { !$0.isEmpty }.joined(separator: "\n"))
             }

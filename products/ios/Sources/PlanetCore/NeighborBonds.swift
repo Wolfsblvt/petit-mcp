@@ -123,13 +123,13 @@ public enum NeighborBonds {
     public static func compare(neighbor: String? = nil, reward: String? = nil, neglected: Bool = false,
                                progress: [MoveInProgress] = [], later: Bool = false, language: String,
                                readings: [PlanetReading], plan: PlayGoals?, reader: CatalogueReader,
-                               now: Date = .now) async throws -> Answer {
+                               now: Date = .now, copy: AdviceLanguage = .tool) async throws -> Answer {
         guard CatalogueReader.languageCodes.contains(language), progress.allSatisfy({ $0.valid(at: now) && $0.bond != nil }) else {
             throw CatalogueReader.Failure.invalidQuery
         }
         let (tables, sources) = try await catalogue(reader)
         return try render(neighbor: neighbor, reward: reward, neglected: neglected, progress: progress, later: later,
-                          language: language, readings: readings, plan: plan, tables: tables, sources: sources, now: now, copy: .tool)
+                          language: language, readings: readings, plan: plan, tables: tables, sources: sources, now: now, copy: copy)
     }
 
     public static func report(neighbor: String?, reward: String?, neglected: Bool, progress: [MoveInProgress],

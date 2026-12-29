@@ -149,7 +149,7 @@ public enum CreatureHomes {
             if matches.count > 1 {
                 let choices = matches.compactMap { row -> String? in
                     guard let id = row["id"]?.string else { return nil }
-                    return (row["name"]?.localized(language) ?? id) + " [\(id)]"
+                    return (row["name"]?.localized(language) ?? id) + (copy.isTool ? " [\(id)]" : "")
                 }
                 notes.append(copy.core("Which creature do you mean? %@", copy.names(choices)))
             } else if rows.isEmpty {

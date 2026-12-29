@@ -80,6 +80,8 @@ The written display adapter runs for English too. Use complete player instructio
 
 Catalogue searches, crop grades and bid comparisons, daily-task searches and plans, news, redeem codes, furniture and achievements, the weekly checklist, friend visits and bigger projects use `PlayerPassage` for newly authored display prose. Build the passage from the same lookup or calculation that supplies the tool reply. Keep provider excerpts, unresolved names and saved titles as evidence. If a display template is missing, the native reply shows the whole original answer with its existing wording notice.
 
+The native move-in and Bond comparisons, Crown layouts, gift-trait checks, journal excerpts, outings and return-from-break reports also render player text alongside the canonical reply. A continuation tells the player what to ask for in ordinary words. Saved checklist titles and objectives match the selected public table using board, title and set. An offline or ambiguous match keeps the available wording with an unconfirmed label. The widget gets the generated goal title when the app refreshes its plan snapshot. Published excerpts keep their wording under a source label.
+
 ### Sprout’s wording and reminder phrases
 
 Sprout’s model instructions ask for prose in the app language. PlanetCore’s localized `Language.json` supplies the optional English `addressInstruction` for the model, for example “Use du.” in German. The on-device route counts this instruction before allocating room for the question, selected schemas, evidence and answer. Keep tool schemas and selector instructions in English. Leave player quotes and attached evidence intact.

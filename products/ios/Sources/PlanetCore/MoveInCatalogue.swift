@@ -5,11 +5,12 @@ extension MoveIn {
     /// choice is resolved after the whole tables arrive.
     public static func load(using reader: CatalogueReader = .shared, language: String = "eng",
                             readings: [PlanetReading], plan: PlayGoals, galaxy: MoveInGalaxy? = nil,
-                            progress: [MoveInProgress] = [], at now: Date = .now) async throws -> MoveIn {
+                            progress: [MoveInProgress] = [], at now: Date = .now,
+                            copy: AdviceLanguage = .tool) async throws -> MoveIn {
         try validate(galaxy: galaxy, progress: progress, at: now)
         let (tables, references) = try await catalogue(language: language, reader: reader)
         return try build(tables: tables, references: references, language: language, readings: readings, plan: plan,
-                         galaxy: galaxy, progress: progress, now: now, copy: .tool)
+                         galaxy: galaxy, progress: progress, now: now, copy: copy)
     }
 
     public static func invitation(favorite: String?, perk: String?, goalID: UUID?, using reader: CatalogueReader,

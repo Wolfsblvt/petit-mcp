@@ -354,7 +354,7 @@ struct TonightView: View {
             }
             let comparison = try await NeighborBonds.compare(neighbor: question.label.isEmpty ? nil : question.label,
                 neglected: question.visits && question.label.isEmpty, progress: reports, language: language,
-                readings: context.readings, plan: visit.plan, reader: visit.reader, now: now)
+                readings: context.readings, plan: visit.plan, reader: visit.reader, now: now, copy: .player)
             return .bonds(comparison)
         case .achievements:
             let shortlist = try await AchievementGuide.shortlist(query: question.label, count: question.number,

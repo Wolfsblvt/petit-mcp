@@ -43240,6 +43240,26 @@
           }
         }
       }
+    },
+    "Saved board note: “%@”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeicherte Brettnotiz: „%@“"
+          }
+        }
+      }
+    },
+    "Saved board rewards: “%@”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeicherte Brettbelohnungen: „%@“"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
