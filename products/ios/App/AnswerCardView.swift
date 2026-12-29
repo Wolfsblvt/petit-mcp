@@ -34,7 +34,8 @@ struct AnswerCardView: View {
     nonisolated static func offered(_ card: AnswerCard, scope: PlayGoalScope, sample: Bool) -> [AnswerCard.Action] {
         card.actions.filter { action in
             switch action {
-            case .copyBuyerCode, .copyBackupCode, .openRecipes, .openGifts, .openPlan: return true
+            case .copyBuyerCode, .copyBackupCode, .openRecipes, .openGifts, .openPlan,
+                 .openCatchGuide, .openShopGuide, .openDoughGuide, .openDailyGuide: return true
             case .openMarket: return !sample && scope == .personal
             case .countBag, .checkGoalBag: return scope.role != nil
             }
@@ -52,15 +53,15 @@ struct AnswerCardView: View {
         // Ages and the end of a price period are read from the clock, so an open chat does not keep them looking fresh.
         TimelineView(.periodic(from: .now, by: 60)) { clock in
             VStack(alignment: .leading, spacing: 14) {
-                header
+                header(at: clock.date)
                 if case .choice(let choice) = card.picture {
-                    choiceView(choice, ended: card.expires.map { clock.date >= $0.date } ?? false)
+                    choiceView(choice, ended: card.kind == .sale && (card.expires.map { clock.date >= $0.date } ?? false))
                 }
                 ForEach(Array(card.sections.enumerated()), id: \.offset) { _, section in
-                    sectionView(section)
+                    sectionView(section, at: clock.date)
                 }
                 if !card.cautions.isEmpty { cautions }
-                if !card.evidence.isEmpty || card.expires != nil { standing(at: clock.date) }
+                if !card.evidence.isEmpty || (card.kind == .sale && card.expires != nil) { standing(at: clock.date) }
                 if showsActions { actions }
             }
         }
@@ -85,6 +86,10 @@ struct AnswerCardView: View {
         case .recipe: "fork.knife"
         case .giftRound: "gift"
         case .visitPlan: "list.number"
+        case .catchNow: "fish"
+        case .shopping: "bag"
+        case .dough: "tag"
+        case .beforeReset: "hourglass"
         }
     }
 
@@ -93,7 +98,7 @@ struct AnswerCardView: View {
         return false
     }
 
-    private var header: some View {
+    private func header(at now: Date) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Label(card.eyebrow, systemImage: symbol)
                 .font(.caption.weight(.semibold))
@@ -108,6 +113,18 @@ struct AnswerCardView: View {
                     .monospacedDigit()
             }
             if case .minutes(let minutes) = card.picture { minutesView(minutes) }
+            if card.kind != .sale, let expires = card.expires {
+                let time = Self.readable(expires.date)
+                if now >= expires.date {
+                    if card.kind == .dough {
+                        Text("Quoted crop bids expired at \(time). Check prices before selling.").font(.subheadline.bold())
+                    } else {
+                        Text("That game day ended at \(time). Check the new day in game.").font(.subheadline.bold())
+                    }
+                } else {
+                    Text("\(expires.label) · \(time)").font(.subheadline.weight(.semibold))
+                }
+            }
             ForEach(Array(card.summary.enumerated()), id: \.offset) { _, line in
                 Text(shown(line)).font(.subheadline).foregroundStyle(HarvestSlipPalette.quietInk)
                     .fixedSize(horizontal: false, vertical: true)
@@ -188,21 +205,13 @@ struct AnswerCardView: View {
                     .font(.footnote.weight(.bold))
                     .accessibilityAddTraits(.isHeader)
             }
-            if choice.options.count > 1 {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 8) {
-                        ForEach(Array(choice.options.enumerated()), id: \.offset) { _, option in
-                            optionView(option, ended: ended)
-                                .frame(minWidth: narrowestOption, idealWidth: narrowestOption, maxWidth: .infinity,
-                                       maxHeight: .infinity, alignment: .topLeading)
-                                .background { optionBackground(option, ended: ended) }
-                        }
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    optionStack(choice, ended: ended)
+            if card.kind == .dough {
+                // Keep reading order across pairs. The existing fit check stacks each pair at large text sizes.
+                ForEach(Array(stride(from: 0, to: choice.options.count, by: 2)), id: \.self) { first in
+                    optionPair(Array(choice.options.dropFirst(first).prefix(2)), ended: ended)
                 }
             } else {
-                optionStack(choice, ended: ended)
+                optionPair(choice.options, ended: ended)
             }
             ForEach(Array(choice.doubts.enumerated()), id: \.offset) { _, doubt in
                 Label {
@@ -217,9 +226,28 @@ struct AnswerCardView: View {
         }
     }
 
-    private func optionStack(_ choice: AnswerCard.Choice, ended: Bool) -> some View {
+    @ViewBuilder private func optionPair(_ options: [AnswerCard.Choice.Option], ended: Bool) -> some View {
+        if options.count > 1 {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 8) {
+                    ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+                        optionView(option, ended: ended)
+                            .frame(minWidth: narrowestOption, idealWidth: narrowestOption, maxWidth: .infinity,
+                                   maxHeight: .infinity, alignment: .topLeading)
+                            .background { optionBackground(option, ended: ended) }
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                optionStack(options, ended: ended)
+            }
+        } else {
+            optionStack(options, ended: ended)
+        }
+    }
+
+    private func optionStack(_ options: [AnswerCard.Choice.Option], ended: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(choice.options.enumerated()), id: \.offset) { _, option in
+            ForEach(Array(options.enumerated()), id: \.offset) { _, option in
                 optionView(option, ended: ended)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                     .background { optionBackground(option, ended: ended) }
@@ -257,7 +285,7 @@ struct AnswerCardView: View {
         }
     }
 
-    private func sectionView(_ section: AnswerCard.Section) -> some View {
+    private func sectionView(_ section: AnswerCard.Section, at now: Date) -> some View {
         VStack(alignment: .leading, spacing: rowSpacing) {
             Rectangle().fill(HarvestSlipPalette.ink.opacity(0.16)).frame(height: 1)
             if let heading = section.heading {
@@ -267,12 +295,12 @@ struct AnswerCardView: View {
             ForEach(Array(section.rows.enumerated()), id: \.offset) { index, row in
                 // Numbered steps hang on one rail, from each number to the next.
                 let next = section.rows.indices.contains(index + 1) ? section.rows[index + 1] : nil
-                rowView(row, leadsToNextStep: row.step != nil && next?.step != nil)
+                rowView(row, at: now, leadsToNextStep: row.step != nil && next?.step != nil)
             }
         }
     }
 
-    private func rowView(_ row: AnswerCard.Row, leadsToNextStep: Bool) -> some View {
+    private func rowView(_ row: AnswerCard.Row, at now: Date, leadsToNextStep: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             marker(row)
             VStack(alignment: .leading, spacing: 2) {
@@ -291,6 +319,11 @@ struct AnswerCardView: View {
                 ForEach(Array(row.details.enumerated()), id: \.offset) { _, detail in
                     Text(detailLine(detail))
                         .font(.footnote).foregroundStyle(HarvestSlipPalette.quietInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let deadline = row.deadline {
+                    Text(AnswerCard.deadlineLine(deadline, at: now, date: Self.readable))
+                        .font(.footnote.weight(now >= deadline ? .bold : .regular))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -386,7 +419,7 @@ struct AnswerCardView: View {
                     Text("\(item.label) · date unknown")
                 }
             }
-            if let expires = card.expires {
+            if card.kind == .sale, let expires = card.expires {
                 if now >= expires.date {
                     Text("This was current until \(Self.readable(expires.date)). Check again before acting on it.")
                         .fontWeight(.bold).foregroundStyle(HarvestSlipPalette.ink)
@@ -461,6 +494,22 @@ struct AnswerCardView: View {
             NavigationLink {
                 PlayPlanView(journal: goals, scope: scope, sample: sample, readings: readings, openedFromAnswer: true)
             } label: { Text("Open this play plan").foregroundStyle(label) }
+        case .openCatchGuide:
+            NavigationLink {
+                CatchGuideView(journal: goals, scope: scope, sample: sample)
+            } label: { Text("Open catch guide").foregroundStyle(label) }
+        case .openShopGuide:
+            NavigationLink {
+                ShopGuideView(journal: goals, scope: scope)
+            } label: { Text("Open shop guide").foregroundStyle(label) }
+        case .openDoughGuide:
+            NavigationLink {
+                TonightView(context: .init(journal: goals, scope: scope, sample: sample, readings: readings), topic: .dough)
+            } label: { Text("Open Dough guide").foregroundStyle(label) }
+        case .openDailyGuide:
+            NavigationLink {
+                BeforeResetView(journal: goals, scope: scope, sample: sample)
+            } label: { Text("Open reset planner").foregroundStyle(label) }
         }
     }
 

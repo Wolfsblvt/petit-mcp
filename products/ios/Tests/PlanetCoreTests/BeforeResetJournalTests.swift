@@ -85,11 +85,21 @@ final class BeforeResetJournalTests: XCTestCase {
                                                        gradeReader: CatalogueReader(session: URLSession(configuration: config)),
                                                        samplePrices: true)
         let tools = try await local.catalogue()
-        let home = try await tools.perform("plan_before_reset", argumentsJSON: #"{"clock":{"local_timezone":"UTC"}}"#)
+        let reply = try await tools.reply("plan_before_reset", argumentsJSON: #"{"clock":{"local_timezone":"UTC"}}"#)
+        let home = reply.text
+        let card = try XCTUnwrap(reply.cards.first)
+        let reset = try XCTUnwrap(PlanetReading.instant("2026-12-27T05:00:00Z"))
+        XCTAssertEqual(card.kind, .beforeReset)
+        XCTAssertEqual(card.expires?.date, reset)
+        XCTAssertEqual(card.sections.first?.rows.first?.deadline, reset)
+        XCTAssertEqual(card.actions, [.openDailyGuide])
+        XCTAssertTrue(card.plainText(at: reset).contains("Deadline passed"))
         let abroad = try await tools.perform("plan_before_reset", argumentsJSON:
             #"{"clock":{"game_server":"asia","local_timezone":"UTC"}}"#)
-        let typedOnly = try await tools.perform("plan_before_reset", argumentsJSON:
+        let typedReply = try await tools.reply("plan_before_reset", argumentsJSON:
             #"{"clock":{"local_timezone":"UTC"},"use_saved_plan":false}"#)
+        let typedOnly = typedReply.text
+        XCTAssertNil(try XCTUnwrap(typedReply.cards.first).expires)
         let chats = try await tools.perform("plan_neighbor_chats", argumentsJSON: "{}")
         await local.close()
 

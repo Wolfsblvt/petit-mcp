@@ -20,6 +20,7 @@ public struct LocalPlanetSession: Sendable {
     private static let outingQueryKey = "planet-journal/outing-query"
     private static let goalKey = "planet-journal/goal"
     private static let pageKey = "planet-journal/pages"
+    private static let neighborPagesKey = "planet-journal/neighbor-pages"
     private static let placeStoryKey = "planet-journal/place-story-page"
     private static let pageSaveKey = "planet-journal/saved-at"
     private static let bookKey = "planet-journal/book"
@@ -158,6 +159,12 @@ public struct LocalPlanetSession: Sendable {
         }
     }
 
+    /// A page found by Neighbor recall, addressed within the book that owns it.
+    public struct NeighborPageLink: Hashable, Sendable {
+        public let pageID: UUID
+        public let scope: PlayGoalScope
+    }
+
     /// Only the local operation selects a destination. Text from players and models stays text.
     public struct Reply: Hashable, Sendable {
         public let operation: String
@@ -174,6 +181,7 @@ public struct LocalPlanetSession: Sendable {
         public let goal: GoalLink?
         public let matchingBag: BagLink?
         public let pageIDs: [UUID]
+        public let neighborPages: [NeighborPageLink]
         /// A recalled pictured page that anchors an exact place in this journal.
         public let placeStoryPageID: UUID?
         /// Local save receipt only. A search result or an ID in answer text cannot invite a picture.
@@ -218,7 +226,8 @@ public struct LocalPlanetSession: Sendable {
                 case "plan_my_week": cue = "A checklist for this week to tick off, what not to miss, events ending and birthdays"
                 case "find_what_is_special": cue = "The most special thing about my planet, what to show someone"
                 case "plan_neighbor_bonds": cue = "Whose friendship to raise first? What do I unlock from Glenn next? Bond Memos, BFF outfits and Secret Recipes"
-                case "search_game_guides": cue = "Guide tips, a new player’s first days, mistakes to avoid, how to raise Bond, progression and events"
+                case "search_game_guides": cue = "Guide tips, Bond, progression, events, first days, what to spend a currency on"
+                case "list_neighbor_visits": cue = "Earlier visits, visit notes and what I wrote about one Neighbor"
                 case "get_greenmarket_weeks": cue = "When to sell a crop, when today’s prices change and its featured weeks"
                 case "lookup_crop_grade": cue = "Is this a good price for a crop? What it is worth, and its grades"
                 case "browse_shops": cue = "What a shop sells, prices, what I can afford, whether to upgrade Glenn’s stall"
@@ -500,6 +509,7 @@ public struct LocalPlanetSession: Sendable {
         var goal: GoalLink?
         var matchingBag: BagLink?
         var pageIDs: [UUID] = []
+        var neighborPages: [NeighborPageLink] = []
         var placeStoryPageID: UUID?
         var pageSavedAt: Date?
         var book: JournalBookRequest?
@@ -523,6 +533,13 @@ public struct LocalPlanetSession: Sendable {
             if case .array(let ids) = metadata?[Self.pageKey] {
                 for case .string(let value) in ids {
                     if let id = UUID(uuidString: value) { pageIDs.append(id) }
+                }
+            }
+            if name == "list_neighbor_visits", case .array(let rows) = metadata?[Self.neighborPagesKey] {
+                neighborPages = rows.compactMap { row in
+                    guard case .object(let fields) = row, case .string(let raw) = fields["id"],
+                          let id = UUID(uuidString: raw), case .bool(let personal) = fields["personal"] else { return nil }
+                    return NeighborPageLink(pageID: id, scope: personal ? .personal : scope)
                 }
             }
             if name == JournalSearch.tool.name, case .string(let value) = metadata?[Self.placeStoryKey] {
@@ -580,7 +597,7 @@ public struct LocalPlanetSession: Sendable {
         return Reply(operation: name, text: lines.joined(separator: "\n"), collection: collection,
                      wantedCategory: wantedCategory, search: search, nextOffset: nextOffset,
                      outing: outing, sighting: sighting, priceCheck: check, observations: observations,
-                     goal: goal, matchingBag: matchingBag, pageIDs: pageIDs, placeStoryPageID: placeStoryPageID,
+                     goal: goal, matchingBag: matchingBag, pageIDs: pageIDs, neighborPages: neighborPages, placeStoryPageID: placeStoryPageID,
                      pageSavedAt: pageSavedAt, book: book, cards: cards)
     }
 
@@ -751,7 +768,7 @@ public struct LocalPlanetSession: Sendable {
                                               "note": ["type": "string", "maxLength": .int(ReportedVisit.noteLimit)]]],
                  annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false)),
             Tool(name: "list_neighbor_visits", title: "What did I note on my visits?",
-                 description: "Read this planet's reported Neighbor visits and the player's visit notes, newest first, optionally for one name. Follow next offset for more. Visits are player reports, not game history.",
+                 description: "Read this planet's reported Neighbor visits and notes, optionally for one name. A named search on the first page also counts and previews journal pages that mention them when local recall is available. Follow next offset for more visits. Visits are player reports, not game history.",
                  inputSchema: ["type": "object", "additionalProperties": false,
                                "properties": ["name": ["type": "string", "minLength": 1],
                                               "offset": ["type": "integer", "minimum": 0]]],
@@ -1081,7 +1098,7 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == ShoppingLookup.tool.name {
                 let report = try await ShoppingLookup.report(request.arguments ?? [:], reader: gradeReader, journal: goals, scope: scope)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: Self.replyMetadata(cards: [report.card]))])
             }
             if request.name == ShoppingLookup.weeks.name {
                 let report = try await ShoppingLookup.weekReport(request.arguments ?? [:], reader: gradeReader, role: scope.role)
@@ -1344,11 +1361,11 @@ public struct LocalPlanetSession: Sendable {
                                                             reader: gradeReader, recipes: recipes, shop: homeShop,
                                                             playerPlan: resetPlan,
                                                             roster: PlanetReading.rosterForPlanning(in: selected, at: priceTime).card,
-                                                            at: priceTime)
+                                                            at: priceTime, sample: samplePrices, shopUnavailable: shopUnavailable)
                 let prefix = if samplePrices { "Sample visit at the time of its saved display.\n" }
                     else if shopUnavailable { "The saved Starmigo display could not be read. Open Home crop bids to check it.\n" }
                     else { "" }
-                let metadata = Self.replyMetadata(priceChange: samplePrices ? nil : report.quoteEnd)
+                let metadata = Self.replyMetadata(priceChange: samplePrices ? nil : report.quoteEnd, cards: [report.card])
                 return .init(content: [.text(text: prefix + report.text, annotations: nil, _meta: metadata)])
             }
             func nextChange(minutes: Int? = nil, agenda: PlayAgenda? = nil) -> Date? {
@@ -1430,7 +1447,8 @@ public struct LocalPlanetSession: Sendable {
                 let report = try await CatchAndGiveLookup.catchReport(request.arguments ?? [:], plan: plan,
                                                                       hasPlanet: scope.role != nil, reader: gradeReader,
                                                                       sample: samplePrices, readings: selected)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                let metadata = Self.replyMetadata(cards: report.card.map { [$0] } ?? [])
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: metadata)])
             }
             if request.name == FoundThingLookup.tool.name {
                 let plan = guidesOnly ? nil : try await goals.read(scope)
@@ -1493,7 +1511,8 @@ public struct LocalPlanetSession: Sendable {
                 let report = try await BagReviewLookup.earn(request.arguments ?? [:], reader: gradeReader,
                                                             plan: plan, shop: homeShop, priceTime: priceTime, readings: selected)
                 let warning = shopUnavailable ? "\nShop unavailable. Check current prices before selling." : ""
-                return .init(content: [.text(text: report + warning, annotations: nil, _meta: nil)])
+                let card = report.plan.card(sample: samplePrices, shopUnavailable: shopUnavailable)
+                return .init(content: [.text(text: report.text + warning, annotations: nil, _meta: Self.replyMetadata(cards: [card]))])
             }
             if request.name == BiggerProjectLookup.tool.name {
                 let plan = guidesOnly ? nil : try await goals.read(scope)
@@ -1726,6 +1745,8 @@ public struct LocalPlanetSession: Sendable {
                     : homeShop.seedReport(query: query, at: time, names: names)
                 let sampleLabel = allStock ? "Sample shop stock.\n" : "Sample seeds.\n"
                 answer = (sampleDate == nil ? "" : sampleLabel) + report
+                answerCards = [homeShop.stockCard(query: query, at: time, names: names,
+                                                  includesGoods: allStock, sample: sampleDate != nil)]
                 if sampleDate == nil {
                     let shelves = allStock ? homeShop.shopShelves : Array(homeShop.shopShelves.prefix(1))
                     let shelfTimes = shelves.flatMap { [$0.observedAt, $0.endsAt] }
@@ -1952,8 +1973,24 @@ public struct LocalPlanetSession: Sendable {
                 }
             case "list_neighbor_visits":
                 guard scope.role != nil else { throw MCPError.invalidParams("Open a planet first.") }
+                let args = request.arguments ?? [:]
                 let plan = try await goals.read(scope)
-                answer = try Self.visitNotes(request.arguments ?? [:], plan: plan, names: names)
+                let visits = try Self.visitNotes(args, plan: plan, names: names)
+                guard let memories, case .string(let name) = args["name"], (args["offset"] ?? .int(0)) == .int(0) else {
+                    answer = visits
+                    break
+                }
+                do {
+                    let pages = try await JournalSearch.mentioningNeighbor(name, in: scope, memories: memories)
+                    let metadata = Metadata(additionalFields: [Self.neighborPagesKey: .array(pages.pages.map { page in
+                        .object(["id": .string(page.id.uuidString), "personal": .bool(page.scope == .personal)])
+                    })])
+                    return .init(content: [.text(text: pages.text + "\n\n" + visits, annotations: nil, _meta: metadata)])
+                } catch {
+                    try Task.checkCancellation()
+                    let unavailable = String(localized: "Journal pages could not be checked.", bundle: .module)
+                    answer = visits + "\n\n" + unavailable
+                }
             case "plan_neighbor_round":
                 let args = request.arguments ?? [:]
                 guard args.keys.allSatisfy(["lowest_favor_first", "gifted_since"].contains) else {
@@ -2315,6 +2352,6 @@ extension LocalPlanetSession.Reply {
     public init(operation: String, text: String) {
         self.init(operation: operation, text: text, collection: nil, wantedCategory: nil, search: nil,
                   nextOffset: nil, outing: nil, sighting: nil, priceCheck: nil, observations: [], goal: nil,
-                  matchingBag: nil, pageIDs: [], placeStoryPageID: nil, pageSavedAt: nil, book: nil, cards: [])
+                  matchingBag: nil, pageIDs: [], neighborPages: [], placeStoryPageID: nil, pageSavedAt: nil, book: nil, cards: [])
     }
 }

@@ -151,12 +151,15 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
             {"id":"recipe.52","kind":"recipe","slug":"stool","name":{"eng":"Stool"},"outputQty":1,
              "materials":[{"qty":2,"item":{"id":"material.10"}}]}
             """#
-        case "/v1/datasets/neighbor-services?langs=eng":
+        case "/v1/datasets/neighbor-services?langs=eng", "/v1/datasets/neighbor-services?langs=deu,eng":
             body = #"""
             {"sections":[{"id":"giftarium","columns":[],"rows":[
-              {"item":[{"ref":"furniture.2"}],"price":[{"qty":6,"name":{"eng":"Omni-Voucher"}}]},
+              {"item":[{"ref":"furniture.2"}],"price":[{"qty":6,"name":{"eng":"Omni-Voucher"}}],"stand":{"eng":"Rotates daily"}},
               {"item":[{"ref":"furniture.7"}],"price":[{"qty":15,"name":{"eng":"Omni-Voucher"}}]}]}]}
             """#
+        case "/v1/retrieve?lang=eng&langs=eng&limit=4&q=Omni-Voucher shop redemption prices",
+             "/v1/retrieve?lang=eng&langs=eng&limit=4&q=Footprint shop redemption prices":
+            body = #"{"chunks":[{"title":"Public guide","path":"/guides/fixture","text":"Check the rotating shelves in game."}]}"#
         case "/v1/currency?langs=eng":
             body = #"[{"id":"currency.200003","name":{"eng":"Footprint"}}]"#
         case "/v1/datasets/quests?langs=deu,eng":
@@ -258,6 +261,25 @@ final class NativeToolParityTests: XCTestCase {
         return NeighborGuide(session: URLSession(configuration: config))
     }
 
+    func testSpendingGuideAddsPricesOrShelfSummariesWithoutSendingTheQuestion() async throws {
+        let session = try await LocalPlanetSession.openGuides(gradeReader: reader())
+        let tools = try await session.catalogue()
+        let vouchers = try await tools.perform("search_game_guides",
+            argumentsJSON: #"{"query":"What should I spend my 38 Omni-Vouchers on after Fern's private picnic?"}"#)
+        XCTAssertTrue(vouchers.contains("6 Omni-Voucher") && vouchers.contains("15 Omni-Voucher"), vouchers)
+        XCTAssertTrue(vouchers.contains("Rotates daily"), vouchers)
+        XCTAssertTrue(vouchers.contains("Check today’s stock"), vouchers)
+        XCTAssertTrue(vouchers.contains("https://miracleparade.com/guides/fixture"), vouchers)
+        XCTAssertFalse(vouchers.contains("private picnic"), vouchers)
+
+        let footprints = try await tools.perform("search_game_guides",
+            argumentsJSON: #"{"query":"What can I buy with Footprints?"}"#)
+        XCTAssertTrue(footprints.contains("loomix-hairstyles") && footprints.contains("loomix-event"), footprints)
+        XCTAssertTrue(footprints.contains("Cheapest"), footprints)
+        XCTAssertFalse(footprints.contains("Cloud Fringe"), footprints)
+        await session.close()
+    }
+
     func testAchievementsUseDatedCountsAndOneCallReports() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "one"))
         let journal = PlayGoalJournal()
@@ -344,8 +366,15 @@ final class NativeToolParityTests: XCTestCase {
         let name = "plan_earn_dough"
         XCTAssertTrue(tools.selectionIndex.contains("plan_earn_dough · Earn the most Dough tonight"))
         XCTAssertTrue(SproutVoice.gameplayInstructions(in: tools, selected: [name]).contains("what sells best right now"))
-        let answer = try await tools.perform(name, argumentsJSON:
+        let reply = try await tools.reply(name, argumentsJSON:
             #"{"minutes":45,"language":"deu","season":"winter","planet_hour":"tonight","said_counts":[{"name":"Birne","quantity":4}],"keep_in_bag":{"crop.1":1}}"#)
+        let answer = reply.text
+        let earningsCard = try XCTUnwrap(reply.cards.first)
+        XCTAssertEqual(earningsCard.kind, .dough)
+        guard case .choice(let comparison)? = earningsCard.picture else { return XCTFail("Missing earnings comparison") }
+        XCTAssertEqual(comparison.options.count, 4)
+        XCTAssertTrue(comparison.options.allSatisfy { $0.badge == nil })
+        XCTAssertEqual(earningsCard.actions, [.openDoughGuide])
         var question = CatchGuide.Question(season: .winter, hour: 22)
         question.language = "deu"
         let plan = try await reader().doughPlan(plan: journal.read(scope), said: [.init(crop: "Birne", quantity: 4)],
@@ -757,11 +786,23 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertTrue(invented.contains("No published item is called Moon Pumpkin Seeds"), invented)
         let elsewhere = try await tools.perform("browse_shops", argumentsJSON: #"{"item":"Lake Curls","shop":"loomix-trendy-picks"}"#)
         XCTAssertTrue(elsewhere.contains("This shop does not list Lake Curls"), elsewhere)
-        let budget = try await tools.perform("browse_shops", argumentsJSON: #"{"budget":500,"currency":"Footprints"}"#)
+        let budgetReply = try await tools.reply("browse_shops", argumentsJSON: #"{"budget":500,"currency":"Footprints"}"#)
+        let budget = budgetReply.text
+        let card = try XCTUnwrap(budgetReply.cards.first)
+        XCTAssertEqual(card.kind, .shopping)
+        XCTAssertEqual(card.actions, [.openShopGuide])
+        let hat = try XCTUnwrap(card.sections.last?.rows.first { $0.title == "Berry Hat" })
+        XCTAssertEqual(hat.mark, .check)
+        XCTAssertNil(hat.deadline)
+        XCTAssertNil(card.expires)
         XCTAssertTrue(budget.contains("Lake Curls") && budget.contains("Cloud Fringe"), budget)
         XCTAssertTrue(budget.contains("Temporary or introductory offers") && budget.contains("Berry Hat"), budget)
         XCTAssertFalse(budget.contains("700 Footprint") || budget.contains("No Currency") || budget.contains("Surprise"), budget)
-        let saved = try await tools.perform("browse_shops", argumentsJSON: #"{"currency":"Footprints","affordable":true}"#)
+        let savedReply = try await tools.reply("browse_shops", argumentsJSON: #"{"currency":"Footprints","affordable":true}"#)
+        let saved = savedReply.text
+        XCTAssertTrue(savedReply.cards.first?.evidence.contains {
+            $0.date == PlanetReading.instant("2026-03-01T10:00:00Z")
+        } == true)
         XCTAssertTrue(saved.contains("400 Footprint") && saved.contains("2026-03-01T10:00:00Z"), saved)
         XCTAssertFalse(saved.contains("Cloud Fringe"), saved)
         let page = try await tools.perform("browse_shops", argumentsJSON: #"{"shop":"loomix-hairstyles","limit":1,"offset":1}"#)

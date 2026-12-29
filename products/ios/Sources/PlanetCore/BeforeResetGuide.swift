@@ -40,11 +40,13 @@ public struct BeforeResetGuide: Sendable {
         public let text: String
         public let deadline: Date?
         fileprivate let needsCheck: Bool
+        fileprivate let cardTitle: String?
 
-        public init(_ text: String, by deadline: Date?, needsCheck: Bool = false) {
+        public init(_ text: String, by deadline: Date?, needsCheck: Bool = false, cardTitle: String? = nil) {
             self.text = text
             self.deadline = deadline
             self.needsCheck = needsCheck
+            self.cardTitle = cardTitle
         }
     }
 
@@ -118,14 +120,46 @@ public struct BeforeResetGuide: Sendable {
 
     public func ordered(_ actions: [Action], minutes: Int?) -> [String] {
         let visitEnd = minutes.map { now.addingTimeInterval(Double($0) * 60) }
-        return actions.enumerated().sorted {
-            ($0.element.deadline ?? .distantFuture, $0.element.needsCheck ? 1 : 0, $0.offset)
-                < ($1.element.deadline ?? .distantFuture, $1.element.needsCheck ? 1 : 0, $1.offset)
-        }.map { _, action in
+        return orderedActions(actions).map { action in
             guard let deadline = action.deadline else { return action.text }
             let within = visitEnd.map { deadline <= $0 } == true ? " · during this visit" : ""
             return action.text + "\nBefore \(local(deadline))" + within
         }
+    }
+
+    private func orderedActions(_ actions: [Action]) -> [Action] {
+        actions.enumerated().sorted {
+            ($0.element.deadline ?? .distantFuture, $0.element.needsCheck ? 1 : 0, $0.offset)
+                < ($1.element.deadline ?? .distantFuture, $1.element.needsCheck ? 1 : 0, $1.offset)
+        }.map(\.element)
+    }
+
+    /// Keep a price or seasonal deadline on its own step even if it falls before reset.
+    public func card(_ actions: [Action], minutes: Int?, sample: Bool = false, shopUnavailable: Bool = false) -> AnswerCard {
+        let visitEnd = minutes.map { now.addingTimeInterval(Double($0) * 60) }
+        let rows: [AnswerCard.Row] = orderedActions(actions).enumerated().map { index, action in
+            var details: [AnswerCard.Detail] = []
+            if let deadline = action.deadline, visitEnd.map({ deadline <= $0 }) == true {
+                details.append(.init(String(localized: "Deadline falls during this visit", bundle: .module)))
+            }
+            if action.deadline == nil {
+                details.append(.init(String(localized: "Deadline unknown", bundle: .module)))
+            }
+            let check = action.needsCheck ? String(localized: "Check in game", bundle: .module) : nil
+            return .init(action.cardTitle ?? action.text, step: index + 1, value: check,
+                         details: details, deadline: action.deadline)
+        }
+        let basis = usedReportedReset ? String(localized: "Reset from your report", bundle: .module)
+            : String(localized: "Reset from the published server schedule", bundle: .module)
+        let expiry = reset.map { AnswerCard.Expiry(String(localized: "Game day ends", bundle: .module), $0) }
+        let headline = reset == nil ? String(localized: "Reset time unconfirmed", bundle: .module)
+            : String(localized: "What’s left today", bundle: .module)
+        var cautions = [String(localized: "Excerpt · See the written answer for report dates and other details.", bundle: .module)]
+        if sample { cautions.append(String(localized: "Sample visit at the time of the reading.", bundle: .module)) }
+        if shopUnavailable { cautions.append(String(localized: "Saved shop reading unavailable. Check current bids in game.", bundle: .module)) }
+        return AnswerCard(kind: .beforeReset, eyebrow: String(localized: "Before reset", bundle: .module),
+                          headline: headline, summary: reset == nil ? [] : [basis], sections: [.init(rows: rows)],
+                          cautions: cautions, expires: expiry, actions: [.openDailyGuide])
     }
 
     private static func nextWallTime(after now: Date, hours: [Int], zone: TimeZone) -> Date {
@@ -168,7 +202,8 @@ public struct BeforeResetGuide: Sendable {
         let current = observedAt.map(isCurrentReport) ?? (report.source != .screenshot)
         if !current {
             let step = "Check your planet’s snow, builds today and free placement space."
-            return ("Snowman report needs a current game-day check.", .init(step, by: reset, needsCheck: true))
+            return ("Snowman report needs a current game-day check.", .init(step, by: reset, needsCheck: true,
+                cardTitle: String(localized: "Recheck the snowman report for this game day", bundle: .module)))
         }
         let remaining = report.builtThisGameDay.map { max(0, 3 - $0) }
         let free: Int?
@@ -183,23 +218,30 @@ public struct BeforeResetGuide: Sendable {
         if remaining == 0 { return (detail + " Cleaning up a snowman does not restore a used build.", nil) }
         if report.snowOnGround == false { return (detail + " No snow on the ground was reported.", nil) }
         if report.buildingUnlocked == false {
-            return (detail, .init("Talk to Mobai about the snow before trying to build.", by: reset, needsCheck: true))
+            return (detail, .init("Talk to Mobai about the snow before trying to build.", by: reset, needsCheck: true,
+                cardTitle: String(localized: "Talk to Mobai about the snow", bundle: .module)))
         }
         guard let remaining, report.snowOnGround == true,
               report.buildingUnlocked == true || (report.builtThisGameDay ?? 0) > 0 else {
-            return (detail, .init("Check the snow, Mobai’s unlock and builds already used today.", by: reset, needsCheck: true))
+            return (detail, .init("Check the snow, Mobai’s unlock and builds already used today.", by: reset, needsCheck: true,
+                cardTitle: String(localized: "Check snow, the building unlock and today’s builds", bundle: .module)))
         }
         guard let free else {
             if let placed = report.snowmenPlaced, placed > 8 {
-                return (detail, .init("Recount the snowmen on your planet. The guide lists a limit of eight at once.", by: reset, needsCheck: true))
+                return (detail, .init("Recount the snowmen on your planet. The guide lists a limit of eight at once.", by: reset, needsCheck: true,
+                    cardTitle: String(localized: "Recount your snowmen", bundle: .module)))
             }
-            return (detail, .init("Check the open snowy space and available placements.", by: reset, needsCheck: true))
+            return (detail, .init("Check the open snowy space and available placements.", by: reset, needsCheck: true,
+                cardTitle: String(localized: "Check for open snowy space", bundle: .module)))
         }
         if free == 0 {
-            return (detail, .init("There are builds left today. If you want another Pure Snowflake, clear a place only if you’re willing to lose an old snowman.", by: reset, needsCheck: true))
+            return (detail, .init("There are builds left today. If you want another Pure Snowflake, clear a place only if you’re willing to lose an old snowman.", by: reset, needsCheck: true,
+                cardTitle: String(localized: "No space for another snowman. Clearing a place loses an old one.", bundle: .module)))
         }
         let possible = min(remaining, free)
         let label = possible == 1 ? "snowman" : "snowmen"
-        return (detail, .init("Try building up to \(possible) small \(label) for Pure Snowflakes if the open ground is snowy.", by: reset))
+        let count = possible.formatted(.number.locale(PlayerLanguage.locale))
+        return (detail, .init("Try building up to \(possible) small \(label) for Pure Snowflakes if the open ground is snowy.", by: reset,
+            cardTitle: String(localized: "Build on open snowy ground · Up to \(count)", bundle: .module)))
     }
 }

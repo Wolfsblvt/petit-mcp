@@ -37,6 +37,7 @@ enum BeforeResetLookup {
     struct Reply {
         let text: String
         let quoteEnd: Date?
+        let card: AnswerCard
     }
 
     /// A chosen planet already says which game server it lives on. What the player reports about the clock wins.
@@ -81,7 +82,8 @@ enum BeforeResetLookup {
     }
 
     static func run(_ args: [String: Value], reader: CatalogueReader, recipes: RecipeGuide, shop: HomeShopReading?,
-                    playerPlan: PlayGoals? = nil, roster: PlanetReading? = nil, at now: Date) async throws -> Reply {
+                    playerPlan: PlayGoals? = nil, roster: PlanetReading? = nil, at now: Date,
+                    sample: Bool, shopUnavailable: Bool) async throws -> Reply {
         guard args.keys.allSatisfy({ ["clock", "minutes", "snow", "checklist", "harvest", "home_only", "keep", "use_saved_plan"].contains($0) }),
               case .object(let clock) = args["clock"] ?? .object([:]),
               case .bool(let useSaved) = args["use_saved_plan"] ?? .bool(true) else {
@@ -120,7 +122,8 @@ enum BeforeResetLookup {
             if let words = plan.inWords { details.append(words) }
         } else {
             details.append("Next game reset unconfirmed.")
-            actions.append(.init("Check the game server or give the next reset time shown in game.", by: nil, needsCheck: true))
+            actions.append(.init("Check the game server or give the next reset time shown in game.", by: nil, needsCheck: true,
+                cardTitle: String(localized: "Check the game server or the reset time shown in game", bundle: .module)))
         }
         if clock["next_reset_at"] != nil && !plan.usedReportedReset {
             details.append("Check the reported reset again. It falls outside the next game day.")
@@ -159,19 +162,24 @@ enum BeforeResetLookup {
             details += sale.details
             if let quote = sale.quote {
                 quoteEnd = quote.endsAt
-                actions.append(.init("Recheck the displayed bid. " + quote.headline, by: quote.endsAt))
+                actions.append(.init("Recheck the displayed bid. " + quote.headline, by: quote.endsAt,
+                    cardTitle: String(localized: "Recheck the displayed crop bid before selling", bundle: .module)))
             } else {
-                actions.append(.init("Check the saved counts, required reserves or current bids before choosing a sale.", by: nil, needsCheck: true))
+                actions.append(.init("Check the saved counts, required reserves or current bids before choosing a sale.", by: nil, needsCheck: true,
+                    cardTitle: String(localized: "Check counts, reserves and bids before selling", bundle: .module)))
             }
         }
         details += try await cropWindows
         // An undated count or price check leaves the daily reminder in place.
         if actions.isEmpty || (plan.reset != nil && actions.allSatisfy { $0.deadline == nil }) {
-            actions.append(.init("Check unfinished Footprints and unclaimed daily rewards.", by: plan.reset, needsCheck: true))
+            actions.append(.init("Check unfinished Footprints and unclaimed daily rewards.", by: plan.reset, needsCheck: true,
+                cardTitle: String(localized: "Check unfinished Footprints and unclaimed daily rewards", bundle: .module)))
         }
         details += [BeforeResetGuide.resetSource,
                     "Featured crops are a published rotation. The saved bid and its own expiry determine a sale. Check the game clock and task durations."]
-        return .init(text: (plan.ordered(actions, minutes: minutes) + details).joined(separator: "\n\n"), quoteEnd: quoteEnd)
+        return .init(text: (plan.ordered(actions, minutes: minutes) + details).joined(separator: "\n\n"),
+                     quoteEnd: quoteEnd, card: plan.card(actions, minutes: minutes, sample: sample,
+                                                        shopUnavailable: shopUnavailable))
     }
 
     /// Name roster Neighbors with no gift reported since reset. Presence still needs a look in game.
@@ -197,11 +205,16 @@ enum BeforeResetLookup {
         var details = ["Neighbor roster · \(card.source) · \(card.observedAt.ISO8601Format()). Presence and gift eligibility need a check in game."] + gifts
         if !unclear.isEmpty { details.append("Check whether an earlier gift already counts today · " + listed(unclear)) }
         if !remaining.isEmpty {
-            return (details, .init("Visit \(listed(remaining)). No gift is reported since reset. Plan the gift round to choose what to pack.",
-                                   by: plan.reset, needsCheck: true))
+            let names = listed(remaining)
+            let cardNames = Array(remaining.prefix(5)).formatted(.list(type: .and).locale(PlayerLanguage.locale))
+            let title = String(localized: "No gift reported since reset · \(cardNames)", bundle: .module)
+            return (details, .init("Visit \(names). No gift is reported since reset. Plan the gift round to choose what to pack.",
+                                   by: plan.reset, needsCheck: true, cardTitle: title))
         }
         if !unclear.isEmpty {
-            return (details, .init("Check whether \(listed(unclear)) still takes a gift today.", by: plan.reset, needsCheck: true))
+            let names = Array(unclear.prefix(5)).formatted(.list(type: .and).locale(PlayerLanguage.locale))
+            return (details, .init("Check whether \(listed(unclear)) still takes a gift today.", by: plan.reset, needsCheck: true,
+                cardTitle: String(localized: "Check who can still take a gift · \(names)", bundle: .module)))
         }
         return (details + ["Gifts are reported for every named Neighbor since reset."], nil)
     }
@@ -346,14 +359,17 @@ enum BeforeResetLookup {
         }
         if let rewarded = activities.first(where: { activity in activity.tasks.contains { ($0.archiboos ?? 0) > 0 } }),
            seasonal != nil {
-            return (details, .init("Do a confirmed open Snowfall Footprint · \(step(rewarded))", by: seasonDeadline))
+            return (details, .init("Do a confirmed open Snowfall Footprint · \(step(rewarded))", by: seasonDeadline,
+                cardTitle: String(localized: "Open Snowfall Footprint · \(rewarded.action)", bundle: .module)))
         }
         if let first = activities.first {
-            return (details, .init("Do this confirmed open Footprint · \(step(first))", by: plan.reset))
+            return (details, .init("Do this confirmed open Footprint · \(step(first))", by: plan.reset,
+                cardTitle: String(localized: "Open Footprint · \(first.action)", bundle: .module)))
         }
         if needsRecheck {
             let deadline = seasonActive ? seasonDeadline : plan.reset
-            return (details, .init("Check open Footprints and their rewards in game.", by: deadline, needsCheck: true))
+            return (details, .init("Check open Footprints and their rewards in game.", by: deadline, needsCheck: true,
+                cardTitle: String(localized: "Check open Footprints and their rewards", bundle: .module)))
         }
         details.append("No Footprint was confirmed open for this game day.")
         return (details, nil)

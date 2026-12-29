@@ -57,7 +57,7 @@ enum CatalogueLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let guides = Tool(name: "search_game_guides", title: "Find a gameplay guide",
-        description: "Find Miracle Parade guides for Bond, progression, events or Dough tips. For someone who just started, search “Choices you cannot undo”, then “first week daily habits beginner”. For boat range, boosts or Wandering Stars, use the Starboat upgrade facts from the same tool. General guide search uses plain English game words. Summarize and link the original pages.",
+        description: "Find Miracle Parade guides for Bond, progression, events or Dough tips. For spending, include the currency name to get its shop prices. For someone who just started, search “Choices you cannot undo”, then “first week daily habits beginner”. For boat range, boosts or Wandering Stars, use the Starboat upgrade facts from the same tool. General guide search uses plain English game words. Summarize and link the original pages.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["query"],
                       "properties": ["query": ["type": "string", "minLength": 1, "maxLength": 200],
                                      "limit": ["type": "integer", "minimum": 1, "maximum": 8]]],
@@ -395,19 +395,25 @@ enum CatalogueLookup {
               case .int(let limit) = arguments["limit"] ?? .int(4), (1...8).contains(limit) else {
             throw MCPError.invalidParams("Enter a public gameplay question of up to 200 characters and an optional result limit from 1 to 8.")
         }
-        if let upgrade = try await VoyageGuide.upgradeReport(query, reader: reader, language: GameLanguage.selected.rawValue) {
+        let language = GameLanguage.selected.rawValue
+        if let upgrade = try await VoyageGuide.upgradeReport(query, reader: reader, language: language) {
             return upgrade
         }
-        var clues = try await applianceMemo(query, language: GameLanguage.selected.rawValue, reader: reader).map { [$0] } ?? []
+        let currency = ShoppingLookup.spendingCurrency(in: query)
+        var clues: [String] = []
+        if let currency {
+            clues.append(try await ShoppingLookup.spendingReport(currency, reader: reader, language: language))
+        }
+        if let memo = try await applianceMemo(query, language: language, reader: reader) { clues.append(memo) }
         if let server = ServerQuestion.answer(query) { clues.append(server) }
-        if let dyeing = try await reader.dyeingAnswer(query, language: GameLanguage.selected.rawValue) { clues.append(dyeing) }
-        if let beacon = try await reader.popularityAnswer(query, language: GameLanguage.selected.rawValue) { clues.append(beacon) }
-        guard let topic = publicQuery(query) else {
+        if let dyeing = try await reader.dyeingAnswer(query, language: language) { clues.append(dyeing) }
+        if let beacon = try await reader.popularityAnswer(query, language: language) { clues.append(beacon) }
+        guard let topic = currency.map({ "\($0) shop redemption prices" }) ?? publicQuery(query) else {
             return clues.isEmpty ? "Ask again in English with plain game words, such as Bond, cooking or events. Names and other words stay on this phone."
                                  : clues.joined(separator: "\n\n")
         }
-        if isEarningQuestion(arguments), let plan {
-            let named = await reader.naming(plan, language: GameLanguage.selected.rawValue)
+        if currency == nil, isEarningQuestion(arguments), let plan {
+            let named = await reader.naming(plan, language: language)
             let sale = try await reader.marketSalePlan(named.plan)
             let bag = sale.earningReport(shop: shop, at: sampleDate ?? .now)
             if !bag.isEmpty {

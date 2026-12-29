@@ -4,11 +4,11 @@ import Foundation
 ///
 /// The operation that computed the answer builds the card from its own result. Nothing here is read back from a
 /// model's prose, and a card never reaches a model: the operation's text stays the only thing a model receives.
-/// A new kind of answer adds a builder and a `Kind`. The row does not change. A kind whose answer is a
+/// A new kind of answer adds a builder and a `Kind`. A kind whose answer is a
 /// proportion or a choice also names a `Picture`, which the app draws above the rows.
 public struct AnswerCard: Codable, Hashable, Sendable {
     public enum Kind: String, Codable, Sendable {
-        case sale, recipe, giftRound, visitPlan
+        case sale, recipe, giftRound, visitPlan, catchNow, shopping, dough, beforeReset
     }
 
     /// How a row stands against the player's dated counts and readings.
@@ -51,13 +51,17 @@ public struct AnswerCard: Codable, Hashable, Sendable {
         public var title: String
         public var value: String?
         public var details: [Detail]
+        /// A deadline for this step, independent of the card's overall expiry.
+        public var deadline: Date?
 
-        public init(_ title: String, mark: Mark = .plain, step: Int? = nil, value: String? = nil, details: [Detail] = []) {
+        public init(_ title: String, mark: Mark = .plain, step: Int? = nil, value: String? = nil,
+                    details: [Detail] = [], deadline: Date? = nil) {
             self.mark = mark
             self.step = step
             self.title = title
             self.value = value
             self.details = details
+            self.deadline = deadline
         }
     }
 
@@ -172,6 +176,10 @@ public struct AnswerCard: Codable, Hashable, Sendable {
         case openRecipes
         case openGifts
         case openPlan
+        case openCatchGuide
+        case openShopGuide
+        case openDoughGuide
+        case openDailyGuide
     }
 
     public var kind: Kind
@@ -216,7 +224,7 @@ public struct AnswerCard: Codable, Hashable, Sendable {
     }
 
     /// The card in words, for copying, VoiceOver summaries and a saved journal page.
-    public func plainText(date: (Date) -> String = { $0.ISO8601Format() }) -> String {
+    public func plainText(date: (Date) -> String = { $0.ISO8601Format() }, at now: Date = .now) -> String {
         var lines = [headline]
         if let figure { lines.append(figure) }
         if let picture { lines += picture.lines }
@@ -226,18 +234,35 @@ public struct AnswerCard: Codable, Hashable, Sendable {
             for row in section.rows {
                 let position = row.step.map { "\($0). " } ?? ""
                 let state = switch row.mark {
-                case .short: " · missing"
-                case .check: " · check"
+                case .short: String(localized: " · missing", bundle: .module)
+                case .check: String(localized: " · check", bundle: .module)
                 case .ready, .plain: ""
                 }
                 lines.append(position + row.title + (row.value.map { " · " + $0 } ?? "") + state)
-                lines += row.details.map { "  " + $0.text + ($0.counted.map { " · counted " + date($0) } ?? "") }
+                lines += row.details.map { detail in
+                    "  " + detail.text + (detail.counted.map {
+                        String(localized: " · counted \(date($0))", bundle: .module)
+                    } ?? "")
+                }
+                if let deadline = row.deadline { lines.append(Self.deadlineLine(deadline, at: now, date: date)) }
             }
         }
         lines += cautions
-        lines += evidence.map { $0.label + " · " + ($0.date.map(date) ?? "date unknown") }
-        if let expires { lines.append(expires.label + " · " + date(expires.date)) }
+        lines += evidence.map {
+            $0.label + " · " + ($0.date.map(date) ?? String(localized: "date unknown", bundle: .module))
+        }
+        if let expires {
+            lines.append(expires.label + " · " + date(expires.date))
+            if now >= expires.date { lines.append(Self.deadlineLine(expires.date, at: now, date: date)) }
+        }
         return lines.map { Self.reading($0, date: date) }.joined(separator: "\n")
+    }
+
+    /// The same deadline wording in the card, copied text and saved page.
+    public static func deadlineLine(_ deadline: Date, at now: Date, date: (Date) -> String) -> String {
+        let time = date(deadline)
+        if now >= deadline { return String(localized: "Deadline passed · \(time)", bundle: .module) }
+        return String(localized: "Before \(time)", bundle: .module)
     }
 
     /// Device-only transport beside an operation's text.

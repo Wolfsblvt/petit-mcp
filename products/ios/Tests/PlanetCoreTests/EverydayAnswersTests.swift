@@ -8,6 +8,74 @@ import XCTest
 final class EverydayAnswersTests: XCTestCase {
     private let role = PlanetReading.Role(uid: "123", server: "fixture")
 
+    func testNamedVisitsCountAndLinkOnlyRecallablePagesFromTheTwoBooks() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let other = PlayGoalScope(journalID: UUID(), role: .init(uid: "456", server: "fixture"))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let goals = PlayGoalJournal()
+        let start = Date(timeIntervalSince1970: 1_767_225_600)
+        func save(_ title: String, _ words: String, in bookScope: PlayGoalScope, day: Int,
+                  recall: Bool = true, place: String? = nil) async throws -> MemoryPage {
+            try await book.save(id: UUID(), in: bookScope, title: title, playerText: words,
+                                happenedAt: start.addingTimeInterval(Double(day) * 86_400), allowsRecall: recall, place: place)
+        }
+        _ = try await save("Old tea", "Vale visited.", in: .personal, day: 1)
+        let dated = try await save("Hat", "Vale liked the hat.", in: scope, day: 2)
+        _ = try await book.revise(dated, in: scope, correction: "Vale actually liked the kettle.", allowsRecall: true)
+        let long = try await save("Vale’s hat", String(repeating: "windy day ", count: 40) + "TRUNCATED_END",
+                                  in: scope, day: 3)
+        let personal = try await save("Tea", "We shared pears.", in: .personal, day: 4, place: "Vale’s porch")
+        _ = try await save("Valentine", "A holiday.", in: scope, day: 5)
+        _ = try await save("Private page", "Vale private.", in: .personal, day: 6, recall: false)
+        _ = try await save("Other planet", "Vale overseas.", in: other, day: 7)
+        _ = try await save("Lanterns", "今日はグレンと散歩した", in: scope, day: 8)
+        try await goals.setVisitNote("Brought a pear.", name: "Vale", in: scope)
+
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: goals, memories: book)
+        let tools = try await session.catalogue()
+        let query = #"{"name":" VALE "}"#
+        let reply = try await tools.reply("list_neighbor_visits", argumentsJSON: query)
+        XCTAssertTrue(reply.text.contains("Matching journal pages: 4"), reply.text)
+        XCTAssertTrue(reply.text.contains("Vale actually liked the kettle.") && reply.text.contains("Brought a pear."), reply.text)
+        XCTAssertTrue(reply.text.contains("…"), reply.text)
+        for excluded in ["Vale liked the hat.", "Old tea", "TRUNCATED_END", "Private page", "Other planet", "Valentine"] {
+            XCTAssertFalse(reply.text.contains(excluded), reply.text)
+        }
+        XCTAssertEqual(reply.neighborPages.map(\.pageID), [personal.id, long.id, dated.id])
+        XCTAssertEqual(reply.neighborPages.map(\.scope), [.personal, scope, scope])
+        let excerpt = try XCTUnwrap(OnDeviceChatContext.excerpt(of: reply.text, operation: reply.operation, allowance: 225))
+        XCTAssertLessThanOrEqual(OnDeviceChatContext.estimatedTokens(excerpt), 225)
+        XCTAssertTrue(excerpt.contains("Matching journal pages: 4") && excerpt.contains("We shared pears."), excerpt)
+        let zero = try await tools.reply("list_neighbor_visits", argumentsJSON: #"{"name":"Fern"}"#)
+        XCTAssertTrue(zero.text.contains("Matching journal pages: 0"), zero.text)
+        let japanese = try await tools.reply("list_neighbor_visits", argumentsJSON: #"{"name":"グレン"}"#)
+        XCTAssertTrue(japanese.text.contains("Matching journal pages: 1"), japanese.text)
+        for args in ["{}", #"{"name":"Vale","offset":1}"#] {
+            let visits = try await tools.reply("list_neighbor_visits", argumentsJSON: args)
+            XCTAssertTrue(visits.neighborPages.isEmpty)
+            XCTAssertFalse(visits.text.contains("Matching journal pages"))
+        }
+        await session.close()
+
+        let noRecall = try await LocalPlanetSession.open(in: scope, readings: [], goals: goals, pageWriter: book)
+        let restricted = try await noRecall.catalogue().reply("list_neighbor_visits", argumentsJSON: query)
+        XCTAssertTrue(restricted.neighborPages.isEmpty)
+        XCTAssertFalse(restricted.text.contains("Matching journal pages"))
+        await noRecall.close()
+    }
+
+    func testGuideCurrencyDetectionRequiresOneCurrencyAndASpendingQuestion() {
+        XCTAssertEqual(ShoppingLookup.spendingCurrency(in: "Wofür kann ich Omni-Gutscheine ausgeben?"), "Omni-Voucher")
+        XCTAssertEqual(ShoppingLookup.spendingCurrency(in: "Giftarium"), "Omni-Voucher")
+        XCTAssertEqual(ShoppingLookup.spendingCurrency(in: "What do bazaar jellies buy?"), "Bazaar Jelly")
+        XCTAssertEqual(ShoppingLookup.spendingCurrency(in: "Outfit token prices"), "Neighbor Outfit Token")
+        for query in ["How do I earn Footprints?", "How do I get Omni-Vouchers?", "Spend Omni-Vouchers or Footprints"] {
+            XCTAssertNil(ShoppingLookup.spendingCurrency(in: query), query)
+        }
+    }
+
     func testVisitNoteStaysWithTodaysVisitAndSproutCanReadItLater() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: role)
         let journal = PlayGoalJournal()

@@ -341,6 +341,11 @@ struct JournalMessage: Identifiable {
         return readings.compactMap(\.matchingBag).filter { seen.insert($0).inserted }
     }
 
+    var neighborPages: [LocalPlanetSession.NeighborPageLink] {
+        var seen = Set<LocalPlanetSession.NeighborPageLink>()
+        return readings.flatMap(\.neighborPages).filter { seen.insert($0).inserted }
+    }
+
     var goalLinks: [LocalPlanetSession.GoalLink] {
         // A turn may look up a goal and then rename it. Keep the final receipt.
         var seen = Set<UUID>()
@@ -456,6 +461,11 @@ struct JournalMessageRow: View {
                         RecalledPages(scope: scope, ids: ids,
                                       savedAt: Dictionary(saves, uniquingKeysWith: { _, latest in latest }))
                             .disabled(busy)
+                    }
+                    if !sample {
+                        ForEach(message.neighborPages, id: \.self) { link in
+                            RecalledPages(scope: link.scope, ids: [link.pageID]).disabled(busy)
+                        }
                     }
                     JournalAnswerLinks(operations: message.readings.map(\.operation), scope: scope,
                                        cards: cards, goals: goals, sample: sample,
@@ -1191,6 +1201,16 @@ private struct CloudConversation: View {
 
 @available(iOS 26, *)
 private struct ApplePlanetChat: View {
+    private struct JournalRevision: Equatable {
+        let opened: Int
+        /// Nil for the personal journal itself, or until a question has read it.
+        let personal: Int?
+
+        func changed(since earlier: JournalRevision) -> Bool {
+            opened != earlier.opened || (earlier.personal != nil && personal != earlier.personal)
+        }
+    }
+
     @Environment(\.dynamicTypeSize) private var textSize
     let scope: PlayGoalScope
     let cards: [PlanetReading]
@@ -1210,7 +1230,7 @@ private struct ApplePlanetChat: View {
     @State private var connectionCards: [PlanetReading] = []
     @State private var transcript: Transcript?
     @State private var deviceStarted = false
-    @State private var memoryRevision: Int?
+    @State private var memoryRevision: JournalRevision?
     @State private var pictureContext: String?
     @State private var captureBusy = false
     @State private var contextStart = 0
@@ -1326,12 +1346,13 @@ private struct ApplePlanetChat: View {
                 JournalChatCapture(scope: scope, catalogue: catalogue, words: $draft, busy: $captureBusy,
                                    sendTitle: needsFreshQuestion ? "Send as new question" : "Send", send: send) { question, answer, revision in
                     if let revision {
-                        if let memoryRevision, revision != memoryRevision {
+                        if let previous = memoryRevision, revision != previous.opened {
                             contextStart = messages.count
                             transcript = nil
                             interruptedReadings.removeAll()
                         }
-                        memoryRevision = revision
+                        // Remember the journal behind a picture even when it is the first question.
+                        memoryRevision = JournalRevision(opened: revision, personal: memoryRevision?.personal)
                         pictureContext = "Player: \(question.text.prefix(600))\nSprout: \(answer.text.prefix(1200))"
                     }
                     messages += [question, answer]
@@ -1498,8 +1519,16 @@ private struct ApplePlanetChat: View {
     }
 
     @MainActor
+    private func currentJournalRevision() async -> JournalRevision? {
+        guard !guidesOnly, !sample, !provider.isCloud else { return nil }
+        let opened = await MemoryBook.device.revision(in: scope)
+        let personal = scope.role == nil ? nil : await MemoryBook.device.revision(in: .personal)
+        return JournalRevision(opened: opened, personal: personal)
+    }
+
+    @MainActor
     private func answerOnDevice(_ prompt: String, catalogue: LocalPlanetSession.Catalogue,
-                                attachment: String, attachmentHint: String, revision: Int?) async {
+                                attachment: String, attachmentHint: String, revision: JournalRevision?) async {
         let turn = JournalEvidence()
         for reading in await evidence.take() { await turn.record(reading) }
         let window = DeviceContextTokens.window
@@ -1567,7 +1596,7 @@ private struct ApplePlanetChat: View {
             try Task.checkCancellation()
             let readings = await turn.take()
             deviceStarted = true
-            let currentRevision = revision == nil ? nil : await MemoryBook.device.revision(in: scope)
+            let currentRevision = await currentJournalRevision()
             if currentRevision != revision {
                 // A journal change can itself advance the revision. Keep confirmed receipts.
                 memoryRevision = currentRevision
@@ -1591,7 +1620,7 @@ private struct ApplePlanetChat: View {
                     : "Open Journal evidence for the results gathered so far. Ask about one part to continue."
                 messages.append(Message(speaker: "Planet companion", text: detail + next,
                                         readings: readings, permitsJournalSave: false))
-                let currentRevision = revision == nil ? nil : await MemoryBook.device.revision(in: scope)
+                let currentRevision = await currentJournalRevision()
                 if currentRevision != revision {
                     contextStart = messages.count
                     memoryRevision = currentRevision
@@ -1637,8 +1666,8 @@ private struct ApplePlanetChat: View {
         messages.append(Message(speaker: "You", text: prompt))
         response = Task { @MainActor in
             defer { response = nil }
-            let revision: Int? = guidesOnly || sample || provider.isCloud ? nil : await MemoryBook.device.revision(in: scope)
-            if let memoryRevision, revision != memoryRevision {
+            let revision = await currentJournalRevision()
+            if let memoryRevision, revision?.changed(since: memoryRevision) ?? true {
                 contextStart = max(0, messages.count - 1)
                 transcript = nil
                 deviceStarted = false
@@ -1695,11 +1724,6 @@ private struct ApplePlanetChat: View {
                 let pictureHistory = pictureContext.map { "Previous picture exchange, text only:\n\($0)\nPlayer request:\n" } ?? ""
                 let answer = try await model.respond(to: carry + pictureHistory + attachment + prompt)
                 try Task.checkCancellation()
-                if let revision, await MemoryBook.device.revision(in: scope) != revision {
-                    _ = await evidence.take()
-                    notice = "Journal changed during this answer. Check any requested changes before asking again."
-                    return
-                }
                 transcript = model.transcript
                 pictureContext = nil
                 interruptedReadings.removeAll()
@@ -1707,10 +1731,6 @@ private struct ApplePlanetChat: View {
                 messages.append(Message(speaker: "Planet companion", text: answer.content, readings: readings))
             } catch {
                 let observed = await evidence.take()
-                if let revision, await MemoryBook.device.revision(in: scope) != revision {
-                    notice = "Journal changed. Check any requested changes before asking again."
-                    return
-                }
                 if !observed.isEmpty {
                     interruptedReadings += observed.map(\.text)
                     messages.append(Message(speaker: "Journal", text: observed.map(\.text).joined(separator: "\n"), readings: observed))

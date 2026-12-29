@@ -7657,7 +7657,7 @@ final class JournalNavigationTests: XCTestCase {
                 let page = name.label
                 seen.append(page)
                 let card = app.descendants(matching: .any).matching(NSPredicate(
-                    format: "label CONTAINS %@ OR label CONTAINS %@", "This visit", "Where to sell")).firstMatch
+                    format: "identifier BEGINSWITH %@ AND NOT (identifier BEGINSWITH %@)", "answer-card-", "answer-card-picture-")).firstMatch
                 XCTAssertTrue(card.waitForExistence(timeout: 10), app.debugDescription)
                 for part in ["", " · further down"] {
                     let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -7668,7 +7668,7 @@ final class JournalNavigationTests: XCTestCase {
                 }
                 app.buttons["answer-card-picture-next"].tap()
             } while name.label != first && seen.count < 30
-            XCTAssertEqual(seen.count, 10, "\(seen)")
+            XCTAssertEqual(seen.count, 16, "\(seen)")
             app.terminate()
         }
     }

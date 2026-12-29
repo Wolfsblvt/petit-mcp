@@ -636,7 +636,7 @@ struct SavedChecklistView: View {
 }
 
 /// Check the open planet’s next deadlines through the same local operation Sprout uses.
-private struct BeforeResetView: View {
+struct BeforeResetView: View {
     @Environment(\.gameNames) private var gameNames
     private struct Options: Encodable, Equatable {
         struct Clock: Encodable, Equatable {

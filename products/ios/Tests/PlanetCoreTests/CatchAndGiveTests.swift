@@ -306,7 +306,14 @@ final class CatchAndGiveTests: XCTestCase {
     func testAPlanetTellsWhatIsTheirsFromWhatIsNewAndLeavesTheRestUnknown() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: role)
         let (session, tools) = try await planet(journal: try await markedJournal(scope), scope: scope)
-        let answer = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"kind":"fish","season":"winter"}"#)
+        let reply = try await tools.reply("find_what_to_catch", argumentsJSON: #"{"kind":"fish","season":"winter"}"#)
+        let answer = reply.text
+        let card = try XCTUnwrap(reply.cards.first)
+        XCTAssertEqual(card.kind, .catchNow)
+        XCTAssertEqual(card.sections.map { Set($0.rows.map(\.title)) }, [["Winter Eel"], ["Odd Carp"], ["Frost Trout", "River Minnow"]])
+        XCTAssertEqual(card.sections.map { Set($0.rows.map(\.mark)) }, [[.short], [.check], [.ready]])
+        XCTAssertEqual(card.actions, [.openCatchGuide])
+        XCTAssertFalse(answer.contains("Already discovered or donated"))
         XCTAssertTrue(answer.contains("Winter Eel · fish · Sea · listed · you: new to you"), answer)
         XCTAssertTrue(answer.contains("Frost Trout · fish · Inland river · listed · only in the asked season · you: discovered"), answer)
         XCTAssertTrue(answer.contains("River Minnow · fish · Inland river · open · you: donated"), answer)

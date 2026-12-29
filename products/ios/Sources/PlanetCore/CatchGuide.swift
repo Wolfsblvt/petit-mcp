@@ -138,6 +138,7 @@ public enum CatchGuide {
         public let sellPrice: Double?
         public let sellPriceByStars: String?
         public let windows: [String]
+        let spawnRules: [CatalogueValue]
         public let clues: [(label: String, value: String)]
         public let fit: Fit?
         public let unconfirmed: [String]
@@ -192,6 +193,7 @@ public enum CatchGuide {
         public let skipNeedsPlanet: Bool
         public let nextOffset: Int?
         public let notice: String?
+        var savedReference: Date? = nil
         let spotReport: String?
         let elsewhere: [String]
 
@@ -266,9 +268,10 @@ public enum CatchGuide {
     }
 
     /// Read the whole public creature table. Nothing from the question or the journal is sent with it.
-    static func loadTable(using reader: CatalogueReader, language: String = "eng") async throws -> (rows: [CatalogueValue], notice: String?) {
+    static func loadTable(using reader: CatalogueReader, language: String = "eng") async throws
+        -> (rows: [CatalogueValue], notice: String?, date: Date?) {
         let (rows, date) = try await CreatureGuide.creatureRows(using: reader, language: language)
-        return (rows, date.map { "Creatures · Saved reference from \($0.ISO8601Format()). Check catches in game." })
+        return (rows, date.map { "Creatures · Saved reference from \($0.ISO8601Format()). Check catches in game." }, date)
     }
 
     /// Creatures listed in this season and in no window of the next one, by kind.
@@ -327,17 +330,15 @@ public enum CatchGuide {
     public static func answer(_ question: Question, using reader: CatalogueReader, sample: Bool = false,
                               plan: PlayGoals? = nil, skipOnesIHave: Bool = false,
                               limit: Int = pageSize, offset: Int = 0) async throws -> Answer {
-        let rows: [CatalogueValue]
-        let notice: String?
         if sample {
-            rows = try sampleTable()
-            notice = "Sample creatures"
-        } else {
-            let table = try await loadTable(using: reader, language: question.language)
-            rows = table.rows
-            notice = table.notice
+            return answer(question, table: try sampleTable(), plan: plan, skipOnesIHave: skipOnesIHave,
+                          limit: limit, offset: offset, notice: "Sample creatures")
         }
-        return answer(question, table: rows, plan: plan, skipOnesIHave: skipOnesIHave, limit: limit, offset: offset, notice: notice)
+        let table = try await loadTable(using: reader, language: question.language)
+        var result = answer(question, table: table.rows, plan: plan, skipOnesIHave: skipOnesIHave,
+                            limit: limit, offset: offset, notice: table.notice)
+        result.savedReference = table.date
+        return result
     }
 
     /// A short answer can use exactly the same fit and ranking with a dated local reference.
@@ -402,7 +403,8 @@ public enum CatchGuide {
             let stars = creature["extra"]?.array?.first { $0["label"]?.english == "Sell price by stars" }?["value"]?.english
             found.append(Row(id: id, name: creature["name"]?.localized(question.language) ?? id, kind: kind, habitat: creature["habitat"]?.string,
                              place: CreatureGuide.habitatTitle(of: creature, language: question.language), sellPrice: price, sellPriceByStars: price == nil ? nil : stars,
-                             windows: listedWindows(rules), clues: clues(creature), fit: fit?.fit, unconfirmed: fit?.unclear ?? [],
+                             windows: listedWindows(rules), spawnRules: rules, clues: clues(creature),
+                             fit: fit?.fit, unconfirmed: fit?.unclear ?? [],
                              onlyInAskedSeason: onlyIn(question.season, rules: rules),
                              onlyAtAskedTime: question.hour.map { hour in
                                  !rules.isEmpty && rules.allSatisfy { rule in
@@ -767,7 +769,7 @@ public enum CatchGuide {
     }
 
     /// Show each window as listed. A condition the window does not mention has no listed limit.
-    static func listedWindows(_ rules: [CatalogueValue]) -> [String] {
+    static func listedWindows(_ rules: [CatalogueValue], localized: Bool = false) -> [String] {
         rules.compactMap(\.object).map { rule in
             var parts: [String] = []
             if let regions = biomeIDs(rule["biomes"]) {
@@ -776,18 +778,30 @@ public enum CatchGuide {
                     return Region(rawValue: name)?.title ?? name.capitalized
                 }.joined(separator: ", "))
             }
-            if let seasons = seasonNames(rule["seasons"]) { parts.append(seasons.map(\.capitalized).joined(separator: ", ")) }
+            if let seasons = seasonNames(rule["seasons"]) {
+                parts.append(seasons.map { season in
+                    (localized ? CreatureGuide.Season(rawValue: season)?.cardLabel : nil) ?? season.capitalized
+                }.joined(separator: ", "))
+            }
             if let hours = rule["hours"]?.array, !hours.isEmpty {
                 parts.append(hours.map { range -> String in
                     guard let pair = range.array, pair.count == 2, case .integer(let start) = pair[0],
-                          case .integer(let end) = pair[1] else { return "hours unreadable" }
+                          case .integer(let end) = pair[1] else {
+                        return localized ? String(localized: "Hours unreadable", bundle: .module) : "hours unreadable"
+                    }
                     return "\(start):00–\(end):00"
                 }.joined(separator: ", "))
             }
             if let weather = rule["weather"]?.array, !weather.isEmpty {
-                parts.append(weather.map { $0.string?.capitalized ?? "weather unreadable" }.joined(separator: ", "))
+                parts.append(weather.map { entry in
+                    guard let name = entry.string else {
+                        return localized ? String(localized: "Weather unreadable", bundle: .module) : "weather unreadable"
+                    }
+                    return (localized ? CreatureGuide.Weather(rawValue: name.lowercased())?.cardLabel : nil) ?? name.capitalized
+                }.joined(separator: ", "))
             }
-            return parts.isEmpty ? "no listed limits" : parts.joined(separator: " · ")
+            guard parts.isEmpty else { return parts.joined(separator: " · ") }
+            return localized ? String(localized: "No listed limits", bundle: .module) : "no listed limits"
         }
     }
 

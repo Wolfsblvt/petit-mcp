@@ -19,7 +19,8 @@ enum BagReviewLookup {
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func earn(_ args: [String: Value], reader: CatalogueReader, plan: PlayGoals?,
-                     shop: HomeShopReading?, priceTime: Date, readings: [PlanetReading] = []) async throws -> String {
+                     shop: HomeShopReading?, priceTime: Date, readings: [PlanetReading] = []) async throws
+        -> (text: String, plan: DoughPlan) {
         let conditions: Set<String> = ["language", "season", "planet_hour", "weather", "region", "galaxy"]
         guard args.keys.allSatisfy(conditions.union(["minutes", "said_counts", "keep_in_bag", "missing_dough"]).contains) else {
             throw MCPError.invalidParams("Use game conditions, minutes, counts or reserves.")
@@ -42,9 +43,9 @@ enum BagReviewLookup {
             }
             outlook = DoughOutlook(counts: plan?.doughCounts ?? [], missing: amount).report
         }
-        let report = try await reader.earnDough(plan: plan, said: said, keep: keep, question: question,
+        let report = try await reader.doughPlan(plan: plan, said: said, keep: keep, question: question,
                                                minutes: minutes, shop: shop, priceTime: priceTime)
-        return [outlook, report].compactMap { $0 }.joined(separator: "\n\n")
+        return ([outlook, report.text].compactMap { $0 }.joined(separator: "\n\n"), report)
     }
 
     static let tool = Tool(name: "review_bag_space", title: "My bag is full. What can I spare?",
