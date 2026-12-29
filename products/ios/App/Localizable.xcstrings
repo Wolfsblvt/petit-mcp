@@ -10838,7 +10838,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Führer für Startbelohnungen ließ sich nicht öffnen."
+            "value": "Der Guide für Startbelohnungen ließ sich nicht öffnen."
           }
         }
       }
@@ -21121,7 +21121,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Miracle Parade · Memo-Führer"
+            "value": "Miracle Parade · Memo-Guide"
           }
         }
       }
@@ -25433,7 +25433,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Memo-Führer wird geöffnet …"
+            "value": "Memo-Guide wird geöffnet …"
           }
         }
       }
@@ -28792,7 +28792,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ganzen Führer lesen"
+            "value": "Ganzen Guide lesen"
           }
         }
       }
@@ -29232,7 +29232,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kleiderschrank-Führer wird gelesen …"
+            "value": "Kleiderschrank-Guide wird gelesen …"
           }
         }
       }
@@ -34664,7 +34664,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alle Aufgaben aus dem Führer anzeigen"
+            "value": "Alle Aufgaben aus dem Guide anzeigen"
           }
         }
       }
@@ -39842,7 +39842,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wähle „Per Namen hinzufügen“, um eine Liste ohne den Führer zu führen."
+            "value": "Wähle „Per Namen hinzufügen“, um eine Liste ohne den Guide zu führen."
           }
         }
       }
@@ -44687,6 +44687,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hilfe"
+          }
+        }
+      }
+    },
+    "Open this page": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Seite öffnen"
           }
         }
       }

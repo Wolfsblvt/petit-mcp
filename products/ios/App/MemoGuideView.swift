@@ -183,9 +183,9 @@ struct GameGuidesView: View {
                         let passage = result.element
                         GuidePaper {
                             Text(passage.title).font(.headline)
-                            Text(passage.text).textSelection(.enabled)
+                            Text(passage.sentences).textSelection(.enabled)
                             if let source = passage.sourceURL {
-                                Link(destination: source) { GuidePaperRow("Read the full guide", symbol: "arrow.up.right") }
+                                Link(destination: source) { GuidePaperRow(passage.isGuide ? String(localized: "Read the full guide") : String(localized: "Open this page"), symbol: "arrow.up.right") }
                             }
                         }
                     }
@@ -206,7 +206,9 @@ struct GameGuidesView: View {
             do {
                 let matches = try await CatalogueReader.shared.searchGuides(request.publicTopic)
                 try Task.checkCancellation()
-                passages = matches
+                let readable = matches.filter { !$0.sentences.isEmpty }
+                let kinds = [readable.filter(\.isGuide), readable.filter { !$0.isTableRow }, readable]
+                passages = kinds.first { !$0.isEmpty } ?? []
                 completedQuery = request.query
             } catch {
                 guard !Task.isCancelled else { return }
