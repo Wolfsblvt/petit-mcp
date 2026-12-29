@@ -434,6 +434,54 @@ final class CatchAndGiveTests: XCTestCase {
                                     favorLevels: Dictionary(uniqueKeysWithValues: names.map { (ReportedVisit.nameKey($0.0), $0.1) })))
     }
 
+    func testCatchAndGiveUsesPrivateReportsBeforePaging() async throws {
+        let neighbors = #"""
+        [{"id":"neighbor.1","kind":"neighbor","name":{"eng":"Aster","deu":"Astra"},"lovedGifts":[{"id":"critter.5"}]},
+         {"id":"neighbor.2","kind":"neighbor","name":{"eng":"Brook"},"likedTags":{"value":["creature:beetle"]}},
+         {"id":"neighbor.3","kind":"neighbor","name":{"eng":"Cove"},"likedTags":{"value":["creature:aquatic-creature"]}}]
+        """#
+        let creatures = CatchCatalogue.creatures.replacingOccurrences(of: #""eng":"Snow Beetle""#, with: #""eng":"Snow Beetle","deu":"Schneekäfer""#)
+        let reader = CatalogueReader(sampleTables: ["critter": Data(creatures.utf8), "neighbor": Data(neighbors.utf8)])
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let now = Date.now
+        try await journal.recordGift(.init(name: "Cove", gift: "A gift", timing: .instant(now.addingTimeInterval(-3600))), in: scope)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [roster([("Astra", 4), ("Cove", 2)])],
+                                                        goals: journal, gradeReader: reader, displayAdviceCards: true)
+        let questions = try await session.questions()
+        XCTAssertTrue(questions.contains { $0.id == "plan_catch_and_give" })
+        let direct = try await session.reply("plan_catch_and_give")
+        XCTAssertTrue(direct.displayText.contains("22:00"), direct.displayText)
+        XCTAssertEqual(direct.displayCards.first?.kind, .catchNow)
+        let tools = try await session.catalogue()
+        let reset = now.addingTimeInterval(6 * 3600).ISO8601Format()
+        let first = try await tools.reply("plan_catch_and_give", argumentsJSON:
+            #"{"season":"winter","region":"hexia","language":"deu","limit":1,"clock":{"next_reset_at":"\#(reset)"}}"#)
+        XCTAssertEqual(first.displayCards.first?.kind, .catchNow)
+        XCTAssertEqual(first.displayCards.first?.sections.first?.rows.first?.title, "Schneekäfer")
+        XCTAssertEqual(first.nextOffset, 1)
+        XCTAssertTrue(first.text.contains("Astra · loved"), first.text)
+        XCTAssertTrue(first.text.contains("Exact gift listing · loved"), first.text)
+        XCTAssertTrue(first.text.contains("Brook · liked"), first.text)
+        XCTAssertTrue(first.text.contains("Liked trait · beetle"), first.text)
+        XCTAssertFalse(first.displayText.contains("Next offset"), first.displayText)
+        let second = try await tools.reply("plan_catch_and_give", argumentsJSON:
+            #"{"season":"winter","region":"hexia","language":"eng","limit":1,"offset":1,"clock":{"next_reset_at":"\#(reset)"}}"#)
+        XCTAssertTrue(second.text.contains("gift already reported this game day"), second.text)
+        XCTAssertFalse(second.displayText.contains("critter."), second.displayText)
+        await session.close()
+    }
+
+    func testCatchAndGiveKeepsCatchWindowsWhenGiftPreferencesAreUnavailable() async throws {
+        let reader = CatalogueReader(sampleTables: ["critter": Data(CatchCatalogue.creatures.utf8)])
+        let session = try await LocalPlanetSession.openGuides(gradeReader: reader)
+        let tools = try await session.catalogue()
+        let report = try await tools.reply("plan_catch_and_give", argumentsJSON: #"{"season":"winter","region":"hexia"}"#)
+        XCTAssertTrue(report.text.contains("Winter Eel"), report.text)
+        XCTAssertTrue(report.text.contains("Couldn’t open public gift preferences"), report.text)
+        await session.close()
+    }
+
     func testFrenchCatchesAndGiftNamesStayOnDevice() async throws {
         let (session, tools) = try await personal()
         let catches = try await tools.perform("find_what_to_catch", argumentsJSON: #"{"language":"fra","kind":"fish"}"#)

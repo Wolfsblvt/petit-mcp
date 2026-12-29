@@ -1361,6 +1361,8 @@ private struct DoughHistoryView: View {
     @State private var counts: [BagCrop]?
     @State private var target = ""
     @State private var failure: String?
+    @State private var houses: HouseAffordability?
+    @Environment(\.gameNames) private var gameNames
 
     var body: some View {
         List {
@@ -1371,7 +1373,16 @@ private struct DoughHistoryView: View {
                         Text("Enter a whole Dough amount of zero or more.")
                     }
                     Text(DoughOutlook(counts: counts, target: Int(target).flatMap { $0 >= 0 ? $0 : nil },
-                                     dateLabel: { $0.formatted() }).report)
+                                     currency: GameMoney.name("Dough", language: gameNames.code),
+                                     dateLabel: AdviceLanguage.player.stamp, copy: .player).report)
+                }
+                Section("Larger houses") {
+                    if let houses {
+                        let lines = houses.lines(counts: counts, language: gameNames.code, at: .now, copy: .player)
+                        ForEach(lines.indices, id: \.self) { index in Text(lines[index]) }
+                    } else {
+                        ProgressView("Looking up house prices…")
+                    }
                 }
                 Section("Newest first") {
                     ForEach(counts, id: \.observedAt) { count in
@@ -1398,6 +1409,12 @@ private struct DoughHistoryView: View {
         }
         .navigationTitle("Dough history")
         .task { await load() }
+        .task(id: gameNames.code) {
+            houses = nil
+            if let result = try? await HouseAffordability.load(using: .shared, language: gameNames.code), !Task.isCancelled {
+                houses = result
+            }
+        }
     }
 
     private func countsChanged(_ plan: PlayGoals) {
