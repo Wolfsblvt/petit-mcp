@@ -253,7 +253,9 @@ Choose **Overlay pictures** after selecting two views. Move the slider to fade t
 
 From a saved picture, open **Look again** and tap **Make a postcard**. Compare two views first to put both on the same postcard. Add a caption if you like and check the preview for visible names or account details. **Share postcard** sends the image shown in the preview. The recipient can open it without Dear Little Planet.
 
-Without a picture, open **Write a greeting card** in the journal. Type a message, check the preview and use **Share card**. The picture holds only your words and a little planet.
+In the newer source preview, open a page you’ve written and choose **Send as a postcard**, even if the page has no picture. On a words-only page you can edit the message without changing the journal. Shorten it if it doesn’t fit. **Share postcard** sends the card you see, with your message and the little planet illustration.
+
+To start a card from scratch, open **Write a greeting card** in the journal. Type a message, check the preview and use **Share card**.
 
 Clearing a device plan keeps personal pages. Deleting a saved planet also deletes its pages and pictures. Earlier chat messages remain separate.
 
