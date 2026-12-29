@@ -189,6 +189,7 @@ private struct CraftSaleView: View {
                 ProgressView("Comparing listed prices…")
             }
         }
+        .onChange(of: gameNames.code) { _ in request = .init(offset: request.offset) }
         .task(id: request) {
             page = nil
             problem = nil
