@@ -3672,10 +3672,10 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts[placeDraft].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertFalse(app.staticTexts[unrelatedDraft].exists)
         let savedPage = app.staticTexts[words]
-        // On iPad the middle of the screen lies above the page list. Swipe on the draft in the list itself.
-        let draftRow = app.staticTexts[placeDraft]
+        // On iPad the middle of the screen lies above the page list. Swipe in the list itself, not on one line of it.
+        let pageList = app.collectionViews.containing(.any, identifier: "journal-place-filter").firstMatch
         for _ in 0..<4 where !savedPage.isHittable {
-            if draftRow.isHittable { draftRow.swipeUp() } else { app.swipeUp() }
+            if pageList.exists { pageList.swipeUp() } else { app.swipeUp() }
         }
         XCTAssertTrue(savedPage.isHittable, app.debugDescription)
     }
