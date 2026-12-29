@@ -61,7 +61,6 @@ VOLUME_CHANGED = ("The first or last page of this volume isn't in the selection.
                   "the whole book again to see its volumes.")
 MIME_TYPE = "text/html"
 CONTENT_SECURITY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'"
-PRIVATE_NOTE = "Pages you keep just for yourself never go into a book an assistant makes."
 OTHER_JOURNALS_NOTE = "These pages are not in this book. Tell the player, and offer another book with that planet."
 BOOK_COPIES_NOTE = ("This book holds print copies without the photos’ original capture details. "
                     "The originals are still in your journal.")
@@ -114,11 +113,6 @@ def validate_scope(all_journals: bool, planet, opening_words: str, assistant_wor
         raise BookProblem("Choose all journals or one planet.")
     if all_journals and opening_words.strip() and assistant_words.strip():
         raise BookProblem("Give the combined book one opening note, from the player or the assistant.")
-
-
-def private_note(language: BookLanguage) -> str:
-    return ("Seiten, die du nur für dich behältst, bleiben aus einem vom Assistenten erstellten Buch draußen."
-            if language == "de" else PRIVATE_NOTE)
 
 
 def picture_note(copies: bool, language: BookLanguage) -> str:
@@ -330,6 +324,7 @@ img { display: block; max-width: 100%; max-height: 36rem; margin: 0 auto; object
   img { max-height: 150mm; box-shadow: none; }
   .voice.assistant { background: none; border-inline-start-width: 2px; }
   .colophon { break-before: page; }
+  .on-screen { display: none; }
 }
 """
 
@@ -441,7 +436,7 @@ def document(title: str, style: str, body: str, *, lang: str = "en") -> str:
 
 
 def book_html(title: str, pages: list[dict], voice: Voice, *, opening_words: str = "", assistant_words: str = "",
-              assistant_name: str = "", made_at: datetime | None = None, private_included: bool = False,
+              assistant_name: str = "", made_at: datetime | None = None,
               zone: ZoneInfo | None = None, pictures: dict[str, bytes] | None = None,
               picture_figure: Callable[[dict, str], str] | None = None, print_copies: bool = False,
               language: BookLanguage = "en") -> Iterable[str]:
@@ -499,25 +494,30 @@ def book_html(title: str, pages: list[dict], voice: Voice, *, opening_words: str
         if voice != "agent" and page.get("correction"):
             yield voice_block("Meine Korrektur" if german else "My correction", page["correction"], "correction")
         yield "</article>"
-    voices = {"all": "your words and the assistant’s notes", "player": "your own words",
-              "agent": "the assistant’s notes"}[voice]
+    # A book is often a gift, so its last words speak to whoever opens it. They only mention what is in this book.
+    count = len(pages)
+    noted = assistant_words.strip() or voice != "player" and any(page["agent_note"].strip() for page in pages)
     yield '<footer class="colophon">'
     if german:
-        german_voices = {"all": "deinen Worten und den Notizen des Assistenten", "player": "deinen eigenen Worten",
-                         "agent": "den Notizen des Assistenten"}[voice]
-        count = "1 Seite" if len(pages) == 1 else f"{len(pages)} Seiten"
-        yield f"<p>{count} aus deinem Dear Little Planet-Tagebuch mit {german_voices}. Erstellt am {long_date(made_at, language)}.</p>"
-        yield "<p>Die gekennzeichneten Beiträge stammen vom Assistenten. Alles andere ist von dir.</p>"
+        yield (f"<p>{count} {'Seite' if count == 1 else 'Seiten'} aus einem Dear-Little-Planet-Tagebuch zum Spiel Petit Planet. "
+               f"Erstellt am {long_date(made_at, language)}.</p>")
+        if noted:
+            yield ("<p>Was als Text eines Assistenten gekennzeichnet ist, hat ein KI-Assistent geschrieben. "
+                   "Alles andere stammt von der Person, die das Tagebuch führt.</p>")
+        if print_copies:
+            yield "<p>Die Bilder sind Druckkopien. Wann und wo sie aufgenommen wurden, steht nicht darin.</p>"
+        yield ("<p>Diese Datei öffnet sich in jedem Browser, ohne App, Konto oder Internet.</p>"
+               '<p class="on-screen">Drucken: am Handy auf „Teilen“ und dann „Drucken“, am Computer über das Menü des Browsers.</p>')
     else:
-        yield (f"<p>{len(pages)} {'page' if len(pages) == 1 else 'pages'} from your Dear Little Planet journal, "
-               f"with {voices}. Made {text(long_date(made_at))}.</p>"
-               "<p>Words marked as an assistant’s were written by an assistant. Everything else is yours.</p>")
-    if not private_included:
-        yield f"<p>{text(private_note(language))}</p>"
-    if print_copies:
-        yield f"<p>{text(picture_note(True, language))}</p>"
-    yield ("<p>Diese Datei lässt sich in jedem Browser offline öffnen und drucken. Du brauchst keine App und kein Konto.</p>"
-           if german else "<p>This file opens offline in any browser and prints from there. It needs no app, account or service.</p>")
+        yield (f"<p>{count} {'page' if count == 1 else 'pages'} from a Dear Little Planet journal about the game Petit Planet. "
+               f"Made {text(long_date(made_at))}.</p>")
+        if noted:
+            yield ("<p>Words marked as an assistant’s were written by an AI assistant. "
+                   "Everything else is by the person who keeps the journal.</p>")
+        if print_copies:
+            yield "<p>The pictures are print copies. They don’t carry when and where they were taken.</p>"
+        yield ("<p>This file opens in any browser, without an app, an account or the internet.</p>"
+               '<p class="on-screen">To print it on a phone, tap Share, then Print. On a computer, use the browser’s menu.</p>')
     yield "</footer></main>"
     yield DOCUMENT_END
 
@@ -678,7 +678,6 @@ class BookDraft:
 def make_book(selection: Selection, originals: dict[str, bytes], shelf: "Shelf", owner, *, title: str,
               voice: Voice = "all", opening_words: str = "", assistant_words: str = "", assistant_name: str = "",
               folder: Path | None = None, since: float | None = None, print_copies: bool = False,
-              private_included: bool = False,
               made_at: datetime | None = None, language: BookLanguage = "en") -> dict:
     """Render the chosen pages once and hold the file for its owner. Both servers share this path.
     `since` is Shelf.begin() from before the pages were read: a page taken back after it keeps the file from being kept."""
@@ -687,7 +686,6 @@ def make_book(selection: Selection, originals: dict[str, bytes], shelf: "Shelf",
 
     parts = book_html(title, selection.pages, voice, opening_words=opening_words, assistant_words=assistant_words,
                       assistant_name=assistant_name, zone=selection.zone, pictures=originals,
-                      private_included=private_included,
                       print_copies=print_copies, made_at=made_at, picture_figure=figure if print_copies else None,
                       language=language)
     with BytesIO() as file:
@@ -1093,7 +1091,7 @@ def main(argv: list[str] | None = None) -> None:
             if mode == "copies":
                 pictures = draft.copies
             made = make_book(part, pictures, shelf, "local", title=args.title, voice=args.voice,
-                             print_copies=mode == "copies", private_included=args.include_private,
+                             print_copies=mode == "copies",
                              made_at=datetime.now(UTC))
             html = shelf.file("local", made["book_id"])["text"]
             receipt = summary("book", args.title, html, part.pages, part.skipped, args.voice, part.zone)

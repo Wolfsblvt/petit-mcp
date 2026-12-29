@@ -94,7 +94,7 @@ For a language with `reminders: null`, write the two reminder help and footer en
 
 Localize at the point of display. Keep stored goal IDs, dates, types, play plans, page text, exported payloads and card files in their existing formats. Widgets read the existing small Home Screen snapshot of the plan. It can contain the player’s own words and catalogue labels from the last app refresh. Notification content is rendered as it is scheduled. A pending notification keeps its scheduled wording after a language change.
 
-The printable journal preview uses the app language for book headings, image labels and the colophon. The shared or saved HTML album uses the established export text. Both editions preserve page text, source attribution and original pictures.
+The printable journal preview and the shared or saved book use the app language for headings, image labels and the last lines. Both preserve page text, source attribution and original pictures.
 
 ## Check a translation in use
 

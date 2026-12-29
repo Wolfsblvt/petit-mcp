@@ -140,13 +140,10 @@
 "Assistant’s note · %@" = "Assistant’s note · %@";
 "Assistant’s note" = "Assistant’s note";
 "My correction" = "My correction";
-"your words and the assistant’s notes" = "your words and the assistant’s notes";
-"your own words" = "your own words";
-"the assistant’s notes" = "the assistant’s notes";
-"From your Dear Little Planet journal: %@. Pages: %@. Made %@." = "From your Dear Little Planet journal: %@. Pages: %@. Made %@.";
-"Words marked as an assistant’s were written by an assistant. Everything else is yours." = "Words marked as an assistant’s were written by an assistant. Everything else is yours.";
-"Pages you keep just for yourself never go into a book an assistant makes." = "Pages you keep just for yourself never go into a book an assistant makes.";
-"This file opens offline in any browser and prints from there. It needs no app, account or service." = "This file opens offline in any browser and prints from there. It needs no app, account or service.";
+"From a Dear Little Planet journal about the game Petit Planet. Pages: %@. Made %@." = "From a Dear Little Planet journal about the game Petit Planet. Pages: %@. Made %@.";
+"Words marked as an assistant’s were written by an AI assistant. Everything else is by the person who keeps the journal." = "Words marked as an assistant’s were written by an AI assistant. Everything else is by the person who keeps the journal.";
+"This file opens in any browser, without an app, an account or the internet." = "This file opens in any browser, without an app, an account or the internet.";
+"To print it on a phone, tap Share, then Print. On a computer, use the browser’s menu." = "To print it on a phone, tap Share, then Print. On a computer, use the browser’s menu.";
 "Picture %lld" = "Picture %lld";
 "Save original picture %lld" = "Save original picture %lld";
 

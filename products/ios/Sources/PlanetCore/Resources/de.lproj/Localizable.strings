@@ -140,13 +140,10 @@
 "Assistant’s note · %@" = "Notiz vom Begleiter · %@";
 "Assistant’s note" = "Notiz vom Begleiter";
 "My correction" = "Meine Richtigstellung";
-"your words and the assistant’s notes" = "deine Worte und die Notizen deines Begleiters";
-"your own words" = "deine eigenen Worte";
-"the assistant’s notes" = "die Notizen deines Begleiters";
-"From your Dear Little Planet journal: %@. Pages: %@. Made %@." = "Aus deinem Dear Little Planet-Tagebuch: %1$@. Seiten: %2$@. Erstellt am %3$@.";
-"Words marked as an assistant’s were written by an assistant. Everything else is yours." = "Die gekennzeichneten Notizen stammen vom Begleiter. Alles andere hast du selbst geschrieben.";
-"Pages you keep just for yourself never go into a book an assistant makes." = "Seiten, die du nur für dich aufbewahrst, kommen nie in ein Buch, das ein Begleiter erstellt.";
-"This file opens offline in any browser and prints from there. It needs no app, account or service." = "Du kannst diese Datei in jedem Browser offline öffnen und von dort aus drucken. Du brauchst weder eine App noch ein Konto oder einen Dienst.";
+"From a Dear Little Planet journal about the game Petit Planet. Pages: %@. Made %@." = "Aus einem Dear-Little-Planet-Tagebuch zum Spiel Petit Planet. Seiten: %1$@. Erstellt am %2$@.";
+"Words marked as an assistant’s were written by an AI assistant. Everything else is by the person who keeps the journal." = "Was als „Notiz vom Begleiter“ gekennzeichnet ist, hat ein KI-Assistent geschrieben. Alles andere stammt von der Person, die das Tagebuch führt.";
+"This file opens in any browser, without an app, an account or the internet." = "Diese Datei öffnet sich in jedem Browser, ohne App, Konto oder Internet.";
+"To print it on a phone, tap Share, then Print. On a computer, use the browser’s menu." = "Drucken: am Handy auf „Teilen“ und dann „Drucken“, am Computer über das Menü des Browsers.";
 "Picture %lld" = "Bild %lld";
 "Save original picture %lld" = "Original von Bild %lld speichern";
 

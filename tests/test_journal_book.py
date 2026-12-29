@@ -191,7 +191,7 @@ class BookRendering(unittest.TestCase):
                                pictures=originals(journal, chosen))
             self.assertNotIn("Hidden hollow", html)
             self.assertNotIn("A private landmark", html)
-            self.assertIn(book.PRIVATE_NOTE, html)
+            self.assertIn("Words marked as an assistant’s were written by an AI assistant.", html)
             self.assertIn("Claude · written for this book", html)
             self.assertIn('class="voice assistant"><p class="who">Assistant’s note</p>', html)
             self.assertIn('<p class="who">Me</p><p class="words">I moved the bench for the view.</p>', html)
@@ -210,6 +210,25 @@ class BookRendering(unittest.TestCase):
             self.assertEqual(skipped, [ids["secret"], ids["bench"]])
             with self.assertRaises(book.BookProblem):
                 book.choose(rows, "all", since=datetime(2030, 1, 1, tzinfo=UTC))
+
+    def test_last_words_fit_whoever_receives_the_book(self):
+        with TemporaryDirectory() as state:
+            journal, ids = journal_with_pages(Path(state))
+            rows = pages.book_rows(journal, ROLE)
+            noted, _ = book.choose(rows, "all", order=[ids["bench"], ids["agent_only"]])
+            own = [page | {"agent_note": ""} for page in noted[:1]]
+            for language, marked, print_hint in (("en", "written by an AI assistant", "tap Share, then Print"),
+                                                 ("de", "hat ein KI-Assistent geschrieben", "am Handy auf „Teilen“")):
+                def ending(chosen, voice="all", **options):
+                    html = book.render("Winter", chosen, voice, language=language, pictures=originals(journal, chosen), **options)
+                    return html[html.index('<footer class="colophon">'):]
+
+                self.assertIn(marked, ending(noted))
+                self.assertIn(marked, ending(own, assistant_words="Gathered for you."))
+                for last in (ending(own), ending(own, "player"), ending(noted[:1], "player")):
+                    self.assertNotIn(marked, last)
+                    self.assertIn(print_hint, last)
+                    self.assertNotRegex(last, r"\b(your|yours|dir|deine[mnrs]?)\b")
 
     def test_dates_follow_the_players_time_zone(self):
         with TemporaryDirectory() as state:
@@ -340,7 +359,7 @@ class BookRendering(unittest.TestCase):
             self.assertEqual(made["picture_mode"], "print_copies")
             self.assertIn(book.BOOK_COPIES_NOTE, made["handover"])
             html = server.books.file("local", book_id)["text"]
-            self.assertIn(book.BOOK_COPIES_NOTE, html)
+            self.assertIn("The pictures are print copies.", html)
             self.assertIn(book.PICTURE_UNAVAILABLE, html)
             self.assertNotIn("Picture 3", html)
             [encoded] = re.findall(r'data:image/jpeg;base64,([^"]+)', html)
@@ -389,7 +408,6 @@ class BookRendering(unittest.TestCase):
             contents = [target.read_text(encoding="utf-8") for target in targets]
             self.assertEqual(sum(content.count('<article id="page-') for content in contents), 5)
             self.assertIn("Hidden hollow", "".join(contents))
-            self.assertNotIn(book.PRIVATE_NOTE, "".join(contents))
             with patch.object(book, "MAX_BOOK_PAGES", 2), redirect_stdout(StringIO()), redirect_stderr(StringIO()), \
                     self.assertRaises(SystemExit):
                 book.main(arguments)
@@ -415,7 +433,7 @@ class BookRendering(unittest.TestCase):
             self.assertEqual(receipt["volume_count"], 1)
             self.assertEqual(receipt["volumes"][0]["picture_mode"], "print_copies")
             html = output.read_text(encoding="utf-8")
-            self.assertIn(book.BOOK_COPIES_NOTE, html)
+            self.assertIn("The pictures are print copies.", html)
             self.assertNotIn(PNG, html)
 
     def test_local_volume_publication_removes_earlier_outputs_when_a_later_name_exists(self):
@@ -602,7 +620,6 @@ class BookRendering(unittest.TestCase):
             self.assertEqual(receipt["page_count"], 4)
             self.assertIn("Hidden hollow", html)
             self.assertIn("Just for me", html)
-            self.assertNotIn(book.PRIVATE_NOTE, html)
             self.assertEqual(oct(out.stat().st_mode & 0o777), "0o600")
             with redirect_stdout(StringIO()), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
                 book.main(args)
@@ -892,7 +909,7 @@ class HostedBook(unittest.IsolatedAsyncioTestCase):
             mine = (await call(alice, "get_journal_book_file", {"book_id": handle}))["structuredContent"]
             for absent in ("Hidden hollow", "Bob's garden"):
                 self.assertNotIn(absent, mine["text"])
-            self.assertIn(book.PRIVATE_NOTE, mine["text"])
+            self.assertIn("tap Share, then Print", mine["text"])
             link = (await call(alice, "get_journal_book_link", {"book_id": handle}))["structuredContent"]
             path = link["url"].removeprefix("https://community.example.test")
             self.assertTrue(path.startswith("/books/"))
@@ -905,7 +922,7 @@ class HostedBook(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(compact["isError"], compact)
             self.assertEqual(compact["structuredContent"]["picture_mode"], "print_copies")
             copied = await call(alice, "get_journal_book_file", {"book_id": compact["_meta"]["book_id"]})
-            self.assertIn(book.BOOK_COPIES_NOTE, copied["structuredContent"]["text"])
+            self.assertIn("The pictures are print copies.", copied["structuredContent"]["text"])
             self.assertNotIn("Hidden hollow", copied["structuredContent"]["text"])
 
             async def waiting(player, entry):
