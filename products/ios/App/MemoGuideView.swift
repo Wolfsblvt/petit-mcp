@@ -72,16 +72,9 @@ struct MemoGuideView: View {
         .task(id: [String(attempt), gameNames.code]) {
             failure = nil
             do {
-                if sample {
-                    guard let file = Bundle.main.url(forResource: "sample-memos", withExtension: "json") else {
-                        throw CocoaError(.fileNoSuchFile)
-                    }
-                    guide = try JSONDecoder().decode(MemoGuide.self, from: Data(contentsOf: file))
-                } else {
-                    let result = try await MemoGuide.load(language: gameNames.code)
-                    try Task.checkCancellation()
-                    guide = result
-                }
+                let result = try await MemoGuide.load(using: sample ? .examples() : .shared, language: gameNames.code)
+                try Task.checkCancellation()
+                guide = result
             } catch {
                 if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.") }
             }

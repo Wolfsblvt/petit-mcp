@@ -1,7 +1,7 @@
 {
   "neighbor": [
-    {"id":"neighbor.1","name":{"eng":"Orchard Friend"}},
-    {"id":"neighbor.2","name":{"eng":"Cove Friend"}}
+    {"id":"neighbor.1","name":{"eng":"Orchard Friend", "deu": "Freundin vom Obstgarten"}},
+    {"id":"neighbor.2","name":{"eng":"Cove Friend", "deu": "Freund aus der Bucht"}}
   ],
   "datasets/bond-levels": {"sections":[
     {"id":"bond-memos","rows":[
@@ -14,25 +14,25 @@
     ]}
   ]},
   "datasets/achievements": {"sections":[{"rows":[
-    {"name":{"eng":"Little Collector"},"goal":{"eng":"Omnidex collection reaches"},"tier":1,"count":20,"points":100},
-    {"name":{"eng":"Little Collector"},"goal":{"eng":"Omnidex collection reaches"},"tier":2,"count":30,"points":200},
-    {"name":{"eng":"Baker"},"goal":{"eng":"Discover more recipes"},"tier":1,"count":5,"points":100},
-    {"name":{"eng":"Pond Keeper"},"goal":{"eng":"Donate Fish"},"tier":1,"count":3,"points":100}
+    {"name":{"eng":"Little Collector", "deu": "Kleine Sammlung"},"goal":{"eng":"Omnidex collection reaches", "deu": "Sammlung im Omnidex erreicht"},"tier":1,"count":20,"points":100},
+    {"name":{"eng":"Little Collector", "deu": "Kleine Sammlung"},"goal":{"eng":"Omnidex collection reaches", "deu": "Sammlung im Omnidex erreicht"},"tier":2,"count":30,"points":200},
+    {"name":{"eng":"Baker", "deu": "Backstube"},"goal":{"eng":"Discover more recipes", "deu": "Weitere Rezepte entdecken"},"tier":1,"count":5,"points":100},
+    {"name":{"eng":"Pond Keeper", "deu": "Teichpflege"},"goal":{"eng":"Donate Fish", "deu": "Spende Fische."},"tier":1,"count":3,"points":100}
   ]}]},
   "search-index": [{"id":"crop.1","kind":"crop","name":"Wheat"}],
-  "crop": [{"id":"crop.1","name":{"eng":"Wheat"},"sellPrice":{"value":5}}],
+  "crop": [{"id":"crop.1","name":{"eng":"Wheat", "deu": "Weizen"},"sellPrice":{"value":5}}],
   "critter": [
-    {"id":"critter.1","kind":"critter","category":"fish","name":{"eng":"Blue fin"},"habitat":"InlandRiver",
+    {"id":"critter.1","kind":"critter","category":"fish","name":{"eng":"Blue fin", "deu": "Blauflosse"},"habitat":"InlandRiver",
      "sellPrice":{"value":90},"spawn":[{"biomes":[{"id":"planetoid.starsea"}],"hours":[[18,6]],"weather":["rain"],"seasons":["summer"]}]},
-    {"id":"critter.2","kind":"critter","category":"bug","name":{"eng":"Gold beetle"},"habitat":"Trees",
+    {"id":"critter.2","kind":"critter","category":"bug","name":{"eng":"Gold beetle", "deu": "Goldkäfer"},"habitat":"Trees",
      "sellPrice":{"value":30},"spawn":[{"biomes":[{"id":"planetoid.starsea"}]}]}
   ],
-  "forage": [{"id":"forage.100","name":{"eng":"Sample Quartz"},"sellPrice":{"value":40},
-              "extra":[{"label":{"eng":"Dropped by"},"value":{"eng":"Rock"}}]}],
-  "recipe": [{"id":"recipe.1","slug":"wheat-pie","name":{"eng":"Wheat Pie"},
-              "extra":[{"label":{"eng":"Ingredients"},"value":{"eng":"Wheat + Wheat"}}]}],
+  "forage": [{"id":"forage.100","name":{"eng":"Sample Quartz", "deu": "Probequarz"},"sellPrice":{"value":40},
+              "extra":[{"label":{"eng":"Dropped by", "deu": "Fundort"},"value":{"eng":"Rock", "deu": "Felsen"}}]}],
+  "recipe": [{"id":"recipe.1","slug":"wheat-pie","name":{"eng":"Wheat Pie", "deu": "Weizenkuchen"},
+              "extra":[{"label":{"eng":"Ingredients", "deu": "Zutaten"},"value":{"eng":"Wheat + Wheat", "deu": "Weizen + Weizen"}}]}],
   "datasets/cooking": {"sections":[{"id":"dishes","rows":[
-    {"dish":[{"ref":"recipe.1","name":{"eng":"Wheat Pie"}}],"priceLow":18}
+    {"dish":[{"ref":"recipe.1","name":{"eng":"Wheat Pie", "deu": "Weizenkuchen"}}],"priceLow":18}
   ]}]},
   "item": [], "furniture": [], "clothing": []
 }

@@ -1,16 +1,16 @@
 {
   "sections": [
     {"id": "neighbor-memos", "rows": [
-      {"memo": {"eng": "Pip's Crossing"}, "neighbor": [{"ref": "neighbor.7", "name": {"eng": "Pip"}}],
-       "description": {"eng": "Meet Pip at the orchard pier."}},
-      {"memo": {"eng": "A late boat"}, "neighbor": [{"ref": "neighbor.7", "name": {"eng": "Pip"}}]}
+      {"memo": {"eng": "Pip's Crossing", "deu": "Pips Überfahrt"}, "neighbor": [{"ref": "neighbor.7", "name": {"eng": "Pip", "deu": "Pip"}}],
+       "description": {"eng": "Meet Pip at the orchard pier.", "deu": "Triff Pip am Steg beim Obstgarten."}},
+      {"memo": {"eng": "A late boat", "deu": "Ein spätes Boot"}, "neighbor": [{"ref": "neighbor.7", "name": {"eng": "Pip", "deu": "Pip"}}]}
     ]},
     {"id": "planet-memos", "rows": [
-      {"memo": {"eng": "Pip's Crossing"}, "unlock": {"eng": "Open the orchard gate."}}
+      {"memo": {"eng": "Pip's Crossing", "deu": "Pips Überfahrt"}, "unlock": {"eng": "Open the orchard gate.", "deu": "Öffne das Tor zum Obstgarten."}}
     ]},
     {"id": "feature-unlocks", "rows": [
-      {"feature": {"eng": "Orchard ferry"}, "unlock": {"eng": "Finish the memo \"Pip's Crossing\"."}},
-      {"feature": {"eng": "Lantern stall"}, "unlock": {"eng": "Reach craft level 3"}}
+      {"feature": {"eng": "Orchard ferry", "deu": "Obstgartenfähre"}, "unlock": {"eng": "Finish the memo \"Pip's Crossing\".", "deu": "Schließe das Memo „Pips Überfahrt“ ab."}},
+      {"feature": {"eng": "Lantern stall", "deu": "Laternenstand"}, "unlock": {"eng": "Reach craft level 3", "deu": "Erreiche Handwerksstufe 3"}}
     ]}
   ]
 }

@@ -100,7 +100,7 @@ public struct DailyGuide: Decodable, Sendable {
     public let entries: [Entry]
     private let milestones: [Int: String]
     /// Public names for this read only. Checklist titles and action IDs continue to use English.
-    private let displayNames: [Int: (title: String?, action: String?)]
+    private let displayNames: [Int: (title: String?, action: String?, note: String?)]
     public static let source = URL(string: "https://api.miracleparade.com/v1/datasets/daily-tasks?langs=eng")!
 
     private var referenceDate: Date?
@@ -116,6 +116,8 @@ public struct DailyGuide: Decodable, Sendable {
     public func publishedTitle(_ task: Entry) -> String? { displayNames[task.id]?.title }
 
     public func publishedAction(_ task: Entry) -> String? { displayNames[task.id]?.action }
+
+    public func playerNote(_ task: Entry) -> String { displayNames[task.id]?.note ?? task.note }
 
     private static func notice(_ date: Date?, copy: AdviceLanguage = .tool) -> String? {
         date.map { copy.core("Daily tasks · Saved reference from %@. Check active tasks in game.", copy.stamp($0)) }
@@ -136,7 +138,7 @@ public struct DailyGuide: Decodable, Sendable {
         let language = decoder.userInfo[.gameLanguage] as? String ?? "eng"
         var tasks: [Entry] = []
         var rewards: [Int: String] = [:]
-        var names: [Int: (title: String?, action: String?)] = [:]
+        var names: [Int: (title: String?, action: String?, note: String?)] = [:]
         for section in sections {
             if section.id == "bazaar-first-rewards" {
                 for row in section.rows {
@@ -156,7 +158,8 @@ public struct DailyGuide: Decodable, Sendable {
                         && $0.note == note && $0.prizes == prizes
                 }) else { continue }
                 if language != "eng" {
-                    names[tasks.count] = (row.task?[language], row.goal?[language] ?? (board == .mingle ? row.task?[language] : nil))
+                    names[tasks.count] = (row.task?[language], row.goal?[language] ?? (board == .mingle ? row.task?[language] : nil),
+                                          row.note?[language])
                 }
                 tasks.append(Entry(id: tasks.count, board: board, title: title, action: action,
                                    note: note, prizes: prizes,
@@ -181,7 +184,7 @@ public struct DailyGuide: Decodable, Sendable {
     }
 
     private func playerLabel(_ task: Entry, original: String, gameLanguage: GameLanguage,
-                             value: ((title: String?, action: String?)) -> String?) -> String {
+                             value: ((title: String?, action: String?, note: String?)) -> String?) -> String {
         guard gameLanguage != .eng else { return original }
         let matches = entries.filter { $0.overlaps(task.board, title: task.title, sets: task.sets) }
         let translations = Set(matches.compactMap { displayNames[$0.id].flatMap(value) }.filter { !$0.isEmpty })
@@ -211,7 +214,8 @@ public struct DailyGuide: Decodable, Sendable {
         let matches = entries.filter { item in
             guard board == nil || board == item.board else { return false }
             if let setNumber { return item.sets.contains(setNumber) }
-            return phrase.isEmpty || [item.label, item.action, item.board.rawValue].contains {
+            let shown = displayNames[item.id]
+            return phrase.isEmpty || [item.label, item.action, item.board.rawValue, shown?.title, shown?.action].compactMap { $0 }.contains {
                 $0.replacingOccurrences(of: "’", with: "'").localizedCaseInsensitiveContains(phrase)
             }
         }

@@ -497,4 +497,22 @@ final class OfflineGuideTests: XCTestCase {
             XCTAssertEqual(error.code, .notConnectedToInternet)
         }
     }
+
+    func testExampleTasksFollowTheGameLanguageAndCanBeFoundInIt() async throws {
+        let file = try XCTUnwrap(Bundle.module.url(forResource: "sample-daily", withExtension: "json", subdirectory: "Fixtures"))
+        let reader = CatalogueReader(sampleTables: ["datasets/daily-tasks": try Data(contentsOf: file)])
+        let german = try await DailyGuide.load(using: reader, language: "deu")
+        let english = try await DailyGuide.load(using: reader)
+
+        let watering = try XCTUnwrap(german.search("gießen", on: .mingle).first)
+        XCTAssertEqual(german.playerTitle(watering, gameLanguage: .deu), "Pflaumenbäume gießen")
+        XCTAssertEqual(german.search("Water the plum trees").map(\.id), german.search("Pflaumenbäume gießen").map(\.id))
+        XCTAssertTrue(english.search("gießen").isEmpty)
+
+        let gathering = try XCTUnwrap(german.search("Pflaumen pflücken").first)
+        XCTAssertEqual(german.playerNote(gathering), "Such dir eine Aufgabe im Obstgarten aus")
+        XCTAssertEqual(english.playerNote(gathering), "Choose one orchard task")
+        // Saved checklists keep the English key, so a change of language never loses a task.
+        XCTAssertEqual(german.entries.map(\.title), english.entries.map(\.title))
+    }
 }

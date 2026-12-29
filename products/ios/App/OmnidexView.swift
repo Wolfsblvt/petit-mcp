@@ -183,16 +183,9 @@ struct RewardVisit: View {
             failure = nil
             do {
                 playerPlan = try await journal.read(scope)
-                if sample {
-                    guard let file = Bundle.main.url(forResource: "sample-omnidex", withExtension: "json") else {
-                        throw CocoaError(.fileNoSuchFile)
-                    }
-                    guide = try JSONDecoder().decode(OmnidexRewards.self, from: Data(contentsOf: file))
-                } else {
-                    let result = try await OmnidexRewards.load(language: gameNames.code)
-                    try Task.checkCancellation()
-                    guide = result
-                }
+                let result = try await OmnidexRewards.load(using: sample ? .examples() : .shared, language: gameNames.code)
+                try Task.checkCancellation()
+                guide = result
             } catch {
                 if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.") }
             }

@@ -45,6 +45,17 @@ public actor CatalogueReader {
         self.sampleTables = sampleTables
     }
 
+    /// The example pages read their bundled tables the way a real page reads the public ones, language included.
+    public static func examples(in bundle: Bundle = .main) throws -> CatalogueReader {
+        let files = ["datasets/daily-tasks": "sample-daily", "datasets/quests": "sample-memos",
+                     "datasets/omnidex": "sample-omnidex", "datasets/season-of-snowfall": "sample-snowfall",
+                     "datasets/farming": "sample-farming", "datasets/crop-grades": "sample-seeds"]
+        return CatalogueReader(sampleTables: try files.mapValues { name in
+            guard let file = bundle.url(forResource: name, withExtension: "json") else { throw CocoaError(.fileNoSuchFile) }
+            return try Data(contentsOf: file)
+        })
+    }
+
     public enum Failure: LocalizedError {
         case invalidQuery, invalidSlug, unavailable, missing, rateLimited(Date?)
 
@@ -591,7 +602,7 @@ public actor CatalogueReader {
                                       language: String = "eng", publicGuide: Bool = false) async throws -> T {
         guard Self.languageCodes.contains(language) else { throw Failure.invalidQuery }
         #if targetEnvironment(simulator)
-        if let table = Self.fixtureTables?[path] {
+        if sampleTables == nil, let table = Self.fixtureTables?[path] {
             return try JSONDecoder().decode(type, from: JSONEncoder().encode(table))
         }
         #endif

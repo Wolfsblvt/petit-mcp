@@ -1,36 +1,36 @@
 {
   "sections": [
     {"id":"grades","rows":[
-      {"grade":{"eng":"Regular"},"level":1,"how":{"eng":"Water each stage."}},
-      {"grade":{"eng":"Plump"},"level":2,"how":{"eng":"Group matching seedlings."}},
-      {"grade":{"eng":"Strange"},"level":2,"how":{"eng":"Mix seedling types."}},
-      {"grade":{"eng":"Dreamcrown"},"level":7,"how":{"eng":"Check nearby plants."}},
-      {"grade":{"eng":"Radiant Crown"},"level":13,"how":{"eng":"Check the group."}},
-      {"grade":{"eng":"Stunted"},"level":1,"how":{"eng":"An earlier stage may have dried out."}}
+      {"grade":{"eng":"Regular", "deu": "Normal"},"level":1,"how":{"eng":"Water each stage.", "deu": "Gieße in jeder Wachstumsphase."}},
+      {"grade":{"eng":"Plump", "deu": "Üppig"},"level":2,"how":{"eng":"Group matching seedlings.", "deu": "Pflanze gleiche Setzlinge nebeneinander."}},
+      {"grade":{"eng":"Strange", "deu": "Seltsam"},"level":2,"how":{"eng":"Mix seedling types.", "deu": "Mische verschiedene Setzlinge."}},
+      {"grade":{"eng":"Dreamcrown", "deu": "Traumhaft"},"level":7,"how":{"eng":"Check nearby plants.", "deu": "Achte auf die Pflanzen daneben."}},
+      {"grade":{"eng":"Radiant Crown", "deu": "Schillernde Königsfrucht"},"level":13,"how":{"eng":"Check the group.", "deu": "Achte auf die ganze Gruppe."}},
+      {"grade":{"eng":"Stunted", "deu": "Verkümmert"},"level":1,"how":{"eng":"An earlier stage may have dried out.", "deu": "Vielleicht war eine frühere Wachstumsphase zu trocken."}}
     ]},
     {"id":"radiant-colors","rows":[
-      {"crop":{"eng":"Sunbean"},"color":{"eng":"Orange"},"variant":[{"name":{"eng":"Copper Sunbean"}}]},
-      {"crop":{"eng":"Moonbean"},"color":{"eng":"Purple"},"variant":[{"name":{"eng":"Fictional Midnight Moonbean"}}]}
+      {"crop":{"eng":"Sunbean", "deu": "Sonnenbohne"},"color":{"eng":"Orange", "deu": "Orange"},"variant":[{"name":{"eng":"Copper Sunbean", "deu": "Kupferne Sonnenbohne"}}]},
+      {"crop":{"eng":"Moonbean", "deu": "Mondbohne"},"color":{"eng":"Purple", "deu": "Lila"},"variant":[{"name":{"eng":"Fictional Midnight Moonbean", "deu": "Ausgedachte Mitternachts-Mondbohne"}}]}
     ]},
     {"id":"care","rows":[
-      {"check":{"eng":"The plot is watered"},"effect":{"eng":"A dry stage reduces quality."}},
-      {"check":{"eng":"Pests are on the plant"},"effect":{"eng":"Protect the seedlings."}}
+      {"check":{"eng":"The plot is watered", "deu": "Das Feld ist gegossen"},"effect":{"eng":"A dry stage reduces quality.", "deu": "Eine trockene Wachstumsphase senkt die Qualität."}},
+      {"check":{"eng":"Pests are on the plant", "deu": "Auf der Pflanze sitzen Schädlinge"},"effect":{"eng":"Protect the seedlings.", "deu": "Schütze die Setzlinge."}}
     ]},
     {"id":"levels","rows":[
-      {"level":6,"goal":{"eng":"Visit the nursery."}},
-      {"level":3,"goal":{"eng":"Grow twelve sprouts."},"perk":{"eng":"Make garden mix."},"reward":[{"name":{"eng":"Sun seeds"},"qty":3}],"unlockedItems":[{"name":{"eng":"Sunbean trellis"}}]}
+      {"level":6,"goal":{"eng":"Visit the nursery.", "deu": "Besuche die Gärtnerei."}},
+      {"level":3,"goal":{"eng":"Grow twelve sprouts.", "deu": "Zieh zwölf Setzlinge groß."},"perk":{"eng":"Make garden mix.", "deu": "Mische Gartendünger."},"reward":[{"name":{"eng":"Sun seeds", "deu": "Sonnenbohnen-Samen"},"qty":3}],"unlockedItems":[{"name":{"eng":"Sunbean trellis", "deu": "Rankgitter für Sonnenbohnen"}}]}
     ]},
     {"id":"yield","rows":[
-      {"crops":{"eng":"Sunbean, Moonbean"},"points":50,"effect":{"eng":"More chance of an extra harvest."}},
-      {"crops":{"eng":"Brookbean"},"points":100,"effect":{"eng":"A different crop's yield step."}}
+      {"crops":{"eng":"Sunbean, Moonbean", "deu": "Sonnenbohne, Mondbohne"},"points":50,"effect":{"eng":"More chance of an extra harvest.", "deu": "Höhere Chance auf eine zusätzliche Ernte."}},
+      {"crops":{"eng":"Brookbean", "deu": "Bachbohne"},"points":100,"effect":{"eng":"A different crop's yield step.", "deu": "Die Ertragsstufe einer anderen Feldfrucht."}}
     ]},
     {"id":"pests","rows":[
-      {"crops":{"eng":"Sunbean, Moonbean"},"points":15,"chance":10.0},
-      {"crops":{"eng":"Brookbean"},"points":15,"chance":0.0}
+      {"crops":{"eng":"Sunbean, Moonbean", "deu": "Sonnenbohne, Mondbohne"},"points":15,"chance":10.0},
+      {"crops":{"eng":"Brookbean", "deu": "Bachbohne"},"points":15,"chance":0.0}
     ]},
     {"id":"fertilizers","rows":[
-      {"level":2,"fertilizer":[{"name":{"eng":"Plum compost"}}],"mix":{"eng":"Use fallen leaves."},"limits":{"eng":"Only before flowering."},"effect":{"eng":"Helps seedlings."}},
-      {"level":4,"fertilizer":[{"name":{"eng":"Citrus compost"}}]}
+      {"level":2,"fertilizer":[{"name":{"eng":"Plum compost", "deu": "Pflaumenkompost"}}],"mix":{"eng":"Use fallen leaves.", "deu": "Nimm herabgefallene Blätter."},"limits":{"eng":"Only before flowering.", "deu": "Nur vor der Blüte."},"effect":{"eng":"Helps seedlings.", "deu": "Hilft Setzlingen."}},
+      {"level":4,"fertilizer":[{"name":{"eng":"Citrus compost", "deu": "Zitruskompost"}}]}
     ]}
   ]
 }

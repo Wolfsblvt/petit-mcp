@@ -117,14 +117,11 @@ struct CropCareView: View {
         .task(id: [String(attempt), gameNames.code]) {
             failure = nil
             do {
-                if sample { guide = try Self.example("sample-farming") }
-                else {
-                    let result = try await FarmingGuide.load(language: gameNames.code)
-                    try Task.checkCancellation()
-                    guide = result
-                }
-                if sample { table = try Self.sampleSeeds() }
-                else { table = try await CropTable.load(language: gameNames.code) }
+                let reader: CatalogueReader = try sample ? .examples() : .shared
+                let result = try await FarmingGuide.load(using: reader, language: gameNames.code)
+                try Task.checkCancellation()
+                guide = result
+                table = try await CropTable.load(using: reader, language: gameNames.code)
             } catch {
                 if !Task.isCancelled {
                     failure = PlayerError.message(error, fallback: "Couldn’t load seed and grade details. Try again when you’re online.")
@@ -140,15 +137,6 @@ struct CropCareView: View {
                                saved = edited.title
                            }, delete: {})
         }
-    }
-
-    static func sampleSeeds() throws -> CropTable { try example("sample-seeds") }
-
-    private static func example<T: Decodable>(_ name: String) throws -> T {
-        guard let file = Bundle.main.url(forResource: name, withExtension: "json") else {
-            throw CocoaError(.fileNoSuchFile)
-        }
-        return try JSONDecoder().decode(T.self, from: Data(contentsOf: file))
     }
 
     private func condition(_ title: String, value: Binding<Bool?>) -> some View {

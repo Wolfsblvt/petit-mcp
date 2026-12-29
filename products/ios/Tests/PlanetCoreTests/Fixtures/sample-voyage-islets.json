@@ -2,40 +2,40 @@
   "sections": [
     {
       "id": "hexia-h83",
-      "title": {"eng": "Hexia Zone H83"},
+      "title": {"eng": "Hexia Zone H83", "deu": "Hexia H83"},
       "columns": [
         {"key": "islet", "type": "text"}, {"key": "kind", "type": "text"},
         {"key": "unlock", "type": "text"}, {"key": "tiers", "type": "text"},
         {"key": "specialties", "type": "items"}, {"key": "creatures", "type": "items"}
       ],
       "rows": [
-        {"islet": {"eng": "Moon Ore Islet", "deu": "Monderzinsel"}, "kind": {"eng": "Ore"},
-         "unlock": {"eng": "From the start"}, "tiers": {"eng": "Tier 1 80% · Tier 2 20%"},
+        {"islet": {"eng": "Moon Ore Islet", "deu": "Monderzinsel"}, "kind": {"eng": "Ore", "deu": "Erz"},
+         "unlock": {"eng": "From the start", "deu": "Von Anfang an"}, "tiers": {"eng": "Tier 1 80% · Tier 2 20%", "deu": "Stufe 1 80 % · Stufe 2 20 %"},
          "specialties": [{"ref": "forage.100", "name": {"eng": "Sample Quartz", "deu": "Probequarz"}},
                          {"ref": "forage.101", "name": {"eng": "Sample Willow", "deu": "Probeweide"}}]},
-        {"islet": {"eng": "Pebble Pond Islet", "deu": "Kieselteich"}, "kind": {"eng": "Freshwater Fish"},
+        {"islet": {"eng": "Pebble Pond Islet", "deu": "Kieselteich"}, "kind": {"eng": "Freshwater Fish", "deu": "Süßwasser"},
          "creatures": [{"ref": "critter.1", "name": {"eng": "Blue fin", "deu": "Blauflosse"}},
                        {"ref": "critter.2", "name": {"eng": "Gold beetle", "deu": "Goldkäfer"}}],
-         "unlock": {"eng": "After landing on 8 different Islets"}}
+         "unlock": {"eng": "After landing on 8 different Islets", "deu": "Nach der Landung auf 8 verschiedenen Sterneninseln"}}
       ]
     },
     {
       "id": "season-of-snowfall-h84",
-      "title": {"eng": "Season of Snowfall - Hexia Zone H84"},
+      "title": {"eng": "Season of Snowfall - Hexia Zone H84", "deu": "Schneefall-Saison – Hexia H84"},
       "columns": [{"key": "islet", "type": "text"}, {"key": "kind", "type": "text"},
                   {"key": "unlock", "type": "text"}],
       "rows": [
-        {"islet": {"eng": "Winterglass Islet"}, "kind": {"eng": "Ore"}, "unlock": {"eng": "From the start"}}
+        {"islet": {"eng": "Winterglass Islet", "deu": "Winterglasinsel"}, "kind": {"eng": "Ore", "deu": "Erz"}, "unlock": {"eng": "From the start", "deu": "Von Anfang an"}}
       ]
     },
     {
       "id": "encounters",
-      "title": {"eng": "Encounter Islets"},
+      "title": {"eng": "Encounter Islets", "deu": "Begegnungsinseln"},
       "columns": [{"key": "islet", "type": "text"}, {"key": "zone", "type": "text"},
                   {"key": "neighbor", "type": "items"}],
       "rows": [
-        {"islet": {"eng": "Encounter: Lantern Bay"}, "zone": {"eng": "Season of Snowfall - Hexia Zone H84"},
-         "neighbor": [{"ref": "neighbor.201", "name": {"eng": "Sample Lantern"}}]}
+        {"islet": {"eng": "Encounter: Lantern Bay", "deu": "Begegnung – Laternenbucht"}, "zone": {"eng": "Season of Snowfall - Hexia Zone H84", "deu": "Schneefall-Saison – Hexia H84"},
+         "neighbor": [{"ref": "neighbor.201", "name": {"eng": "Sample Lantern", "deu": "Beispiellaterne"}}]}
       ]
     }
   ]

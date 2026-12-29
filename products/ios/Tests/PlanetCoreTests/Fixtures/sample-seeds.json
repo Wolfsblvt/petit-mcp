@@ -1,13 +1,13 @@
 {
   "sections": [
     {"id":"crops","rows":[
-      {"crop":{"eng":"Sunbean"},"seed":[{"name":{"eng":"Sun seeds"}}],"stages":2,"seed_price":7,"limit":2},
-      {"crop":{"eng":"Wheat"},"seed":[{"name":{"eng":"Wheat Seeds"}}],"seed_price":2,"limit":4}
+      {"crop":{"eng":"Sunbean", "deu": "Sonnenbohne"},"seed":[{"name":{"eng":"Sun seeds", "deu": "Sonnenbohnen-Samen"}}],"stages":2,"seed_price":7,"limit":2},
+      {"crop":{"eng":"Wheat", "deu": "Weizen"},"seed":[{"name":{"eng":"Wheat Seeds", "deu": "Weizen-Samen"}}],"seed_price":2,"limit":4}
     ]},
-    {"id":"sunbean","title":{"eng":"Sunbean"},"rows":[
-      {"grade":{"eng":"Regular"},"item":[{"name":{"eng":"Sunbean"}}]},
-      {"grade":{"eng":"Radiant Crown"},"item":[{"name":{"eng":"Copper Sunbean"}}]},
-      {"grade":{"eng":"Radiant Crown"},"item":[{"name":{"eng":"Silver Sunbean"}}]}
+    {"id":"sunbean","title":{"eng":"Sunbean", "deu": "Sonnenbohne"},"rows":[
+      {"grade":{"eng":"Regular", "deu": "Normal"},"item":[{"name":{"eng":"Sunbean", "deu": "Sonnenbohne"}}]},
+      {"grade":{"eng":"Radiant Crown", "deu": "Schillernde Königsfrucht"},"item":[{"name":{"eng":"Copper Sunbean", "deu": "Kupferne Sonnenbohne"}}]},
+      {"grade":{"eng":"Radiant Crown", "deu": "Schillernde Königsfrucht"},"item":[{"name":{"eng":"Silver Sunbean", "deu": "Silberne Sonnenbohne"}}]}
     ]}
   ]
 }
