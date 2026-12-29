@@ -12,6 +12,37 @@ private final class OfflineCatalogue: URLProtocol, @unchecked Sendable {
     }
 }
 
+/// Answers a plain search with one entry, and a search in the Life Guide with its chapters.
+private final class HowToCatalogue: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url, let topic = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "q" })?.value,
+              let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        let body: String
+        if topic.hasPrefix("life guide ") {
+            body = #"""
+            {"chunks":[{"kind":"guide","title":"Life Guide: How do I cook?","path":"/guides/life-guide","text":"Use the counter."},
+             {"kind":"guide","title":"Building: Fish Pond Mode","path":"/guides/building","text":"Place a pond."},
+             {"kind":"guide","title":"Life Guide: How do I fish?","path":"/guides/life-guide","text":"1. Pick the rod. 2. note: wait for a bite."}]}
+            """#
+        } else if topic == "bond" {
+            body = #"{"chunks":[{"kind":"guide","title":"Sample Bond guide","path":"/guides/sample-bond","text":"Share a meal."}]}"#
+        } else {
+            body = #"{"chunks":[{"kind":"critter","title":"Sample Fish","path":"/gallery/sample-fish","text":"It says \"hello: you\"!. category: fish; rarity: 2"}]}"#
+        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
 private final class BriefCatalogueFailure: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -118,6 +149,20 @@ final class OfflineGuideTests: XCTestCase {
         XCTAssertEqual(brief.rows(copy: .tool).map(\.id), ["event-center"])
         XCTAssertTrue(brief.status(copy: .tool)?.contains("You’re offline") == true)
         XCTAssertFalse(brief.returning(since: .now, copy: .tool).readEvents)
+    }
+
+    func testABeginnerQuestionFindsTheHowToChapterBeforeSingleFish() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [HowToCatalogue.self]
+        let reader = CatalogueReader(session: URLSession(configuration: config))
+        let fishing = try await reader.searchGuides("fishing")
+        XCTAssertEqual(fishing.map(\.title), ["Life Guide: How do I fish?", "Sample Fish"])
+        XCTAssertEqual(fishing.map(\.isGuide), [true, false])
+        XCTAssertEqual(fishing.map(\.sentences), ["1. Pick the rod. 2. note: wait for a bite.", "It says \"hello: you\"!"])
+        let museum = try await reader.searchGuides("museum")
+        XCTAssertEqual(museum.map(\.title), ["Sample Fish"])
+        let bond = try await reader.searchGuides("bond")
+        XCTAssertEqual(bond.map(\.title), ["Sample Bond guide"])
     }
 
     func testRetryOnceAndRespectTheServerPause() async throws {

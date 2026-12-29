@@ -145,12 +145,43 @@ public actor CatalogueReader {
     public struct GuidePassage: Decodable, Sendable {
         public let title, text: String
         private let path: String
+        private let kind: String?
 
         public var sourceURL: URL? {
             // A passage may point at a section of its page.
             guard path.range(of: #"^/[a-zA-Z0-9_-][a-zA-Z0-9_/-]*(#[a-zA-Z0-9_-]+)?$"#, options: .regularExpression) != nil else { return nil }
             return URL(string: "https://miracleparade.com" + path)
         }
+
+        /// A written guide. The search also returns single fish, furniture and table rows.
+        public var isGuide: Bool { path.hasPrefix("/guides/") }
+
+        /// One row of a published table, which reads as bare fields.
+        public var isTableRow: Bool { kind == "table" || kind == "list" }
+
+        /// The sentences of an entry, without the catalogue fields that follow them, such as "category: fish; rarity: 2".
+        public var sentences: String {
+            guard !isGuide, let fields = text.range(of: #"(^|(?<=[.!?"”…])\s+)[a-z][A-Za-z]*: "#, options: .regularExpression) else { return text }
+            let kept = text[..<fields.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+            // The source adds a full stop even where the sentence already ended.
+            return kept.range(of: #"[.!?"”…]\.$"#, options: .regularExpression) == nil ? kept : String(kept.dropLast())
+        }
+
+        /// Whether a chapter shares a word with the question: "fishing" finds "How do I fish?".
+        /// In other guides only the page name counts. A building guide has a chapter on its water mode, which says nothing on watering.
+        func answers(_ asked: Set<String>) -> Bool {
+            let name = path == "/guides/life-guide" ? title : String(title.prefix { $0 != ":" })
+            return isGuide && asked.contains { one in
+                Self.words(name).contains { ($0.hasPrefix(one) || one.hasPrefix($0)) && abs($0.count - one.count) <= "ing".count }
+            }
+        }
+
+        static func words(_ text: String) -> Set<String> {
+            Set(text.lowercased().split { !($0.isASCII && $0.isLetter) }.map(String.init).filter { $0.count > 2 }).subtracting(questionWords)
+        }
+
+        private static let questionWords: Set<String> = ["and", "are", "can", "does", "for", "get", "guide", "how", "life", "petit", "planet",
+                                                         "the", "what", "when", "where", "which", "who", "why", "with", "you", "your"]
     }
 
     private struct GuideResponse: Decodable, Sendable { let chunks: [GuidePassage] }
@@ -159,13 +190,26 @@ public actor CatalogueReader {
     public func searchGuides(_ query: String, limit: Int = 4) async throws -> [GuidePassage] {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...200).contains(text.count), (1...8).contains(limit) else { throw Failure.invalidQuery }
+        let passages = try await guidePassages(text, limit: limit)
+        guard !passages.contains(where: \.isGuide) else { return passages }
+        return Array((await howToChapters(text) + passages).prefix(limit))
+    }
+
+    private func guidePassages(_ text: String, limit: Int) async throws -> [GuidePassage] {
         let reply = try await read(GuideResponse.self, path: "retrieve", route: "retrieve", params: [
             .init(name: "q", value: text), .init(name: "limit", value: String(limit)), .init(name: "lang", value: "eng")
         ])
         // One passage without a usable link must not hide the others.
         let passages = reply.chunks.prefix(limit).filter { $0.sourceURL != nil }
         guard reply.chunks.isEmpty || !passages.isEmpty else { throw Failure.unavailable }
-        return passages
+        return Array(passages)
+    }
+
+    /// The community Life Guide's own chapters. The plain search answers "fishing" with single fish.
+    private func howToChapters(_ text: String) async -> [GuidePassage] {
+        let asked = GuidePassage.words(text)
+        guard !asked.isEmpty, let found = try? await guidePassages(String("life guide \(text)".prefix(200)), limit: 8) else { return [] }
+        return found.filter { $0.answers(asked) }
     }
 
     /// Published rotations use game-server wall times independent of the player's local clock.
