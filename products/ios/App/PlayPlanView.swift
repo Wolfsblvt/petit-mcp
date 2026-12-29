@@ -1248,7 +1248,10 @@ struct PlayGoalEditor: View {
                     GoalBagLink(goal: goal, journal: journal, scope: scope, sample: sample, countsChanged: countsChanged)
                         .accessibilityIdentifier("editor-recipe-bag")
                 }
-                if let station = recipe.station { LabeledContent("Cooked in", value: station) }
+                if let station = recipe.station {
+                    LabeledContent("Cooked in", value: station)
+                    Text(SavedRecipe.cookingPlace(copy: .player)).font(.footnote).foregroundStyle(.secondary)
+                }
                 if let quality = recipe.quality { LabeledContent("Quality", value: quality) }
                 if recipe.ingredients.isEmpty { Text("No ingredient list was supplied.") }
                 ForEach(Array(SavedRecipe.combining(gameNames.ingredients(recipe)).enumerated()), id: \.offset) { _, line in Text(line) }

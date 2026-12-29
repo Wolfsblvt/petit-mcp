@@ -144,6 +144,7 @@ extension AnswerCard {
                               notes: [String] = [], savedGoal: UUID? = nil, names: GameNames = .init(),
                               copy: AdviceLanguage = .tool) -> AnswerCard {
         var summary = [recipe.station.map { copy.core("Cooked in: %@", $0) }, recipe.quality.map { copy.core("Quality: %@", $0) }].compactMap { $0 }
+        if recipe.station != nil { summary.append(SavedRecipe.cookingPlace(copy: copy)) }
         summary += notes
         var evidence: [Evidence] = []
         if savedGoal != nil { evidence.append(.init(copy.core("Recipe saved on this device"), recipe.savedAt)) }
