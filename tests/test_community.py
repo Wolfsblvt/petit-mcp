@@ -24,7 +24,8 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from starlette.applications import Starlette
 
-from petit_mcp import galaxy, neighbor_reports, snowfall, wallet
+from petit_mcp import galaxy, neighbor_reports, planet_deletion, snowfall, wallet
+from petit_mcp.ingredients import PlanetRole
 from petit_mcp.community import CommunityJournal, CommunitySettings, PRIVATE_JOURNAL, READ, WRITE, application, workspace_id
 from petit_mcp.owner_journal import OwnerJournal, OwnerOAuth
 from petit_mcp.journal import Journal
@@ -68,6 +69,131 @@ class WatchEvidence(unittest.TestCase):
 
 
 class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
+    async def test_read_only_planet_preview_shows_counts_and_requires_reconnection(self):
+        player = str(uuid4())
+        reader = self.token(player, READ)
+        args = {"uid": "42", "server": "garden", "delete_pages": True}
+        counts = {"will_delete": {"Bag counts": 2}, "stays": {"Personal journal pages": 1}}
+        review = {"status": "review_required", "reviewed_revision": "a" * 64, **counts}
+        with patch.object(CommunityJournal, "delete_saved_planet", return_value=(review, [])) as preview:
+            async with self.running():
+                response = await self.http.post("/mcp", headers={"Authorization": "Bearer " + reader},
+                    json={"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}})
+                response.raise_for_status()
+                names = {tool["name"] for tool in response.json()["result"]["tools"]}
+                self.assertIn("preview_forget_planet", names)
+                self.assertNotIn("forget_planet", names)
+                result = await self.call(reader, "preview_forget_planet", args)
+        preview.assert_awaited_once_with(player, PlanetRole(uid="42", server="garden"), True)
+        receipt = result["structuredContent"]
+        self.assertEqual(receipt["status"], "write_access_required")
+        self.assertNotIn("reviewed_revision", receipt)
+        self.assertIn("Reconnect with permission to make changes (planet.write)", receipt["message"])
+        self.assertEqual({key: receipt[key] for key in counts}, counts)
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_delete_saved_planet_requires_its_own_workspace_review_and_preserves_other_records(self):
+        from psycopg.types.json import Jsonb
+
+        planet = {"uid": "42", "server": "garden"}
+        other_planet = {**planet, "server": "forest"}
+        player, neighbor = str(uuid4()), str(uuid4())
+        writer = self.token(player, f"{READ} {WRITE}")
+        reader = self.token(player, READ)
+        other_writer = self.token(neighbor, f"{READ} {WRITE}")
+        journal = CommunityJournal(self.settings)
+        await journal.prepare()
+        owner = (self.settings.issuer, player)
+        picture_id = str(uuid4())
+        stamp = datetime(2026, 12, 1, tzinfo=UTC)
+        setup = Jsonb({"planet": planet, "requirements": [{"name": "Wheat", "quantity": 3}]})
+
+        async with journal.connect() as conn:
+            rules = (planet_deletion.selections(PlanetRole(**planet), True, owner)
+                     + planet_deletion.retained_selections(owner))
+            tables = await conn.execute("""SELECT tablename FROM pg_tables
+                WHERE schemaname=current_schema() AND tablename LIKE 'petit_%'""")
+            self.assertEqual({row["tablename"] for row in await tables.fetchall()}, {rule.table for rule in rules})
+            for subject, role in ((player, planet), (player, other_planet), (neighbor, planet)):
+                key = (self.settings.issuer, subject, role["uid"], role["server"])
+                await conn.execute("""INSERT INTO petit_ingredient_counts
+                    (issuer,player,uid,server,item_id,quantity,observed_at) VALUES (%s,%s,%s,%s,'forage.1',3,%s)""",
+                    (*key, stamp))
+                await conn.execute("INSERT INTO petit_saved_task_boards VALUES (%s,%s,%s,%s,'{}')", key)
+                await conn.execute("""INSERT INTO petit_submitted_cards
+                    (issuer,player,uid,server,observed_at,reported_source,facts) VALUES (%s,%s,%s,%s,%s,'fixture','{}')""",
+                    (*key, stamp))
+                await conn.execute("""INSERT INTO petit_journal_pages
+                    (issuer,player,scope,entry_id,request_hash,recorded_at,title,player_text,agent_note,image,
+                    image_format,image_sha256,recall) VALUES (%s,%s,%s,%s,'fixture',%s,'Bench','My words','',%s,'png','fixture',false)""",
+                    (*key[:2], f'{role["server"]}/{role["uid"]}', picture_id, stamp, b"fixture picture"))
+            for goal in ("current", "undo"):
+                await conn.execute("""INSERT INTO petit_goals (issuer,player,id,title,priority,done,setup)
+                    VALUES (%s,%s,%s,'Grow wheat',3,false,%s)""", (*owner, goal, setup))
+            await conn.execute("INSERT INTO petit_play_preferences VALUES (%s,%s,'usual_minutes','20')", owner)
+        undo = await journal.delete(player, "undo")
+
+        async with self.running():
+            async def answer(token, name, args):
+                result = await self.call(token, name, args)
+                self.assertFalse(result.get("isError"), result["content"])
+                return result.get("structuredContent") or json.loads(result["content"][0]["text"])
+
+            read_only = await answer(reader, "preview_forget_planet", planet)
+            review = await answer(writer, "preview_forget_planet", planet)
+            self.assertEqual(read_only["will_delete"], review["will_delete"])
+            self.assertEqual(read_only["status"], "write_access_required")
+            self.assertEqual(review["will_delete"]["Goal undo copies"], 1)
+            self.assertEqual(review["will_delete"]["Shared Planet Card and Battle Chronicle readings"], 1)
+            self.assertEqual(review["stays"]["Journal pages kept just for you"], 1)
+            self.assertEqual(review["stays"]["General play preferences"], 1)
+            args = {**planet, "confirmed": True, "reviewed_revision": review["reviewed_revision"]}
+            self.assertTrue((await self.call(reader, "forget_planet", args))["isError"])
+            self.assertEqual((await answer(other_writer, "forget_planet", args))["status"], "planet_data_changed")
+            self.assertEqual((await answer(writer, "forget_planet", args))["deleted"], review["will_delete"])
+            self.assertEqual((await journal.undo_goal_deletion(player, "undo", undo["undo_id"]))["status"], "not_undoable")
+            self.assertEqual({row["server"] for row in (await answer(writer, "list_planets", {}))["roles"]}, {"forest"})
+            self.assertEqual((await answer(other_writer, "list_planets", {}))["roles"][0]["server"], "garden")
+
+            old_save = {"entry_id": str(uuid4()), "planet": planet, "player_text": "Old save"}
+            saved = await answer(writer, "remember_journal_page", old_save)
+            undone = await answer(writer, "undo_journal_save", {
+                "planet": planet, "entry_id": old_save["entry_id"], "undo_id": saved["undo_id"],
+                "expected_saved_at": saved["recorded_at"],
+            })
+            self.assertEqual(undone["status"], "removed")
+            shared_id = str(uuid4())
+            for token, role in ((writer, planet), (writer, other_planet), (other_writer, planet)):
+                await answer(token, "remember_journal_page", {
+                    "entry_id": shared_id, "planet": role, "player_text": "A page for this journal."
+                })
+            combined = await self.call(writer, "make_journal_book", {"title": "Both journals", "all_journals": True})
+            forest = await self.call(writer, "make_journal_book", {"title": "Forest", "planet": other_planet})
+            neighbors = await self.call(other_writer, "make_journal_book", {"title": "Garden", "planet": planet})
+            waiting_link = await answer(writer, "get_journal_book_link", {"book_id": combined["_meta"]["book_id"]})
+            self.assertEqual((await self.http.head(waiting_link["url"])).status_code, 200)
+            args = {**planet, "delete_pages": True}
+            whole = await answer(writer, "preview_forget_planet", args)
+            self.assertEqual(whole["will_delete"]["Original pictures on journal pages"], 1)
+            self.assertEqual(whole["stays"]["Page take-back markers"], 2)
+            deleted = await answer(writer, "forget_planet", {**args, "confirmed": True,
+                                                           "reviewed_revision": whole["reviewed_revision"]})
+            self.assertEqual(deleted["deleted"], whole["will_delete"])
+            self.assertEqual(deleted["stays"]["Page take-back markers"], 2)
+            self.assertEqual((await self.http.get(waiting_link["url"])).status_code, 404)
+            self.assertTrue((await self.call(writer, "get_journal_book_file", {
+                "book_id": combined["_meta"]["book_id"]}))["isError"])
+            for token, made in ((writer, forest), (other_writer, neighbors)):
+                self.assertFalse((await self.call(token, "get_journal_book_file", {
+                    "book_id": made["_meta"]["book_id"]})).get("isError"))
+            for retry in (old_save, {**old_save, "entry_id": picture_id}):
+                self.assertEqual((await answer(writer, "remember_journal_page", retry))["status"], "taken_back")
+        async with journal.connect() as conn:
+            copies = await conn.execute("""SELECT scope,player,image FROM petit_journal_pages
+                WHERE issuer=%s AND entry_id=%s""", (self.settings.issuer, picture_id))
+            self.assertEqual({(row["scope"], row["player"], bytes(row["image"])) for row in await copies.fetchall()},
+                             {("forest/42", player, b"fixture picture"), ("garden/42", neighbor, b"fixture picture")})
+
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_hosted_dough_history_export_and_removal_stay_in_the_players_workspace(self):
         journal = CommunityJournal(self.settings)

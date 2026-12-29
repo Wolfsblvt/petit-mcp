@@ -347,7 +347,7 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
                 await conn.execute("""DELETE FROM petit_deleted_goal_pages
                     WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s""", key)
         if result.rowcount:
-            shelf.drop(key[:2], [key[3]])
+            shelf.drop(key[:2], [key[2:]])
             return pages.private_receipt(key[2], key[3], "hosted_workspace")
         return {"status": "not_current", "scope": key[2], "entry_id": key[3]}
 
@@ -378,7 +378,7 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
             result = await conn.execute("""DELETE FROM petit_journal_pages
                 WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s AND recall""", key)
         if result.rowcount:
-            shelf.drop(key[:2], [key[3]])
+            shelf.drop(key[:2], [key[2:]])
         return {"status": "removed" if result.rowcount else "not_found", "entry_id": str(entry_id), "scope": pages.scope(planet)}
 
     @app.tool(annotations=edit)
@@ -397,7 +397,7 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
                 await conn.execute("""INSERT INTO petit_journal_taken_back(issuer,player,scope,entry_id)
                     VALUES (%s,%s,%s,%s)""", key)
         if result.rowcount:
-            shelf.drop(key[:2], [key[3]])
+            shelf.drop(key[:2], [key[2:]])
         return {"status": "removed" if result.rowcount else "not_undoable", "entry_id": str(entry_id), "scope": pages.scope(planet)}
 
     view = {"ui": {"resourceUri": "ui://petit-planet/journal-book-v1.html"}}

@@ -335,7 +335,7 @@ def book_rows(book: Journal, planet: PlanetRole | None, *, include_private: bool
     """Pages for a keepsake, with each picture's stored size but no picture. Only the local player may include withheld pages."""
     with book.open() as db:
         return [dict(row) for row in db.execute("""
-            SELECT id AS entry_id,title,place,recorded_at,happened_at,player_text,agent_note,correction,
+            SELECT scope,id AS entry_id,title,place,recorded_at,happened_at,player_text,agent_note,correction,
                    length(image) AS image_size,image_format,image_sha256,recall
             FROM journal_pages WHERE scope=? AND (recall=1 OR ?) AND page_kind IS NULL""", (scope(planet), include_private))]
 

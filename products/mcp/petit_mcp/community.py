@@ -28,6 +28,7 @@ from starlette.routing import Route
 
 from . import achievements, arbor, bag_changes, bag_names, catching, checkin, crop_prices, daily_tasks, decorating, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, outfits, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet, week
 from . import galaxy as galaxies
+from . import planet_deletion
 from . import creature_homes
 from . import goal_shopping
 from . import catch_log, catch_up, crafting, dough, finds, flower_breeding, friend_visit, hair_dye, move_in, my_week, neighbor_bonds, projects, shopping, spare, voyage
@@ -1608,6 +1609,36 @@ class CommunityJournal:
             result = await conn.execute("""DELETE FROM petit_submitted_cards
                 WHERE issuer=%s AND player=%s AND uid=%s AND server=%s""", role)
             return {"removed_observations": result.rowcount, "removed_rosters": roster.rowcount}
+
+    async def delete_saved_planet(self, player: str, planet: PlanetRole, delete_pages: bool,
+                                  reviewed_revision: str | None = None) -> tuple[dict, list[tuple[str, str]]]:
+        """Review or delete one planet in this workspace. Return page keys only after their deletion commits."""
+        owner = (self.settings.issuer, player)
+        review = planet_deletion.Review(planet, delete_pages, workspace_id(*owner), hosted=True)
+        selections = planet_deletion.selections(planet, delete_pages, owner)
+        async with self.connect() as conn:
+            if reviewed_revision is not None:
+                await community_pages.lock_journal(conn, owner, for_clear=True)
+            await conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+            for selection in selections:
+                result = await conn.execute(selection.select, selection.args)
+                review.record(selection, await result.fetchall())
+            for selection in planet_deletion.retained_selections(owner):
+                result = await conn.execute(selection.select, selection.args)
+                review.retain(selection, (await result.fetchone())["total"])
+            if reviewed_revision is None:
+                return review.receipt("review_required"), []
+            if not review.matches(reviewed_revision):
+                return planet_deletion.CHANGED.copy(), []
+            if delete_pages:
+                await conn.execute("""INSERT INTO petit_journal_taken_back(issuer,player,scope,entry_id)
+                    SELECT issuer,player,scope,entry_id FROM petit_journal_pages
+                    WHERE issuer=%s AND player=%s AND scope=%s AND NOT recall ON CONFLICT DO NOTHING""",
+                                   (*owner, pages.scope(planet)))
+            for selection in selections:
+                if selection.remove and not selection.cascades:
+                    await conn.execute(selection.delete, selection.args)
+        return review.receipt("deleted"), review.deleted_pages
 
     @staticmethod
     async def _goal_rows(result) -> list[dict]:
@@ -4106,8 +4137,33 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def remove_shared_planet(uid: PlanetUid, server: Region) -> dict:
-        """Delete all readings shared for this planet in your workspace. Saved goals remain available."""
+        """Delete only the shared readings and roster for this planet in your workspace.
+        For a request to forget the whole saved planet, use preview_forget_planet."""
         return await journal.remove_planet(player_subject(write=True), uid, server)
+
+    @app.tool(title="Review Delete this planet", annotations=READ_LOCAL, description=planet_deletion.PREVIEW_TOOL)
+    async def preview_forget_planet(uid: PlanetUid, server: Region, delete_pages: StrictBool = False) -> dict[str, Any]:
+        player = player_subject()
+        receipt, _ = await journal.delete_saved_planet(player, PlanetRole(uid=uid, server=server), delete_pages)
+        if WRITE not in get_access_token().scopes:
+            receipt.pop("reviewed_revision")
+            receipt.update(status="write_access_required", message=(
+                "You can review what would be deleted. Reconnect with permission to make changes (planet.write), "
+                "then review Delete this planet again before confirming."))
+        return receipt
+
+    @app.tool(title="Delete this planet", description=planet_deletion.DELETE_TOOL + " Requires planet.write.",
+              annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
+    async def forget_planet(uid: PlanetUid, server: Region, reviewed_revision: planet_deletion.Revision, confirmed: StrictBool,
+                            delete_pages: StrictBool = False) -> dict[str, Any]:
+        player = player_subject(write=True)
+        if not confirmed:
+            return planet_deletion.NEEDS_YES.copy()
+        receipt, deleted_pages = await journal.delete_saved_planet(
+            player, PlanetRole(uid=uid, server=server), delete_pages, reviewed_revision)
+        if deleted_pages:
+            books.drop((settings.issuer, player), deleted_pages)
+        return receipt
 
     @app.tool(annotations=READ_LOCAL)
     async def get_play_preferences() -> dict:
