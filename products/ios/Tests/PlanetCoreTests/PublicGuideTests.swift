@@ -821,7 +821,7 @@ final class PublicGuideTests: XCTestCase {
           "creatures": [
             {"id":"a","name":{"eng":"Day fish"},"habitat":"InlandRiver",
              "spawn":[{"biomes":[{"id":"planetoid.starsea"}],"hours":[[6,18]]}]},
-            {"id":"b","name":{"eng":"Gull"},"spawn":[{"biomes":[{"id":"planetoid.starsea"}]}]},
+            {"id":"b","name":{"eng":"Gull"},"spawn":[{"biomes":[{"id":"planetoid.starsea"}],"hours":"late"}]},
             {"id":"c","name":{"eng":"Crab"},"spawn":[{"biomes":[{"id":"planetoid.starsea"}],"hours":[[12,18]]}]}
           ],
           "islets": [
@@ -847,6 +847,32 @@ final class PublicGuideTests: XCTestCase {
         let unfiltered = guide.outing(for: notes, conditions: .init())
         XCTAssertEqual(unfiltered.stops.first?.title, "Beach")
         XCTAssertEqual(unfiltered.stops.first?.summary(for: .init()), "Listed here · Gull, Crab")
+    }
+
+    func testAConditionTheWindowLeavesOutHasNoLimit() throws {
+        let home = #""habitat":"InlandRiver","extra":[{"label":{"eng":"Shadow size"},"value":{"eng":"Small"}}]"#
+        let hexia = #""biomes":[{"id":"planetoid.hexia"}]"#
+        let data = """
+        {"islets": [], "creatures": [
+          {"id":"a","name":{"eng":"Always"},\(home),"spawn":[{\(hexia)}]},
+          {"id":"b","name":{"eng":"Summer"},\(home),"spawn":[{\(hexia),"seasons":["summer"]}]},
+          {"id":"c","name":{"eng":"Unreadable"},\(home),"spawn":[{\(hexia),"hours":"late"}]},
+          {"id":"d","name":{"eng":"No rules"},\(home)},
+          {"id":"e","name":{"eng":"Dragonfly"},"category":"bug","habitat":"InlandRiver","spawn":[{\(hexia)}]}]}
+        """
+        let guide = try JSONDecoder().decode(CreatureGuide.self, from: Data(data.utf8))
+        var seen = CreatureGuide.Sighting(habitat: "InlandRiver", shadow: .small,
+                                          conditions: .init(season: .winter, weather: .rain, hour: 22))
+        func found() -> [String] {
+            seen.candidates(in: guide.creatures).map { $0.creature.title + " · " + $0.confidence }
+        }
+        XCTAssertEqual(found(), ["Always · Fits your clues", "Unreadable · Unconfirmed · conditions", "No rules · Unconfirmed · conditions"])
+        seen.conditions.season = .summer
+        XCTAssertEqual(found().prefix(2), ["Always · Fits your clues", "Summer · Fits your clues"])
+        // Without a shadow, something in the air above the river is possible again.
+        seen.shadow = nil
+        XCTAssertTrue(found().contains("Dragonfly · Fits your clues"))
+        XCTAssertEqual(guide.creatures.map { $0.fit(.init()) }, Array(repeating: .unknown, count: 5))
     }
 
     func testMorningIsletCheckRollsOverWithoutUsingThePhonesTimeZone() throws {
@@ -890,11 +916,11 @@ final class PublicGuideTests: XCTestCase {
             #"{"habitat":"InlandRiver","shadow_size":"Small","planet_hour":12,"biome":"planetoid.hexia","reveal_names":true}"#)
         XCTAssertEqual(reveal.sighting, sighting)
         XCTAssertTrue(reveal.text.contains("Blue fin · Fits your clues"), reveal.text)
-        XCTAssertTrue(reveal.text.contains("Pebble dace · Unconfirmed · conditions, shadow size"), reveal.text)
+        XCTAssertTrue(reveal.text.contains("Pebble dace · Unconfirmed · shadow size"), reveal.text)
         let edge = try await tools.perform("narrow_creature_sighting", argumentsJSON:
             #"{"habitat":"InlandRiver","planet_hour":18,"reveal_names":true,"offset":1}"#)
-        XCTAssertFalse(edge.contains("Blue fin"), edge)
-        XCTAssertTrue(edge.contains("Pebble dace · Unconfirmed · conditions"), edge)
+        XCTAssertFalse(edge.contains("Pebble dace"), edge)
+        XCTAssertTrue(edge.contains("Blue fin · Unconfirmed · conditions"), edge)
         let large = try await tools.perform("narrow_creature_sighting", argumentsJSON:
             #"{"habitat":"InlandRiver","shadow_size":"Large","reveal_names":true}"#)
         XCTAssertFalse(large.contains("Blue fin"))
@@ -973,7 +999,7 @@ final class PublicGuideTests: XCTestCase {
         let night = nightReply.text
         XCTAssertEqual(nightReply.outing?.conditions, CreatureGuide.Conditions(season: .summer, weather: .rain, hour: 22))
         XCTAssertEqual(nightReply.outing?.query, "")
-        XCTAssertTrue(night.contains("Sample Bend · Open the sample river route\nFits your report · Blue fin\nCheck conditions · Gold beetle"), night)
+        XCTAssertTrue(night.contains("Sample Bend · Open the sample river route\nFits your report · Blue fin, Gold beetle"), night)
         XCTAssertFalse(night.contains("Try Sample Bend"))
         XCTAssertTrue(night.contains("No unique English match · Unlisted sample"))
         XCTAssertFalse(night.contains("Pond snail"))
@@ -991,7 +1017,7 @@ final class PublicGuideTests: XCTestCase {
         let blank = try? await tools.perform("plan_creature_outing", argumentsJSON: #"{"query":" "}"#)
         XCTAssertNil(blank)
         let day = try await tools.perform("plan_creature_outing", argumentsJSON: #"{"planet_hour":12}"#)
-        XCTAssertTrue(day.contains("Sample Bend · Open the sample river route\nCheck conditions · Gold beetle"), day)
+        XCTAssertTrue(day.contains("Sample Bend · Open the sample river route\nFits your report · Gold beetle"), day)
         XCTAssertFalse(day.contains("Fits your report · Blue fin"))
         XCTAssertTrue(day.contains("Try Sample Bend at 19:00 today in game for Blue fin."), day)
         let dry = try await tools.perform("plan_creature_outing", argumentsJSON: #"{"planet_hour":12,"weather":"dry"}"#)
