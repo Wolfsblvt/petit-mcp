@@ -19,7 +19,7 @@ public struct CropGrade: Identifiable, Hashable, Sendable {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if term.isEmpty { return grades }
         let matches = grades.filter {
-            $0.name.localizedCaseInsensitiveContains(term) || $0.english?.localizedCaseInsensitiveContains(term) == true || $0.itemID == term || $0.id == term
+            GameNames.finds(term, in: [$0.name], aliases: [$0.english]) || $0.itemID == term || $0.id == term
         }
         return matches.filter { $0.name.caseInsensitiveCompare(term) == .orderedSame }
             + matches.filter { $0.name.caseInsensitiveCompare(term) != .orderedSame }

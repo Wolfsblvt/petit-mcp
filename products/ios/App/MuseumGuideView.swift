@@ -50,7 +50,7 @@ struct MuseumGuideView: View {
                     MuseumCatchTripView(guide: guide, plan: plan)
                 } label: { GuideLinkLabel("Plan a catch trip", symbol: "fish") }
                 Section {
-                    let matches = guide.creatures.filter { query.isEmpty || $0.title.localizedStandardContains(query) || $0.id == query }
+                    let matches = guide.creatures.filter { query.isEmpty || $0.containsName(query) || $0.id == query }
                     if matches.isEmpty { Text("No matching public creatures.") }
                     ForEach(matches.prefix(visible)) { creature in
                         Button {

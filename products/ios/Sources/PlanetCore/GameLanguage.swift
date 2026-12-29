@@ -316,9 +316,28 @@ public struct GameNames: Codable, Sendable {
         return copy.core("Bring %@ to %@. Catalogue reaction: %@.", item, neighbor, gift.reaction.label(copy: copy))
     }
 
+    /// Any part of a name in the player's own language matches, so “Erdbe” finds Erdbeere and “brot” finds Weizenbrot.
+    /// Aliases from another language need whole words: “Brot” must not find “Broth”.
+    public static func finds(_ query: String, in names: [String?], aliases: [String?] = []) -> Bool {
+        let key = RecipeGuide.catalogueNameKey(query)
+        guard !key.isEmpty else { return false }
+        return names.compactMap { $0 }.contains { $0.localizedStandardContains(query) || RecipeGuide.catalogueNameKey($0).contains(key) }
+            || aliases.compactMap { $0 }.contains { containsWords($0, query: query) }
+    }
+
+    /// Match consecutive whole words in a published name.
+    static func containsWords(_ name: String, query: String) -> Bool {
+        let wanted = ItemKind.words(query)
+        let words = ItemKind.words(name)
+        guard !wanted.isEmpty, wanted.count <= words.count else { return false }
+        return (0...(words.count - wanted.count)).contains { start in
+            words[start..<(start + wanted.count)].elementsEqual(wanted)
+        }
+    }
+
     public func matches(_ id: String?, query: String) -> Bool {
         guard let id, let entry = entries[id] else { return false }
-        return entry.display.localizedStandardContains(query) || entry.english?.localizedStandardContains(query) == true
+        return Self.finds(query, in: [entry.display], aliases: [entry.english])
     }
 
     public func matchesMarket(_ id: String?, query: String) -> Bool {

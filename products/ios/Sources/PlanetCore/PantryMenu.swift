@@ -22,7 +22,7 @@ public struct CookingIngredient: Identifiable, Sendable {
 
     /// Keep a shared label open across grades and across the two languages.
     public func containsName(_ query: String) -> Bool {
-        name.localizedStandardContains(query) || english?.localizedStandardContains(query) == true
+        GameNames.finds(query, in: [name], aliases: [english])
     }
 
     public func matchesName(_ query: String) -> Bool {
@@ -205,7 +205,7 @@ public struct DishGuide: Sendable {
 
         /// A named effect may be a gift. An activity asks what the player can eat.
         func matches(_ query: String) -> Bool {
-            if name.localizedCaseInsensitiveContains(query) || englishName?.localizedCaseInsensitiveContains(query) == true {
+            if GameNames.finds(query, in: [name], aliases: [englishName]) {
                 return true
             }
             guard !whenGifted else { return false }
@@ -215,8 +215,7 @@ public struct DishGuide: Sendable {
                     return true
                 }
             }
-            return description?.localizedCaseInsensitiveContains(query) == true ||
-                englishDescription?.localizedCaseInsensitiveContains(query) == true
+            return GameNames.finds(query, in: [description], aliases: [englishDescription])
         }
 
         public var label: String { label(copy: .tool) }

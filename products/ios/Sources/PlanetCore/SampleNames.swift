@@ -22,8 +22,6 @@ public enum SampleNames {
     public static func matches(_ query: String, english: String, language: GameLanguage) -> Bool {
         let key = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { return false }
-        return [english, display(english, language: language)].contains {
-            $0.localizedCaseInsensitiveContains(key)
-        }
+        return GameNames.finds(key, in: [display(english, language: language)], aliases: [english])
     }
 }

@@ -63,7 +63,7 @@ private struct FlowerGuide {
         for flower in flowers {
             let names = [flower.name, flower.english].map(RecipeGuide.catalogueNameKey)
             if flower.id == query || names.contains(query) { exact.append(flower) }
-            else if names.contains(where: { $0.contains(query) }) { partial.append(flower) }
+            else if GameNames.finds(query, in: [flower.name], aliases: [flower.english]) { partial.append(flower) }
             else if !words.isEmpty, names.contains(where: { name in words.allSatisfy { name.contains($0) } }) { loose.append(flower) }
         }
         return [exact, partial].first { !$0.isEmpty } ?? loose

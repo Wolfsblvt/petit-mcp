@@ -57,9 +57,8 @@ extension RecipeGuide {
             let memo = aliases.contains { alias in memoText.contains { $0.contains(" " + alias + " ") } }
             let score = aliases.map { max(Self.questSimilarity(key, $0), Self.questWordCoverage(key, $0)) }.max() ?? 0
             let short = key.count <= 3 && key.allSatisfy(\.isASCII)
-            let part = aliases.contains { alias in
-                short ? alias.split(separator: " ").contains { $0 == key || $0 == key + "s" } : alias.contains(key)
-            }
+            let part = short ? aliases.contains { GameNames.containsWords($0, query: key) || GameNames.containsWords($0, query: key + "s") }
+                : GameNames.finds(key, in: [row.name, row.alt], aliases: [english?.name, english?.alt])
             guard exact || memo || part || (!short && score >= 0.55) else { return nil }
             return QuestCandidate(id: row.id, slug: slug, name: name, exact: exact, memo: memo, score: score)
         }.sorted { $0.rank() < $1.rank() }

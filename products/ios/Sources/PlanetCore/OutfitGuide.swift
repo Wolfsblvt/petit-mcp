@@ -318,7 +318,7 @@ public enum OutfitGuide {
                 if !found.contains(where: { $0.id == piece.id }) { found.append(piece) }
             } else {
                 let choices = exact.isEmpty ? items.filter {
-                    RecipeGuide.catalogueNameKey($0.name).contains(key) || RecipeGuide.catalogueNameKey($0.english).contains(key)
+                    GameNames.finds(key, in: [$0.name], aliases: [$0.english])
                 } : exact
                 let options = choices.prefix(6).map { "\($0.name) [\($0.id)]" }.joined(separator: ", ")
                 notes.append(copy.core("Confirm %@ · %@", name, options.isEmpty ? copy.core("no match") : options))
@@ -469,7 +469,7 @@ public enum OutfitGuide {
             let key = RecipeGuide.catalogueNameKey(name)
             let exact = sets.filter { [$0.name, $0.english].map(RecipeGuide.catalogueNameKey).contains(key) }
             let matches = exact.isEmpty ? sets.filter {
-                RecipeGuide.catalogueNameKey($0.name).contains(key) || RecipeGuide.catalogueNameKey($0.english).contains(key)
+                GameNames.finds(key, in: [$0.name], aliases: [$0.english])
             } : exact
             let choices = Set(matches.map(\.name))
             guard choices.count == 1, Set(matches.map(\.english)).count == 1, let choice = choices.first else {

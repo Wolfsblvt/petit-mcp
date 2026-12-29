@@ -104,7 +104,7 @@ public struct CreatureGuide: Decodable, Sendable {
         public var title: String { name.gameName(language) ?? id }
         public var english: String { name["eng"] ?? id }
         public func containsName(_ query: String) -> Bool {
-            title.localizedStandardContains(query) || english.localizedStandardContains(query)
+            GameNames.finds(query, in: [title], aliases: [english])
         }
 
         public func matchesName(_ query: String) -> Bool {

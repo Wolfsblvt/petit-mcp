@@ -631,19 +631,12 @@ public struct NeighborGuide: Sendable {
     public func search(_ query: String, language: String = "eng") async throws -> [Neighbor] {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw CatalogueReader.Failure.invalidQuery }
-        if language != "eng" {
-            let rows = try await reader.read([Neighbor].self, path: "neighbor", route: "neighbor-list", params: [],
-                                             language: language, publicGuide: true)
-            let key = RecipeGuide.catalogueNameKey(text)
-            let matches = rows.filter { row in
-                [row.title, row.name?[language]].compactMap { $0 }.contains {
-                    RecipeGuide.catalogueNameKey($0).contains(key)
-                }
-            }
-            return Array(matches.prefix(12))
+        let rows = try await reader.read([Neighbor].self, path: "neighbor", route: "neighbor-list", params: [],
+                                         language: language, publicGuide: true)
+        let matches = rows.filter { row in
+            GameNames.finds(text, in: [row.name?[language]], aliases: [row.title])
         }
-        let params = [URLQueryItem(name: "q", value: text), .init(name: "locale", value: "eng"), .init(name: "limit", value: "12")]
-        return try await reader.read([Neighbor].self, path: "neighbor", route: "neighbor-list", params: params)
+        return Array(matches.prefix(12))
     }
 
     /// What else the counted bag holds that this Neighbor may like, once no listed favorite is free.

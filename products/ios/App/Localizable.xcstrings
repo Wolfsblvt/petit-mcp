@@ -20862,13 +20862,13 @@
         }
       }
     },
-    "Miracle Parade receives the search names and selected public item IDs.": {
+    "Names are matched on this device. Miracle Parade may receive selected public item IDs.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Miracle Parade erhält die Suchnamen und die ausgewählten öffentlichen Artikel-IDs."
+            "value": "Die Namen werden auf diesem Gerät gesucht. Miracle Parade kann die öffentlichen IDs ausgewählter Gegenstände erhalten."
           }
         }
       }
@@ -33217,13 +33217,13 @@
         }
       }
     },
-    "Search by the item’s public in-game name. Miracle Parade receives the name you enter.": {
+    "Search by the item’s in-game name. Your search stays on this device.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Such nach dem öffentlichen Artikelnamen aus dem Spiel. Miracle Parade erhält den Namen, den du eingibst."
+            "value": "Such nach dem Namen des Gegenstands im Spiel. Deine Suche bleibt auf diesem Gerät."
           }
         }
       }
@@ -42626,13 +42626,24 @@
         }
       }
     },
-    "Your search sends public gameplay terms to Miracle Parade. Keep personal details out of the search.": {
+    "Miracle Parade receives only recognized gameplay terms. Your full search stays on this device.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bei der Suche gehen öffentliche Spielbegriffe an Miracle Parade. Lass persönliche Angaben weg."
+            "value": "Miracle Parade erhält nur erkannte Spielbegriffe. Deine vollständige Suche bleibt auf diesem Gerät."
+          }
+        }
+      }
+    },
+    "Try a gameplay topic in English, such as Bond, cooking, or events.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Probier ein Spielthema auf Englisch, etwa „bond“, „cooking“ oder „events“."
           }
         }
       }

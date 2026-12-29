@@ -141,11 +141,6 @@ public actor CatalogueReader {
         return items
     }
 
-    private struct SearchResponse: Decodable, Sendable {
-        struct Group: Decodable, Sendable { let results: [SearchMatch] }
-        let groups: [Group]
-    }
-
     /// A passage returned by the public guide search, with its source page.
     public struct GuidePassage: Decodable, Sendable {
         public let title, text: String
@@ -398,53 +393,36 @@ public actor CatalogueReader {
         return Array(rows.filter { row in since.map { row.date >= $0 } ?? true }.sorted { $0.date > $1.date }.prefix(limit))
     }
 
-    /// Look up a public name without including a planet or its saved data in the request.
+    /// Look up a name locally. Only the fixed public indexes and their published icons use the network.
     public func searchEntries(_ query: String, limit: Int = 8, language: String = "eng") async throws -> [SearchMatch] {
         let name = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...100).contains(name.count), (1...Self.searchLimit).contains(limit) else { throw Failure.invalidQuery }
-        if language != "eng" {
-            let rows = try await nameIndex(language: language, publicGuide: true)
-            let key = RecipeGuide.catalogueNameKey(name)
-            var seen = Set<String>()
-            var exact: [SearchMatch] = []
-            var related: [SearchMatch] = []
-            for (row, english) in rows {
-                guard let title = row.displayName ?? english?.displayName,
-                      let kind = row.kind ?? english?.kind, let slug = row.slug ?? english?.slug else { continue }
-                let keys = [title, row.alt, english?.displayName, english?.alt].compactMap { $0 }.map(RecipeGuide.catalogueNameKey)
-                guard keys.contains(where: { $0.contains(key) }), seen.insert(row.id).inserted else { continue }
-                let match = SearchMatch(id: row.id, kind: kind, slug: slug, name: title, icon: row.icon ?? english?.icon)
-                if keys.contains(key) { exact.append(match) }
-                else { related.append(match) }
-            }
-            let matches = exact + Array(related.prefix(max(0, limit - exact.count)))
-            // Some index editions omit thumbnails. The submitted public search supplies those by ID.
-            if matches.isEmpty || matches.contains(where: { $0.iconURL == nil }) {
-                let pictures = try? await publicSearch(name, limit: limit, language: language)
-                try Task.checkCancellation()
-                if matches.isEmpty { return pictures ?? [] }
-                return matches.map { match in
-                    guard match.iconURL == nil, let picture = pictures?.first(where: { $0.id == match.id }) else { return match }
-                    return SearchMatch(id: match.id, kind: match.kind, slug: match.slug, name: match.name, icon: picture.icon)
-                }
-            }
-            return matches
-        }
-        return try await publicSearch(name, limit: limit, language: language)
-    }
-
-    private func publicSearch(_ name: String, limit: Int, language: String) async throws -> [SearchMatch] {
-        let reply = try await read(SearchResponse.self, path: "search", route: "search", params: [
-            .init(name: "q", value: name), .init(name: "limit", value: String(limit)), .init(name: "lang", value: language)
-        ], language: language)
+        let rows = try await nameIndex(language: language, publicGuide: true)
+        let key = RecipeGuide.catalogueNameKey(name)
         var seen = Set<String>()
         var exact: [SearchMatch] = []
         var related: [SearchMatch] = []
-        for match in reply.groups.flatMap(\.results) where seen.insert(match.id).inserted {
-            if match.name.caseInsensitiveCompare(name) == .orderedSame { exact.append(match) }
+        for (row, english) in rows {
+            guard let title = row.displayName ?? english?.displayName,
+                  let kind = row.kind ?? english?.kind, let slug = row.slug ?? english?.slug else { continue }
+            let names = [title, row.alt, english?.displayName, english?.alt].compactMap { $0 }
+            guard GameNames.finds(name, in: [title, row.alt], aliases: [english?.displayName, english?.alt]), seen.insert(row.id).inserted else { continue }
+            let match = SearchMatch(id: row.id, kind: kind, slug: slug, name: title, icon: row.icon ?? english?.icon)
+            if names.contains(where: { RecipeGuide.catalogueNameKey($0) == key }) { exact.append(match) }
             else { related.append(match) }
         }
-        return Array((exact + related).prefix(limit))
+        let matches = Array((exact + related).prefix(limit))
+        let missingIcons = matches.filter { $0.canLinkBackpack && $0.iconURL == nil }.map(\.id)
+        guard !missingIcons.isEmpty else { return matches }
+        struct Icon: Decodable, Sendable { let id: String; let icon: String? }
+        let icons = try? await read([Icon].self, path: "entities", route: "entities",
+                                    params: [.init(name: "ids", value: missingIcons.joined(separator: ","))],
+                                    language: language, publicGuide: true)
+        try Task.checkCancellation()
+        return matches.map { match in
+            guard match.iconURL == nil, let icon = icons?.first(where: { $0.id == match.id })?.icon else { return match }
+            return SearchMatch(id: match.id, kind: match.kind, slug: match.slug, name: match.name, icon: icon)
+        }
     }
 
     /// Reverse catalogue links describe possible uses, independently of a player's unlocks or bag.

@@ -299,22 +299,18 @@ public actor RecipeGuide {
     public func search(_ query: String, language: String = "eng") async throws -> [Recipe] {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { throw Failure.invalidQuery }
-        if language != "eng" {
-            let rows = try await reader.read([Recipe].self, path: "recipe", route: "recipe-list", params: [],
-                                             language: language, publicGuide: true)
-            let key = Self.catalogueNameKey(query)
-            var exact: [Recipe] = []
-            var partial: [Recipe] = []
-            for var row in rows {
-                row.language = language
-                let keys = [row.title, row.name.eng].compactMap { $0 }.map(Self.catalogueNameKey)
-                if keys.contains(key) { exact.append(row) }
-                else if keys.contains(where: { $0.contains(key) }) { partial.append(row) }
-            }
-            return exact + Array(partial.prefix(max(0, 12 - exact.count)))
+        let rows = try await reader.read([Recipe].self, path: "recipe", route: "recipe-list", params: [],
+                                         language: language, publicGuide: true)
+        let key = Self.catalogueNameKey(query)
+        var exact: [Recipe] = []
+        var partial: [Recipe] = []
+        for var row in rows {
+            row.language = language
+            let names = [row.title, row.name.eng].compactMap { $0 }
+            if names.contains(where: { Self.catalogueNameKey($0) == key }) { exact.append(row) }
+            else if GameNames.finds(query, in: [row.title], aliases: [row.name.eng]) { partial.append(row) }
         }
-        let params = [URLQueryItem(name: "q", value: query), .init(name: "locale", value: "eng"), .init(name: "limit", value: "12")]
-        return try await reader.read([Recipe].self, path: "recipe", route: "recipe-list", params: params)
+        return Array((exact + partial).prefix(12))
     }
 
     /// Sprout compares public titles locally, including English aliases, without sending the question.
@@ -339,8 +335,9 @@ public actor RecipeGuide {
                 continue
             }
             let ingredients = row.extra?.first { $0.label?.eng == "Ingredients" }?.value
-            let labels = names + [ingredients?.eng, ingredients?.localized(language)].compactMap { $0 }.map(Self.catalogueNameKey)
-            if !words.isEmpty && words.allSatisfy({ word in labels.contains { $0.contains(word) } }) {
+            if !words.isEmpty && words.allSatisfy({ word in
+                GameNames.finds(String(word), in: [title, ingredients?.localized(language)], aliases: [row.name?.eng, ingredients?.eng])
+            }) {
                 partial.append((title, row.slug))
             }
         }

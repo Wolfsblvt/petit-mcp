@@ -79,6 +79,8 @@ public struct NormalSellIndex: Sendable {
         public let name: String
         public let catalogueNumber: String?
         public let hasTranslatedName: Bool
+        fileprivate let own: [String]
+        fileprivate let aliases: [String]
         fileprivate let keys: [String]
 
         /// Starmigo's crop IDs omit the catalogue prefix. Keep the grade exact.
@@ -104,9 +106,11 @@ public struct NormalSellIndex: Sendable {
         items = rows.compactMap { row, english in
             guard RecipeGuide.isPublicItemID(row.id), let name = row.displayName ?? english?.displayName,
                   seen.insert(row.id).inserted else { return nil }
-            let keys = [name, row.alt, english?.name, english?.alt].compactMap { $0 }.map(RecipeGuide.catalogueNameKey)
+            let own = [name, row.alt].compactMap { $0 }
+            let aliases = [english?.name, english?.alt].compactMap { $0 }
             return Item(id: row.id, name: name, catalogueNumber: row.catalogueNumber ?? english?.catalogueNumber,
-                        hasTranslatedName: row.displayName != nil && !row.isEnglishFallback, keys: keys)
+                        hasTranslatedName: row.displayName != nil && !row.isEnglishFallback, own: own, aliases: aliases,
+                        keys: (own + aliases).map(RecipeGuide.catalogueNameKey))
         }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
     }
 
@@ -123,7 +127,7 @@ public struct NormalSellIndex: Sendable {
         var partial: [Item] = []
         for item in items {
             if item.keys.contains(key) { exact.append(item) }
-            else if item.keys.contains(where: { $0.contains(key) }) { partial.append(item) }
+            else if GameNames.finds(key, in: item.own, aliases: item.aliases) { partial.append(item) }
         }
         if exact.isEmpty, language == "eng", let singular = CatalogueReader.singular(key) {
             exact = items.filter { $0.keys.contains(singular) }

@@ -474,7 +474,9 @@ public struct DecoratingGuide: Sendable {
             if exact.count == 1, let piece = exact.first {
                 found.append(piece)
             } else {
-                let choices = exact.isEmpty ? pieces.filter { [$0.name, $0.english].map(RecipeGuide.catalogueNameKey).contains { $0.contains(key) } } : exact
+                let choices = exact.isEmpty ? pieces.filter {
+                    GameNames.finds(key, in: [$0.name], aliases: [$0.english])
+                } : exact
                 let options = choices.prefix(6).map { "\($0.name) [\($0.id)]" }.joined(separator: ", ")
                 warnings.append(copy.core("Which piece did you mean by “%@”? %@", name, options))
             }
@@ -494,7 +496,8 @@ public struct DecoratingGuide: Sendable {
             }
             let exact = sets.keys.filter { aliases[$0]?.contains(key) == true }
             let close = sets.keys.filter { theme in
-                aliases[theme]?.contains { $0.contains(key) || key.contains($0) } == true
+                GameNames.finds(key, in: [sets[theme]?.first?.displayTheme], aliases: [sets[theme]?.first?.theme])
+                    || aliases[theme]?.contains { GameNames.containsWords(key, query: $0) } == true
             }
             let options = exact.isEmpty ? close : exact
             guard options.count == 1, let theme = options.first, let members = sets[theme] else {

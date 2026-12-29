@@ -66,6 +66,7 @@ struct RecipeGuideView: View {
                             }
                             .accessibilityElement(children: .combine)
                         }
+                        .accessibilityIdentifier("recipe-search-result-\(recipe.id)")
                     }
                 } header: {
                     GuideHeading("Recipes matching “\(query)”")

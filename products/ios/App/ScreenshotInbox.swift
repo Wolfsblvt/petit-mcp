@@ -2420,7 +2420,7 @@ struct BackpackItemPicker: View {
                         .font(.footnote)
                 }
             } else if request == nil && error == nil {
-                Text("Search by the item’s public in-game name. Miracle Parade receives the name you enter.")
+                Text("Search by the item’s in-game name. Your search stays on this device.")
             }
         }
         .navigationTitle("Find a backpack item")

@@ -260,7 +260,9 @@ public struct AchievementGuide: Decodable, Sendable {
         let search = key(query)
         let exact = all.filter { $0.value.contains { $0.labels(language).contains(search) } }
         let groups = !exact.isEmpty ? exact : all.filter { group in
-            search.isEmpty || group.value.contains { row in row.labels(language).contains { $0.contains(search) } }
+            search.isEmpty || group.value.contains { row in
+                GameNames.finds(search, in: [row.name[language], row.goal[language]], aliases: [row.name["eng"], row.goal["eng"]])
+            }
         }
         let goals = Set(groups.keys.map(\.text))
         let notice = CatalogueReader.savedNotice("Achievements", dates: [guide.savedAt], check: "Check tiers in game.")

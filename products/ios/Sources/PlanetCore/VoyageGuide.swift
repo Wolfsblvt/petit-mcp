@@ -736,8 +736,9 @@ public struct VoyageGuide: Sendable {
 
     private static func matches(_ islet: Islet, query: String) -> Bool {
         let items = islet.specialties + islet.creatures + islet.encounters
-        let haystack = key(([islet.name, islet.displayName, islet.kind ?? ""] + items.flatMap { [$0.title, $0.english ?? "", $0.ref ?? ""] }).joined(separator: " "))
-        return query.split(whereSeparator: \.isWhitespace).allSatisfy { haystack.contains($0) }
+        let own = [islet.displayName] + items.map(\.title)
+        let other: [String?] = [islet.name, islet.kind] + items.flatMap { [$0.english, $0.ref] }
+        return query.split(whereSeparator: \.isWhitespace).allSatisfy { GameNames.finds(String($0), in: own, aliases: other) }
     }
 
     private static func text(_ key: String, in row: ReferenceTable.Match) -> String? {
