@@ -474,12 +474,14 @@ class BookRendering(unittest.TestCase):
     def test_a_file_made_while_a_page_was_taken_back_is_never_kept(self):
         alice, bob = ("issuer", "alice"), ("issuer", "bob")
         shelf = book.Shelf()
-        page, other = str(uuid4()), str(uuid4())
+        entry = str(uuid4())
+        page = (pages.scope(ROLE), entry)
+        other = ("personal", entry)
         began = shelf.begin()
         shelf.drop(bob, [page])
         shelf.drop(alice, [other])
         self.assertIn("book_id", shelf.put(alice, "fine.html", "<p>fine</p>", [page], since=began))
-        shelf.drop(alice, [page.upper()])
+        shelf.drop(alice, [(page[0], entry.upper())])
         with self.assertRaises(book.BookProblem) as refused:
             shelf.put(alice, "taken.html", "<p>taken</p>", [page], since=began)
         self.assertEqual(refused.exception.args[0], book.CHANGED)
@@ -533,11 +535,12 @@ class BookRendering(unittest.TestCase):
         shelf.public_base = "https://community.example.test/books/"
         alice, bob = ("issuer", "alice"), ("issuer", "bob")
         entry = str(uuid4()).upper()
-        holding = shelf.put(alice, "has.html", "x", [entry])
-        other = shelf.put(alice, "other.html", "y", [str(uuid4())])
-        bobs = shelf.put(bob, "bobs.html", "z", [entry])
+        page = (pages.scope(ROLE), entry)
+        holding = shelf.put(alice, "has.html", "x", [page])
+        other = shelf.put(alice, "other.html", "y", [("personal", entry)])
+        bobs = shelf.put(bob, "bobs.html", "z", [page])
         ticket = shelf.link(alice, holding["book_id"])["url"].rsplit("/", 1)[1]
-        shelf.drop(alice, [entry.lower()])
+        shelf.drop(alice, [(page[0], entry.lower())])
         self.assertEqual(book.download_response(shelf, ticket).status_code, 404)
         for owner, made in ((alice, holding),):
             with self.assertRaises(book.BookProblem):
