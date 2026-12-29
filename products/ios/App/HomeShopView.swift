@@ -217,6 +217,7 @@ struct HomeShopView: View {
     @Environment(\.dynamicTypeSize) private var textSize
     private let journal = HomeShopJournal.appDisplay
     private let screenshots: ScreenshotButton?
+    private let priceBags: NormalSellPriceBags?
     private let receivesReminders: Bool
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(HomeShopJournal.deviceRefreshGrantKey) private var automaticGrant: String?
@@ -237,10 +238,18 @@ struct HomeShopView: View {
     @State private var reminderEnd: Date?
     @State private var loadingDisplay = true
 
-    init(reminderEnd: Date? = nil, screenshots: ScreenshotButton? = ScreenshotButton(), receivesReminders: Bool = true) {
+    init(reminderEnd: Date? = nil, screenshots: ScreenshotButton? = ScreenshotButton(), receivesReminders: Bool = true,
+         priceBags: NormalSellPriceBags? = nil) {
         _reminderEnd = State(initialValue: reminderEnd)
         self.screenshots = screenshots
         self.receivesReminders = receivesReminders
+        if let priceBags {
+            self.priceBags = priceBags
+        } else if let screenshots, let files = screenshots.files, let cards = screenshots.cards {
+            self.priceBags = NormalSellPriceBags(planets: screenshots.planets, files: files, cards: cards)
+        } else {
+            self.priceBags = nil
+        }
     }
 
     private func receiveReminder() {
@@ -256,6 +265,9 @@ struct HomeShopView: View {
 
     var body: some View {
         GuideRoom {
+            Section {
+                NormalSellPriceLink(bags: priceBags)
+            }
             if let reminderEnd, !loadingDisplay {
                 GuideSection("Your price reminder") {
                     TimelineView(.explicit([Date.now, reminderEnd].sorted())) { context in
@@ -403,8 +415,10 @@ struct HomeShopView: View {
                 }
                 if opening { ProgressView("Opening reading…") }
                 if let failure { Text(failure).foregroundStyle(.secondary) }
-            } footer: {
-                Text("Save a display or import a readings file to keep dated home bids, seeds and goods on this device. Only the selected display keeps buyer and seed visit codes. The shop has no planet ID. Clear history when switching accounts. Check availability before traveling.")
+                DisclosureGroup("About saved shop readings") {
+                    Text("Save a display or import a readings file to keep dated home bids, seeds and goods on this device. Only the selected display keeps buyer and seed visit codes. The shop has no planet ID. Clear history when switching accounts. Check availability before traveling.")
+                        .font(.footnote)
+                }
             }
         }
         // The sample replaces the empty shop. Start at its heading instead of retaining the opener's scroll position.
