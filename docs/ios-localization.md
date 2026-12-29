@@ -43,6 +43,21 @@ python3 products/ios/check-localizations.py
 
 Enabling rechecks the draft against the current sources and installs the new text and the two project entries together. It uses the current project file when making the edit. Review the diff, run [an Xcode export](#export-from-xcode), and check the language in iOS Settings, the app, Share, widget and Shortcuts before shipping. The default offline command checks all enabled translations. Commit the reviewed resources and project changes. Keep the unbundled draft available while you still need it.
 
+### Privacy and support from About
+
+For a language that will open the English pages, set the draft app catalog's `help-page-language` value to `en` and translate both link labels ending in **(in English)**. About shows those labels before opening the English pages.
+
+To offer translated pages, add `privacy.md` and `support.md` under [the player guide](planet-journal/) in a folder named for the same app language tag, such as [`de`](planet-journal/de/). Set `help-page-language` to that tag. Use the actual localized app labels, link the two translated pages to each other and mark links to English material in the player's language. About discovers the pair from the catalog. Adding it takes only text and catalog edits. The website continues to build the English pages from the root of the player guide.
+
+The localization checker and the ordinary offline tests check each enabled language's route and flag changed English sources. When either English page changes, review the corresponding translations and update them where needed. Then record the English versions you reviewed. From the repository root, for German:
+
+```sh
+(cd docs/planet-journal && shasum -a 256 privacy.md support.md > de/source.sha256)
+python3 products/ios/check-localizations.py --language de
+```
+
+For the App Store, have Wolf read the German wording. On an Apple build, select German for Dear Planet and open both links in **Über Dear Little Planet**. Verify that each page opens in German and its cross-link stays in German. When qualifying an app language with no translated help pair, check that both link labels disclose English before opening the English pages.
+
 ## Add or change text
 
 - Keep a plain SwiftUI literal in a localizable initializer where it fits. Use `String(localized:)` when UIKit, a notification, a dynamic SwiftUI title or other code needs a `String`. Move constructions such as `prefix + name + suffix` to a whole sentence with a name argument. An argument can move using a positional placeholder such as `%2$@`. Keep its type. Put plural variants in the same entry. Keep identifiers and enum raw values stable, with presentation at their call site.

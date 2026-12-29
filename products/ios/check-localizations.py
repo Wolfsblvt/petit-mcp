@@ -3,6 +3,7 @@
 import argparse
 from collections import Counter
 from difflib import unified_diff
+from hashlib import sha256
 import json
 from pathlib import Path
 import plistlib
@@ -14,6 +15,7 @@ import xml.etree.ElementTree as ET
 
 IOS = Path(__file__).resolve().parent
 DRAFTS = IOS.parents[1] / 'artifacts/ios-localization'
+HELP_PAGES = IOS.parents[1] / 'docs/planet-journal'
 PROJECT = Path('PlanetJournal.xcodeproj/project.pbxproj')
 CATALOGUES = (
     'App/Localizable.xcstrings', 'Share/Localizable.xcstrings',
@@ -950,6 +952,31 @@ def enable_language(language: str, project: str, draft: Path) -> None:
         target.write_text(value, encoding='utf-8')
 
 
+def check_help_pages(directory: Path, catalogue: Path, language: str) -> tuple[int, list[str]]:
+    """Keep the About route and the English text reviewed by its translators in sync."""
+    pages = ('privacy.md', 'support.md')
+    translation = directory / language
+    route = (read_json(catalogue)['strings'].get('help-page-language', {})
+             .get('localizations', {}).get(language, {}).get('stringUnit', {}).get('value'))
+    if route == 'en' and not translation.exists():
+        return 0, []
+    if route != language:
+        return 0, [f'Set help-page-language to {language!r} for translated pages or to "en" for English fallback.']
+
+    receipt = translation / 'source.sha256'
+    reviewed = receipt.read_text(encoding='utf-8').splitlines() if receipt.is_file() else []
+    errors = []
+    for page in pages:
+        target = translation / page
+        if not target.is_file() or not target.read_text(encoding='utf-8').strip():
+            errors.append(f'{language}/{page}: add the translated page.')
+            continue
+        digest = sha256((directory / page).read_bytes()).hexdigest()
+        if f'{digest}  {page}' not in reviewed:
+            errors.append(f'{language}/{page}: review the translation against {page} and update {language}/source.sha256.')
+    return len(pages), errors
+
+
 def check_language(language: str, draft: Path | None) -> bool:
     root = draft or IOS
     profile = root / language_file(language)
@@ -971,6 +998,7 @@ def check_language(language: str, draft: Path | None) -> bool:
         (Path(name), check_catalogue, (IOS / name, language, terms, categories, draft / name if draft else None))
         for name in CATALOGUES
     ]
+    checks.append((HELP_PAGES, check_help_pages, (HELP_PAGES, root / CATALOGUES[0], language)))
     for name in PACKAGES:
         table = package_table(name, language)
         checks.append((table, check_package, ((IOS / table).parent.parent, language, terms, root / table)))
