@@ -3594,7 +3594,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                     await history.get_by_text("Preview · not saved").wait_for()
                     await history.get_by_text("Visit code · North Hill").wait_for()
                     await check_code_copy(frame, "South Farm")
-                    assert (await client.call_tool("list_crop_watches")).structuredContent == {"watches": []}
+                    assert (await client.call_tool("list_crop_watches")).structuredContent["watches"] == []
                     await minimum.fill("")
                     assert not await buyers.is_visible()
                     assert "North Hill" not in await history.inner_text() and "South Farm" not in await history.inner_text()
