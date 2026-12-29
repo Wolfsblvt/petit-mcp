@@ -1701,18 +1701,18 @@ final class JournalNavigationTests: XCTestCase {
             let crab = app.buttons["recipe-search-result-recipe.3"]
             if german {
                 let miss = app.staticTexts["Keine passenden Rezepte. Probier einen anderen Namen."]
-                XCTAssertTrue(miss.waitForExistence(timeout: 10), app.debugDescription)
+                revealVisitRow(miss, in: app)
             } else {
-                XCTAssertTrue(bread.waitForExistence(timeout: 10), app.debugDescription)
+                // The largest text pushes the first result below the search button.
+                revealVisitRow(bread, in: app)
             }
             XCTAssertFalse(broth.exists, app.debugDescription)
             XCTAssertFalse(crab.exists, app.debugDescription)
             photographGuidePage("Recipe results for \(query)")
 
             revealVisitRow(field, in: app, towardStart: true)
-            field.tap()
-            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: query.count) + "Crab Broth\n")
-            XCTAssertTrue(crab.waitForExistence(timeout: 10), app.debugDescription)
+            retype("Crab Broth\n", over: query, in: field)
+            revealVisitRow(crab, in: app)
             XCTAssertFalse(bread.exists, app.debugDescription)
             app.terminate()
         }
@@ -1762,22 +1762,18 @@ final class JournalNavigationTests: XCTestCase {
             XCTAssertEqual(amount.label, german ? "24 Moneten pro Stück" : "24 Dough for one")
             photographGuidePage("Normal price · \(language) · \(berry)")
 
-            field.tap()
-            if german { field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: berry.count)) }
-            field.typeText(fish + "\n")
+            retype(fish + "\n", over: german ? berry : "", in: field)
             let fishPrice = german ? "38 Moneten pro Stück" : "38 Dough for one"
             expectation(for: NSPredicate(format: "label == %@", fishPrice), evaluatedWith: amount)
             waitForExpectations(timeout: 10)
             photographGuidePage("Normal price · \(language) · \(fish)")
 
-            field.tap()
-            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: fish.count) + dish + "\n")
+            retype(dish + "\n", over: fish, in: field)
             XCTAssertTrue(app.staticTexts["normal-sell-dish"].waitForExistence(timeout: 10), app.debugDescription)
             XCTAssertFalse(amount.exists, app.debugDescription)
             photographGuidePage("Normal price · \(language) · \(dish)")
 
-            field.tap()
-            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: dish.count) + missing + "\n")
+            retype(missing + "\n", over: dish, in: field)
             let notFound = app.staticTexts[german ? "Kein Treffer in der öffentlichen Gegenstandsliste" : "No match in the public item list"]
             XCTAssertTrue(notFound.waitForExistence(timeout: 10), app.debugDescription)
             XCTAssertTrue(app.staticTexts["normal-sell-list-date"].exists, app.debugDescription)
@@ -3804,10 +3800,13 @@ final class JournalNavigationTests: XCTestCase {
 
     @MainActor
     func testIdeaBesideRiverBenchAtLargestText() {
+        executionTimeAllowance = 300
         keepIdeaBesideRiverBench(textSize: "UICTContentSizeCategoryAccessibilityXXXL")
     }
 
     func testIdeaBesideRiverBench() {
+        // The whole walk from the place to its outcome page takes just over three minutes on a busy Mac.
+        executionTimeAllowance = 300
         keepIdeaBesideRiverBench(textSize: "UICTContentSizeCategoryL")
     }
 
@@ -3973,7 +3972,11 @@ final class JournalNavigationTests: XCTestCase {
             let confirmation = sheet.buttons[german ? "Seite löschen" : "Delete page"]
             delete.tap()
             XCTAssertTrue(confirmation.waitForExistence(timeout: 5), app.debugDescription)
-            sheet.buttons[german ? "Abbrechen" : "Cancel"].tap()
+            // Newer systems show this question beside the button and close it with a tap elsewhere. The largest text
+            // fills the lower screen, so tap above it.
+            let cancel = sheet.buttons[german ? "Abbrechen" : "Cancel"]
+            if cancel.exists { cancel.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.18)).tap() }
+            XCTAssertTrue(confirmation.waitForNonExistence(timeout: 5), app.debugDescription)
             XCTAssertTrue(delete.waitForExistence(timeout: 5), app.debugDescription)
             let original = app.staticTexts[words]
             for _ in 0..<4 where !original.exists { app.swipeUp() }
@@ -4224,6 +4227,12 @@ final class JournalNavigationTests: XCTestCase {
         if !app.keyboards.firstMatch.waitForExistence(timeout: 5) { field.tap() }
         field.typeText(minutes)
         app.buttons["Done"].tap()
+    }
+
+    /// A tap can put the cursor in front of the old words. The right edge puts it behind them.
+    private func retype(_ words: String, over old: String, in field: XCUIElement) {
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + words)
     }
 
     private func replaceVisitMinutes(_ minutes: String, in field: XCUIElement, app: XCUIApplication) {
@@ -4687,7 +4696,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testMoveAPlanetAndItsPlayPlanThroughFiles() {
         // A slow simulator reached the deletion preview at 295 s, before the final relaunch.
-        executionTimeAllowance = 420
+        executionTimeAllowance = 600
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-importedPlanetJournal", UUID().uuidString,
@@ -7806,7 +7815,9 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts["5 min left after planned goals."].waitForExistence(timeout: 10))
         XCTAssertFalse(estimate.exists)
-        app.buttons["Edit this plan"].tap()
+        let editPlan = app.buttons["Edit this plan"]
+        revealVisitRow(editPlan)
+        editPlan.tap()
         app.buttons["play-budget"].tap()
         app.textFields["Minutes available"].tap()
         app.textFields["Minutes available"].typeText("15")
