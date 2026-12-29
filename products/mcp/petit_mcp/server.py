@@ -92,7 +92,8 @@ PLAYER_QUESTIONS = (
     "my last week, what_did_i_do. "
     "Save Chef progress, record_cooking_report; bag changes, change_bag_by_name; "
     "bag totals, record_named_bag_counts; visits or gifts, record_neighbor_visit; "
-    "memories, remember_journal_page. Keep a friend's planet code or likes with the relevant planet. "
+    "Memories, remember_journal_page; show old ones, show_journal_page. "
+    "Keep friend codes and likes with their planet. "
     "With no planet known, save only when they ask. Then get the UID and game server shown in game and use remember_my_planet first. "
     "When they say they finished, built or finally got something, look in list_goals even if they ask nothing. "
     "Mark the matching goal with finish_goal, say so, and offer to keep the moment with remember_journal_page. "
@@ -101,7 +102,7 @@ PLAYER_QUESTIONS = (
     "For a keepsake they can keep, print or give, such as \"something I could keep\" or a little book of their planet, use make_journal_book "
     "rather than a summary in chat. For one book from all their pages, use all_journals=true without planet. "
     "Use make_journal_postcard for one or two pictures to send a friend. "
-    "For a recap to read in chat, use what_did_i_do, then search_journal_pages for more of the player's own words "
+    "For a recap, use what_did_i_do, then search_journal_pages for the player's words "
     "and get_progress_timeline for profile numbers. "
     "For how a named place changed, use revisit_journal_place. For a recipe dare to a friend, use make_traveling_recipe. "
     "For forget my planet, use preview_forget_planet. Ask for confirmation only when it says review_required. "
@@ -243,19 +244,25 @@ def set_saved_task_done(revision: UUID, index: Annotated[int, Field(ge=0, strict
 def remember_journal_page(entry_id: UUID, title: str = "", player_text: str = "", agent_note: str = "",
                           happened_at: AwareDatetime | None = None, image_base64: str | None = None,
                           planet: pages.PagePlanet = None, pictures_base64: list[str] | None = None,
-                          place: pages.Place | None = None, page_kind: pages.PageKind | None = None) -> dict[str, Any]:
+                          place: pages.Place | None = None, page_kind: pages.PageKind | None = None,
+                          keep_private: StrictBool = False) -> dict[str, Any]:
     """Only on explicit request, save a dated memory or screenshot reference to this companion's single-player journal.
     Say where the memory was saved. Generate a UUID and reuse it for retries.
     Put exact player words in player_text and your interpretation in agent_note. Omit unknown event time.
     For a quest or blueprint, label the visible title and objectives or quantities as a screenshot transcription in agent_note.
     Keep any visible time remaining as written at capture. Use happened_at only when the capture time is known.
     Check the current quest screen for a live deadline or completion, and check unlocks and bag counts separately.
-    do not create a replacement to bypass it. Use a fresh UUID only on a new explicit keep request.
+    For "just for me" or "not even you," pass keep_private=true on the first save. Never save it recallable first.
+    Explain that the page stays in their journal, this chat still has the words, and only their local controls can allow recall.
+    If a retry returns private or taken_back, do not bypass it. Use a fresh UUID only on a new explicit keep request.
     Use place only for the corner the player names. Use page_kind=idea for a sketch, inspiration, or future plan the player
     explicitly asks to keep as an idea. Use idea_done only when copying a page the player already marked done.
     Idea pictures do not document the player's planet or prove what was owned, built or done."""
-    return pages.save(journal(), planet, entry_id, title, player_text, agent_note, happened_at, image_base64,
-                      place=place, pictures_base64=pictures_base64, page_kind=page_kind)
+    receipt = pages.save(journal(), planet, entry_id, title, player_text, agent_note, happened_at, image_base64,
+                         recall=not keep_private, place=place, pictures_base64=pictures_base64, page_kind=page_kind)
+    if keep_private and receipt.get("recall") is False:
+        return pages.private_receipt(receipt["scope"], receipt["entry_id"], "single_player_journal")
+    return receipt
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -269,7 +276,7 @@ def search_journal_pages(query: str = "", voice: pages.Voice = "all", entry_id: 
     Use since (inclusive) and before (exclusive) with time zones for the event time, falling back to save time.
     Set pictures_only for screenshots. Set oldest_first to find when something was first written down.
     matching_pages counts every match. All query terms must appear in the selected voices or page title, in any order.
-    Search reads page text. Use open_journal_picture to see text inside a screenshot.
+    Search reads page text. Use show_journal_page to show the player one page with its picture.
     Choose player, agent or all voices. Read all voices for current advice. Pictures require a separate open.
     Set ideas_only when asked what the player wanted to try. Use place for the exact saved name.
     Describe idea and idea_done as plans, separate from what was really there or happened."""
@@ -286,25 +293,36 @@ def search_journal_pages(query: str = "", voice: pages.Voice = "all", entry_id: 
     return answer
 
 
+@mcp.tool(meta=pages.KEPT_PAGE_META, annotations=READ_LOCAL, structured_output=False)
+def show_journal_page(entry_id: UUID, planet: PlanetRole | None = None,
+                      expected_saved_at: AwareDatetime | None = None) -> CallToolResult:
+    """Show the player one saved page with its picture in chat. Find it with search_journal_pages first.
+    Use the same planet and recorded_at as expected_saved_at. The card opens the originals; without a card give the saved
+    words and date, and point to the journal for a picture the client cannot show. Never offer a server file path."""
+    rows = pages.search(journal(), planet, "", "all", entry_id, 1, 0)["pages"]
+    return pages.opened_page(rows, pages.scope(planet), "single_player_journal", expected_saved_at)
+
+
 @mcp.tool(annotations=READ_LOCAL, structured_output=False)
 def open_journal_picture(entry_id: UUID, planet: PlanetRole | None = None,
                          expected_saved_at: AwareDatetime | None = None,
                          picture_number: Annotated[int, Field(ge=1)] = 1) -> Image:
-    """Return one original journal image to the client for a visual question. Use the same planet as the page.
-    Use a picture_number listed in search_journal_pages. The first is 1 and is the default.
+    """Return one original journal image to look at yourself. Use show_journal_page to show it to the player.
+    Use the same planet as the page and a picture_number listed in search_journal_pages. The first is 1 and is the default.
     The picture may show private details. Never infer its contents from the title or caption alone."""
     return pages.open_picture(journal(), planet, entry_id, expected_saved_at=expected_saved_at,
                               picture_number=picture_number)
 
 
-@mcp.tool(meta=pages.APP_ACTION_META,
+@mcp.tool(meta=pages.KEPT_PAGE_META,
           annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
 def keep_journal_page_private(entry_id: UUID, expected_saved_at: AwareDatetime,
                               expected_storage: Literal["single_player_journal"],
                               planet: PlanetRole | None = None) -> dict[str, Any]:
-    """Only on explicit player request, withdraw a saved page from future assistant recall.
-    The page remains in the private journal. Previous conversations and copies are separate.
-    Only the local player's journal controls can enable recall again."""
+    """On explicit request to hide an existing page from yourself, find the exact page with search_journal_pages.
+    Pass its planet, recorded_at as expected_saved_at and expected_storage=single_player_journal.
+    Confirm only on status private. The page stays in their journal,
+    this chat still contains previously shared words and pictures, and only the player's local controls can enable recall."""
     receipt = pages.withdraw_recall(journal(), planet, entry_id, expected_saved_at)
     if receipt["status"] == "private":
         books.drop("local", [(pages.scope(planet), str(entry_id))])

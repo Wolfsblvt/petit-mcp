@@ -218,10 +218,11 @@ A phone without a language model reaches these answers from the Almanac and from
 | --- | --- | --- | --- |
 | Save a page | `remember_journal_page` | Same name, Journal screen, screenshot importer, write-along | The player can add pictures from the save receipt in on-device chat or OpenAI and Claude API chat with **Include this journal**. The picker saves originals locally and keeps the page’s privacy setting |
 | Correct, forget or undo a saved page | `correct_journal_page`, `forget_journal_page`, `undo_journal_save` | Same names, Journal screen revise and forget | Differs: undo takes back only an unchanged page saved earlier in the same conversation, and a page taken back stays taken back if a retry reuses its ID. A page the player withdrew from assistant recall cannot be corrected or forgotten from chat |
-| Keep a page out of assistant recall | `keep_journal_page_private` | “Just for you” switch in the page editors | App: the player decides on the page |
+| Keep a page out of assistant recall | `keep_journal_page_private`, or `keep_private` on the first save | “Just for you” switch in the page editors | App: the player decides on the page |
 | Recall pages and suggest an outing | `search_journal_pages` | Same name, plus `suggest_journal_outing` | Same |
 | What is special about my planet | `find_what_is_special` | Same name | Both read only pages the player allows. The servers also include the personal journal. The phone reads the open one and offers this on the device |
 | Recap a stretch of play | `what_did_i_do` | Same name, plus local calendar periods | The phone reads the open journal only. Pages require on-device recall. Both distinguish event dates from written records, omit private pages and flag undated finished goals |
+| Show a saved page with its picture | `show_journal_page` | Open the page in the journal | Same page. The assistant sees only pages the player allows |
 | Show an original picture | `open_journal_picture` | Same name in Sprout’s chat | Same |
 | Make a printable journal book | `make_journal_book` | Same name in on-device Sprout, **Make a keepsake** in the journal | Differs. Sprout opens a review. The player makes the HTML file and chooses where to send it. Only the journal editor can include private pages |
 | Save an attached picture to the hosted workspace | `remember_journal_attachment` | None | No phone meaning |
