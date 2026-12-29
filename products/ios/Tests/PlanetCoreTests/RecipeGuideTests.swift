@@ -1587,6 +1587,8 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(matches.contains("Orchard Soup (slug: orchard-soup)"))
         let recipe = try await session.lookupRecipe(slug: "orchard-soup")
         XCTAssertTrue(recipe.contains("Cooked in: Cooking Pot"))
+        XCTAssertTrue(recipe.contains("Cook it at a Cooking Counter"), recipe)
+        XCTAssertTrue(SavedRecipe.cookingPlace(copy: .player).contains("Cooking Counter"))
         XCTAssertTrue(recipe.contains("2 × Fruit (Rare)"))
         XCTAssertTrue(recipe.contains("Golden Pear"))
         XCTAssertTrue(recipe.contains("https://miracleparade.com/recipes/orchard-soup"))

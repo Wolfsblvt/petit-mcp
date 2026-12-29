@@ -786,6 +786,7 @@
 "your saved Chef Level" = "your saved Chef Level";
 "Chef Level %@ reached at %@ %@" = "Chef Level %@ reached at %@ %@";
 "Cooked in: %@" = "Cooked in: %@";
+"Cook it at a Cooking Counter and choose the cookware there." = "Cook it at a Cooking Counter and choose the cookware there.";
 "Quality: %@" = "Quality: %@";
 "No ingredient list was supplied." = "No ingredient list was supplied.";
 "Community recipe reference: %@" = "Community recipe reference: %@";
