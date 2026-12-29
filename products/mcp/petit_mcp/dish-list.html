@@ -269,7 +269,8 @@
       for (const slot of dish.slots) {
         const label = slot.ingredient || "Ingredient";
         const grade = dish.check_grades_for?.find(check => check.ingredient === label)?.grade;
-        const graded = name => grade ? name + " (" + grade + ")" : name;
+        // A slot such as "Fish (Stellar)" already says which grade it takes.
+        const graded = name => grade && !name.endsWith(")") ? name + " (" + grade + ")" : name;
         const picked = Object.entries(slot.use ?? {});
         if (slot.unfilled === 0 && picked.length && picked.every(([id]) => names.get(id))) {
           for (const [id, count] of picked) add(graded(names.get(id)), count);
@@ -298,12 +299,18 @@
           covered_by_recorded_counts: estimated ? "Check the assumed amounts" : "Enough to make this once",
           check_recent_gifts: "Recount after gifting",
           check_ingredient_grades: "Enough counted · check grades",
+          check_spoken_ingredients: "Uses what you named · check amounts or kinds",
           check_unrecorded_counts: "Some ingredient counts are unknown",
           need_more_ingredients: "The counts are short",
           incomplete_recipe: "The published recipe is incomplete",
           recipe_unavailable: "Recipe unavailable",
         }[dish.stock_status];
-        if (stock) title.append(element("span", stock));
+        const missing = (dish.slots ?? []).filter(slot => slot.unfilled > 0)
+          .map(slot => slot.unfilled + " × " + slot.ingredient);
+        const missingLabel = {need_more_ingredients: "Still needed", check_unrecorded_counts: "Check for"}[dish.stock_status];
+        const answer = missingLabel && missing.length
+          ? missingLabel + ": " + new Intl.ListFormat(undefined, {style: "short"}).format(missing) : stock;
+        if (answer) title.append(element("span", answer));
         row.append(title);
         for (const count of dish.counts_used ?? []) {
           const detail = assume.has(count.item_id) ? "Amount assumed for this check"

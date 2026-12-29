@@ -24,8 +24,8 @@ class SaidStack(BaseModel):
     """An assistant that hears "my wheat" and must send an amount invents one, which hides the saved stack."""
 
     name: Name
-    quantity: ItemCount | None = Field(default=None, description="Only an amount the player gave. Leave it out for “my wheat”: "
-                                                                 "the saved count is used. 0 means they said none is left.")
+    quantity: ItemCount | None = Field(default=None, description="Only an amount the player gave. Leave it out for “some”. "
+                                                                 "0 means they said none is left.")
 
 
 SaidCounts = Annotated[list[SaidStack], Field(max_length=500, description="Items the player named in this chat, with the amounts they gave.")]

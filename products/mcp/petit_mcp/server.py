@@ -75,7 +75,7 @@ PLAYER_QUESTIONS = (
     "first steps, what_should_i_do_next and search_game_guides; "
     "gifts, plan_neighbor_gift_round or plan_neighbor_gift_from_journal with include_cooking; "
     "Chef Level, Banquets or next dish, plan_cooking_progress; "
-    "cook or sell raw, find_dishes_from_my_bag with said_counts; "
+    "cook or sell, find_dishes_from_my_bag (said_counts: mushrooms); "
     "quest dish, resolve_quest_dish with clue, Memo or ingredient; "
     "a Neighbor's likes or day, plan_neighbor_visit; "
     "planting, compare_crops_to_plant; "
@@ -92,7 +92,7 @@ PLAYER_QUESTIONS = (
     "item likes, find_who_likes_item; "
     "Chef progress, record_cooking_report; bag changes, change_bag_by_name; "
     "bag totals, record_named_bag_counts; visits or gifts, record_neighbor_visit. "
-    "My last week, what_did_i_do. "
+    "Last week, what_did_i_do. "
     "Show old pages, show_journal_page. "
     "Keep friend codes and likes with their planet. "
     "With no planet known, save only when they ask. Then get the UID and game server shown in game and use remember_my_planet first. "
@@ -1804,10 +1804,9 @@ async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region |
                                   meal_effect: Name | None = None,
                                   said_counts: bag_names.SaidCounts | None = None,
                                   only_said_counts: bool = False, one_ingredient_away: bool = False) -> dict[str, Any]:
-    """Use when the player asks what they can cook from their bag or what to eat first. Compare each dish with this planet's dated counts.
-    When the player says counts in chat, pass them as said_counts by in-game name. They answer now, with or without
-    a planet, and are not saved. For "I only have wheat and eggs" set only_said_counts to leave the saved bag out.
-    An item named without a quantity uses its saved count, or an assumed 4, enough for any one dish. Say so.
+    """For what to cook or eat, pass all named foods together in said_counts: exact items or kinds like mushrooms, fish or grain.
+    Pass quantities only if given. Use the first menu for the answer: show dishes using what they have, then what's missing.
+    For "I only have wheat and eggs", set only_said_counts to leave other saved ingredients out. Chat counts are never saved.
     Omit uid and server to use the player's only saved planet. Report the dates of the stacks used and flag recounts, unchecked alternatives, grades and unlocks.
     Set learned_only for recipes with learned book marks or current legacy discovery evidence.
     Set dish_type for a dessert or anything sweet, a drink, soup, stew, main, grilled, fried or stir-fried dish. Optionally
@@ -1834,11 +1833,12 @@ async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region |
     chef_evidence = cooking_progress.chef_level_evidence(chef_level, cooking_reports)
     dish_reports = cooking_progress.report_view(cooking_reports, None)["dishes"]
 
-    async def page(states, records, uid, server, asked_about=None):
+    async def page(states, records, uid, server, asked_about=None, *, spoken=(), closed_bag=False):
         return await recipes.dish_page(states, records, uid, server, chef_level, cookware, language, limit, offset,
                                        ingredient_id, category=category, dish_type=dish_type, reports=reports,
                                        learned_only=learned_only, best_paid_first=best_paid_first, meal_effect=meal_effect, chef_evidence=chef_evidence,
-                                       asked_about=asked_about, dish_reports=dish_reports, one_ingredient_away=one_ingredient_away)
+                                       asked_about=asked_about, dish_reports=dish_reports, one_ingredient_away=one_ingredient_away,
+                                       spoken=spoken, closed_bag=closed_bag)
     if said_counts is not None:
         return {**await starting.dishes_from_said_counts(said_counts, states, records, uid, server, language, page, only_said_counts), **used}
     return {**await page(states, records, uid, server), **used}
@@ -2060,7 +2060,7 @@ def dated_ingredient_counts(uid: PlanetUid, server: Region, item_ids: BagItemIDs
 async def list_ingredient_counts(uid: PlanetUid | None = None, server: Region | None = None, item_ids: BagItemIDs | None = None,
                                  language: Language = "eng") -> dict[str, Any]:
     """Read dated bag counts for one planet, with public item names. For an exact recipe or gift, pass its catalogue
-    item IDs to check missing counts."""
+    item IDs to check missing counts. When the player says in chat what they have, use the tool for their question with said_counts."""
     return await bag_names.label_counts(dated_ingredient_counts(uid, server, item_ids), language)
 
 

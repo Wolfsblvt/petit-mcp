@@ -157,7 +157,8 @@ def bag_observation(uid: str, server: str, records: list[dict], item_ids: list[s
 
 def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict], *,
                       set_aside: dict[str, int] | None = None, batch_size: int | None = None,
-                      reports: "GiftReports | None" = None, counts_for_this_check: dict[str, int] | None = None) -> dict:
+                      reports: "GiftReports | None" = None, counts_for_this_check: dict[str, int] | None = None,
+                      deferred_items: frozenset[str] = frozenset()) -> dict:
     """Compare relevant dated records and optional one-off counts without saving them."""
     slots = recipe["requirements"]
     relevant = {}
@@ -178,7 +179,7 @@ def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict], 
     selected = [{**row, "name": relevant[item_id]} if relevant[item_id] else row
                 for item_id, row in selected_by_item.items()]
     counts = available_counts(selected, set_aside)
-    comparison = compare_stock(slots, counts, batch_size=batch_size)
+    comparison = compare_stock(slots, counts, batch_size=batch_size, deferred_items=deferred_items)
     if set_aside:
         comparison["set_aside"] = {key: value for key, value in set_aside.items() if key in relevant}
         if checks := reserve_checks(selected, comparison["set_aside"], reports):

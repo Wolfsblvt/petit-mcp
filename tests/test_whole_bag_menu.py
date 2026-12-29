@@ -64,6 +64,12 @@ class WholeBagMenu(unittest.TestCase):
         self.assertEqual(ingredient_groups.one_short({"forage.2": ITEMS["forage.2"]}, {"forage.2": 1}, [shown], "deu"),
                          {"recipe.9": "Kartoffel"})
 
+    def test_a_slot_for_a_finished_dish_takes_no_raw_vegetable(self):
+        said = (ingredient_groups.SpokenAmount("vegetables", frozenset({"forage.1"}), None, "Vegetables"),)
+        ranked = ingredient_groups.spoken_dish_fit({"forage.1": ITEMS["forage.1"]}, {}, RECIPES, said)
+        self.assertEqual(min(ranked, key=ranked.get), "recipe.1")
+        self.assertNotIn("recipe.6", ranked)
+
     def test_without_ingredient_lines_the_linked_dishes_remain(self):
         self.assertEqual(ingredient_groups.dishes_to_try({"forage.1": ITEMS["forage.1"]}, {"forage.1": 1}, []), {"recipe.1": 0})
 
