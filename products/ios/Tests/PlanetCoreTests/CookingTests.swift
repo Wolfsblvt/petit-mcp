@@ -151,6 +151,18 @@ final class CookingTests: XCTestCase {
     private let role = PlanetReading.Role(uid: "7", server: "fixture")
     private let date = "2026-03-01T10:00:00Z"
 
+    func testAnIngredientListedTwiceReadsAsOneLine() throws {
+        let mushroom = #"{"label":{"eng":"Mushroom"},"qty":1,"options":[{"fits":[{"id":"material.1","name":{"eng":"Shiitake"}}]}]}"#
+        let dish = try JSONDecoder().decode(RecipeGuide.Recipe.Dish.self, from: Data(#"""
+        {"slots":[\#(mushroom),{"label":{"eng":"Wheat"},"qty":2},\#(mushroom),{"label":{"eng":"Salt"}}]}
+        """#.utf8))
+        XCTAssertEqual(dish.ingredientRows.map(\.title), ["Mushroom", "Wheat", "Salt"])
+        XCTAssertEqual(dish.ingredientRows.map(\.quantity), [2, 2, nil])
+        XCTAssertEqual(dish.ingredientRows.first?.examples, ["Shiitake"])
+        XCTAssertEqual(SavedRecipe.combining(["1 × Mushroom — options: Shiitake", "2 × Wheat", "1 × Mushroom — options: Shiitake", "Salt"]),
+                       ["2 × Mushroom — options: Shiitake", "2 × Wheat", "Salt"])
+    }
+
     func testNativeCookingAndQuestWaitForALaterImportedCount() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [CookingCatalogueFixture.self]
