@@ -800,10 +800,6 @@
 "This field report is dated in the future: %@. Check the recorded time and try again." = "This field report is dated in the future: %@. Check the recorded time and try again.";
 "Couldn’t read the saved shop. Check the seed shelf before traveling." = "Couldn’t read the saved shop. Check the seed shelf before traveling.";
 "Look up the crop’s grade for its normal price and usual range, even without a saved bid." = "Look up the crop’s grade for its normal price and usual range, even without a saved bid.";
-"No price watches saved on this device." = "No price watches saved on this device.";
-"Open a shop display to check bids. Saved targets:" = "Open a shop display to check bids. Saved targets:";
-"Preview only. Saved targets are unchanged." = "Preview only. Saved targets are unchanged.";
-"Price notifications" = "Price notifications";
 "Sample display." = "Sample display.";
 "Sample prices." = "Sample prices.";
 "Save a Starmigo home shop reading first." = "Save a Starmigo home shop reading first.";
@@ -842,14 +838,9 @@
 "The observation time is missing. Add it before saving these marks." = "The observation time is missing. Add it before saving these marks.";
 "Which recipe is “%@”? %@" = "Which recipe is “%@”? %@";
 "%@ · %@ saved" = "%@ · %@ saved";
-"No player counts saved on this planet." = "No player counts saved on this planet.";
-"The creature table is unavailable. Check the named entries for individual kinds." = "The creature table is unavailable. Check the named entries for individual kinds.";
-"Your named discoveries · These are saved entries, not totals." = "Your named discoveries · These are saved entries, not totals.";
 "Resolve duplicate marks for %@" = "Resolve duplicate marks for %@";
 "Review these exact observations before saving. Other creatures are unknown." = "Review these exact observations before saving. Other creatures are unknown.";
 "Unresolved creature: %@" = "Unresolved creature: %@";
-"%@ · Bond Level %@ · %@ · %@" = "%@ · Bond Level %@ · %@ · %@";
-"No saved Bond readings match on this planet." = "No saved Bond readings match on this planet.";
 "Community guidance checked Dec 22. Check the current Memo, wardrobe and item compatibility in game." = "Community guidance checked Dec 22. Check the current Memo, wardrobe and item compatibility in game.";
 "Unlock the wardrobe through Glenn’s bonfire outfit Memo and buy Neighbor-sized clothing with outfit tokens. Give a compatible item from the clothing tab in the daily gift interaction to add it to their wardrobe. Read the current gift counter in game." = "Unlock the wardrobe through Glenn’s bonfire outfit Memo and buy Neighbor-sized clothing with outfit tokens. Give a compatible item from the clothing tab in the daily gift interaction to add it to their wardrobe. Read the current gift counter in game.";
 "At Bond 5, use the outfit suggestion interaction to choose clothes the Neighbor already owns. The daily gift interaction is the separate action for giving a new item." = "At Bond 5, use the outfit suggestion interaction to choose clothes the Neighbor already owns. The daily gift interaction is the separate action for giving a new item.";
@@ -863,7 +854,6 @@
 "Seven days from %@ · Miracle Parade birthdays" = "Seven days from %@ · Miracle Parade birthdays";
 "This week’s open birthday gifts only, in date order. No items deducted." = "This week’s open birthday gifts only, in date order. No items deducted.";
 "Visited today by the device calendar. Gift delivery is unknown." = "Visited today by the device calendar. Gift delivery is unknown.";
-"No matching request reports in the selected planet." = "No matching request reports in the selected planet.";
 "%@ in your play plan" = "%@ in your play plan";
 "Put away" = "Put away";
 "Finished" = "Finished";

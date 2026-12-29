@@ -2116,9 +2116,7 @@
 "Tell me some item names and counts, or open a planet with saved counts." = "Tell me some item names and counts, or open a planet with saved counts.";
 "Once per price period, when a check finds your price. iOS decides when background checks run. A price can come and go unseen." = "Once per price period, when a check finds your price. iOS decides when background checks run. A price can come and go unseen.";
 "%@ × %@ · %@ · %@" = "%@ × %@ · %@ · %@";
-"No crop counts recorded for this planet." = "No crop counts recorded for this planet.";
 "Other backpack items · personal labels only, no confirmed catalogue match" = "Other backpack items · personal labels only, no confirmed catalogue match";
-"Player-reported crop bag" = "Player-reported crop bag";
 "Recorded ingredients and gifts · catalogue IDs" = "Recorded ingredients and gifts · catalogue IDs";
 "%@ %@ each, %@ total" = "%@ %@ each, %@ total";
 "%@ (link)" = "%@ (link)";
@@ -2322,8 +2320,6 @@
 "No higher milestone is listed for the known counts." = "No higher milestone is listed for the known counts.";
 "Checked in" = "Checked in";
 "Not checked in" = "Not checked in";
-"Imported HoYoLAB web event" = "Imported HoYoLAB web event";
-"HoYoLAB web event" = "HoYoLAB web event";
 "The website account has no planet ID here. Read again for current status. In-game tasks are separate." = "The website account has no planet ID here. Read again for current status. In-game tasks are separate.";
 "Public reward sequence. Today’s claim status and in-game daily tasks are unknown." = "Public reward sequence. Today’s claim status and in-game daily tasks are unknown.";
 "The saved count could belong to another month. Check the event or supply this month’s count." = "The saved count could belong to another month. Check the event or supply this month’s count.";

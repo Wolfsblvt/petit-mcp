@@ -654,7 +654,7 @@
 "Check %@ first." = "Prüfe zuerst %@.";
 "No spare favorite confirmed." = "Es ist kein übriges Lieblingsgeschenk bestätigt.";
 "Gift visits are unchanged. Tell me the corrected count to change it." = "Geschenkbesuche bleiben unverändert. Nenn mir die richtige Menge, um den Bestand zu ändern.";
-"No player counts saved on this planet." = "Auf diesem Planeten sind keine von dir gemeldeten Zähler gespeichert.";
+"No player counts saved on this planet." = "Für diesen Planeten hast du noch keine Anzahlen gespeichert.";
 "Your named discoveries · These are saved entries, not totals." = "Deine benannten Entdeckungen · Das sind gespeicherte Einträge und keine Gesamtzahlen.";
 "%@ · Saved entries: %@" = "%1$@ · Gespeicherte Einträge: %2$@";
 "%@ · Named discoveries: %@" = "%1$@ · Benannte Entdeckungen: %2$@";
@@ -800,10 +800,6 @@
 "This field report is dated in the future: %@. Check the recorded time and try again." = "Die Uhrzeit für dieses Beet liegt in der Zukunft: %@. Prüfe den Zeitpunkt deiner Beobachtung und versuch es noch einmal.";
 "Couldn’t read the saved shop. Check the seed shelf before traveling." = "Die gespeicherte Ladenanzeige war gerade nicht verfügbar. Schau vor der Reise im Saatgutregal nach.";
 "Look up the crop’s grade for its normal price and usual range, even without a saved bid." = "Schau die genaue Stufe der Feldfrucht nach, um den regulären Preis und die übliche Spanne zu sehen. Dafür brauchst du kein gespeichertes Angebot.";
-"No price watches saved on this device." = "Auf diesem Gerät sind keine Preisziele gespeichert.";
-"Open a shop display to check bids. Saved targets:" = "Öffne eine Ladenanzeige, um die Angebote zu prüfen. Deine gespeicherten Preisziele:";
-"Preview only. Saved targets are unchanged." = "Damit kannst du eine Preisgrenze ausprobieren. Deine gespeicherten Ziele bleiben gleich.";
-"Price notifications" = "Preisbenachrichtigungen";
 "Sample display." = "Beispielanzeige.";
 "Sample prices." = "Beispielpreise.";
 "Save a Starmigo home shop reading first." = "Speichere zuerst eine Anzeige des Ladens zu Hause in Starmigo.";
@@ -842,14 +838,9 @@
 "The observation time is missing. Add it before saving these marks." = "Der Zeitpunkt der Beobachtung fehlt. Ergänze ihn vor dem Speichern.";
 "Which recipe is “%@”? %@" = "Welches Rezept meinst du mit „%1$@“? %2$@";
 "%@ · %@ saved" = "%1$@ · %2$@ gespeichert";
-"No player counts saved on this planet." = "Für diesen Planeten hast du noch keine Anzahlen gespeichert.";
-"The creature table is unavailable. Check the named entries for individual kinds." = "Die Liste der Lebewesen war gerade nicht verfügbar. Schau die namentlichen Einträge zu den einzelnen Arten durch.";
-"Your named discoveries · These are saved entries, not totals." = "Deine namentlichen Entdeckungen · Das sind einzelne gespeicherte Einträge ohne Gesamtzahl.";
 "Resolve duplicate marks for %@" = "Prüfe die doppelten Markierungen für %@";
 "Review these exact observations before saving. Other creatures are unknown." = "Prüfe diese Angaben vor dem Speichern. Bei anderen Lebewesen bleibt offen, ob du sie gespendet hast.";
 "Unresolved creature: %@" = "Nicht zugeordnetes Lebewesen: %@";
-"%@ · Bond Level %@ · %@ · %@" = "%1$@ · Vertrautheitsstufe %2$@ · %3$@ · %4$@";
-"No saved Bond readings match on this planet." = "Auf diesem Planeten gibt es keine passende gespeicherte Vertrautheitsstufe.";
 "Community guidance checked Dec 22. Check the current Memo, wardrobe and item compatibility in game." = "Community-Anleitung vom 22. Dezember geprüft. Schau im Spiel nach dem aktuellen Memo, der Garderobe und den passenden Kleidungsstücken.";
 "Unlock the wardrobe through Glenn’s bonfire outfit Memo and buy Neighbor-sized clothing with outfit tokens. Give a compatible item from the clothing tab in the daily gift interaction to add it to their wardrobe. Read the current gift counter in game." = "Schalte die Garderobe über Glenns Memo zur Lagerfeuerkleidung frei. Kaufe passende Kleidung für Nachbarn mit den Outfit-Marken. Verschenke ein passendes Stück über den Kleidungsreiter, damit es in die Garderobe des Nachbarn kommt. Schau im Spiel nach, wie viele Geschenke du heute schon gegeben hast.";
 "At Bond 5, use the outfit suggestion interaction to choose clothes the Neighbor already owns. The daily gift interaction is the separate action for giving a new item." = "Ab Vertrautheitsstufe 5 kannst du einem Nachbarn Kleidung vorschlagen, die er bereits besitzt. Neue Kleidung gibst du über das tägliche Geschenk.";
@@ -863,7 +854,6 @@
 "Seven days from %@ · Miracle Parade birthdays" = "Sieben Tage ab %@ · Geburtstage laut Miracle Parade";
 "This week’s open birthday gifts only, in date order. No items deducted." = "Das sind die noch offenen Geburtstagsgeschenke dieser Woche, nach Datum. Die Mengen im Rucksack bleiben wie sie sind.";
 "Visited today by the device calendar. Gift delivery is unknown." = "Laut Gerätekalender warst du heute schon zu Besuch. Ob du etwas verschenkt hast, ist offen.";
-"No matching request reports in the selected planet." = "Für diesen Planeten sind keine passenden Bitten gespeichert.";
 "%@ in your play plan" = "%@ in deinem Spielplan";
 "Put away" = "Weggelegt";
 "Finished" = "Abgeschlossen";

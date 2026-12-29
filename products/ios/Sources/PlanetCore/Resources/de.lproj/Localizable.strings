@@ -1849,8 +1849,8 @@
 "No count saved. Which item did you mean? %@" = "Kein Bestand gespeichert. Welchen Gegenstand meinst du? %@";
 "No count saved. Which of these counts is correct? %@" = "Kein Bestand gespeichert. Welche dieser Mengen stimmt? %@";
 "This kind of entry can’t be kept in the Bag. No count saved." = "Diese Art von Eintrag lässt sich nicht im Rucksack erfassen. Es wurde kein Bestand gespeichert.";
-"No crop counts recorded for this planet." = "Für diesen Planeten sind keine Erntebestände gespeichert.";
-"Player-reported crop bag" = "Von dir gemeldete Ernte im Rucksack";
+"No crop counts recorded for this planet." = "Für diesen Planeten hast du noch keine Feldfrüchte gezählt.";
+"Player-reported crop bag" = "Feldfrüchte, die du im Rucksack gezählt hast";
 "Recorded ingredients and gifts" = "Gespeicherte Zutaten und Geschenke";
 "Other Bag items · Your own labels, with no confirmed catalogue match" = "Andere Gegenstände im Rucksack · Deine eigenen Namen ohne bestätigte Zuordnung zum Katalog";
 "Imported HoYoLAB web event" = "Importierter HoYoLAB-Web-Check-in";
@@ -2116,9 +2116,7 @@
 "Tell me some item names and counts, or open a planet with saved counts." = "Nenne ein paar Gegenstände und ihre Mengen oder öffne einen Planeten mit gespeicherten Zählungen.";
 "Once per price period, when a check finds your price. iOS decides when background checks run. A price can come and go unseen." = "Du bekommst einmal pro Preiszeitraum Bescheid, wenn eine Prüfung dein Ziel erreicht. iOS bestimmt, wann Prüfungen im Hintergrund laufen. Ein Preis kann sich zwischendurch ändern, ohne dass du davon erfährst.";
 "%@ × %@ · %@ · %@" = "%1$@ × %2$@ · %3$@ · %4$@";
-"No crop counts recorded for this planet." = "Für diesen Planeten hast du noch keine Feldfrüchte gezählt.";
 "Other backpack items · personal labels only, no confirmed catalogue match" = "Weitere Dinge im Rucksack · Deine eigenen Namen, ohne bestätigten Katalogeintrag";
-"Player-reported crop bag" = "Feldfrüchte, die du im Rucksack gezählt hast";
 "Recorded ingredients and gifts · catalogue IDs" = "Erfasste Zutaten und Geschenke · Katalog-IDs";
 "%@ %@ each, %@ total" = "%1$@ %2$@ pro Stück, %3$@ insgesamt";
 "%@ (link)" = "%@ (Kataloghinweis)";
@@ -2322,8 +2320,6 @@
 "No higher milestone is listed for the known counts." = "Für die bekannten Zahlen ist kein höherer Meilenstein aufgeführt.";
 "Checked in" = "Eingecheckt";
 "Not checked in" = "Noch nicht eingecheckt";
-"Imported HoYoLAB web event" = "Importierter Stand vom HoYoLAB-Webevent";
-"HoYoLAB web event" = "HoYoLAB-Webevent";
 "The website account has no planet ID here. Read again for current status. In-game tasks are separate." = "Dieser Stand gehört zum HoYoLAB-Konto. Er ist keinem Planeten zugeordnet. Prüfe das Webevent erneut für den aktuellen Stand. Tagesaufgaben im Spiel laufen getrennt.";
 "Public reward sequence. Today’s claim status and in-game daily tasks are unknown." = "Öffentliche Reihenfolge der Belohnungen. Ob du die heutige Belohnung abgeholt hast und welche Tagesaufgaben im Spiel anstehen, ist hier nicht ersichtlich.";
 "The saved count could belong to another month. Check the event or supply this month’s count." = "Der gespeicherte Stand kann aus einem anderen Monat stammen. Schau im Webevent nach oder nenn mir die Anzahl für diesen Monat.";
