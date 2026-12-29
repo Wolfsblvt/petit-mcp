@@ -3,6 +3,12 @@ import Foundation
 extension CatalogueReader {
     /// Read the same public pages for every visit. The comparison dates never enter a request.
     public func gameCatchUp(since: String?, today: String, language: String, at now: Date) async throws -> String {
+        try await gameCatchUpAnswer(since: since, today: today, language: language, at: now).text
+    }
+
+    /// Build both versions from the same public tables and visit boundaries.
+    public func gameCatchUpAnswer(since: String?, today: String, language: String, at now: Date,
+                                  passage: PlayerPassage? = nil) async throws -> (text: String, display: String?) {
         guard let day = NeighborGuide.BirthdayCalendar.gameDate(today),
               let week = Calendar(identifier: .gregorian).date(byAdding: .day, value: 7, to: day),
               since.map({ $0 <= today }) ?? true else { throw Failure.invalidQuery }
@@ -11,28 +17,33 @@ extension CatalogueReader {
         async let events = eventWindows(language: language)
         async let codes = RedeemCodes.load(using: self)
 
-        var sections = ["Game · Miracle Parade · \(since ?? "Recent") to \(today)"]
-        var first: String?
-        var notice: String?
-        var codeToTry: String?
+        typealias Line = (AdviceLanguage) -> String
+        var sections: [Line] = [{ copy in
+            copy.core("Game · Miracle Parade · %@ to %@", since ?? copy.core("Recent"), today)
+        }]
+        var first: Line?
+        var notice: Line?
+        var codeToTry: Line?
         do {
             let table = try await codes
             let entries = table.entries(at: now)
-            if let entry = entries.first { codeToTry = "Try \(entry.code) in game if unused." }
+            if let entry = entries.first { codeToTry = { $0.core("Try %@ in game if unused.", entry.code) } }
             if let urgent = entries.filter({ $0.expiry != nil }).min(by: {
                 ($0.expiry ?? .distantFuture) < ($1.expiry ?? .distantFuture)
             }), let expiry = urgent.expiry, expiry.timeIntervalSince(now) <= 86400 {
-                first = "Check \(urgent.code) before \(expiry.ISO8601Format())."
+                first = { $0.core("Check %@ before %@.", urgent.code, $0.stamp(expiry)) }
             }
-            let cache = table.cachedAt.map { " · cached \($0.ISO8601Format())" } ?? ""
-            let lines = entries.map { entry in
-                let deadline = entry.expiry?.ISO8601Format() ?? entry.deadlineLabel
-                return "\(entry.code) · \(entry.status.title) · \(deadline)"
+            sections.append { copy in
+                let cache = table.cachedAt.map { copy.core(" · cached %@", copy.stamp($0)) } ?? ""
+                let lines = entries.map { entry in
+                    let deadline = entry.expiry.map { copy.stamp($0) } ?? entry.deadlineLabel(copy: copy)
+                    return "\(entry.code) · \(entry.status.title(copy: copy)) · \(deadline)"
+                }
+                return copy.core("Codes to try") + cache + " · " + (lines.isEmpty ? copy.core("None listed") : lines.joined(separator: "\n"))
             }
-            sections.append("Codes to try" + cache + " · " + (lines.isEmpty ? "None listed" : lines.joined(separator: "\n")))
         } catch {
             try Task.checkCancellation()
-            sections.append("Codes unavailable.")
+            sections.append { $0.core("Codes unavailable.") }
         }
 
         do {
@@ -62,36 +73,42 @@ extension CatalogueReader {
             ending.sort { ($0.end ?? "") < ($1.end ?? "") }
             running.sort { ($0.end ?? "") < ($1.end ?? "") }
             if first == nil, let event = ending.first ?? running.first ?? open.first {
-                first = "Check \(event.title(in: language)) in the Event Center for remaining rewards."
+                first = { $0.core("Check %@ in the Event Center for remaining rewards.", event.title(in: language)) }
             }
             let groups = [("Ending within seven game days", ending), ("Running", running),
                           ("Check in game", open), ("Ended since your visit", ended)]
             for (label, group) in groups where !group.isEmpty {
-                let lines = group.map { event in
-                    "\(event.title(in: language)) · \(event.end ?? event.endingLabel)"
+                sections.append { copy in
+                    let lines = group.map { event in
+                        "\(event.title(in: language)) · \(event.end ?? copy.core(event.endingLabel))"
+                    }
+                    return copy.core(label) + "\n" + lines.joined(separator: "\n")
                 }
-                sections.append(label + "\n" + lines.joined(separator: "\n"))
             }
-            if groups.allSatisfy({ $0.1.isEmpty }) { sections.append("No matching events listed.") }
+            if groups.allSatisfy({ $0.1.isEmpty }) { sections.append { $0.core("No matching events listed.") } }
         } catch {
             try Task.checkCancellation()
-            sections.append("Events unavailable.")
+            sections.append { $0.core("Events unavailable.") }
         }
 
         do {
             let page = try await announcements
             let rows = page.filter { $0.date <= today && $0.date >= (since ?? "") }
-            if let latest = rows.first { notice = "Read \(latest.headline(in: language))." }
+            if let latest = rows.first { notice = { $0.core("Read %@.", latest.headline(in: language)) } }
             let lines = rows.map { "\($0.date) · \($0.headline(in: language)) · \($0.officialURL?.absoluteString ?? "")" }
-            let coverage = page.count == Self.searchLimit ? " · latest 20 only, older notices may be missing" : ""
-            sections.append("Official notices" + coverage + "\n" + (lines.isEmpty ? "None listed" : lines.joined(separator: "\n")))
+            sections.append { copy in
+                let coverage = page.count == Self.searchLimit ? copy.core(" · latest 20 only, older notices may be missing") : ""
+                return copy.core("Official notices") + coverage + "\n" +
+                    (lines.isEmpty ? copy.core("None listed") : lines.joined(separator: "\n"))
+            }
         } catch {
             try Task.checkCancellation()
-            sections.append("Notices unavailable.")
+            sections.append { $0.core("Notices unavailable.") }
         }
-        let action = first ?? codeToTry ?? notice ?? "Check the Event Center and mail for deadlines and rewards."
-        sections.insert("First check · " + action, at: 0)
-        sections.append("Check today’s cutoffs, eligibility and prior claims in game.")
-        return sections.joined(separator: "\n")
+        let action = first ?? codeToTry ?? notice ?? { $0.core("Check the Event Center and mail for deadlines and rewards.") }
+        sections.insert({ $0.core("First check · %@", action($0)) }, at: 0)
+        sections.append { $0.core("Check today’s cutoffs, eligibility and prior claims in game.") }
+        func render(_ copy: AdviceLanguage) -> String { sections.map { $0(copy) }.joined(separator: "\n") }
+        return (render(.tool), passage.map { render(.passage($0)) })
     }
 }

@@ -456,25 +456,33 @@ enum CollectionTools {
         return (search, since?.stamp, offset, limit)
     }
 
+    static func savedReports(_ selection: (search: CollectionSearch, stamp: String?, offset: Int, limit: Int),
+                             notes: [CollectionNote], names: GameNames,
+                             copy: AdviceLanguage) -> (text: String, nextOffset: Int?, outingQuery: String?) {
+        let (search, stamp, offset, limit) = selection
+        if notes.isEmpty { return (copy.tools("No collection notes on this planet. Name something you want to find."), nil, nil) }
+        let matches = search.matches(in: notes, names: names)
+        let timing = stamp.map { copy.tools(" After %@. Edits count as reports.", $0) } ?? ""
+        if matches.isEmpty { return (copy.tools("No matching reports on this planet.") + timing, nil, nil) }
+        guard offset < matches.count else { return (copy.tools("No further matches.") + timing, nil, nil) }
+        let end = offset + min(limit, matches.count - offset)
+        let page = matches[offset..<end]
+        let next = end < matches.count ? end : nil
+        let range = page.count == 1 ? copy.tools("Report %@", end) : copy.tools("Reports %@–%@", offset + 1, end)
+        var lines = [copy.tools("Your reports only. Unlisted entries are unknown.") + timing,
+                     copy.tools("%@ of %@", range, matches.count)]
+        lines += page.map { $0.description(names: names, copy: copy) }
+        let hasTarget = page.contains { $0.state == .wanted && $0.category == .creatures }
+        return (lines.joined(separator: "\n"), next, hasTarget ? search.query : nil)
+    }
+
     static func report(_ operation: String, arguments: [String: Value], journal: PlayGoalJournal,
                        scope: PlayGoalScope, names: GameNames = .init(), copy: AdviceLanguage = .tool) async throws -> (text: String, nextOffset: Int?, outingQuery: String?, display: String?) {
         if operation == list.name {
-            let (search, stamp, offset, limit) = try selection(arguments)
+            let options = try selection(arguments)
             let notes = try await journal.read(scope).collectionNotes
-            if notes.isEmpty { return (copy.tools("No collection notes on this planet. Name something you want to find."), nil, nil, nil) }
-            let matches = search.matches(in: notes, names: names)
-            let timing = stamp.map { copy.tools(" After %@. Edits count as reports.", $0) } ?? ""
-            if matches.isEmpty { return (copy.tools("No matching reports on this planet.") + timing, nil, nil, nil) }
-            guard offset < matches.count else { return (copy.tools("No further matches.") + timing, nil, nil, nil) }
-            let end = offset + min(limit, matches.count - offset)
-            let page = matches[offset..<end]
-            let next = end < matches.count ? end : nil
-            let range = page.count == 1 ? copy.tools("Report %@", end) : copy.tools("Reports %@–%@", offset + 1, end)
-            var lines = [copy.tools("Your reports only. Unlisted entries are unknown.") + timing,
-                         copy.tools("%@ of %@", range, matches.count)]
-            lines += page.map { $0.description(names: names, copy: copy) }
-            let hasTarget = page.contains { $0.state == .wanted && $0.category == .creatures }
-            return (lines.joined(separator: "\n"), next, hasTarget ? search.query : nil, nil)
+            let report = savedReports(options, notes: notes, names: names, copy: copy)
+            return (report.text, report.nextOffset, report.outingQuery, nil)
         }
         guard arguments.keys.allSatisfy(["name", "category", "state", "note"].contains),
               case .string(let name) = arguments["name"], !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
