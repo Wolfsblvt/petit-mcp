@@ -2192,6 +2192,7 @@ struct WriteMemoryPage: View {
     var onSave: (MemoryPage) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
+    @FocusState private var typing: Bool
     @State private var ready = false
     @State private var resumedDraft = false
     @State private var checkpoint: MemoryPage?
@@ -2260,11 +2261,12 @@ struct WriteMemoryPage: View {
                         } else if let place = resume?.place ?? startingPlace, place != name {
                             Text("Place · \(place)").foregroundStyle(.secondary)
                         }
-                        TextField("Title (optional)", text: $title)
+                        TextField("Title (optional)", text: $title).focused($typing)
                         TextField(idea ? String(localized: "What would you like to try?") : String(localized: "What happened? Why did it matter?"),
                                   text: $words, axis: .vertical)
                             .accessibilityLabel(idea ? String(localized: "What would you like to try?") : String(localized: "What happened? Why did it matter?"))
                             .lineLimit(3...10)
+                            .focused($typing)
                             .accessibilityIdentifier("memory-words")
                         if !agentNote.isEmpty {
                             Text(agentName).font(.headline)
@@ -2329,6 +2331,8 @@ struct WriteMemoryPage: View {
                             else { closeEditor() }
                         }.disabled(saving || reading || (ready && !selection.isEmpty))
                     }
+                    // The keyboard covers the pictures. Return adds a line, so it can't close the keyboard.
+                    ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { typing = false } }
                     // Stays in reach while the keyboard covers the end of the form.
                     ToolbarItem(placement: .confirmationAction) {
                         Button(saving ? String(localized: "Saving…") : String(localized: "Save")) { save() }

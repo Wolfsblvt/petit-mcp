@@ -3989,6 +3989,21 @@ final class JournalNavigationTests: XCTestCase {
         }
     }
 
+    func testCloseTheKeyboardToAddPictures() {
+        continueAfterFailure = false
+        let app = isolatedPlayPlanApp()
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        app.collectionViews.buttons["Write a page"].firstMatch.tap()
+        let input = app.descendants(matching: .any)["memory-words"].firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
+        input.tap()
+        input.typeText("Tea garden")
+        app.toolbars.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(canTap(app.buttons["Add pictures"].firstMatch, in: app), app.debugDescription)
+    }
+
     func testWritePersonalPageAndReadItAfterRelaunch() {
         executionTimeAllowance = 300
         continueAfterFailure = false
