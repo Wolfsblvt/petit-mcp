@@ -2843,7 +2843,7 @@ private struct PlanetTimeline: View {
                         FirstMoveView(goals: goals, scope: .init(journalID: journalID, role: role), cards: cards,
                                       sample: true, exitSample: exitSample)
                     } label: {
-                        OrbitHomeAction(title: String(localized: "Try a 15-minute visit"), prominent: true)
+                        OrbitHomeAction(title: String(localized: "What fits into 15 minutes?"), prominent: true)
                     }
                     .buttonStyle(.plain)
                 }

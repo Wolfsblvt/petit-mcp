@@ -38617,13 +38617,13 @@
         }
       }
     },
-    "Try a 15-minute visit": {
+    "What fits into 15 minutes?": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "15 Minuten ausprobieren"
+            "value": "Was schaffe ich in 15 Minuten?"
           }
         }
       }

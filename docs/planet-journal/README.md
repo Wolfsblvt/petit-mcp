@@ -8,7 +8,7 @@ Start with a sample planet or plan a few minutes on your own. The journal works 
 
 ## Start here
 
-- **Try it without signing in.** Tap **Sample planet** or **Explore a sample planet**, then **Try a 15-minute visit → Try two sample goals**. Finish watering the plum trees and check that ten minutes remain for picking fruit. [Sample visit](#try-a-15-minute-visit)
+- **Try it without signing in.** Tap **Sample planet** or **Explore a sample planet**, then **What fits into 15 minutes? → Try two sample goals**. Finish watering the plum trees and check that ten minutes remain for picking fruit. [Sample visit](#see-what-fits-into-15-minutes)
 - **Use your own planet.** Start with **Find my planet** on the opening screen. Read and keep your Planet Card, then open **Today** and check its reading date before acting on the plan. [Connect or refresh a Card](saved-data.md#connect-a-planet-or-import-readings)
 - **Bring a screenshot from a play session.** Tap **Add screenshots**, choose a journal if asked, then pick your pictures. Use the saved planet for backpack counts and check the capture time. [Screenshot import and review](#add-a-game-screenshot)
 
@@ -306,9 +306,9 @@ The phone makes one HTML file offline. Open it in a browser to read or print it.
 
 The three sample readings and your practice checklist stay separate from your own history. Leaving the sample discards your edits. Once you save or import a personal reading, the sample link moves beside **My play plan**.
 
-### Try a 15-minute visit
+### See what fits into 15 minutes
 
-On the sample planet, tap **Try a 15-minute visit**. If the plan has no goals, tap **Try two sample goals** to fit watering the plum trees (5 minutes) and picking fruit (10 minutes) into the visit.
+On the sample planet, tap **What fits into 15 minutes?**. If the plan has no goals, tap **Try two sample goals** to fit watering the plum trees (5 minutes) and picking fruit (10 minutes) into the visit.
 
 Tap **Finish and plan for 10 min** after watering. The planner leaves enough time to pick fruit. **Undo finish** brings watering back and restores the 15 minutes. You can also try picking fruit first or change either estimate for just this visit. Returning to the sample planet keeps your practice goals until you leave the planet.
 
