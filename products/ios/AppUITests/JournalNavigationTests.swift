@@ -187,7 +187,7 @@ final class JournalNavigationTests: XCTestCase {
             captureAppPicture("iphone-sample-planet")
         }
 
-        let visit = app.buttons["Try a 15-minute visit"].firstMatch
+        let visit = app.buttons["What fits into 15 minutes?"].firstMatch
         revealVisitRow(visit, in: app, towardStart: true)
         visit.tap()
         let practice = app.buttons["Try two sample goals"]
@@ -811,7 +811,7 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Close"].tap()
         openJournalRow("Explore a sample planet", in: app)
         XCTAssertTrue(app.navigationBars["Sample planet"].waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(app.buttons["Try a 15-minute visit"].exists, app.debugDescription)
+        XCTAssertTrue(app.buttons["What fits into 15 minutes?"].exists, app.debugDescription)
         goBack(in: app)
         openJournalRow("Open HoYoLAB Planet Card", in: app)
         let read = app.buttons["Review this card"]
@@ -859,7 +859,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(greeting.label, "Lieber kleiner Planet,")
         keepPicture("Home")
         openJournalRow("Explore a sample planet", in: app)
-        openJournalRow("15 Minuten ausprobieren", in: app)
+        openJournalRow("Was schaffe ich in 15 Minuten?", in: app)
         let practice = app.buttons["Zwei Beispielziele ausprobieren"]
         XCTAssertTrue(practice.waitForExistence(timeout: 10), app.debugDescription)
         revealVisitRow(practice, in: app, towardStart: true)
@@ -5005,9 +5005,9 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(units.waitForNonExistence(timeout: 10))
         goBack(in: app)
         goBack(in: app)
-        let visit = app.buttons["Try a 15-minute visit"]
+        let visit = app.buttons["What fits into 15 minutes?"]
         for _ in 0..<4 where !visit.isHittable { app.swipeDown() }
-        openJournalRow("Try a 15-minute visit", in: app)
+        openJournalRow("What fits into 15 minutes?", in: app)
         let changeRoute = app.buttons["today-change-route"]
         revealVisitRow(changeRoute, in: app)
         changeRoute.tap()
@@ -6949,7 +6949,7 @@ final class JournalNavigationTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         openSamplePlanet(in: app)
-        openJournalRow("Try a 15-minute visit", in: app)
+        openJournalRow("What fits into 15 minutes?", in: app)
         let practice = app.buttons["Try two sample goals"]
         XCTAssertTrue(practice.waitForExistence(timeout: 10))
         practice.tap()
@@ -7024,7 +7024,7 @@ final class JournalNavigationTests: XCTestCase {
     func testTryFifteenMinutesOnTheSamplePlanetAndLeaveTheGoalsBehind() {
         let app = XCUIApplication()
         openSamplePlanet(in: app)
-        openJournalRow("Try a 15-minute visit", in: app)
+        openJournalRow("What fits into 15 minutes?", in: app)
         let practice = app.buttons["Try two sample goals"]
         guard practice.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         let budget = app.textFields["Minutes for this visit"]
@@ -7089,7 +7089,7 @@ final class JournalNavigationTests: XCTestCase {
         goBack(in: app)
         openJournalRow("Explore a sample planet", in: app)
         guard app.navigationBars["Sample planet"].waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-        openJournalRow("Try a 15-minute visit", in: app)
+        openJournalRow("What fits into 15 minutes?", in: app)
         XCTAssertTrue(practice.waitForExistence(timeout: 10))
         XCTAssertFalse(finish.exists)
 
@@ -8679,7 +8679,7 @@ final class JournalNavigationTests: XCTestCase {
         goBack(in: app)
         goBack(in: app)
         XCTAssertTrue(app.navigationBars["Sample planet"].waitForExistence(timeout: 8))
-        openJournalRow("Try a 15-minute visit", in: app)
+        openJournalRow("What fits into 15 minutes?", in: app)
         let resume = app.buttons["resume-bookmark"]
         XCTAssertTrue(resume.waitForExistence(timeout: 10), app.debugDescription)
         let check = app.buttons["Check saved clues"]
@@ -9427,7 +9427,7 @@ final class JournalNavigationTests: XCTestCase {
         try startLargeTextAudit(app)
         var found = try openLargeTextSamplePlanet(in: app)
         found += try auditFindings("Sample planet", in: app)
-        let visit = app.buttons["Try a 15-minute visit"]
+        let visit = app.buttons["What fits into 15 minutes?"]
         revealAuditControl(visit, in: app.collectionViews.firstMatch)
         visit.tap()
         XCTAssertTrue(app.navigationBars["Sample visit"].waitForExistence(timeout: 10), app.debugDescription)
