@@ -412,6 +412,14 @@ struct JournalMessage: Identifiable {
     }
 }
 
+extension ScrollViewProxy {
+    /// People read an answer from its first line, so a long one opens there and not at its end.
+    func show(_ message: JournalMessage?) {
+        guard let message else { return }
+        scrollTo(message.id, anchor: message.speaker == "You" ? .bottom : .top)
+    }
+}
+
 struct JournalMessageRow: View {
     let message: JournalMessage
     @State private var writingPage = false
@@ -1296,9 +1304,7 @@ private struct ApplePlanetChat: View {
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading).padding()
                 }
-                .onChange(of: messages.last?.id) { latest in
-                    if let latest { scroll.scrollTo(latest, anchor: .bottom) }
-                }
+                .onChange(of: messages.last?.id) { _ in scroll.show(messages.last) }
             }
             if !textSize.isAccessibilitySize && (catalogue != nil || !provider.isCloud) {
                 Divider()
