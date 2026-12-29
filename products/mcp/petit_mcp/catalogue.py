@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from . import shared_files
 from .account import now
 
 BASE = "https://api.miracleparade.com/v1"
@@ -226,6 +227,36 @@ async def how_to_chapters(query: str, limit: int) -> list[dict]:
             and names_the_same(asked, row["title"] if row["url"] == LIFE_GUIDE else row["title"].partition(":")[0])][:limit]
 
 
+def guide_topic(question: str, language: str) -> dict | None:
+    """Pick the listed topic a question names, in the player's language or in English. The phone uses the same list."""
+    vocabulary = shared_files.read("game-guide-topics.json").get(language)
+    if vocabulary is None:
+        return None
+
+    gap = "" if vocabulary.get("unsegmented") else " "
+
+    def key(text: str) -> str:
+        plain = "".join(letter for letter in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(letter))
+        return gap + gap.join(re.findall(r"[^\W\d_]+", plain)) + gap
+
+    topics, asked, english = vocabulary["topics"], key(question), guide_words(question)
+    return next((topic for topic in topics if any(key(alias) in asked for alias in topic["aliases"])), None) \
+        or next((topic for topic in topics if topic.get("chapter") and names_the_same(english, topic["english"])), None)
+
+
+async def chapters_in(language: str, question: str, limit: int) -> list[dict]:
+    """Find the guide chapter on a listed topic in the player's language, or the English one marked as such."""
+    topic = guide_topic(question, language)
+    for title, spoken in ((topic.get("query"), language), (topic["english"], "eng")) if topic else ():
+        result = await fetch("/retrieve", q=title, limit=8, lang=spoken) if title else {"status": "empty"}
+        found = guide_passages(result.get("data")) if result["status"] == "ok" else None
+        rows = [row for row in found or () if (row["title"] == title if topic.get("chapter")
+                                               else row["url"].startswith((GUIDE_PAGES, SOURCE + "/tools/")))]
+        if rows:
+            return [row if spoken == language else {**row, "language": spoken} for row in rows[:limit]]
+    return []
+
+
 async def search_guides(query: str, limit: int, language: str) -> dict:
     """Retrieve public guide passages with their original page references."""
     result = await fetch("/retrieve", q=query, limit=limit, lang=language)
@@ -234,8 +265,9 @@ async def search_guides(query: str, limit: int, language: str) -> dict:
     passages = guide_passages(result.pop("data"))
     if passages is None:
         return {"status": "source_schema_changed", "source": SOURCE}
-    if language == "eng" and not any(row["url"].startswith(GUIDE_PAGES) for row in passages):
-        passages = await how_to_chapters(query, limit) + passages
+    if not any(row["url"].startswith(GUIDE_PAGES) for row in passages):
+        chapters = await (how_to_chapters(query, limit) if language == "eng" else chapters_in(language, query, limit))
+        passages = chapters + [row for row in passages if row not in chapters]
     passages = passages[:limit]
     # These guides are the same for everyone, while a saved bag may already hold the Dough the player is after.
     own = {"for_this_player": "With a saved planet, answer from their bag before these tips: "

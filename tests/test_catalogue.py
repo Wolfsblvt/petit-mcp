@@ -376,6 +376,27 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
                 found = await catalogue.search_guides(question, 4, "eng")
                 self.assertEqual([passage["title"] for passage in found["passages"]], titles)
 
+    async def test_a_german_question_finds_the_german_chapter_or_an_english_one_marked_as_such(self):
+        def row(title, path="/guides/life-guide"):
+            return {"title": title, "path": path, "text": "A sample passage."}
+        fishing, english = "Lebensguide: Wie man angelt", "Life Guide: How do I fish?"
+        fish, other = row("Probefisch", "/gallery/sample-fish"), row("Lebensguide: Wie man Insekten fängt")
+        published = {("deu", fishing): [other, row(fishing)], ("eng", english): [row(english)]}
+
+        async def ask(question, chapters):
+            async def fetch(path, **params):
+                return {"status": "ok", "data": {"chunks": chapters.get((params["lang"], params["q"]), [fish])}}
+            with patch.object(catalogue, "fetch", side_effect=fetch):
+                return (await catalogue.search_guides(question, 4, "deu"))["passages"]
+
+        for question in ("Wie angle ich?", "ANGELN!", "fishing"):
+            with self.subTest(question):
+                self.assertEqual([passage["title"] for passage in await ask(question, published)], [fishing, "Probefisch"])
+        only_english = await ask("Wie angle ich?", {key: rows for key, rows in published.items() if key[0] == "eng"})
+        self.assertEqual([(passage["title"], passage.get("language")) for passage in only_english],
+                         [(english, "eng"), ("Probefisch", None)])
+        self.assertEqual([passage["title"] for passage in await ask("Regenbogenbrücke", published)], ["Probefisch"])
+
     async def test_a_search_that_already_found_a_guide_or_lost_the_second_one_keeps_its_answer(self):
         guide, fish = ({"title": "Sample", "path": path, "text": "A sample passage."} for path in ("/guides/sample", "/gallery/sample"))
         with patch.object(catalogue, "fetch", return_value={"status": "ok", "data": {"chunks": [guide]}}) as lookup:
