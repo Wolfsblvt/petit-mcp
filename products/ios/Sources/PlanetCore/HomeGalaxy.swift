@@ -17,10 +17,10 @@ public struct HomeGalaxy: Equatable, Sendable {
             return copy.core("Galaxy unknown. Choose Hexia or Taffeh to narrow this to your planet.")
         }
         switch basis {
-        case .requested: return copy.core("%@ · this question", region.title)
-        case .playerReport(let date): return copy.core("%@ · saved from you · %@", region.title, copy.stamp(date))
-        case .reading(let date): return copy.core("%@ · latest reading · %@", region.title, copy.stamp(date))
-        case .unknown: return region.title
+        case .requested: return copy.core("%@ · this question", region.title(copy: copy))
+        case .playerReport(let date): return copy.core("%@ · saved from you · %@", region.title(copy: copy), copy.stamp(date))
+        case .reading(let date): return copy.core("%@ · latest reading · %@", region.title(copy: copy), copy.stamp(date))
+        case .unknown: return region.title(copy: copy)
         }
     }
 

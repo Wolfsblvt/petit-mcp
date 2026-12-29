@@ -29,6 +29,14 @@ private final class SetupCatalogue: URLProtocol, @unchecked Sendable {
 }
 
 final class GameplayParityTests: XCTestCase {
+    func testGalaxiesHaveTheirGameNamesInGerman() throws {
+        let german = try XCTUnwrap(PlayerPassage.render(identifier: "de", locale: Locale(identifier: "de_DE")) { passage in
+            CatchGuide.Region.allCases.map { $0.title(copy: .passage(passage)) }.joined(separator: " · ")
+        })
+        XCTAssertEqual(german, "Hexia · Taffeh · Sternenmeer")
+        XCTAssertEqual(CatchGuide.Region.starsea.title(copy: .tool), "Starsea")
+    }
+
     func testReferenceTablesReadInThePlayersLanguageWithoutCatalogueIDs() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [SetupCatalogue.self]

@@ -30,6 +30,7 @@ public enum CatchGuide {
 
         /// The galaxy as the game writes it.
         public var title: String { self == .tafa ? "Taffeh" : rawValue.capitalized }
+        public func title(copy: AdviceLanguage) -> String { self == .starsea ? copy.core("Starsea") : title }
     }
     /// Evidence strength of a creature's best listed window, best first.
     public enum Fit: String, Sendable {
@@ -158,7 +159,7 @@ public enum CatchGuide {
 
         func labels(copy: AdviceLanguage) -> [String] {
             guard copy.usesLocalizedProse else { return labels }
-            return [kind?.label(copy: copy), habitat.map(CreatureGuide.habitatTitle), region?.title, season?.cardLabel,
+            return [kind?.label(copy: copy), habitat.map { CreatureGuide.habitatTitle($0, copy: copy) }, region?.title(copy: copy), season?.cardLabel,
                     onlyLeaving ? copy.core("Gone after this season") : nil,
                     hour.map { copy.core("%@:00 in game", $0) }, weather?.cardLabel].compactMap { $0 }
         }
@@ -801,7 +802,7 @@ public enum CatchGuide {
             let others = at(skies, [nil, stop.weather], only: Set(names.keys).subtracting(needed))
             var unmarked = others[stop.start] ?? []
             for hour in stop.hours { unmarked.formIntersection(others[hour] ?? []) }
-            let place = [waters[stop.habitat] ?? CreatureGuide.habitatTitle(stop.habitat), regions.map(\.title).joined(separator: copy.core(" or ")),
+            let place = [waters[stop.habitat] ?? CreatureGuide.habitatTitle(stop.habitat, copy: copy), regions.map { $0.title(copy: copy) }.joined(separator: copy.core(" or ")),
                          copy.usesLocalizedProse ? stop.season.cardLabel : stop.season.rawValue.capitalized,
                          stop.weather.map { copy.usesLocalizedProse ? $0.cardLabel : $0.rawValue.capitalized } ?? copy.core("Any weather")]
             let time = stop.length == 24 ? copy.core("all day") : "\(stop.start):00–\((stop.start + stop.length - 1) % 24):00"

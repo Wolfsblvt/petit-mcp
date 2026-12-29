@@ -60,7 +60,7 @@ extension CatchGuide.Answer {
             }
             return String(localized: "\(clock) in game", bundle: .module)
         }
-        return [kind, question.habitat.map(CreatureGuide.habitatTitle), question.region?.title,
+        return [kind, question.habitat.map { CreatureGuide.habitatTitle($0, copy: .player) }, question.region?.title(copy: .player),
                 season, time, question.weather?.cardLabel].compactMap { $0 }
     }
 

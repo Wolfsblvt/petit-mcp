@@ -97,7 +97,7 @@ struct CatchGuideView: View {
                     GuideCondition("Place", selection: $question.habitat, unset: "Anywhere",
                                    choices: CreatureGuide.knownHabitats) { Text(CreatureGuide.habitatTitle($0, copy: .player)) }
                     GuideCondition("Region", selection: $question.region, unset: "Any",
-                                   choices: CatchGuide.Region.allCases) { Text($0.title) }
+                                   choices: CatchGuide.Region.allCases) { Text($0.title(copy: .player)) }
                     GuideCondition("Season", selection: $question.season, unset: "Any",
                                    choices: CreatureGuide.Season.allCases) { Text($0.displayTitle) }
                         .accessibilityIdentifier("catch-season")
