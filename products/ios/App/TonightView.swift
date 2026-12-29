@@ -171,7 +171,7 @@ struct TonightView: View {
         case .dough:
             Picker("Region", selection: $draft.conditions.region) {
                 Text("Any").tag(CatchGuide.Region?.none)
-                ForEach(CatchGuide.Region.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
+                ForEach(CatchGuide.Region.allCases, id: \.self) { Text($0.title(copy: .player)).tag(Optional($0)) }
             }
             Picker("Season", selection: $draft.conditions.season) {
                 Text("Unsure").tag(CreatureGuide.Season?.none)
