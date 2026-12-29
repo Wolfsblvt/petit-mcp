@@ -1,0 +1,170 @@
+{
+  "languages": {
+    "eng": {
+      "people": {
+        "learn": "You are Marta, 41, a dental assistant. You type quickly and don't bother with punctuation.",
+        "check": "You are Alan, 63, a retired plumber. You write whole sentences."
+      },
+      "scene": "You play Petit Planet, a cozy game with animal neighbors on a little planet. {situation} A companion app for the game is open. It shows an empty field that says “Ask about this planet”.\n\nType what you'd type."
+    },
+    "deu": {
+      "people": {
+        "learn": "Du bist Sven, 38, Lagerist. Du tippst schnell und achtest nicht auf Satzzeichen.",
+        "check": "Du bist Ilse, 66, Rentnerin. Du schreibst ganze Sätze."
+      },
+      "scene": "Du spielst Petit Planet, ein gemütliches Spiel mit Tiernachbarn auf einem kleinen Planeten. {situation} Eine Begleit-App zum Spiel ist offen. Darin ist ein leeres Feld, auf dem „Frag etwas zu diesem Planeten“ steht.\n\nTipp ein, was du eintippen würdest."
+    }
+  },
+  "situations": [
+    {
+      "id": "fish",
+      "eng": "You have a rod and don't know what to do with it at the water.",
+      "deu": "Du hast eine Angel und weißt nicht, was du damit am Wasser machen sollst."
+    },
+    {
+      "id": "wood",
+      "eng": "Somebody in the game wants wood from you and you have no idea how to get it.",
+      "deu": "Jemand im Spiel will Holz von dir, und du hast keine Ahnung, wie du drankommst."
+    },
+    {
+      "id": "strength",
+      "eng": "Your character suddenly crawls along and refuses to go faster.",
+      "deu": "Deine Figur schleicht plötzlich nur noch und will nicht schneller."
+    },
+    {
+      "id": "bugs",
+      "eng": "You keep scaring off the butterflies and never get one.",
+      "deu": "Du verscheuchst ständig die Schmetterlinge und kriegst keinen."
+    },
+    {
+      "id": "now",
+      "eng": "You're off to the water and wonder which fish are about at this hour.",
+      "deu": "Du gehst ans Wasser und fragst dich, welche Fische um diese Uhrzeit da sind."
+    },
+    {
+      "id": "leaving",
+      "eng": "It's nearly spring and you don't want to miss animals that go away with winter.",
+      "deu": "Bald ist Frühling, und du willst keine Tiere verpassen, die mit dem Winter verschwinden."
+    },
+    {
+      "id": "dish",
+      "eng": "You'd like to make mushroom soup and don't know what goes into it.",
+      "deu": "Du möchtest eine Pilzsuppe machen und weißt nicht, was hineinkommt."
+    },
+    {
+      "id": "price",
+      "eng": "Your bag is full of strawberries and you wonder what one brings.",
+      "deu": "Dein Rucksack ist voller Erdbeeren, und du fragst dich, was eine einbringt."
+    },
+    {
+      "id": "gift",
+      "eng": "You want to make your neighbor Mors happy with a present.",
+      "deu": "Du willst deiner Nachbarin Mors mit einem Geschenk eine Freude machen."
+    },
+    {
+      "id": "first",
+      "eng": "You have a quarter of an hour and no plan.",
+      "deu": "Du hast eine Viertelstunde und keinen Plan."
+    },
+    {
+      "id": "sell",
+      "eng": "You have a big harvest and want the most money for it today.",
+      "deu": "Du hast eine große Ernte und willst heute möglichst viel Geld dafür."
+    },
+    {
+      "id": "house",
+      "eng": "Your house feels tiny and you're saving for a bigger one.",
+      "deu": "Dein Haus ist dir zu klein, und du sparst auf ein größeres."
+    },
+    {
+      "id": "visit",
+      "eng": "Your sister plays too and you'd like to see her place in the game.",
+      "deu": "Deine Schwester spielt auch, und du würdest gern mal zu ihr rüber."
+    },
+    {
+      "id": "private",
+      "eng": "You wrote something personal in the app and worry about strangers.",
+      "deu": "Du hast etwas Persönliches in die App geschrieben und machst dir Sorgen wegen Fremder."
+    },
+    {
+      "id": "water",
+      "eng": "You're going away and want the app to look after your crops.",
+      "deu": "Du fährst weg und willst, dass die App sich um deine Beete kümmert."
+    },
+    {
+      "id": "codes",
+      "eng": "A friend said there are free goodies if you enter something.",
+      "deu": "Ein Freund meinte, es gibt was umsonst, wenn man etwas eingibt."
+    },
+    {
+      "id": "furniture",
+      "eng": "You want to build a chair yourself.",
+      "deu": "Du willst dir selbst einen Stuhl bauen."
+    },
+    {
+      "id": "reset",
+      "eng": "You want to know when the new day starts in the game.",
+      "deu": "Du willst wissen, wann im Spiel der neue Tag anfängt."
+    },
+    {
+      "id": "birthday",
+      "eng": "You don't want to forget the next birthday on your planet.",
+      "deu": "Du willst den nächsten Geburtstag auf deinem Planeten nicht vergessen."
+    },
+    {
+      "id": "movein",
+      "eng": "You'd like more animals to live on your planet.",
+      "deu": "Du hättest gern mehr Bewohner auf deinem Planeten."
+    },
+    {
+      "id": "clothes",
+      "eng": "You're bored of what your character wears.",
+      "deu": "Du findest die Sachen deiner Figur langweilig."
+    },
+    {
+      "id": "cook",
+      "eng": "You're standing in the kitchen for the first time.",
+      "deu": "Du stehst zum ersten Mal in der Küche."
+    },
+    {
+      "id": "big",
+      "eng": "You saw someone with giant vegetables and want that too.",
+      "deu": "Du hast bei jemandem riesiges Gemüse gesehen und willst das auch."
+    },
+    {
+      "id": "event",
+      "eng": "You heard something special is on this week.",
+      "deu": "Du hast gehört, dass diese Woche etwas Besonderes los ist."
+    },
+    {
+      "id": "river",
+      "eng": "You can't get to the other side of the river.",
+      "deu": "Du kommst nicht auf die andere Seite des Flusses."
+    },
+    {
+      "id": "friendship",
+      "eng": "You want Mors to become a close friend.",
+      "deu": "Du willst, dass Mors eine enge Freundin wird."
+    },
+    {
+      "id": "daily",
+      "eng": "You want to know what's worth doing every day.",
+      "deu": "Du willst wissen, was sich jeden Tag lohnt."
+    },
+    {
+      "id": "stone",
+      "eng": "You need stone for something and can't find any.",
+      "deu": "Du brauchst Stein für etwas und findest keinen."
+    },
+    {
+      "id": "photo",
+      "eng": "Your planet looks lovely and you want a picture of it.",
+      "deu": "Dein Planet sieht schön aus, und du willst ein Bild davon."
+    },
+    {
+      "id": "plant",
+      "eng": "You have free beds and wonder what to put in.",
+      "deu": "Du hast freie Beete und überlegst, was du reinsetzen sollst."
+    }
+  ]
+}
