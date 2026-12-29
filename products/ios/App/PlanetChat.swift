@@ -1436,7 +1436,7 @@ private struct ApplePlanetChat: View {
                 try Task.checkCancellation()
                 messages = [Message(speaker: "Sprout", text: String(localized: "Lantern walk"), readings: [saved, book])]
             } catch {
-                if !Task.isCancelled { notice = String(localized: "Couldn’t open the sample chat.") }
+                if !Task.isCancelled { notice = "Sample chat: \(error)" }
             }
             return
         }
