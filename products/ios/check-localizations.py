@@ -690,11 +690,15 @@ def language_file(language: str) -> Path:
     return package_table('PlanetCore', language).with_name('Language.json')
 
 
-def language_rules(path: Path) -> tuple[str, ...]:
-    data = read_json(path)
-    categories = data['pluralCategories']
+def plural_categories(path: Path) -> tuple[str, ...]:
+    categories = read_json(path)['pluralCategories']
     if not isinstance(categories, list) or not valid_plurals(categories):
         raise ValueError('pluralCategories must list the locale’s cardinal categories, including other.')
+    return tuple(categories)
+
+
+def check_language_rules(path: Path) -> None:
+    data = read_json(path)
     address = data.get('addressInstruction')
     if address is not None and not isinstance(address, str):
         raise ValueError('addressInstruction must be a sentence or null.')
@@ -729,7 +733,95 @@ def language_rules(path: Path) -> tuple[str, ...]:
         raise ValueError(f'sampleNames needs a name for {", ".join(missing)}.')
     if unknown := sorted(set(names) - set(SAMPLE_NAMES)):
         raise ValueError(f'sampleNames has no such name on the sample planet: {", ".join(unknown)}.')
-    return tuple(categories)
+
+
+# The words Ask and the Game guides search recognize, by the game's own language codes.
+QUESTION_WORDS = Path('Sources/PlanetCore/game-guide-topics.json')
+
+
+def game_language(language: str) -> str | None:
+    """The game's code for an app language, as GameLanguage.swift maps it. The game does not speak every language."""
+    if language.startswith('zh'):
+        return 'cht' if re.search('Hant|TW|HK|MO', language) else 'chs'
+    source = (IOS / 'Sources/PlanetCore/GameLanguage.swift').read_text(encoding='utf-8')
+    code = re.search(rf'"{re.escape(language.split("-")[0])}": \.(\w+)', source)
+    return code[1] if code else None
+
+
+def compact_json(value, indent: int = 0) -> str:
+    """Keep each list of words on one line."""
+    here, inside = '  ' * indent, '  ' * (indent + 1)
+    if isinstance(value, dict) and value:
+        rows = [f'{json.dumps(key, ensure_ascii=False)}: {compact_json(item, indent + 1)}' for key, item in value.items()]
+    elif isinstance(value, list) and any(not isinstance(item, str) for item in value):
+        rows = [compact_json(item, indent + 1) for item in value]
+    else:
+        return json.dumps(value, ensure_ascii=False)
+    start, end = '{}' if isinstance(value, dict) else '[]'
+    return f'{start}\n{inside}' + f',\n{inside}'.join(rows) + f'\n{here}{end}'
+
+
+def open_question_words(english: dict) -> dict:
+    """The English topics and questions with every word still to write."""
+    topics = [{'aliases': [], 'title': '', 'rules': [], 'query': '', 'english': topic['english'],
+               **({'chapter': True} if topic.get('chapter') else {}),
+               **({'then': {'query': '', 'english': topic['then']['english']}} if topic.get('then') else {}),
+               **({'action': topic['action']} if topic.get('action') else {})}
+              for topic in english['topics']]
+    ask = {field: {} if isinstance(value, dict) else [] for field, value in english['ask'].items()}
+    ask['rules'] = [{'intent': intent, 'all': []} for intent in dict.fromkeys(rule['intent'] for rule in english['ask']['rules'])]
+    return {'examples': [], 'topics': topics, 'ask': ask}
+
+
+def check_question_words(path: Path, language: str) -> tuple[int, list[str]]:
+    """Every topic and question the English lists recognize needs words in this language too."""
+    code = game_language(language)
+    english, words = read_json(IOS / QUESTION_WORDS)['eng'], read_json(path).get(code)
+    if not words:
+        return 0, [f'{code}: Ask and the Game guides search have no words in this language.']
+    errors = []
+
+    def is_words(value) -> bool:
+        return isinstance(value, list) and bool(value) and all(isinstance(word, str) and word.strip() for word in value)
+
+    def check_groups(groups, label: str) -> None:
+        if not isinstance(groups, list) or not groups or not all(map(is_words, groups)):
+            errors.append(f'{code}: {label}: each part of a rule needs at least one word.')
+
+    if not is_words(words.get('examples')):
+        errors.append(f'{code}: examples need the searches Game guides suggests.')
+    topics = {}
+    for topic in words.get('topics', []):
+        topics.setdefault(topic['english'], topic)
+        if not str(topic.get('title', '')).strip():
+            errors.append(f'{code}: {topic["english"]}: title is empty.')
+        if not is_words(topic.get('aliases')):
+            errors.append(f'{code}: {topic["english"]}: aliases need the words people search for.')
+        if any(part.get('query') == '' for part in (topic, topic.get('then') or {})):
+            errors.append(f'{code}: {topic["english"]}: write the guide’s title in query, or remove the field if there is none.')
+        for rule in topic.get('rules') or []:
+            check_groups(rule, topic['english'])
+        if topic.get('rules') == []:
+            errors.append(f'{code}: {topic["english"]}: write a rule, or remove the field if the aliases are enough.')
+    # Topics without rules only serve the assistant's English search.
+    errors += [f'{code}: no topic for {topic["english"]}.' for topic in english['topics']
+               if topic.get('rules') and topic['english'] not in topics]
+    ask = words.get('ask', {})
+    for field, value in english['ask'].items():
+        if field != 'rules' and not ask.get(field):
+            # A language without spaces or endings may honestly leave these empty.
+            if field not in ('plurals', 'fillers') or field not in ask:
+                errors.append(f'{code}: Ask needs {field}.')
+        elif field in ('habitats', 'seasons') and (missing := set(value.values()) ^ set(ask[field].values())):
+            errors.append(f'{code}: {field} must name the same places or seasons as English: {", ".join(sorted(missing))}.')
+    if any('{season}' not in phrase for phrase in ask.get('seasonReferences', [])):
+        errors.append(f'{code}: seasonReferences must contain {{season}}.')
+    for rule in ask.get('rules', []):
+        check_groups(rule['all'], f'question “{rule["intent"]}”')
+    asked, known = ({rule['intent'] for rule in block.get('rules', [])} for block in (ask, english['ask']))
+    errors += [f'{code}: no words for the question “{intent}”.' for intent in sorted(known - asked)]
+    errors += [f'{code}: the app has no question “{intent}”.' for intent in sorted(asked - known)]
+    return len(topics) + len(asked), errors
 
 
 def valid_plurals(categories: list[str]) -> bool:
@@ -798,6 +890,8 @@ def prepare_language(language: str, categories: list[str], project: str, draft: 
         'reminders': None,
         'sampleNames': dict.fromkeys(SAMPLE_NAMES, ''),
     })}
+    if code := game_language(language):
+        files[QUESTION_WORDS] = compact_json({code: open_question_words(read_json(IOS / QUESTION_WORDS)['eng'])}) + '\n'
     for name in CATALOGUES:
         data = read_json(IOS / name)
         for entry in data['strings'].values():
@@ -846,6 +940,8 @@ def enable_language(language: str, project: str, draft: Path) -> None:
     package_files = [table(name, language) for name in PACKAGES for table in (package_table, package_plurals)]
     for path in [language_file(language), shortcut_table(language), *package_files]:
         files[path] = (draft / path).read_text(encoding='utf-8')
+    if game_language(language):
+        files[QUESTION_WORDS] = compact_json(read_json(IOS / QUESTION_WORDS) | read_json(draft / QUESTION_WORDS)) + '\n'
     files[PROJECT] = changed_project
     # Every changed file is tracked or new, so Git undoes an interrupted write.
     for path, value in files.items():
@@ -863,11 +959,13 @@ def check_language(language: str, draft: Path | None) -> bool:
         print(f'game-terms.json: {error}')
         return False
     passed = True
+    categories = ('other',)
     try:
-        categories = language_rules(profile)
+        # The plurals count even while the rest of the file is still open.
+        categories = plural_categories(profile)
+        check_language_rules(profile)
     except (OSError, ValueError, KeyError, TypeError, re.error) as error:
         print(f'{profile.relative_to(root)}: {error}')
-        categories = ('other',)
         passed = False
     checks = [
         (Path(name), check_catalogue, (IOS / name, language, terms, categories, draft / name if draft else None))
@@ -880,6 +978,8 @@ def check_language(language: str, draft: Path | None) -> bool:
         checks.append((plurals, check_package_plurals, (IOS / plurals, language, terms, categories, root / plurals)))
     table = shortcut_table(language)
     checks.append((table, check_shortcut_phrases, (IOS / 'App', language, terms, root / table)))
+    if game_language(language):
+        checks.append((QUESTION_WORDS, check_question_words, (root / QUESTION_WORDS, language)))
     for label, check, arguments in checks:
         try:
             count, errors = check(*arguments)
