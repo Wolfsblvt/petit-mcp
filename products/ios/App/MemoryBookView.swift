@@ -2599,6 +2599,7 @@ struct ReviewMemoryPage: View {
     @State private var observationTask: Task<Void, Never>?
     @State private var observationProblem: String?
     @State private var recordingOutcome = false
+    @State private var sendingPostcard = false
     @State private var goalMoment: GoalMoment?
     @State private var linkedGoals: [SavedGoalMatch] = []
     @AppStorage("companion-mcp-address") private var companionAddress = ""
@@ -2609,6 +2610,9 @@ struct ReviewMemoryPage: View {
         let page = currentPage
         GuideRoom(readingColumn: true) {
             PageContent(scope: scope, page: page, voice: .all, removals: $removals)
+            if !page.pictures.isEmpty {
+                Button("Send as a postcard") { sendingPostcard = true }.disabled(hasChanges)
+            }
             if !page.isIdea {
                 DailyTaskReviewButton(scope: scope, page: page).disabled(hasChanges)
                 RecipeBookReviewButton(scope: scope, page: page).disabled(hasChanges)
@@ -2765,6 +2769,11 @@ struct ReviewMemoryPage: View {
         }
         .disabled(busy)
         .interactiveDismissDisabled(busy)
+        .sheet(isPresented: $sendingPostcard) {
+            // The title is a first caption to change or clear. The words of the page stay in the journal.
+            JournalPostcard(scope: scope, pictures: [(page, page.referencePictureIndex ?? 0)],
+                            startingCaption: page.allowsRecall ? page.title : "")
+        }
         .sheet(isPresented: $recordingOutcome) {
             WriteMemoryPage(scope: scope, name: page.place ?? String(localized: "Journal"), startingPlace: page.place,
                             recordingOutcome: true, startingPrivate: !page.allowsRecall) { _ in
@@ -3739,11 +3748,17 @@ private struct JournalPostcard: View {
     let scope: PlayGoalScope
     let pictures: [(page: MemoryPage, index: Int)]
     @Environment(\.dismiss) private var dismiss
-    @State private var caption = ""
+    @State private var caption: String
     @State private var views: [CGImage] = []
     @State private var preview: JournalShareImage?
     @State private var renderedCaption = ""
     @State private var failed = false
+
+    init(scope: PlayGoalScope, pictures: [(page: MemoryPage, index: Int)], startingCaption: String = "") {
+        self.scope = scope
+        self.pictures = pictures
+        _caption = State(initialValue: startingCaption)
+    }
 
     var body: some View {
         NavigationStack {
