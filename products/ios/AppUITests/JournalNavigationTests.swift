@@ -4831,16 +4831,16 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(picker.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(wheat.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertFalse(wheat.isEnabled)
-        app.buttons["review-grade-sample-turnip"].tap()
+        app.buttons["review-grade-sample-potato"].tap()
         // The practice image shows only Wheat. Leave the second grade blank.
         XCTAssertTrue(picker.waitForNonExistence(timeout: 10), app.debugDescription)
         let save = app.buttons["Save counts (1)"]
         for _ in 0..<3 where !save.isHittable { app.swipeUp() }
-        XCTAssertTrue(app.textFields["Units of Turnip"].exists, app.debugDescription)
+        XCTAssertTrue(app.textFields["Units of Potato"].exists, app.debugDescription)
         XCTAssertTrue(save.isHittable, app.debugDescription)
         save.tap()
         assertSampleWheatCount(in: app)
-        XCTAssertFalse(app.buttons["bag-crop-sample-turnip"].exists)
+        XCTAssertFalse(app.buttons["bag-crop-sample-potato"].exists)
     }
 
     func testConfirmScreenshotCountForChosenGrade() {
@@ -4936,9 +4936,9 @@ final class JournalNavigationTests: XCTestCase {
         wheat.tap()
         wheat.typeText("2")
         app.buttons["Done"].tap()
-        let turnip = app.textFields["Units of Turnip"]
-        turnip.tap()
-        turnip.typeText("8")
+        let potato = app.textFields["Units of Potato"]
+        potato.tap()
+        potato.typeText("8")
         app.buttons["Done"].tap()
         if UIDevice.current.userInterfaceIdiom == .phone {
             XCTAssertTrue(estimate.waitForExistence(timeout: 5), app.debugDescription)
@@ -4959,15 +4959,15 @@ final class JournalNavigationTests: XCTestCase {
             add(screenshot)
         }
         if UIDevice.current.userInterfaceIdiom == .pad {
-            for (crop, amount) in [("Wheat", "34 Dough"), ("Turnip", "96 Dough")] {
+            for (crop, amount) in [("Wheat", "34 Dough"), ("Potato", "96 Dough")] {
                 let row = app.descendants(matching: .any).matching(NSPredicate(
                     format: "label CONTAINS %@ AND (label CONTAINS %@ OR value CONTAINS %@)", crop, amount, amount)).firstMatch
                 XCTAssertTrue(row.exists)
             }
-            XCTAssertTrue(wheat.isHittable && turnip.isHittable)
-            XCTAssertLessThan(turnip.frame.maxX, result.frame.minX)
+            XCTAssertTrue(wheat.isHittable && potato.isHittable)
+            XCTAssertLessThan(potato.frame.maxX, result.frame.minX)
             XCTAssertEqual(wheat.value as? String, "2")
-            XCTAssertEqual(turnip.value as? String, "8")
+            XCTAssertEqual(potato.value as? String, "8")
             let screenshot = XCTAttachment(screenshot: app.screenshot())
             screenshot.name = "Sample harvest on iPad"
             screenshot.lifetime = .keepAlways
@@ -4994,7 +4994,7 @@ final class JournalNavigationTests: XCTestCase {
             let proceeds = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Home proceeds · 34 Dough")).firstMatch
             XCTAssertTrue(proceeds.waitForExistence(timeout: 5), app.debugDescription)
             stay.tap()
-            XCTAssertEqual(turnip.value as? String, "8")
+            XCTAssertEqual(potato.value as? String, "8")
         }
         copy.tap()
         XCTAssertTrue(app.buttons["Star Code copied"].waitForExistence(timeout: 5))
@@ -5002,7 +5002,7 @@ final class JournalNavigationTests: XCTestCase {
         for _ in 0..<3 where !chat.isHittable { app.swipeUp() }
         chat.tap()
         XCTAssertTrue(app.navigationBars["Ask Sprout"].waitForExistence(timeout: 5))
-        let stacks = "2 × sample-wheat, 8 × sample-turnip"
+        let stacks = "2 × sample-wheat, 8 × sample-potato"
         let draft = app.descendants(matching: .any).matching(NSPredicate(
             format: "label CONTAINS %@ OR value CONTAINS %@", stacks, stacks
         )).firstMatch
@@ -5670,7 +5670,7 @@ final class JournalNavigationTests: XCTestCase {
         func checkListings() {
             for (code, item, price) in [("Sample Garden", "sample-wheat", 21),
                                         ("Sample Brook", "sample-wheat", 18),
-                                        ("Sample Hill", "sample-turnip", 12)] {
+                                        ("Sample Hill", "sample-potato", 12)] {
                 let listing = app.descendants(matching: .any).matching(NSPredicate(
                     format: "label CONTAINS %@ AND label CONTAINS %@ AND label CONTAINS %@",
                     code, item, "\(price) Dough per unit")).firstMatch
@@ -6207,11 +6207,11 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(value.waitForExistence(timeout: 5), app.debugDescription)
         let visit = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "32 more than home")).firstMatch
         XCTAssertTrue(visit.waitForExistence(timeout: 5), app.debugDescription)
-        let turnips = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+        let potatoes = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
             "Sample Hill", "96 Dough for 8")).firstMatch
         let list = app.collectionViews["home-crop-bids"]
-        for _ in 0..<6 where !turnips.exists { list.swipeUp() }
-        XCTAssertTrue(turnips.exists, app.debugDescription)
+        for _ in 0..<6 where !potatoes.exists { list.swipeUp() }
+        XCTAssertTrue(potatoes.exists, app.debugDescription)
         app.terminate()
         app.launch()
         openJournalRow("Market", in: app)

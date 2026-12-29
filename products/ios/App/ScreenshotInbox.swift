@@ -326,7 +326,7 @@ struct ScreenshotInbox: View {
                         }
                         if arguments.contains("-ImportCountBatch") {
                             Button("Use sample count batch") {
-                                let pictures = ["Wheat x12", "Turnip x8"].compactMap { countFixture($0) }
+                                let pictures = ["Wheat x12", "Potato x8"].compactMap { countFixture($0) }
                                 if pictures.count == 2 { accept(pictures.map(ScreenshotSource.pasted)) }
                             }
                         }
