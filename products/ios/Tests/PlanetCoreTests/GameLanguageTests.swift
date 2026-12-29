@@ -68,6 +68,21 @@ final class GameLanguageTests: XCTestCase {
         return GameNames(language: .deu, rows: zip(rows, english).map { (row: $0.0, english: Optional($0.1)) })
     }
 
+    func testDonationReportFollowsTheGameLanguageAndIsFoundByEitherName() throws {
+        let saved = try JSONDecoder().decode(MuseumDonation.self, from: Data(#"""
+        {"uid":"7","server":"fixture","creature_id":"critter.4","name":"Glowfish","mark":"donated",
+         "source":"player_report","observed_at":"2026-12-20T10:00:00Z"}
+        """#.utf8))
+        let names = try names()
+        XCTAssertEqual(saved.title(names: names), "Glühfisch")
+        for query in ["", " glüh", "Glowfish", "critter.4"] {
+            XCTAssertTrue(saved.matches(query, names: names), query)
+        }
+        XCTAssertFalse(saved.matches("Mondbeere", names: names))
+        // Names that haven't loaded yet must not hide the report.
+        XCTAssertTrue(saved.matches("glow", names: .init()))
+    }
+
     func testApplianceQuestionsInEveryGameLanguage() {
         let questions: [GameLanguage: String] = [
             .eng: "What does the Mixer Memo need?", .deu: "Wo ist der Entsafter?", .fra: "Le Mixeur",

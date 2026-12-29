@@ -32,11 +32,20 @@ public struct MuseumDonation: Codable, Equatable, Identifiable, Sendable {
             !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && instant != nil
     }
 
+    /// The name was saved in the game language of that day. Show today's, and find the entry by either.
+    public func title(names: GameNames) -> String { names.playerName(creatureID, fallback: name) }
+
+    public func matches(_ query: String, names: GameNames) -> Bool {
+        let phrase = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return phrase.isEmpty || creatureID == phrase || names.matches(creatureID, query: phrase)
+            || GameNames.finds(phrase, in: [title(names: names), name])
+    }
+
     public var report: String { report(names: .init()) }
 
     public func report(names: GameNames, copy: AdviceLanguage = .tool) -> String {
         if copy.usesLocalizedProse {
-            let item = names.playerName(creatureID, fallback: name)
+            let item = title(names: names)
             let status = mark == .donated ? copy.core("Donated") : copy.core("Not donated")
             let origin = source == .screenshot ? copy.core("Screenshot") : copy.core("Player report")
             return "\(item) [\(creatureID)] · \(status) · \(origin) · \(instant.map(copy.stamp) ?? observedAt)"

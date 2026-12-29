@@ -27,9 +27,9 @@ struct MuseumGuideView: View {
                     GuideAnswer("\(plan.museumDonations.filter { $0.mark == .donated }.count) marked donated · \(plan.museumDonations.filter { $0.mark == .notDonated }.count) marked not donated") {
                         Text("Other creatures remain unknown. Omnidex discoveries do not confirm donations.").font(.footnote)
                     }
-                    ForEach(plan.museumDonations.filter { query.isEmpty || $0.name.localizedStandardContains(query) }) { entry in
+                    ForEach(plan.museumDonations.filter { $0.matches(query, names: gameNames) }) { entry in
                         VStack(alignment: .leading) {
-                            Text(entry.name).font(.headline)
+                            Text(entry.title(names: gameNames)).font(.headline)
                             Text(entry.mark == .donated ? String(localized: "Donated") : String(localized: "Not donated")).font(.subheadline)
                             Text(entry.source == .screenshot ? String(localized: "Reviewed screenshot") : String(localized: "Player report")).font(.caption)
                             if let date = entry.instant {
