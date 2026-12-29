@@ -332,7 +332,7 @@ Tap **Finish and plan for 10 min** after watering. The planner leaves enough tim
 | Ask a question with or without Apple Intelligence | [Ask the journal](#ask-the-journal) |
 | Change accounts, export a plan or remove saved data | [Manage saved data](saved-data.md#switch-accounts-or-remove-local-data) |
 
-Open **Game guides**, choose a suggested question or submit a public gameplay search. Read the relevant community passages and tap **Read the full guide** to open the original Miracle Parade page. You can do this before connecting a planet. An internet connection is needed to search. Miracle Parade receives only recognized gameplay terms. Your full search stays on your device.
+Open **Game guides**, choose a suggested question or submit a public gameplay search. Read the relevant community passages and tap **Read the full guide** to open the original Miracle Parade page in your game language. You can do this before connecting a planet. An internet connection is needed to search. Miracle Parade receives only recognized gameplay terms. Your full search stays on your device.
 
 In the German app, open **Spiel-Guides** and try “Wie angle ich?” or “Insekten fangen”. The search shows the matching German Lebensguide chapter first when available. It labels passages when the search falls back to English.
 
