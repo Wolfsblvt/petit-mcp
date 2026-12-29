@@ -43,6 +43,8 @@ public enum SproutSignpost: Equatable, Sendable {
         let plurals: [String: [String]]
         let seasonReferences: [String]
         let nextQuestion: [String]
+        /// How a sentence opens that names what the player does not want, such as "No fishing."
+        let refusals: [String]
         /// Words like "actually" that stand between the words of a phrase without changing it.
         let fillers: [String]
 
@@ -88,8 +90,12 @@ public enum SproutSignpost: Equatable, Sendable {
         let whole = QuestionWords(question).without(fillers)
         // People often add why they ask. Their first question says best what they want to know.
         let sentences = QuestionWords.sentences(question, without: fillers)
+        let refusals = languages.flatMap { Self.vocabulary($0.rawValue)?.refusals ?? [] }
+        // What they rule out says least, so it comes last.
+        let statements = sentences.filter { !$0.isQuestion }
         let parts = sentences.count > 1
-            ? (sentences.filter { $0.isQuestion } + sentences.filter { !$0.isQuestion }).map { $0.words } : []
+            ? (sentences.filter { $0.isQuestion } + statements.filter { !$0.words.opens(withAny: refusals) }
+               + statements.filter { $0.words.opens(withAny: refusals) }).map { $0.words } : []
         for allowTypo in [false, true] {
             for part in parts {
                 guard case .answer(let answer) = Self.read(part, of: whole, languages: languages, allowTypo: allowTypo),
@@ -347,6 +353,10 @@ struct QuestionWords {
         return zip([0] + boundaries.map { $0 + 1 }, boundaries + [tokens.count]).map { start, end in
             Self(tokens: Array(tokens[start..<end]))
         }
+    }
+
+    func opens(withAny phrases: [String]) -> Bool {
+        phrases.contains { tokens.starts(with: Self($0).tokens) }
     }
 
     func ranges(of phrase: [String]) -> [Range<Int>] {

@@ -188,7 +188,11 @@ struct SproutFallback {
             return await choices(for: question, language: language, catalogueLanguage: catalogueLanguage)
         case .price(let item):
             guard let item else {
-                return message(String(localized: "I couldn’t check that selling price."), pages: [.price(nil)])
+                // Without the item list nobody can say whether the game has it.
+                let listed = try? await CatalogueReader.shared.normalSellIndex(language: GameLanguage.eng.rawValue)
+                return message(listed == nil ? String(localized: "I couldn’t check that selling price.")
+                    : String(localized: "I couldn’t match your question to one item in the game. Search for its name here. If nothing comes up, the game probably doesn’t have it."),
+                               pages: [.price(nil)])
             }
             return await lookup(signpost, page: .price(item),
                                 missing: String(localized: "I couldn’t check that selling price."))
