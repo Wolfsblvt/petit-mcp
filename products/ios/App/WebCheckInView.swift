@@ -222,7 +222,7 @@ private struct AccountCheckInSheet: View {
                                     try await WebCheckInJournal.device.save(preview, allowed: permission)
                                     saved(preview)
                                     dismiss()
-                                } catch { message = "Couldn’t save. Your reading is still here." }
+                                } catch { message = String(localized: "Couldn’t save. Your reading is still here.") }
                             }
                         }
                         Button("Back to HoYoLAB") { self.preview = nil }
@@ -244,8 +244,8 @@ private struct AccountCheckInSheet: View {
                                     guard let permission else { throw CancellationError() }
                                     preview = try await browser.readCheckIn(allowed: { permission() })
                                 }
-                                catch WebCheckInReading.Failure.signIn { message = "Sign in to HoYoLAB on the card page first." }
-                                catch { message = "Couldn’t read this account. Wait for the card to load or check the official web event." }
+                                catch WebCheckInReading.Failure.signIn { message = String(localized: "Sign in to HoYoLAB on the card page first.") }
+                                catch { message = String(localized: "Couldn’t read this account. Wait for the card to load or check the official web event.") }
                             }
                         }.buttonStyle(.borderedProminent)
                     }.padding(.horizontal)

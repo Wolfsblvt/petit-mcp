@@ -712,7 +712,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 VStack(alignment: .leading, spacing: 6) {
                     if let lead { Text(lead).font(.headline) }
                     ForEach(hits, id: \.0.id) { watch, advice in
-                        Text(gameNames.watch(watch)).font(.headline)
+                        Text(gameNames.playerWatch(watch)).font(.headline)
                         MarketAdviceView(advice: advice)
                     }
                     let travel = hits.contains { $0.1.visitCode != nil }
@@ -834,7 +834,8 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 }
             } label: {
                 HStack {
-                    Text(preferred.map { "First choice · " + playerTitle($0) } ?? "Choose a first goal")
+                    Text(preferred.map { String(localized: "First choice · \(playerTitle($0))") }
+                         ?? String(localized: "Choose a first goal"))
                     Spacer(minLength: 4)
                     Image(systemName: choosingFirst ? "chevron.up" : "chevron.down")
                         .font(.caption.weight(.semibold))

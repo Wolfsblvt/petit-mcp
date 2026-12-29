@@ -65,7 +65,7 @@ struct MemoryBookView: View {
                 Text("Couldn’t open this journal. Choose another or try again.").padding()
                 Button("Try again") { Task { await load() } }
             } else if let scope, loaded == selected {
-                DatedPages(scope: scope, name: selected.map(journalTitle) ?? "Personal journal",
+                DatedPages(scope: scope, name: selected.map(journalTitle) ?? String(localized: "Personal journal"),
                            moveDestinations: moveDestinations, openScreenshotReview: openScreenshotReview,
                            showRoomChrome: showRoomChrome) { selected = $0.id }
                     .id(scope)
@@ -405,7 +405,7 @@ struct DatedPages: View {
                     ForEach(visibleDrafts) { draft in
                         VStack(alignment: .leading, spacing: 6) {
                             Text([draft.title, draft.playerText, draft.agentNote].first { !$0.isEmpty }
-                                 ?? "Untitled page").lineLimit(textSize.isAccessibilitySize ? nil : 2)
+                                 ?? String(localized: "Untitled page")).lineLimit(textSize.isAccessibilitySize ? nil : 2)
                             if draft.isIdea { Text("Idea").font(.footnote) }
                             if let place = draft.place { Text(place).font(.footnote) }
                             Text("\(draft.recordedAt.formatted()) · \(draft.pictures.count) pictures").font(.caption)
@@ -568,9 +568,9 @@ struct DatedPages: View {
                         self.place = name
                         await reload()
                     } catch MemoryBook.Problem.placeNameInUse {
-                        placeNotice = "That name belongs to another place in this journal."
+                        placeNotice = String(localized: "That name belongs to another place in this journal.")
                     } catch {
-                        placeNotice = "Couldn’t rename this place. Reopen the journal and try again."
+                        placeNotice = String(localized: "Couldn’t rename this place. Reopen the journal and try again.")
                     }
                 }
             }
@@ -893,8 +893,8 @@ private struct PictureGallery: View {
             JournalExportPicker(file: file) { result in
                 exportFile = nil
                 switch result {
-                case .saved(let url): message = "Saved " + url.lastPathComponent
-                case .failed: message = "Couldn’t save the file."
+                case .saved(let url): message = String(localized: "Saved \(url.lastPathComponent)")
+                case .failed: message = String(localized: "Couldn’t save the file.")
                 case .cancelled: break
                 }
             }
@@ -914,16 +914,16 @@ private struct PictureGallery: View {
             } catch is CancellationError {
                 // Closing the transfer screen and Stop both cancel this check.
             } catch MemoryBook.ArchiveProblem.wrongBook {
-                message = "Choose the matching planet or personal journal to open this backup."
+                message = String(localized: "Choose the matching planet or personal journal to open this backup.")
             } catch MemoryBook.ArchiveProblem.missingPicture {
-                message = "This backup is missing a picture, so try another copy."
+                message = String(localized: "This backup is missing a picture, so try another copy.")
             } catch MemoryBook.ArchiveProblem.newerVersion {
-                message = "Update Dear Little Planet to open this newer backup."
+                message = String(localized: "Update Dear Little Planet to open this newer backup.")
             } catch MemoryBook.ArchiveProblem.tooLarge {
-                message = "This backup is too large to open. For an older JSON backup, try exporting the book again as a streamed backup."
+                message = String(localized: "This backup is too large to open. For an older JSON backup, try exporting the book again as a streamed backup.")
             } catch {
                 if (error as NSError).code != NSUserCancelledError {
-                    message = "This backup couldn’t be verified, so try another copy."
+                    message = String(localized: "This backup couldn’t be verified, so try another copy.")
                 }
             }
         }
@@ -931,7 +931,7 @@ private struct PictureGallery: View {
 
     private func load() async {
         do { reviewed = try await MemoryBook.device.pages(in: scope) }
-        catch { reviewed = nil; message = "Couldn’t read this book. Close it and try again." }
+        catch { reviewed = nil; message = String(localized: "Couldn’t read this book. Close it and try again.") }
     }
 
     private func export(_ pages: [MemoryPage]) {
@@ -944,7 +944,7 @@ private struct PictureGallery: View {
             } catch is CancellationError {
                 // The staging file is released with the operation.
             } catch {
-                message = "Couldn’t export the reviewed book. Check the current pages and try again."
+                message = String(localized: "Couldn’t export the reviewed book. Check the current pages and try again.")
                 await load()
             }
         }
@@ -955,11 +955,11 @@ private struct PictureGallery: View {
         begin("Restoring pages") { progress in
             do {
                 try await MemoryBook.device.restore(chosen, in: scope, progress: progress)
-                message = "Added \(chosen.additions.count) pages."
+                message = String(localized: "Added \(chosen.additions.count) pages.")
             } catch is CancellationError {
-                message = "Restore stopped. No pages were added."
+                message = String(localized: "Restore stopped. No pages were added.")
             } catch {
-                message = "Couldn’t restore the pages. Review the current book and choose the file again."
+                message = String(localized: "Couldn’t restore the pages. Review the current book and choose the file again.")
             }
             await load()
         }
@@ -991,7 +991,7 @@ private struct IdeaPageLabel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(page.title.isEmpty ? "Untitled idea" : page.title).font(.headline)
+            Text(page.title.isEmpty ? String(localized: "Untitled idea") : page.title).font(.headline)
             if let label = page.ideaLabel { Text(label).font(.subheadline) }
             if let place = page.place { Text(place).font(.footnote) }
             if !page.allowsRecall { Text("Just for you").font(.footnote) }
@@ -1035,7 +1035,7 @@ private struct PageContent: View {
                 Text(page.playerText)
             }
             if voice != .player && !page.agentNote.isEmpty {
-                Text(page.agentName ?? "Agent").font(.caption.bold()).foregroundStyle(.secondary)
+                Text(page.agentName ?? String(localized: "Agent")).font(.caption.bold()).foregroundStyle(.secondary)
                 Text(page.agentNote).font(.journalAgentNote)
             }
             if let correction = page.correction {
@@ -1176,7 +1176,9 @@ private struct JournalPlanetView: View {
                         Button {
                             selected = landmark
                         } label: {
-                            LabeledContent(landmark.name, value: landmark.pages.count == 1 ? "1 page" : "\(landmark.pages.count) pages")
+                            LabeledContent(landmark.name) {
+                                Text("\(landmark.pages.count) pages")
+                            }
                         }
                     }
                     .onMove { from, to in arrange(landmarks, from: from, to: to) }
@@ -1273,7 +1275,7 @@ private struct JournalPlanetView: View {
                         landmarkPin(pin.landmark)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Open " + pin.landmark.name)
+                    .accessibilityLabel("Open \(pin.landmark.name)")
                     .offset(x: pin.x, y: pin.y)
                 }
             }
@@ -1318,7 +1320,7 @@ private struct JournalPlanetView: View {
         do {
             landmarks = try await MemoryBook.device.landmarks(in: scope)
             failure = nil
-        } catch { failure = "Couldn’t open this journal’s places." }
+        } catch { failure = String(localized: "Couldn’t open this journal’s places.") }
     }
 
     private func arrange(_ current: [JournalLandmark], from: IndexSet, to: Int) {
@@ -1333,7 +1335,7 @@ private struct JournalPlanetView: View {
                 failure = nil
             } catch {
                 await load()
-                failure = "Couldn’t save that order. Review the current landmarks and try again."
+                failure = String(localized: "Couldn’t save that order. Review the current landmarks and try again.")
             }
         }
     }
@@ -1391,10 +1393,10 @@ struct JournalKeepsakeView: View {
                         Toggle("Choose dates", isOn: $draft.chooseDates)
                     } else if let request {
                         if let since = request.since {
-                            Text("From " + since.formatted(date: .long, time: .shortened))
+                            Text("From \(since.formatted(Date.FormatStyle(date: .long, time: .shortened).locale(PlayerLanguage.locale)))")
                         }
                         if let before = request.before {
-                            Text("Before " + before.formatted(date: .long, time: .shortened))
+                            Text("Before \(before.formatted(Date.FormatStyle(date: .long, time: .shortened).locale(PlayerLanguage.locale)))")
                         }
                     }
                     if draft.chooseDates {
@@ -1436,7 +1438,7 @@ struct JournalKeepsakeView: View {
                             } label: {
                                 Label(heading(page), systemImage: "plus.circle")
                             }
-                            .accessibilityLabel("Put back " + heading(page))
+                            .accessibilityLabel("Put back \(heading(page))")
                         }
                     }
                 }
@@ -1479,8 +1481,8 @@ struct JournalKeepsakeView: View {
         }
         .sheet(item: $presentation) { item in
             switch item.content {
-            case .preview(let edition):
-                KeepsakeBookPreview(edition: edition)
+            case .preview(let edition, let readingCopy):
+                KeepsakeBookPreview(edition: edition, readingCopy: readingCopy)
             case .share(let edition):
                 NavigationStack {
                     Form {
@@ -1499,8 +1501,8 @@ struct JournalKeepsakeView: View {
                 JournalExportPicker(file: file) { result in
                     presentation = nil
                     switch result {
-                    case .saved(let url): message = "Saved " + url.lastPathComponent
-                    case .failed: message = "Couldn’t save the file. Try another location."
+                    case .saved(let url): message = String(localized: "Saved \(url.lastPathComponent)")
+                    case .failed: message = String(localized: "Couldn’t save the file. Try another location.")
                     case .cancelled: break
                     }
                 }
@@ -1510,14 +1512,14 @@ struct JournalKeepsakeView: View {
 
     private func heading(_ page: MemoryPage) -> String {
         [page.title, page.place ?? "", page.date.formatted(date: .abbreviated, time: .omitted)]
-            .first { !$0.isEmpty } ?? "Journal page"
+            .first { !$0.isEmpty } ?? String(localized: "Journal page")
     }
 
     private func emptySelectionMessage(journalIsEmpty: Bool) -> String {
-        if place != nil { return "No pictures selected for this book. Review which pages are included." }
-        if request != nil { return "No pages selected. Try another voice or ask for a different span." }
-        if journalIsEmpty { return "Add a journal page to start a keepsake." }
-        return "No pages selected. Change the dates, voice or put a page back."
+        if place != nil { return String(localized: "No pictures selected for this book. Review which pages are included.") }
+        if request != nil { return String(localized: "No pages selected. Try another voice or ask for a different span.") }
+        if journalIsEmpty { return String(localized: "Add a journal page to start a keepsake.") }
+        return String(localized: "No pages selected. Change the dates, voice or put a page back.")
     }
 
     private func pageRow(_ page: MemoryPage) -> some View {
@@ -1532,7 +1534,7 @@ struct JournalKeepsakeView: View {
                 Text(page.playerText)
             }
             if draft.voice != .player, !page.agentNote.isEmpty {
-                Text(page.agentName ?? "Assistant’s note").font(.caption)
+                Text(page.agentName ?? String(localized: "Assistant’s note")).font(.caption)
                 Text(page.agentNote)
             }
             if draft.voice != .agent, let correction = page.correction {
@@ -1618,7 +1620,7 @@ struct JournalKeepsakeView: View {
                 draft.reconcile(with: current, includeNew: false)
             }
             reviewed = current
-        } catch { message = "Couldn’t read this journal." }
+        } catch { message = String(localized: "Couldn’t read this journal.") }
     }
 
     private func checkpointDraft() {
@@ -1635,7 +1637,7 @@ struct JournalKeepsakeView: View {
                 }
                 draftIssue = nil
             } catch {
-                draftIssue = "Couldn’t save this draft. If another window edited it, reload the saved copy."
+                draftIssue = String(localized: "Couldn’t save this draft. If another window edited it, reload the saved copy.")
             }
         }
     }
@@ -1647,7 +1649,7 @@ struct JournalKeepsakeView: View {
             do {
                 try await MemoryBook.device.keepKeepsake(nil, replacing: checkpoint, in: scope)
                 await load(reopen: true)
-            } catch { draftIssue = "Couldn’t discard this draft. Reload the saved copy and try again." }
+            } catch { draftIssue = String(localized: "Couldn’t discard this draft. Reload the saved copy and try again.") }
         }
     }
 
@@ -1670,14 +1672,25 @@ struct JournalKeepsakeView: View {
                     order: selection, voice: edits.voice, recallOnly: request != nil)
                 let edition = KeepsakeEdition(title: heading, file: file, scope: scope, reviewed: reviewed,
                                               recallOnly: request != nil)
+                let readingCopy: StagedJournalExport?
+                if action == .preview, PlayerLanguage.locale.language.languageCode?.identifier != "en" {
+                    let preview = try StagedJournalExport(filename: "Dear Little Planet keepsake.html")
+                    try await MemoryBook.device.writeAlbum(to: preview.url, in: scope, name: heading,
+                        matching: reviewed, includePrivate: request == nil && edits.includePrivate, within: range,
+                        order: selection, voice: edits.voice, recallOnly: request != nil,
+                        presentationLocale: PlayerLanguage.locale)
+                    readingCopy = preview
+                } else {
+                    readingCopy = nil
+                }
                 guard try await edition.isCurrent() else { throw MemoryBook.Problem.changed }
                 switch action {
-                case .preview: presentation = KeepsakePresentation(content: .preview(edition))
+                case .preview: presentation = KeepsakePresentation(content: .preview(edition, readingCopy))
                 case .share: presentation = KeepsakePresentation(content: .share(edition))
                 case .save: presentation = KeepsakePresentation(content: .export(file))
                 }
             } catch {
-                message = "Couldn’t prepare the reviewed pages. Check the selection and try again."
+                message = String(localized: "Couldn’t prepare the reviewed pages. Check the selection and try again.")
                 await load()
             }
         }
@@ -1686,7 +1699,7 @@ struct JournalKeepsakeView: View {
 
 private struct KeepsakePresentation: Identifiable {
     enum Content {
-        case preview(KeepsakeEdition)
+        case preview(KeepsakeEdition, StagedJournalExport?)
         case share(KeepsakeEdition)
         case export(StagedJournalExport)
     }
@@ -1773,6 +1786,7 @@ private struct KeepsakeEdition: Identifiable, Transferable {
 
 private struct KeepsakeBookPreview: View {
     let edition: KeepsakeEdition
+    let readingCopy: StagedJournalExport?
     @Environment(\.dismiss) private var dismiss
     @State private var webPage: WKWebView?
     @State private var previewError = false
@@ -1781,7 +1795,7 @@ private struct KeepsakeBookPreview: View {
 
     var body: some View {
         NavigationStack {
-            KeepsakeWebPage(file: edition.file) { page in
+            KeepsakeWebPage(file: readingCopy ?? edition.file) { page in
                 webPage = page
                 previewError = page == nil
             }
@@ -1816,17 +1830,17 @@ private struct KeepsakeBookPreview: View {
         Task { @MainActor in
             do {
                 guard try await edition.isCurrent() else {
-                    notice = "This journal changed. Close the preview and open it again before printing."
+                    notice = String(localized: "This journal changed. Close the preview and open it again before printing.")
                     printing = false
                     return
                 }
             } catch {
-                notice = "Couldn’t check these pages. Reopen the preview to try again."
+                notice = String(localized: "Couldn’t check these pages. Reopen the preview to try again.")
                 printing = false
                 return
             }
             guard webPage.window != nil, UIPrintInteractionController.isPrintingAvailable else {
-                notice = "Printing is unavailable here. You can export the offline album to Files."
+                notice = String(localized: "Printing is unavailable here. You can export the offline album to Files.")
                 printing = false
                 return
             }
@@ -1839,7 +1853,7 @@ private struct KeepsakeBookPreview: View {
             let finished: UIPrintInteractionController.CompletionHandler = { controller, _, error in
                 controller.printFormatter = nil
                 printing = false
-                if error != nil { notice = "Couldn’t print this keepsake. Try again or export it to Files." }
+                if error != nil { notice = String(localized: "Couldn’t print this keepsake. Try again or export it to Files.") }
             }
             let opened: Bool
             if UIDevice.current.userInterfaceIdiom == .pad {
@@ -1851,7 +1865,7 @@ private struct KeepsakeBookPreview: View {
             if !opened {
                 printer.printFormatter = nil
                 printing = false
-                notice = "Couldn’t open the print options. Try again or export the album to Files."
+                notice = String(localized: "Couldn’t open the print options. Try again or export the album to Files.")
             }
         }
     }
@@ -2395,7 +2409,7 @@ private struct AddPagePictures: View {
                 guard ProcessInfo.processInfo.environment["JOURNAL_TEST_CHAT_PAGE"] == page.id.uuidString,
                       let url = Bundle.main.url(forResource: "sample-crop-bag", withExtension: "png") else { return }
                 do { pictures = [try Data(contentsOf: url)] }
-                catch { problem = "Couldn’t open the sample picture." }
+                catch { problem = String(localized: "Couldn’t open the sample picture.") }
             }
             #endif
         }
@@ -2407,16 +2421,16 @@ private struct AddPagePictures: View {
             defer { saving = false }
             do {
                 let updated = try await MemoryBook.device.addPictures(pictures, to: page, in: scope)
-                if updated == page { problem = "These pictures are already on this page." }
+                if updated == page { problem = String(localized: "These pictures are already on this page.") }
                 else { dismiss() }
             } catch MemoryBook.Problem.changed {
-                problem = "This page changed or was removed. Close and reopen it before adding pictures."
+                problem = String(localized: "This page changed or was removed. Close and reopen it before adding pictures.")
             } catch MemoryBook.Problem.pictureLimit {
-                problem = "These pictures exceed the page limit. Remove some and try again."
+                problem = String(localized: "These pictures exceed the page limit. Remove some and try again.")
             } catch MemoryBook.Problem.unreadableImage {
-                problem = "A picture couldn’t be opened. Choose different pictures."
+                problem = String(localized: "A picture couldn’t be opened. Choose different pictures.")
             } catch {
-                problem = "Couldn’t save the pictures. Check available space and try again."
+                problem = String(localized: "Couldn’t save the pictures. Check available space and try again.")
             }
         }
     }
@@ -2870,7 +2884,7 @@ struct ReviewMemoryPage: View {
                 exportDocument = JournalExportDocument(data: data)
                 exporting = true
             } catch {
-                exportMessage = "Couldn’t export this page. Reopen it to check for newer changes."
+                exportMessage = String(localized: "Couldn’t export this page. Reopen it to check for newer changes.")
             }
         }
     }
@@ -2978,9 +2992,9 @@ private struct SendJournalPage: View {
             }
             Section {
                 if let receipt {
-                    Label(receipt.pictureCount == 0 ? "Page saved" : "Page saved with \(receipt.pictureCount) original\(receipt.pictureCount == 1 ? "" : "s")",
+                    Label(receipt.pictureCount == 0 ? "Page saved" : "Page saved with \(receipt.pictureCount) originals",
                           systemImage: "checkmark.circle")
-                    LabeledContent("Saved in", value: authorization?.workspace.workspaceID ?? connection.endpoint.host ?? "Companion")
+                    LabeledContent("Saved in", value: authorization?.workspace.workspaceID ?? connection.endpoint.host ?? String(localized: "Companion"))
                     LabeledContent("Companion page ID") { Text(receipt.entryID.uuidString).textSelection(.enabled) }
                 } else if busy {
                     ProgressView(authorization == nil ? "Checking the companion…" : "Sending this copy…")
@@ -3044,21 +3058,21 @@ private struct SendJournalPage: View {
         do {
             authorization = try await connection.preparePageSend(callback: callback)
         } catch CompanionConnection.Problem.readOnlyWorkspace {
-            problem = "This workspace can read journal pages. Choose a companion with permission to save."
+            problem = String(localized: "This workspace can read journal pages. Choose a companion with permission to save.")
         } catch CompanionConnection.Problem.unidentifiedWorkspace {
-            problem = "The companion couldn’t say which workspace your sign-in opens. Nothing was sent."
+            problem = String(localized: "The companion couldn’t say which workspace your sign-in opens. Nothing was sent.")
         } catch CompanionConnection.Problem.issuerChanged {
-            problem = "The companion’s sign-in provider changed. Reconnect in Settings if you expected the change."
+            problem = String(localized: "The companion’s sign-in provider changed. Reconnect in Settings if you expected the change.")
         } catch {
             if !Task.isCancelled {
-                problem = "Check your companion sign-in in Settings, then reopen this page."
+                problem = String(localized: "Check your companion sign-in in Settings, then reopen this page.")
             }
         }
     }
 
     private func send() {
         guard let authorization, savedAddress == connection.endpoint.absoluteString else {
-            problem = "The companion connection changed. Reopen this page to check the destination."
+            problem = String(localized: "The companion connection changed. Reopen this page to check the destination.")
             return
         }
         let selection = originals
@@ -3070,21 +3084,21 @@ private struct SendJournalPage: View {
                 receipt = try await connection.send(page: page, in: scope, pictures: selection,
                                                      from: .device, authorized: authorization)
             } catch CompanionConnection.Problem.unsupportedPage {
-                problem = "This page changed. Go back and reopen it before sending."
+                problem = String(localized: "This page changed. Go back and reopen it before sending.")
             } catch CompanionConnection.Problem.unsupportedIdea {
                 self.authorization = nil
-                problem = "This companion can’t keep idea pages. Go back to export the idea to Files."
+                problem = String(localized: "This companion can’t keep idea pages. Go back to export the idea to Files.")
             } catch CompanionConnection.Problem.unsupportedPicture {
-                problem = "Choose PNG or JPEG originals totaling up to 20 MB."
+                problem = String(localized: "Choose PNG or JPEG originals totaling up to 20 MB.")
             } catch CompanionConnection.Problem.keptPrivate {
                 alreadyDecided = true
-                problem = "You already sent this copy and kept it just for you on the companion. It’s still there and stays private."
+                problem = String(localized: "You already sent this copy and kept it just for you on the companion. It’s still there and stays private.")
             } catch CompanionConnection.Problem.takenBack {
                 alreadyDecided = true
-                problem = "You already took this copy back on the companion. It wasn’t saved again."
+                problem = String(localized: "You already took this copy back on the companion. It wasn’t saved again.")
             } catch CompanionConnection.Problem.workspaceChanged {
                 self.authorization = nil
-                problem = "This sign-in now opens a different workspace. Nothing was sent. Check the connection again to see it."
+                problem = String(localized: "This sign-in now opens a different workspace. Nothing was sent. Check the connection again to see it.")
             } catch CompanionConnection.Problem.unidentifiedWorkspace {
                 self.authorization = nil
                 problem = "The companion couldn’t say which workspace your sign-in opens. Nothing was sent."
@@ -3092,7 +3106,7 @@ private struct SendJournalPage: View {
                 self.authorization = nil
                 problem = "Check your companion sign-in in Settings, then reopen this page."
             } catch {
-                problem = "The companion’s save could not be confirmed. Retry with the same selection to avoid an extra copy."
+                problem = String(localized: "The companion’s save could not be confirmed. Retry with the same selection to avoid an extra copy.")
             }
         }
     }
@@ -3369,7 +3383,7 @@ private struct PictureReunion: View {
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) {
             if isTablet { comparisonWidth = $0 }
         }
-        .navigationTitle(story?.name ?? "Look again")
+        .navigationTitle(story?.name ?? String(localized: "Look again"))
         .disabled(asking)
         .sheet(isPresented: $makingPostcard) {
             let selected = [Choice(page: page, index: first), second].compactMap { $0 }
@@ -3415,9 +3429,9 @@ private struct PictureReunion: View {
                     return lhs.date > rhs.date
                 }
                 if choices.count == 1 && page.pictures.count == 1 {
-                    warning = "Save a second picture in this journal to compare views."
+                    warning = String(localized: "Save a second picture in this journal to compare views.")
                 }
-            } catch { warning = "Couldn’t open the other pictures." }
+            } catch { warning = String(localized: "Couldn’t open the other pictures.") }
         }
     }
 
@@ -3622,7 +3636,7 @@ private struct PictureReunion: View {
     @available(iOS 27, *)
     private func ask() {
         guard case .available = SystemLanguageModel.default.availability else {
-            warning = "On-device Apple Intelligence isn’t available. You can still compare the views here."
+            warning = String(localized: "On-device Apple Intelligence isn’t available. You can still compare the views here.")
             return
         }
         asking = true
@@ -3664,7 +3678,7 @@ private struct PictureReunion: View {
                 guard await MemoryBook.device.revision(in: scope) == revision else { throw MemoryBook.Problem.changed }
                 answer = result
             } catch {
-                warning = "Couldn’t finish reading these pictures. Reopen the current pages and try again."
+                warning = String(localized: "Couldn’t finish reading these pictures. Reopen the current pages and try again.")
             }
         }
     }

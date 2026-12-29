@@ -216,7 +216,7 @@ struct JournalChatCapture: View {
                 loaded = selected
                 photo = bytes
             } catch {
-                if !Task.isCancelled { message = "Couldn’t open the picture. Choose another or remove it." }
+                if !Task.isCancelled { message = String(localized: "Couldn’t open the picture. Choose another or remove it.") }
             }
             if !Task.isCancelled { loading = false }
         }
@@ -265,8 +265,8 @@ struct JournalChatCapture: View {
             do {
                 try await MemoryBook.device.forget(page, in: scope)
                 receipt = nil
-                message = "Page removed from this journal."
-            } catch { message = "The page may have changed. Review it in your journal before deleting." }
+                message = String(localized: "Page removed from this journal.")
+            } catch { message = String(localized: "The page may have changed. Review it in your journal before deleting.") }
         }
     }
 
@@ -300,7 +300,7 @@ struct JournalChatCapture: View {
                 #endif
             } catch {
                 busy = false
-                message = "Couldn’t save the page. Your draft is still here."
+                message = String(localized: "Couldn’t save the page. Your draft is still here.")
             }
         }
     }
@@ -369,7 +369,7 @@ struct JournalChatCapture: View {
                 try Task.checkCancellation()
                 let readings = await evidence.take()
                 guard await MemoryBook.device.revision(in: scope) == revision else {
-                    message = "The journal changed while Sprout was looking. Your picture and words are still here."
+                    message = String(localized: "The journal changed while Sprout was looking. Your picture and words are still here.")
                     return
                 }
                 if eligible && reply.milestone {
@@ -377,7 +377,7 @@ struct JournalChatCapture: View {
                         playerText: text, picture: photo, observation: reply.observation)
                 }
                 guard await MemoryBook.device.revision(in: scope) == revision else {
-                    message = "The journal changed. Check saved pages before asking again."
+                    message = String(localized: "The journal changed. Check saved pages before asking again.")
                     return
                 }
                 let pictureToKeep = receipt == nil && permitsSaving ? photo : nil
@@ -394,7 +394,7 @@ struct JournalChatCapture: View {
                 selected = nil
                 self.photo = nil
             } catch {
-                message = "Couldn’t finish this picture. Check the journal before retrying. Your draft is still here."
+                message = String(localized: "Couldn’t finish this picture. Check the journal before retrying. Your draft is still here.")
             }
         }
     }
@@ -413,7 +413,7 @@ struct JournalChatCapture: View {
             }
         } catch {
             if !Task.isCancelled && receipt == page {
-                message = "Original saved. Sprout couldn’t add an observation."
+                message = String(localized: "Original saved. Sprout couldn’t add an observation.")
             }
         }
     }

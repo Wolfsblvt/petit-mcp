@@ -17,7 +17,7 @@ struct ReminderDateChange: View {
 
     var body: some View {
         if current.dateChanged(from: previous) {
-            Text("Published date changed from \(previous.publishedLabel) to \(current.publishedLabel).")
+            Text("Published date changed from \(previous.playerPublishedLabel) to \(current.playerPublishedLabel).")
                 .font(.footnote)
             Text("Your reminder keeps its saved time until you change it.").font(.footnote)
         }
@@ -32,11 +32,12 @@ struct CalendarReminderButton: View {
     var body: some View {
         if let saved = reminders.reminder(for: occasion.key) {
             ReminderDateChange(previous: saved.occasion, current: occasion)
-            if reminders.pendingIDs.contains(saved.id) { Text("Scheduled for " + saved.timeLabel).font(.footnote) }
+            if reminders.pendingIDs.contains(saved.id) { Text("Scheduled for \(saved.timeLabel)").font(.footnote) }
         }
-        let action = reminders.reminder(for: occasion.key) == nil ? "Remind me" : "Change reminder"
+        let action = reminders.reminder(for: occasion.key) == nil ? String(localized: "Remind me")
+                                                                 : String(localized: "Change reminder")
         Button(action) { editing = true }
-            .accessibilityLabel(action + " · " + occasion.subject)
+            .accessibilityLabel("\(action) · \(occasion.playerSubject)")
             .sheet(isPresented: $editing) {
                 CalendarReminderEditor(occasion: occasion, saved: reminders.reminder(for: occasion.key))
             }
@@ -70,16 +71,21 @@ private struct CalendarReminderEditor: View {
                 let preview = occasion.notificationTime(daysBefore: days, hour: hour, minute: minute, now: context.date)
                 Form {
                     Section {
-                        Text(occasion.subject).font(.headline)
-                        Text(occasion.sourceTimingLabel)
+                        Text(occasion.playerSubject).font(.headline)
+                        Text(occasion.playerTimingLabel)
                         if let saved { ReminderDateChange(previous: saved.occasion, current: occasion) }
                     }
                     Section("When to remind you") {
-                        Stepper(days == 0 ? "On the day" : days == 1 ? "1 day before" : "\(days) days before",
-                                value: $days, in: 0...max(365, saved?.daysBefore ?? 0))
+                        Stepper(value: $days, in: 0...max(365, saved?.daysBefore ?? 0)) {
+                            if days == 0 { Text("On the day") }
+                            else { Text("\(days) days before") }
+                        }
                             .accessibilityIdentifier("reminder-days")
                         DatePicker("Time on this phone", selection: $clock, displayedComponents: .hourAndMinute)
-                        if let preview { LabeledContent("Remind me on", value: preview.formatted()) }
+                        if let preview {
+                            LabeledContent("Remind me on", value: preview.formatted(
+                                Date.FormatStyle(date: .numeric, time: .shortened).locale(PlayerLanguage.locale)))
+                        }
                         else { Text("That time has passed or doesn’t fit this date. Choose another time.") }
                     }
                     if let error {
@@ -136,7 +142,7 @@ struct CalendarRemindersView: View {
             }
             ForEach(reminders.saved) { saved in
                 Section {
-                    Text(saved.occasion.sourceTimingLabel)
+                    Text(saved.occasion.playerTimingLabel)
                     if let current = dates[saved.id] {
                         ReminderDateChange(previous: saved.occasion, current: current)
                     } else if unchecked.contains(saved.id) {
@@ -151,7 +157,7 @@ struct CalendarRemindersView: View {
                     }
                     NavigationLink("Open calendar page") { CalendarReminderDestination(receipt: saved) }
                     Button("Change or cancel reminder") { editing = saved }
-                } header: { GuideHeading(saved.occasion.subject) }
+                } header: { GuideHeading(saved.occasion.playerSubject) }
             }
             if checking { ProgressView("Checking published dates…") }
         }
@@ -194,8 +200,8 @@ struct SavedOccasionSummary: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(occasion.subject).font(.headline)
-            Text(occasion.sourceTimingLabel)
+            Text(occasion.playerSubject).font(.headline)
+            Text(occasion.playerTimingLabel)
             CalendarReminderButton(occasion: current ?? occasion)
         }
         .task {

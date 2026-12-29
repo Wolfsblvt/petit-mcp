@@ -2,7 +2,7 @@
 
 ## Meaning
 
-This document owns the translation workflow for the iOS app, Share extension, widget and Swift packages. English is the source. German starts with Home, the sample visit and the main Today controls, composing and saving a journal page, and selected Sprout reminders and replies. Everything else still appears in English when the phone is set to German. Apple build and device checks establish which surfaces work in use.
+This document owns the translation workflow for the iOS app, Share extension, widget and Swift packages. English is the source. German covers the first visit and has additional text for the journal, plan, Market, sign-in and Shortcuts. Some screens still contain English, including planner and assistant prose. Apple build and device checks establish which surfaces work in use.
 
 ## Language on the phone
 
@@ -15,7 +15,7 @@ The app and its extensions declare their languages in their bundles. iOS chooses
 1. Add the language in Xcode and translate the keys in the app, Share and widget `Localizable.xcstrings` files. The app and widget share `SharedViews/WidgetPlan.xcstrings`; edit it once. English is the literal source key unless an explicit English variant supplies the source wording. Keep names such as Dear Little Planet and Sprout consistent with [the product voice](BRANDING.md).
 2. Add the language’s `.lproj/Localizable.strings` in the same `Resources` directory in `PlanetCore` and `PlanetTools`. The packages use `.strings` so `swift test` and Xcode can both use their resources. Keep one quoted `"key" = "value";` per line and use `bundle: .module` for package copy. Use a `.stringsdict` if a new package message needs plural inflection, and extend the check when that first message lands.
 3. Keep a plain SwiftUI literal in a localizable initializer where it fits. Use `String(localized:)` when UIKit, a notification, a dynamic SwiftUI title or other code needs a `String`. Move constructions such as `prefix + name + suffix` to a whole sentence with a name argument. An argument can move using a positional placeholder such as `%2$@`. Keep its type. Put singular and plural variants in the same entry. Keep words that serve as identifiers and enum raw values stable, with presentation at their call site.
-4. Run `python3 products/ios/check-localizations.py` from the repository root. It checks every enrolled key across all six resource groups, including the German `one` and `other` forms of catalog plurals, and prints the file, key and fix if a translation is missing or its arguments differ. Run `--language <tag>` to check a language you are preparing. As new languages ship, include them in the existing native job. Use Xcode’s export to find untranslated source strings outside the enrolled keys.
+4. Run `python3 products/ios/check-localizations.py` from the repository root. It checks translations and typed placeholders across the six resource groups, including German `one` and `other` plural forms. It also checks simple literal calls in the SwiftUI, extension and Shortcut source, with a file and line when a key is missing. Run `--language <tag>` for another language. Use the Xcode export for compiled keys, especially interpolation and app intent metadata. Inspect composed strings and dynamic arguments where they are displayed.
 
 For source discovery on a Mac, run from a disposable checkout of the candidate. Keep the export outside the translated source directories.
 
@@ -26,7 +26,7 @@ xcodebuild -exportLocalizations \
   -exportLanguage de SWIFT_EMIT_LOC_STRINGS=YES
 ```
 
-Read the English source and targets in the `.xcloc` and bring back the entries for the next screen. Inspect accessibility labels, strings passed dynamically and text composed in Swift packages alongside the export. App Intent system metadata may appear in its own extracted table. Verify Siri and Shortcuts both pick up the translated label. Keep checked-in English keys in the ordinary catalogs and keep the export as a temporary translation work product.
+Pass the language's XLIFF file from `Localized Contents` to `python3 products/ios/check-localizations.py --language de --xliff <path-to-xliff>`. This also checks the units Xcode extracted for missing or unfinished translations. Run it on a fresh export after adding the translations. Inspect accessibility labels, strings passed dynamically and text composed in Swift packages alongside the export. App Intent system metadata may appear in its own extracted table. Verify Siri and Shortcuts both pick up the translated label. Keep checked-in English keys in the ordinary catalogs and keep the export as a temporary translation work product.
 
 ## Sentences, saved data and Sprout
 
@@ -35,6 +35,8 @@ For planning and answers, keep each fact or observation in its existing typed fi
 An English instruction asks Sprout to answer in the app language and to address German players as **du**. The on-device route includes it in the measured instructions before allocating room for the question, selected schemas, evidence and answer. Keep tool schemas and the selector instructions in English. Leave player quotes and attached evidence intact. German “Welche Erinnerungen habe ich?” uses the existing local reminder-list path without a model. German reminder scheduling language and broader authored answers still need their own pass. This work adds no translation service or transmission of player text.
 
 Localize at the point of display. Keep stored goal IDs, dates, types, play plans, page text, exported payloads and card files in their existing formats. Widgets read the existing small Home Screen snapshot of the plan. It can contain the player’s own words and catalogue labels from the last app refresh. Notification content is rendered as it is scheduled. A pending notification keeps its scheduled wording after a language change.
+
+The printable journal preview uses the app language for book headings, image labels and the colophon. The shared or saved HTML album uses the established export text. Both editions preserve page text, source attribution and original pictures.
 
 ## Check a translation in use
 

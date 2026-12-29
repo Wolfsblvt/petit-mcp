@@ -61,7 +61,7 @@ import WebKit
         if action.targetFrame?.isMainFrame == false || providerPage(action.request.url) {
             decisionHandler(.allow)
         } else {
-            notice = "This link leaves HoYoverse. Choose a sign-in method on the provider page."
+            notice = String(localized: "This link leaves HoYoverse. Choose a sign-in method on the provider page.")
             decisionHandler(.cancel)
         }
     }
@@ -88,12 +88,12 @@ import WebKit
     private func recordLoadFailure(_ error: Error) {
         guard (error as NSError).code != NSURLErrorCancelled else { return }
         navigationFailure = .unavailable
-        notice = "Couldn’t open Starmigo. Check the connection and reopen the shop."
+        notice = String(localized: "Couldn’t open Starmigo. Check the connection and reopen the shop.")
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         navigationFailure = .unavailable
-        notice = "The shop page closed. Reopen it to check prices."
+        notice = String(localized: "The shop page closed. Reopen it to check prices.")
     }
 
     func retire() {
@@ -479,7 +479,7 @@ struct BuyerListings: View {
                 Text(offer.code).font(.headline).textSelection(.enabled)
                 Text(gameNames.market(offer.itemID, fallback: offer.name ?? "Item") + " · " + offer.itemID)
                     .font(.subheadline)
-                Text(offer.unitPrice.map { "\($0) Dough per unit" } ?? "Price unknown")
+                Text(offer.unitPrice.map { "\($0) Dough per unit" } ?? String(localized: "Price unknown"))
                     .foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .combine)
@@ -630,7 +630,7 @@ struct StarmigoShopSheet: View {
                                         ForegroundMarket.shared.enableAfterReview(hadSavedDisplay: hadSavedDisplay)
                                         dismiss()
                                     }
-                                    catch { message = "Couldn’t save the display. Your reviewed bids are still here." }
+                                    catch { message = String(localized: "Couldn’t save the display. Your reviewed bids are still here.") }
                                 }
                             }
                             Text("On a new connection, Dear Planet checks prices during use. Change live price checks in Market; background checks are a separate choice.")
@@ -677,7 +677,7 @@ struct StarmigoShopSheet: View {
     }
 
     private func review() {
-        guard !browser.retired else { message = "This connection changed. Close the shop and reopen it to read again."; return }
+        guard !browser.retired else { message = String(localized: "This connection changed. Close the shop and reopen it to read again."); return }
         let grant = UserDefaults.standard.string(forKey: HomeShopJournal.deviceRefreshGrantKey)
         #if targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard") {
@@ -688,10 +688,10 @@ struct StarmigoShopSheet: View {
             }
             if let fixture = ProcessInfo.processInfo.environment["JOURNAL_TEST_REVIEW_SHOP"] {
                 do { reviewed = try JSONDecoder().decode(HomeShopReading.self, from: Data(fixture.utf8)) }
-                catch { message = "Couldn’t open the test shop." }
+                catch { message = String(localized: "Couldn’t open the test shop.") }
                 return
             }
-            guard includingBoard else { message = "Turn on the sample buyer list to review the board."; return }
+            guard includingBoard else { message = String(localized: "Turn on the sample buyer list to review the board."); return }
             do { reviewed = try HomeShopReading.bundledSample() }
             catch { message = "Couldn’t open the sample shop." }
             return
@@ -707,13 +707,13 @@ struct StarmigoShopSheet: View {
                 reviewed = display
             }
             catch StarmigoShop.Failure.signIn { signInNeeded(grant: grant) }
-            catch StarmigoShop.Failure.wrongPage { message = "Open your Starmigo shop and wait for the page to finish loading." }
-            catch { message = "Starmigo didn’t return a crop display. Check your connection and try again." }
+            catch StarmigoShop.Failure.wrongPage { message = String(localized: "Open your Starmigo shop and wait for the page to finish loading.") }
+            catch { message = String(localized: "Starmigo didn’t return a crop display. Check your connection and try again.") }
         }
     }
 
     private func signInNeeded(grant: String?) {
         ForegroundMarket.shared.retireLiveChecks(for: grant)
-        message = "Sign in on the official Starmigo page, open your home shop and try again."
+        message = String(localized: "Sign in on the official Starmigo page, open your home shop and try again.")
     }
 }

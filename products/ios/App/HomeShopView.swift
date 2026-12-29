@@ -91,7 +91,8 @@ struct MarketAdviceView: View {
                         .animation(receipt && !reduceMotion ? .easeOut(duration: 0.18) : nil, value: total)
                 }
                 Text(sale.headline).font(.headline).textSelection(.enabled)
-                Text("Period ends \(sale.endsAt.formatted(date: .abbreviated, time: .standard))").font(.subheadline)
+                Text("Period ends \(sale.endsAt, format: .dateTime.day().month(.abbreviated).year().hour().minute().second())")
+                    .font(.subheadline)
             } else {
                 Text(advice.text).textSelection(.enabled)
             }
@@ -135,7 +136,10 @@ struct MarketAdviceView: View {
                             .buttonStyle(.borderless)
                     }
                     if !travel.wrappedValue.skipped.isEmpty {
-                        Text("Skipped · " + travel.wrappedValue.skipped.sorted().joined(separator: ", "))
+                        let skipped = travel.wrappedValue.skipped.sorted()
+                        let list = PlayerLanguage.locale.language.languageCode?.identifier == "en"
+                            ? skipped.joined(separator: ", ") : skipped.formatted(.list(type: .and).locale(PlayerLanguage.locale))
+                        Text("Skipped · \(list)")
                             .font(.footnote).foregroundStyle(.secondary)
                         Button("Compare all buyers") { travel.wrappedValue.skipped.removeAll() }
                             .buttonStyle(.borderless)
@@ -245,7 +249,11 @@ struct HomeShopView: View {
             if let reminderEnd, !loadingDisplay {
                 Section("Your price reminder") {
                     TimelineView(.explicit([Date.now, reminderEnd].sorted())) { context in
-                        Text((context.date < reminderEnd ? "Saved period ends " : "Saved period ended ") + reminderEnd.formatted())
+                        if context.date < reminderEnd {
+                            Text("Saved period ends \(reminderEnd, format: .dateTime)")
+                        } else {
+                            Text("Saved period ended \(reminderEnd, format: .dateTime)")
+                        }
                     }
                     if let reading {
                         if reading.endsAt != reminderEnd {
@@ -380,7 +388,7 @@ struct HomeShopView: View {
                     Button("Explore a sample shop") {
                         do {
                             sample = try HomeShopReading.bundledSample()
-                        } catch { failure = "Couldn’t open the sample shop." }
+                        } catch { failure = String(localized: "Couldn’t open the sample shop.") }
                     }
                 }
                 if opening { ProgressView("Opening reading…") }
@@ -438,7 +446,7 @@ struct HomeShopView: View {
             }
             catch {
                 guard !Task.isCancelled, sample == nil, !connecting, !opening, reading == previous else { return }
-                failure = "Couldn’t open the saved display. Choose its source file to recover it."
+                failure = String(localized: "Couldn’t open the saved display. Choose its source file to recover it.")
             }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.json]) { result in
@@ -454,11 +462,11 @@ struct HomeShopView: View {
                         sample = nil
                         quantity = ""
                     }
-                    catch HomeShopJournal.ImportError.conflictingReadings { failure = "Shop displays disagree at the same time. Check your saved dates and the selected file." }
-                    catch { failure = "Choose a Petit Planet readings export with a dated home crop display." }
+                    catch HomeShopJournal.ImportError.conflictingReadings { failure = String(localized: "Shop displays disagree at the same time. Check your saved dates and the selected file.") }
+                    catch { failure = String(localized: "Choose a Petit Planet readings export with a dated home crop display.") }
                 }
             case .failure(let error):
-                if (error as NSError).code != NSUserCancelledError { failure = "Couldn’t open the selected file." }
+                if (error as NSError).code != NSUserCancelledError { failure = String(localized: "Couldn’t open the selected file.") }
             }
         }
     }
@@ -476,7 +484,7 @@ struct HomeShopView: View {
                 }
                 failure = nil
             } catch {
-                failure = "Couldn’t clear history. Reopen home bids and check the selected display."
+                failure = String(localized: "Couldn’t clear history. Reopen home bids and check the selected display.")
             }
         }
     }
@@ -688,17 +696,17 @@ struct PriceWatchesView: View {
             if let reading, preview != nil || !targets.isEmpty {
                 let boundaries = [Date.now] + reading.priceChanges()
                 Section("Selected display") {
-                    Text("Shop observed " + reading.observedAt.formatted())
-                    if let board = reading.board { Text("Board observed " + board.observedAt.formatted()) }
+                    Text("Shop observed \(reading.observedAt, format: .dateTime)")
+                    if let board = reading.board { Text("Board observed \(board.observedAt, format: .dateTime)") }
                     else { Text("Home bids only. No buyer board saved with this display.") }
-                    if let end = reading.endsAt { Text("Home period ends " + end.formatted()) }
-                    if let end = reading.board?.endsAt { Text("Board ends " + end.formatted()) }
+                    if let end = reading.endsAt { Text("Home period ends \(end, format: .dateTime)") }
+                    if let end = reading.board?.endsAt { Text("Board ends \(end, format: .dateTime)") }
                     TimelineView(.explicit(boundaries.sorted())) { context in
                         let time = sample ? max(reading.observedAt, reading.board?.observedAt ?? reading.observedAt) : context.date
                         if let preview {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text("Preview · not saved").font(.headline)
-                                Text(gameNames.watch(preview))
+                                Text(gameNames.playerWatch(preview))
                                 MarketAdviceView(advice: preview.evaluate(reading, at: time).advice)
                             }
                         }
@@ -743,19 +751,19 @@ struct PriceWatchesView: View {
         do {
             let current = try await journal.read(.personal)
             if !Task.isCancelled { plan = current }
-        } catch { failure = "Couldn’t open the device plan." }
+        } catch { failure = String(localized: "Couldn’t open the device plan.") }
     }
 
     private func targetRow(_ watch: PriceWatch, advice: MarketAdvice?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(gameNames.watch(watch)).font(.headline)
+            Text(gameNames.playerWatch(watch)).font(.headline)
             if let advice { MarketAdviceView(advice: advice) }
             if !sample, let settings, let plan {
                 let enabled = plan.notifies(watch)
                 Toggle("Notify me when my price is met", isOn: Binding(get: { enabled }, set: {
                     changeNotifications($0, for: watch)
                 }))
-                .accessibilityLabel("Notify me when my price is met for " + gameNames.market(watch.itemID, fallback: watch.name))
+                .accessibilityLabel("Notify me when my price is met for \(gameNames.market(watch.itemID, fallback: watch.name))")
                 .accessibilityIdentifier("Notify me when my price is met")
                 let boundaries = [Date.now, plan.notifiedPeriod(for: watch)].compactMap { $0 }
                 TimelineView(.explicit(boundaries.sorted())) { context in
@@ -766,7 +774,7 @@ struct PriceWatchesView: View {
                     Link("Open notification settings", destination: url)
                 }
             }
-            Button("Stop watching " + gameNames.market(watch.itemID, fallback: watch.name)) { change(watch.itemID, nil) }
+            Button("Stop watching \(gameNames.market(watch.itemID, fallback: watch.name))") { change(watch.itemID, nil) }
                 .buttonStyle(.borderless)
         }
     }
@@ -781,7 +789,7 @@ struct PriceWatchesView: View {
                 if enabled { settings = try await PriceWatchAlerts.allowNotifications() }
                 plan = try await journal.setWatchNotifications(enabled, for: watch)
             } catch {
-                failure = "Couldn’t change notifications. Check this watch and try again."
+                failure = String(localized: "Couldn’t change notifications. Check this watch and try again.")
             }
         }
     }
@@ -795,7 +803,7 @@ struct PriceWatchesView: View {
             do {
                 plan = try await journal.setWatch(itemID: id, minimum: amount, display: reading)
                 if selected == id { minimum = amount.map(String.init) ?? "" }
-            } catch { failure = "Couldn’t change this target. Check the grade and try again." }
+            } catch { failure = String(localized: "Couldn’t change this target. Check the grade and try again.") }
         }
     }
 }

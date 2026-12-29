@@ -250,7 +250,7 @@ struct PlanetJournalView: View {
             .onGeometryChange(for: Bool.self, of: { $0.size.width >= 600 }) {
                 showsWideBook = $0 || UIDevice.current.userInterfaceIdiom == .pad
             }
-            .navigationTitle(phoneRoom?.navigationTitle ?? "Your planet")
+            .navigationTitle(phoneRoom?.navigationTitle ?? String(localized: "Your planet"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(OrbitPalette.night, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
@@ -335,7 +335,7 @@ struct PlanetJournalView: View {
                         do { try await WebCheckInJournal.device.clear() }
                         catch {
                             websiteReset = .idle
-                            errorMessage = "Website sign-ins cleared. The saved web check-in couldn’t be removed. Open Web check-in rewards and choose Forget saved check-in."
+                            errorMessage = String(localized: "Website sign-ins cleared. The saved web check-in couldn’t be removed. Open Web check-in rewards and choose Forget saved check-in.")
                             return
                         }
                         websiteReset = .cleared
@@ -421,7 +421,7 @@ struct PlanetJournalView: View {
                     guard let inbox = SharedScreenshots.device else { throw CocoaError(.fileNoSuchFile) }
                     try inbox.remove(batch)
                     reloadPictures()
-                } catch { errorMessage = "Couldn’t remove the shared copies. Try again." }
+                } catch { errorMessage = String(localized: "Couldn’t remove the shared copies. Try again.") }
             }
         } message: { _ in
             Text("Unfiled pictures will leave this inbox. Saved pages, counts and originals in Photos stay.")
@@ -436,7 +436,7 @@ struct PlanetJournalView: View {
             savedCards = try await cardJournal.roles()
             roles = try await journal.roles()
         } catch {
-            errorMessage = "Couldn’t open the saved journal."
+            errorMessage = String(localized: "Couldn’t open the saved journal.")
         }
         loading = false
         #if targetEnvironment(simulator)
@@ -901,7 +901,7 @@ struct PlanetJournalView: View {
                 }
             }
             Section {
-                JournalImportButton(title: importing ? "Importing…" : "Import progress readings",
+                JournalImportButton(title: importing ? String(localized: "Importing…") : String(localized: "Import progress readings"),
                                     select: importReadings, choosing: $choosingFile, fileKind: .readings)
                     .disabled(loading || importing)
             } footer: {
@@ -971,8 +971,8 @@ struct PlanetJournalView: View {
         let count = sharedScreenshotCount
         if count > 0 || (!loading && sharedPicturesUnavailable) {
             Button(action: open) {
-                let title = sharedPicturesUnavailable ? "Check shared screenshots" :
-                    "Review \(count.formatted()) shared \(count == 1 ? "screenshot" : "screenshots")"
+                let title = sharedPicturesUnavailable ? String(localized: "Check shared screenshots") :
+                    String(localized: "Review \(count) shared screenshots", locale: PlayerLanguage.locale)
                 OrbitHomeAction(title: title, symbol: "photo.on.rectangle")
             }
             .buttonStyle(.plain)
@@ -1228,9 +1228,9 @@ struct PlanetJournalView: View {
                                      argument: "Planet Card taken back. Your game sign-in is still on this device.")
             } catch PlanetHistory.RemovalError.changedReadings {
                 cardReceipt = nil
-                errorMessage = "The saved readings have changed. Open the saved Planet Card to review the current readings."
+                errorMessage = String(localized: "The saved readings have changed. Open the saved Planet Card to review the current readings.")
             } catch {
-                errorMessage = "Couldn’t take back that Planet Card. Try again."
+                errorMessage = String(localized: "Couldn’t take back that Planet Card. Try again.")
             }
         }
     }
@@ -1475,7 +1475,7 @@ struct PlanetJournalView: View {
                     }
                 }
                 Section("Bring in readings") {
-                    JournalImportButton(title: importing ? "Importing…" : "Import progress readings",
+                    JournalImportButton(title: importing ? String(localized: "Importing…") : String(localized: "Import progress readings"),
                                         select: importReadings, choosing: $choosingFile, fileKind: .readings)
                         .disabled(loading || importing)
                 }
@@ -2072,7 +2072,7 @@ struct PlanetJournalView: View {
             }
             catch {
                 if (error as NSError).code != NSUserCancelledError {
-                    errorMessage = "Couldn’t import progress. Choose a Petit Planet readings export containing at least one Planet Card or Chronicle reading."
+                    errorMessage = String(localized: "Couldn’t import progress. Choose a Petit Planet readings export containing at least one Planet Card or Chronicle reading.")
                 }
             }
         }
@@ -2457,7 +2457,7 @@ private struct FirstEveningBook: View {
         }
     }
 
-    private func step(_ number: Int, _ title: String, _ detail: String) -> some View {
+    private func step(_ number: Int, _ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Text(number.formatted())
                 .font(.subheadline.monospacedDigit().weight(.semibold))
@@ -2471,7 +2471,7 @@ private struct FirstEveningBook: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func fact(_ text: String) -> some View {
+    private func fact(_ text: LocalizedStringKey) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 9) {
             Image(systemName: "checkmark").accessibilityHidden(true)
             Text(text)

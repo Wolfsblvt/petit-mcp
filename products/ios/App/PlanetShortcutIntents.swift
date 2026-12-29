@@ -277,9 +277,9 @@ enum PlanetShortcut {
         var errorDescription: String? {
             switch self {
             case .locked: return String(localized: "Unlock this iPhone to use that journal action.")
-            case .choosePlanet: return "Choose a saved planet by its exact label, or enter Personal."
-            case .unknownPlanet: return "No saved planet matches. Check its label in the app."
-            case .missingPage: return "This journal page is no longer available."
+            case .choosePlanet: return String(localized: "Choose a saved planet by its exact label, or enter Personal.")
+            case .unknownPlanet: return String(localized: "No saved planet matches. Check its label in the app.")
+            case .missingPage: return String(localized: "This journal page is no longer available.")
             }
         }
     }

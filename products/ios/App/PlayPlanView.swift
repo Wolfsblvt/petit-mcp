@@ -410,7 +410,7 @@ struct PlayPlanFiles: View {
                             do {
                                 let restored = try await journal.restore(portablePreview.plan)
                                 didRestore(restored)
-                                message = "Player records imported. Keep the original file for everything left behind."
+                                message = String(localized: "Player records imported. Keep the original file for everything left behind.")
                             } catch { message = error.localizedDescription }
                             self.portablePreview = nil
                         }
@@ -490,7 +490,7 @@ struct PlayPlanFiles: View {
                     }
                     if !preview.incoming.watches.isEmpty || !preview.current.watches.isEmpty {
                         DisclosureGroup("Price watches in file (\(preview.incoming.watches.count))") {
-                            ForEach(preview.incoming.watches) { watch in Text(gameNames.watch(watch)) }
+                            ForEach(preview.incoming.watches) { watch in Text(gameNames.playerWatch(watch)) }
                         }
                         Text("Restoring replaces all \(preview.current.watches.count) device price watches.")
                     }
@@ -512,7 +512,7 @@ struct PlayPlanFiles: View {
                             do {
                                 let restored = try await journal.restore(preview)
                                 didRestore(restored)
-                                message = "Play plan restored."
+                                message = String(localized: "Play plan restored.")
                             } catch { message = error.localizedDescription }
                             self.preview = nil
                         }
@@ -530,7 +530,7 @@ struct PlayPlanFiles: View {
                                 let date = Date()
                                 let data = try await journal.exportPlan(in: scope, at: date)
                                 showExporter(data, name: "Petit Planet play plan", date: date, type: .plan)
-                            } catch { message = "Couldn’t open this plan for export." }
+                            } catch { message = String(localized: "Couldn’t open this plan for export.") }
                         }
                     }
                     JournalImportButton(title: "Import a plan from Files", select: readPlan, fileKind: .plan)
@@ -576,7 +576,7 @@ struct PlayPlanFiles: View {
                                 } catch let error as PlayPlanFileError {
                                     message = error.localizedDescription
                                 } catch {
-                                    message = "Couldn’t save the pair. Check free space or export the files separately."
+                                    message = String(localized: "Couldn’t save the pair. Check free space or export the files separately.")
                                 }
                             }
                         }
@@ -585,7 +585,7 @@ struct PlayPlanFiles: View {
                             do {
                                 let data = try PlanetReading.exportProgress(for: role, in: readings)
                                 showExporter(data, name: "Petit Planet readings", date: .now, type: .readings)
-                            } catch { message = "Couldn’t export the saved planet readings." }
+                            } catch { message = String(localized: "Couldn’t export the saved planet readings.") }
                         }
                     } header: { Text("Moving to a new device?") } footer: {
                         Text("Both files contain your planet ID. Readings can include planet and galaxy names, resident names and favor levels, progress, registration and login times, and online status when checked. Keep both private. Use Back up or restore pages in the journal to move its pages and pictures too. On the new device, import readings first, then open the planet and restore its plan.")
@@ -610,7 +610,7 @@ struct PlayPlanFiles: View {
                     message = role.map { "Choose planet \($0.uid) on \($0.server) to open this plan." }
                         ?? "Choose My device plan to open this file."
                 } catch {
-                    message = "This play plan couldn’t be read, so try another copy."
+                    message = String(localized: "This play plan couldn’t be read, so try another copy.")
                 }
             }
         }

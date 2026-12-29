@@ -1278,7 +1278,8 @@ extension MemoryBook {
     /// Write a self-contained album into a new staging file, retaining only one original at a time.
     public func writeAlbum(to destination: URL, in scope: PlayGoalScope, name: String, matching reviewed: [MemoryPage],
                            includePrivate: Bool, within dates: Range<Date>? = nil,
-                           order: [UUID]? = nil, voice: MemoryPage.Voice = .all, recallOnly: Bool = false) throws {
+                           order: [UUID]? = nil, voice: MemoryPage.Voice = .all, recallOnly: Bool = false,
+                           presentationLocale: Locale? = nil) throws {
         var options: Data.WritingOptions = [.withoutOverwriting]
         #if os(iOS)
         options.insert(.completeFileProtection)
@@ -1288,7 +1289,8 @@ extension MemoryBook {
             let file = try FileHandle(forWritingTo: destination)
             do {
                 try renderAlbum(in: scope, name: name, matching: reviewed, includePrivate: includePrivate,
-                                within: dates, order: order, voice: voice, recallOnly: recallOnly) { try file.write(contentsOf: $0) }
+                                within: dates, order: order, voice: voice, recallOnly: recallOnly,
+                                presentationLocale: presentationLocale) { try file.write(contentsOf: $0) }
                 try Task.checkCancellation()
                 try file.close()
             } catch {
@@ -1304,6 +1306,7 @@ extension MemoryBook {
     private func renderAlbum(in scope: PlayGoalScope, name: String, matching reviewed: [MemoryPage],
                              includePrivate: Bool, within dates: Range<Date>?,
                              order: [UUID]?, voice: MemoryPage.Voice, recallOnly: Bool = false,
+                             presentationLocale: Locale? = nil,
                              write: (Data) throws -> Void) throws {
         guard !recallOnly || !includePrivate else { throw Problem.changed }
         let current = recallOnly ? try recall("", in: scope) : try pages(in: scope)
@@ -1319,6 +1322,7 @@ extension MemoryBook {
         }
         guard !included.isEmpty else { throw Problem.empty }
         try JournalAlbum.render(name: name, pages: included, voice: voice,
+                                presentationLocale: presentationLocale,
                                 picture: { try original($0, in: scope) }, write: write)
     }
 

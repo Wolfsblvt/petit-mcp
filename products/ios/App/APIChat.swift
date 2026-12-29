@@ -168,7 +168,7 @@ private struct ProviderSetup: View {
                     key = stored
                     saved = true
                 }
-            } catch { notice = "Couldn’t open Keychain. You can use a key for this conversation." }
+            } catch { notice = String(localized: "Couldn’t open Keychain. You can use a key for this conversation.") }
             ready = true
         }
         .onDisappear { lookup?.cancel() }
@@ -189,7 +189,7 @@ private struct ProviderSetup: View {
                 remember = false
                 key = ""
                 clearModels()
-            } catch { notice = "Couldn’t remove the saved key. Try again with the device unlocked." }
+            } catch { notice = String(localized: "Couldn’t remove the saved key. Try again with the device unlocked.") }
         }
     }
 
@@ -200,14 +200,14 @@ private struct ProviderSetup: View {
             do {
                 let choices = try await provider.route().models(apiKey: key)
                 try Task.checkCancellation()
-                guard !choices.isEmpty else { notice = "This account returned no models."; return }
+                guard !choices.isEmpty else { notice = String(localized: "This account returned no models."); return }
                 models = choices.sorted { $0.id < $1.id }
                 if remember && !saved {
                     try await ModelKeys.shared.save(key, for: provider)
                     saved = true
                 }
             } catch let error as ModelRequestError { notice = error.localizedDescription }
-            catch { if !Task.isCancelled { notice = "Couldn’t save the key. It is still available for this conversation." } }
+            catch { if !Task.isCancelled { notice = String(localized: "Couldn’t save the key. It is still available for this conversation.") } }
         }
     }
 }
@@ -326,7 +326,7 @@ private struct APIConversation: View {
                     journal.session = opened
                     catalogue = tools
                 } catch { await opened.close(); throw error }
-            } catch { if !Task.isCancelled { notice = "Couldn’t open local journal tools." } }
+            } catch { if !Task.isCancelled { notice = String(localized: "Couldn’t open local journal tools.") } }
         }
         .onDisappear { response?.cancel() }
     }
@@ -354,7 +354,7 @@ private struct APIConversation: View {
                 } catch {
                     response = nil
                     draft = prompt
-                    notice = "Couldn’t start a follow-up. Your question is still here."
+                    notice = String(localized: "Couldn’t start a follow-up. Your question is still here.")
                 }
             }
         } else {
@@ -407,7 +407,7 @@ private struct APIConversation: View {
                     }
                     pending = (turn, reason)
                 } else {
-                    notice = "This conversation ended. Check any results before asking again."
+                    notice = String(localized: "This conversation ended. Check any results before asking again.")
                 }
             }
         }

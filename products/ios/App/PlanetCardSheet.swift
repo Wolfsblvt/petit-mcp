@@ -231,7 +231,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         if action.targetFrame?.isMainFrame == false || (interactive ? providerPage(action.request.url) : cardPage(action.request.url)) {
             decisionHandler(.allow)
         } else {
-            notice = "This sign-in page opens outside HoYoLAB or HoYoverse. Choose another sign-in method on the provider page."
+            notice = String(localized: "This sign-in page opens outside HoYoLAB or HoYoverse. Choose another sign-in method on the provider page.")
             decisionHandler(.cancel)
         }
     }
@@ -249,7 +249,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         if (error as NSError).code != NSURLErrorCancelled {
-            notice = "The provider page couldn’t load. Check your connection and reopen the card."
+            notice = String(localized: "The provider page couldn’t load. Check your connection and reopen the card.")
         }
     }
 
@@ -258,7 +258,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        notice = "The provider page closed. Reopen the card to read it again."
+        notice = String(localized: "The provider page closed. Reopen the card to read it again.")
     }
 
     private func cardPage(_ url: URL?) -> Bool {
@@ -1015,9 +1015,9 @@ struct PlanetCardSheet: View {
                             BackgroundReadings.enableForegroundCardAfterReview()
                             close()
                         }
-                        catch is CancellationError { message = "This connection changed. Close the card and reopen it to read again." }
-                        catch DeviceJournal.RefreshError.missingPlanet { message = "This planet was removed while you were reviewing. Close the card and reopen it from the journal home screen." }
-                        catch { message = "Couldn’t save the reading. Your card is still open." }
+                        catch is CancellationError { message = String(localized: "This connection changed. Close the card and reopen it to read again.") }
+                        catch DeviceJournal.RefreshError.missingPlanet { message = String(localized: "This planet was removed while you were reviewing. Close the card and reopen it from the journal home screen.") }
+                        catch { message = String(localized: "Couldn’t save the reading. Your card is still open.") }
                     }
                 }
                 .buttonStyle(.borderedProminent)
@@ -1048,10 +1048,10 @@ struct PlanetCardSheet: View {
                         reviewed = try await browser.read(expecting: expectedRole, allowed: { permission() })
                     }
                     catch is CancellationError { message = "This connection changed. Close the card and reopen it to read again." }
-                    catch CardError.differentPlanet { message = "This card shows another planet or region. Open the saved planet shown above to refresh it." }
-                    catch CardError.noCard { message = "Open the planet you want to save and wait for its card to finish loading." }
-                    catch CardError.cardChanged { message = "The open card changed while reading. Review the planet again." }
-                    catch { message = "The provider didn’t return progress for this card. Check your sign-in and try again." }
+                    catch CardError.differentPlanet { message = String(localized: "This card shows another planet or region. Open the saved planet shown above to refresh it.") }
+                    catch CardError.noCard { message = String(localized: "Open the planet you want to save and wait for its card to finish loading.") }
+                    catch CardError.cardChanged { message = String(localized: "The open card changed while reading. Review the planet again.") }
+                    catch { message = String(localized: "The provider didn’t return progress for this card. Check your sign-in and try again.") }
                 }
             }
             .buttonStyle(.borderedProminent)
