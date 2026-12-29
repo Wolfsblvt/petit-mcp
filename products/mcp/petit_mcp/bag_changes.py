@@ -21,7 +21,9 @@ class Change(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     name: Name
-    direction: Literal["gained", "used"]
+    direction: Annotated[Literal["gained", "used"], Field(description=(
+        "used: the game bag holds fewer now, because the player ate, cooked, sold, gave away or lost it, also by accident. "
+        "gained: the game bag holds more now."))]
     quantity: Annotated[int, Field(ge=1, le=2**62, strict=True)]
 
 
@@ -190,7 +192,8 @@ def stored_stack(outcome: dict, written_at: str, before: dict) -> dict:
 CHANGE_TOOL = (
     "Keep the saved bag in step with what the player just did, without asking for totals. Use it for “my friend gave me "
     "3 pumpkins, add that to my stuff”, “I picked 12 wheat”, “I used two eggs”, “ich habe 5 Eier verbraucht”. List every item "
-    "said in changes, each with the name as the player says it, gained or used, and the amount. Give a new UUID as change_id "
+    "said in changes, each with the name as the player says it, gained or used, and the amount. The saved bag "
+    "only mirrors the game and can't bring a sold item back: “I accidentally sold 20 wheat, fix my bag” is used 20. Give a new UUID as change_id "
     "for each new request and the same one for a retry, so repeating the call never changes the bag twice. Each saved stack "
     "answers with what it is now; tell the player. A stack with no saved count stays unknown (count_needed): ask how many they "
     "have and save that count. A use larger than the saved count is not saved. A name that fits no single item comes back in "
