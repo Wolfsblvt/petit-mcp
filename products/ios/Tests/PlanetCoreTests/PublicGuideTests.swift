@@ -596,6 +596,51 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertEqual(current.dough, newer.dough)
     }
 
+    func testHouseLadderAndChatShareThePublishedCosts() async throws {
+        let upgrades = #"""
+        {"sections":[{"id":"my-house","rows":[
+          {"level":3,"house":{"eng":"Hill House","deu":"Hügelhaus"},"unlock":{"eng":"Reach a Home Rating of 1,000"},"days":2,
+           "cost":[{"qty":1800,"name":{"eng":"Dough","deu":"Moneten"}},{"qty":7,"ref":"material.8","name":{"eng":"Wood","deu":"Holz"}}]},
+          {"level":1,"house":{"eng":"Starter Hut","deu":"Starthütte"},"unlock":{"eng":"Your starter home"}},
+          {"level":2,"house":{"eng":"River House","deu":"Flusshaus"},"cost":[{"qty":400,"name":{"eng":"Dough"}},{"name":{"eng":"Stone"}}]}
+        ]}]}
+        """#
+        let reader = CatalogueReader(sampleTables: ["datasets/upgrades": Data(upgrades.utf8)])
+        let reading = try await reader.houseGuide(language: "deu")
+        let houses = reading.houses
+        XCTAssertEqual(houses.map(\.name), ["Starthütte", "Flusshaus", "Hügelhaus"])
+        let starter = try XCTUnwrap(houses.first)
+        let partial = try XCTUnwrap(houses.dropFirst().first)
+        let last = try XCTUnwrap(houses.last)
+        XCTAssertTrue(starter.hasUnlistedCost)
+        XCTAssertNil(starter.days)
+        XCTAssertTrue(partial.hasUnlistedCost)
+        XCTAssertEqual(last.requiredRating, 1000)
+        XCTAssertEqual(last.costs.map(\.quantity), [1800, 7])
+        XCTAssertEqual(last.costs.last?.checklistItem?.selectedID, "material.8")
+        XCTAssertEqual(BiggerProject.House.owned(in: "Mein Haus: Flusshaus.", among: houses)?.id, "River House")
+        XCTAssertEqual(BiggerProject.House.owned(in: "I live in the River House.", among: houses)?.id, "River House")
+        XCTAssertNil(BiggerProject.House.owned(in: "I want to move into River House.", among: houses))
+        XCTAssertNil(BiggerProject.House.owned(in: "My house: Starter Hut\nI live in River House.", among: houses))
+        let answer = try await reader.houseAnswer("Hill House", language: "deu")
+        XCTAssertTrue(answer?.contains("1800 Moneten · 7 Holz") == true, answer ?? "")
+
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
+        var goal = PlayGoal(title: last.name)
+        goal.setup = SavedSetup(capturedAt: nil, items: last.costs.compactMap(\.checklistItem),
+                               referenceURL: ReferenceTable.source("upgrades"))
+        try await journal.save(goal, in: scope)
+        let plan = try await journal.recordDough(1000, replacing: nil, in: scope)
+        let shopping = RecipeGuide.shared.recordedGoalShopping(plan)
+        XCTAssertEqual(shopping.totals.first?.amount, 1800)
+        XCTAssertEqual(shopping.totals.first?.balance?.quantity, 1000)
+        XCTAssertEqual(shopping.rows.first?.itemID, "material.8")
+        XCTAssertEqual(shopping.rows.first?.quantity, 7)
+        XCTAssertEqual(shopping.rows.first?.section, .checkBag)
+        XCTAssertEqual(goal.setup?.gatheringTargets, ["material.8": 7])
+    }
+
     func testHousePricesUseTheSavedPace() async throws {
         let upgrades = #"""
         {"sections":[{"id":"my-house","rows":[

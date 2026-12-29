@@ -136,7 +136,7 @@ public struct GoalShopping: Sendable {
 
     public func heading(copy: AdviceLanguage) -> String {
         if !hasOpenGoals { return copy.core("There are no open goals to shop for.") }
-        if hasMaterialGoals && rows.isEmpty { return copy.core("Recorded counts cover the saved materials.") }
+        if hasMaterialGoals && rows.isEmpty && totals.isEmpty { return copy.core("Recorded counts cover the saved materials.") }
         if sample { return copy.core("Sample planet · shopping list") }
         return copy.core("Shopping list for open goals")
     }
@@ -339,9 +339,13 @@ extension GoalShopping {
         let purchases = Dictionary(grouping: rows.filter { $0.pickedOffer != nil }, by: {
             ShopListing.currencyKey($0.pickedOffer?.price.currency ?? "")
         })
-        totals = purchases.keys.sorted().compactMap { key in
-            guard let rows = purchases[key], let currency = rows.first?.pickedOffer?.price.currency else { return nil }
-            var amount = 0
+        let direct = Dictionary(uniqueKeysWithValues: totals.map { ($0.id, $0) })
+        totals = Set(purchases.keys).union(direct.keys).sorted().compactMap { key in
+            let fixed = direct[key]
+            guard let rows = purchases[key] else { return fixed }
+            guard let currency = fixed?.currency ?? rows.first?.pickedOffer?.price.currency else { return nil }
+            if let fixed, fixed.amount == nil { return fixed }
+            var amount = fixed?.amount ?? 0
             for row in rows {
                 guard let price = row.pickedOffer?.price.amount, let quantity = row.quantity else { continue }
                 let cost = price.multipliedReportingOverflow(by: quantity)
@@ -369,6 +373,7 @@ extension GoalShopping {
         var list = Self(sample: sample, hasOpenGoals: !goals.isEmpty,
                         hasMaterialGoals: withoutMaterials.count != goals.count, withoutMaterials: withoutMaterials, rows: [])
         var needs: [Need] = []
+        var directDough: [Int] = []
         for goal in goals {
             if let saved = goal.recipe {
                 let recipe = recipes[saved.slug] ?? saved
@@ -392,6 +397,10 @@ extension GoalShopping {
             if let setup = goal.setup {
                 if let source = setup.referenceURL, !list.sources.contains(source) { list.sources.append(source) }
                 for entry in setup.items {
+                    if entry.selectedID == PlayGoals.doughID {
+                        directDough.append(entry.quantity)
+                        continue
+                    }
                     let match = entry.canMatchShoppingName ? setupItems[entry.name] : nil
                     guard let id = entry.selectedID ?? match?.id else {
                         list.add(.checkPlan, quantity: entry.quantity, goal: goal, label: entry.name)
@@ -403,6 +412,20 @@ extension GoalShopping {
                                        markets: entry.shoppingMarketID.map { [id: $0] } ?? [:]))
                 }
             }
+        }
+
+        if !directDough.isEmpty {
+            var amount: Int? = 0
+            for quantity in directDough {
+                amount = amount.flatMap {
+                    let sum = $0.addingReportingOverflow(quantity)
+                    return sum.overflow ? nil : sum.partialValue
+                }
+            }
+            let balance = plan.dough.flatMap { stack in
+                plan.countWarning(stack, ingredientID: stack.itemID, ingredientName: stack.name, at: now) == nil ? stack : nil
+            }
+            list.totals = [Total(id: ShopListing.currencyKey("Dough"), currency: "Dough", amount: amount, balance: balance)]
         }
 
         let linked = Dictionary(grouping: plan.cropBag, by: \.catalogueItemID)

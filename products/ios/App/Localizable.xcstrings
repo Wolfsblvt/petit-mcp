@@ -1,6 +1,292 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "What does the next house cost?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was kostet das nächste Haus?"
+          }
+        }
+      }
+    },
+    "The public guide doesn’t list any houses.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der öffentliche Ratgeber listet keine Häuser auf."
+          }
+        }
+      }
+    },
+    "Couldn’t open the public house guide. Try again when you’re online.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der öffentliche Hausratgeber konnte nicht geladen werden. Versuch es noch einmal, wenn du online bist."
+          }
+        }
+      }
+    },
+    "Opening the public house guide…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hausratgeber wird geladen …"
+          }
+        }
+      }
+    },
+    "Up next: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als Nächstes: %@"
+          }
+        }
+      }
+    },
+    "You’re at the largest house in the guide.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein größeres Haus steht nicht im Ratgeber."
+          }
+        }
+      }
+    },
+    "Personal play plan": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Persönlicher Spielplan"
+          }
+        }
+      }
+    },
+    "I’m not sure": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich bin mir nicht sicher"
+          }
+        }
+      }
+    },
+    "Your current house": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein jetziges Haus"
+          }
+        }
+      }
+    },
+    "Choose a house": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haus auswählen"
+          }
+        }
+      }
+    },
+    "From your journal. Change it if you’ve moved.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus deinem Tagebuch. Wenn du umgezogen bist, kannst du das Haus ändern."
+          }
+        }
+      }
+    },
+    "Some saved play plan details couldn’t be opened.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige gespeicherte Angaben aus deinem Spielplan konnten nicht geladen werden."
+          }
+        }
+      }
+    },
+    "Make this a goal": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als Ziel planen"
+          }
+        }
+      }
+    },
+    "Saved to your play plan: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Spielplan gespeichert: %@"
+          }
+        }
+      }
+    },
+    "All houses": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Häuser"
+          }
+        }
+      }
+    },
+    "Details the public guide leaves out are unknown.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was im öffentlichen Ratgeber fehlt, ist unbekannt."
+          }
+        }
+      }
+    },
+    "Source: Miracle Parade": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quelle: Miracle Parade"
+          }
+        }
+      }
+    },
+    "Price not listed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Preis angegeben"
+          }
+        }
+      }
+    },
+    "Some costs are unlisted.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Kosten sind nicht angegeben."
+          }
+        }
+      }
+    },
+    "Build time: 1 day": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bauzeit: 1 Tag"
+          }
+        }
+      }
+    },
+    "Build time: %@ days": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bauzeit: %@ Tage"
+          }
+        }
+      }
+    },
+    "Storage: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lagerplatz: %@"
+          }
+        }
+      }
+    },
+    "Wallet: %@ %@ counted on %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geldbeutel: %1$@ %2$@, gezählt am %3$@"
+          }
+        }
+      }
+    },
+    "Your saved count is %@ short.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laut deinem letzten Stand fehlen %@."
+          }
+        }
+      }
+    },
+    "Your saved count covers this price.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein gespeicherter Stand reicht für diesen Preis."
+          }
+        }
+      }
+    },
+    "Move into %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Umzug planen: %@"
+          }
+        }
+      }
+    },
     "What does it sell for?": {
       "extractionState": "manual",
       "localizations": {
