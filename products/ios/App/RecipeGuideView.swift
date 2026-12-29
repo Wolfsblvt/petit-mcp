@@ -13,6 +13,7 @@ struct RecipeGuideView: View {
     var openingOn: String?
     var choose: ((SavedRecipe) -> Void)?
     @State private var examples: [SavedRecipe] = []
+    @FocusState private var typing: Bool
     @State private var draft = ""
     @State private var searchID: UUID?
     @State private var query = ""
@@ -45,7 +46,7 @@ struct RecipeGuideView: View {
             }
             // The search answers the page's question, so it leads. The other cooking pages follow the results.
             Section {
-                TextField("Recipe name", text: $draft).submitLabel(.search).onSubmit(search)
+                TextField("Recipe name", text: $draft).focused($typing).submitLabel(.search).onSubmit(search)
                 Button("Search recipes", action: search)
                     .buttonStyle(GuideMainButtonStyle())
                     .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -120,6 +121,7 @@ struct RecipeGuideView: View {
     private func search() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
+        typing = false
         query = text
         recipes = []
         message = nil
