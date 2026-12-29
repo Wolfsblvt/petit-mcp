@@ -127,7 +127,7 @@ async def browser_specimen(preview: Path | None = None):
                 assert await card.get_by_role("button").count() == 0
 
                 await page.set_viewport_size({"width": 390, "height": 860})
-                paid_catches = {**catches, "ranked_by": "normal_shop_price",
+                paid_catches = {**catches, "ranked_by": "normal_shop_price", "role": {"uid": "42", "server": "os_euro"},
                     "asked": {"kind": "fish", "season": "winter", "planet_hour": 5},
                     "server_clock": {"game_server": "europe", "server_time": "2026-12-29T05:40+01:00",
                                      "holds_until": "2026-12-29T06:00+01:00"},
@@ -151,6 +151,7 @@ async def browser_specimen(preview: Path | None = None):
                 await expect(card.get_by_text("Out now if the weather fits")).to_be_visible()
                 await expect(card.get_by_role("listitem").filter(has_text="Lantern Minnow")).to_contain_text("Only in Hexia")
                 await expect(card.get_by_text("05:40")).to_be_visible()
+                await expect(card.get_by_text("Planet 42 · Europe")).to_be_visible()
                 await expect(card.get_by_text("Price unknown for 1 catch")).to_be_visible()
                 await expect(card.get_by_text("Glass Carp", exact=True)).not_to_be_visible()
                 await picture("fishing-price-first-390")

@@ -942,7 +942,8 @@
       setPending({id, args: {...toolArguments, ...args}, minutes: args.minutes, reveal, receipt});
       send({id, method: "tools/call", params: {name: toolName, arguments: pending.args}});
     }
-    const planetLabel = r => r.uid + " · " + r.server;
+    const gameServers = {os_usa: "America", os_euro: "Europe", os_asia: "Asia", os_cht: "TW, HK, MO"};
+    const planetLabel = r => r.uid + " · " + (gameServers[r.server] ?? r.server);
     function choosePlanet(role, {uid, server}, reveal = null) {
       const args = {uid, server};
       if (role && !samePlanet(role, args) && toolArguments?.keep_in_bag !== originalKeep) {
