@@ -974,6 +974,16 @@
       });
       showChoices("shop", shops, shop, 1, label => choose(label, {shop_label: label}));
     }
+    // MCP Apps promises a frame that runs scripts, not one that may send web forms. Without that, a browser drops
+    // the submit event of every form here, so the button raises it. Enter in a field clicks the same button.
+    document.addEventListener("click", event => {
+      const button = event.target.closest?.("button");
+      if (event.defaultPrevented || button?.type !== "submit" || !button.form) return;
+      event.preventDefault();
+      if (button.form.reportValidity()) {
+        button.form.dispatchEvent(new SubmitEvent("submit", {bubbles: true, cancelable: true, submitter: button}));
+      }
+    });
     let ready = false;
     function applyContext(context) {
       if (context?.theme === "light" || context?.theme === "dark") {
