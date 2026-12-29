@@ -96,6 +96,17 @@ def journal_with_pages(root: Path) -> tuple[Journal, dict[str, str]]:
 
 
 class BookRendering(unittest.TestCase):
+    def test_postcard_pictures_stay_small_enough_for_a_chat_answer(self):
+        busy = BytesIO()
+        Image.effect_noise((1200, 900), 60).convert("RGB").save(busy, "JPEG", quality=88)
+        self.assertGreater(len(busy.getvalue()), book.CARD_PICTURE_BYTES)
+        for count in (1, 2):
+            copies = book.card_copies([busy.getvalue()] * count)
+            self.assertLessEqual(sum(map(len, copies)), book.CARD_PICTURE_BYTES)
+            with Image.open(BytesIO(copies[0])) as picture:
+                self.assertGreaterEqual(picture.width, 600)
+        self.assertEqual(book.card_copies([b"small"]), [b"small"])
+
     def test_all_journals_make_one_dated_book_with_scoped_pages_and_every_picture(self):
         with TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state}):
             journal, ids = journal_with_pages(Path(state))
@@ -216,8 +227,18 @@ class BookRendering(unittest.TestCase):
             shelf = book.Shelf()
             selection = book.select_postcard(rows, [ids["bench"], ids["late"]])
             made = book.make_postcard(selection, originals(journal, selection.pages), shelf, "local",
-                                      caption="Wish you were here " + HOSTILE)
+                                      caption="Wish you were here " + HOSTILE, reply_caption="Write back soon",
+                                      language="de")
             html = shelf.file("local", made["book_id"])["text"]
+            answer = shelf.result("local", made)
+            self.assertEqual(answer.structuredContent["file_name"], "Postkarte.html")
+            self.assertEqual(answer.structuredContent["language"], "de")
+            self.assertNotIn("postcard_preview", answer.structuredContent)
+            preview = answer.meta["postcard_preview"]
+            self.assertEqual(preview["caption"], "Wish you were here " + HOSTILE)
+            self.assertEqual(preview["pictures"], re.findall(r'src="data:image/jpeg;base64,([^"]+)"', html))
+            self.assertIn("Write back soon", html)
+            self.assertNotIn("Write back soon", json.dumps(preview))
             self.assertEqual(parsed(html).tags.count("img"), 2)
             self.assertNotIn("script", parsed(html).tags)
             for detail in ("River bench", "bench for the view", "faces west", "2026"):
