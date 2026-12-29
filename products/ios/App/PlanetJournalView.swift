@@ -2948,102 +2948,8 @@ private struct PlanetTimeline: View {
                 }
             }
             if let role = cards.first?.role {
-                NavigationLink("Luca Arbor rewards and costs") { ArborView(readings: cards, role: role) }
-                NavigationLink("Crop bag") {
-                    CropBagView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
-                }
-                NavigationLink("Neighbor chats") {
-                    NeighborChatsView(journal: goals, scope: .init(journalID: journalID, role: role),
-                                      card: cards.first { $0.roster != nil })
-                }
-                NavigationLink("Neighbor requests") {
-                    NeighborRequestsView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
-                }
-                if let card = cards.first(where: { $0.roster != nil }), let roster = card.roster {
-                    NavigationLink("Resident roster") {
-                        GuideRoom {
-                            Section {
-                                ForEach(roster.names, id: \.self) { name in
-                                    NavigationLink(roster.label(for: name, names: gameNames, copy: .player)) {
-                                        NeighborGuideView(journal: goals, scope: .init(journalID: journalID, role: role),
-                                                          sample: sample, initialName: name, rosterCard: card, readings: cards)
-                                    }
-                                }
-                                let coverage = roster.coverage(copy: .player)
-                                if !coverage.isEmpty { Text(coverage).foregroundStyle(.secondary) }
-                            } header: { GuideHeading("Listed on this card") } footer: {
-                                Text("\(card.source) · \(card.observedAt.formatted())")
-                            }
-                            if let change = RosterComparison(for: role, in: cards) {
-                                GuideSection("Since the previous resident list") { Text(change.report(names: gameNames, copy: .player)).textSelection(.enabled) }
-                            }
-                            NavigationLink("Plan Neighbor visits") {
-                                NeighborRoundView(card: card, journal: goals, scope: .init(journalID: journalID, role: role),
-                                                  sample: sample)
-                            }
-                            NavigationLink("Resident birthdays") {
-                                ResidentBirthdayView(card: card, journal: goals, scope: .init(journalID: journalID, role: role),
-                                                     sample: sample)
-                            }
-                        }.navigationTitle("Resident roster")
-                    }
-                    if let plan, !roster.names.isEmpty {
-                        NeighborVisitMove(card: card, plan: plan, journal: goals, scope: .init(journalID: journalID, role: role)) {
-                            self.plan = $0
-                        }
-                    }
-                }
-                TonightLinks(context: TonightContext(journal: goals, scope: .init(journalID: journalID, role: role),
-                                                     sample: sample, readings: cards))
-                NavigationLink("Ask about this planet") {
-                    PlanetQuestions(scope: .init(journalID: journalID, role: role), cards: cards, goals: goals, sample: sample)
-                }
-                NavigationLink("Chat on this device") { PlanetChat(scope: .init(journalID: journalID, role: role), cards: cards, goals: goals, sample: sample) }
-                NavigationLink("Plan this planet visit") {
-                    PlayPlanView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample, readings: cards)
-                }
-                NavigationLink("Recipe guide for this planet") {
-                    RecipeGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
-                }
-                NavigationLink("Memos and unlocks") {
-                    MemoGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
-                }
-                NavigationLink("Neighbor gift guide") {
-                    NeighborGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample,
-                                      rosterCard: cards.first { $0.roster != nil }, readings: cards)
-                }
-                NavigationLink("Who would like this?") {
-                    GiftFinderView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample, readings: cards)
-                        .id(role)
-                }
-                NavigationLink("Game guides") {
-                    GameGuidesView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
-                }
-                NavigationLink("Daily tasks") {
-                    DailyGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
-                }
-                NavigationLink("Season of Snowfall") {
-                    SnowfallView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
-                }
-                NavigationLink("Crop care") {
-                    CropCareView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
-                }
-                NavigationLink("What should I plant?") {
-                    PlantingView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
-                        .id(role)
-                }
-                NavigationLink("What can I catch?") {
-                    CatchGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
-                }
-                // The practice planet has no shop, furniture or clothing tables of its own.
-                if !sample {
-                    NavigationLink("Where do I buy it?") {
-                        ShopGuideView(journal: goals, scope: .init(journalID: journalID, role: role))
-                    }
-                    NavigationLink("Make it mine") {
-                        MakeItMineView(journal: goals, scope: .init(journalID: journalID, role: role))
-                    }
-                }
+                PlanetPages(cards: cards, goals: goals, scope: .init(journalID: journalID, role: role), sample: sample,
+                            plan: plan) { self.plan = $0 }
             }
         }
         .scrollContentBackground(sample ? .hidden : .automatic)
@@ -3062,6 +2968,149 @@ private struct PlanetTimeline: View {
         }
     }
 
+}
+
+/// What a planet's page leads to, under the Almanac's headings. Each group is a view of its own, so that opening
+/// the page doesn't have to work out one enormous list type at once.
+private struct PlanetPages: View {
+    let cards: [PlanetReading]
+    let goals: PlayGoalJournal
+    let scope: PlayGoalScope
+    let sample: Bool
+    let plan: PlayGoals?
+    let changed: (PlayGoals) -> Void
+
+    var body: some View {
+        PlanetFirstPages(cards: cards, goals: goals, scope: scope, sample: sample)
+        PlanetNeighborPages(cards: cards, goals: goals, scope: scope, sample: sample, plan: plan, changed: changed)
+        TonightLinks(context: TonightContext(journal: goals, scope: scope, sample: sample, readings: cards))
+        PlanetCookingPages(cards: cards, goals: goals, scope: scope, sample: sample)
+        PlanetGrowingPages(cards: cards, goals: goals, scope: scope, sample: sample)
+        // The practice planet has no shop, furniture or clothing tables of its own.
+        if !sample {
+            GuideSection("Shop and make") {
+                NavigationLink("Where do I buy it?") { ShopGuideView(journal: goals, scope: scope) }
+                NavigationLink("Make it mine") { MakeItMineView(journal: goals, scope: scope) }
+            }
+        }
+    }
+}
+
+private struct PlanetFirstPages: View {
+    let cards: [PlanetReading]
+    let goals: PlayGoalJournal
+    let scope: PlayGoalScope
+    let sample: Bool
+
+    var body: some View {
+        Section {
+            NavigationLink("Ask about this planet") {
+                PlanetQuestions(scope: scope, cards: cards, goals: goals, sample: sample)
+            }
+            NavigationLink("Chat on this device") { PlanetChat(scope: scope, cards: cards, goals: goals, sample: sample) }
+            NavigationLink("Plan this planet visit") {
+                PlayPlanView(journal: goals, scope: scope, sample: sample, readings: cards)
+            }
+            NavigationLink("Crop bag") { CropBagView(journal: goals, scope: scope, sample: sample) }
+            NavigationLink("Game guides") { GameGuidesView(journal: goals, scope: scope, sample: sample) }
+            NavigationLink("What can I catch?") { CatchGuideView(journal: goals, scope: scope, sample: sample) }
+            NavigationLink("Memos and unlocks") { MemoGuideView(journal: goals, scope: scope, sample: sample) }
+        }
+    }
+}
+
+private struct PlanetNeighborPages: View {
+    @Environment(\.gameNames) private var gameNames
+    let cards: [PlanetReading]
+    let goals: PlayGoalJournal
+    let scope: PlayGoalScope
+    let sample: Bool
+    let plan: PlayGoals?
+    let changed: (PlayGoals) -> Void
+
+    var body: some View {
+        GuideSection("Neighbors") {
+            if let card = cards.first(where: { $0.roster != nil }), let roster = card.roster {
+                NavigationLink("Resident roster") { residents(card: card, roster: roster) }
+                if let plan, !roster.names.isEmpty {
+                    NeighborVisitMove(card: card, plan: plan, journal: goals, scope: scope, changed: changed)
+                }
+            }
+            NavigationLink("Neighbor chats") {
+                NeighborChatsView(journal: goals, scope: scope, card: cards.first { $0.roster != nil })
+            }
+            NavigationLink("Neighbor requests") { NeighborRequestsView(journal: goals, scope: scope, sample: sample) }
+        }
+    }
+
+    private func residents(card: PlanetReading, roster: ResidentRoster) -> some View {
+        GuideRoom {
+            Section {
+                ForEach(roster.names, id: \.self) { name in
+                    NavigationLink(roster.label(for: name, names: gameNames, copy: .player)) {
+                        NeighborGuideView(journal: goals, scope: scope,
+                                          sample: sample, initialName: name, rosterCard: card, readings: cards)
+                    }
+                }
+                let coverage = roster.coverage(copy: .player)
+                if !coverage.isEmpty { Text(coverage).foregroundStyle(.secondary) }
+            } header: { GuideHeading("Listed on this card") } footer: {
+                Text("\(card.source) · \(card.observedAt.formatted())")
+            }
+            if let change = RosterComparison(for: card.role, in: cards) {
+                GuideSection("Since the previous resident list") { Text(change.report(names: gameNames, copy: .player)).textSelection(.enabled) }
+            }
+            NavigationLink("Plan Neighbor visits") {
+                NeighborRoundView(card: card, journal: goals, scope: scope,
+                                  sample: sample)
+            }
+            NavigationLink("Resident birthdays") {
+                ResidentBirthdayView(card: card, journal: goals, scope: scope,
+                                     sample: sample)
+            }
+        }.navigationTitle("Resident roster")
+    }
+}
+
+private struct PlanetCookingPages: View {
+    let cards: [PlanetReading]
+    let goals: PlayGoalJournal
+    let scope: PlayGoalScope
+    let sample: Bool
+
+    var body: some View {
+        GuideSection("Cook and give") {
+            NavigationLink("Recipe guide for this planet") { RecipeGuideView(journal: goals, scope: scope, sample: sample) }
+            NavigationLink("Neighbor gift guide") {
+                NeighborGuideView(journal: goals, scope: scope, sample: sample,
+                                  rosterCard: cards.first { $0.roster != nil }, readings: cards)
+            }
+            NavigationLink("Who would like this?") {
+                GiftFinderView(journal: goals, scope: scope, sample: sample, readings: cards).id(scope.role)
+            }
+        }
+    }
+}
+
+private struct PlanetGrowingPages: View {
+    let cards: [PlanetReading]
+    let goals: PlayGoalJournal
+    let scope: PlayGoalScope
+    let sample: Bool
+
+    var body: some View {
+        GuideSection("Grow") {
+            NavigationLink("What should I plant?") {
+                PlantingView(journal: goals, scope: scope, sample: sample).id(scope.role)
+            }
+            NavigationLink("Crop care") { CropCareView(journal: goals, scope: scope, sample: sample) }
+            NavigationLink("Luca Arbor rewards and costs") { ArborView(readings: cards, role: scope.role) }
+        }
+        GuideSection("This season") {
+            NavigationLink("Daily tasks") { DailyGuideView(journal: goals, scope: scope, sample: sample) }
+            NavigationLink("Season of Snowfall") { SnowfallView(journal: goals, scope: scope, sample: sample) }
+        }
+    }
 }
 
 private struct CounterChanges: View {
