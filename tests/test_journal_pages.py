@@ -5,8 +5,9 @@ import asyncio
 from contextlib import redirect_stdout
 from datetime import UTC, datetime
 from hashlib import sha256
-from io import StringIO
+from io import BytesIO, StringIO
 import json
+import sqlite3
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -16,6 +17,7 @@ from uuid import UUID, uuid4
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+from PIL import Image
 
 from petit_mcp import daily_tasks, pages, saved_tasks, transfer
 from petit_mcp.gathering import SavedSetup
@@ -28,6 +30,151 @@ GREEN_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQz0gEAAG
 
 
 class JournalPages(unittest.IsolatedAsyncioTestCase):
+    async def test_remove_picture_keeps_the_same_page_links_and_only_the_other_originals(self):
+        red = BytesIO()
+        Image.new("RGB", (1, 1), "red").save(red, format="PNG")
+        third = base64.b64encode(red.getvalue()).decode()
+        with TemporaryDirectory() as state:
+            params = StdioServerParameters(command=sys.executable, args=["-m", "petit_mcp.server"],
+                                           env={"PETIT_STATE_DIR": state})
+            key = {"entry_id": str(uuid4()), "planet": {"uid": "42", "server": "fixture"}}
+            page = {**key, "title": "River bench", "place": "River", "happened_at": "2026-03-01T10:00:00Z",
+                    "player_text": "The bench faces west.", "agent_note": "Try lanterns.",
+                    "pictures_base64": [PNG, GREEN_PNG, third]}
+            async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+                await client.initialize()
+
+                async def call(name, **args):
+                    result = await client.call_tool(name, args)
+                    self.assertFalse(result.isError, result.content)
+                    return result.structuredContent
+
+                saved = await call("remember_journal_page", **page)
+                await call("save_goal", id="bench", title="Move the bench",
+                           journal_page={"scope": saved["scope"], "entry_id": saved["entry_id"]})
+                previous = await call("search_journal_pages", **key)
+                selection = {"picture_number": 1, "picture_sha256": saved["pictures"][0]["sha256"]}
+                review = await call("correct_journal_page", **key, picture_edit=selection)
+                self.assertEqual((review["status"], review["action"], review["title"]),
+                                 ("review_required", "Remove picture", "River bench"))
+                self.assertIn("cannot be undone", review["message"])
+                self.assertIn("backups", review["message"])
+                self.assertEqual(await call("search_journal_pages", **key), previous)
+                confirmed = selection | {"confirmed": True, "reviewed_revision": review["reviewed_revision"]}
+                await call("correct_journal_page", **key, player_correction="The bench faces east.")
+                self.assertEqual((await call("correct_journal_page", **key, picture_edit=confirmed))["status"], "not_current")
+                before, = (await call("search_journal_pages", **key))["pages"]
+                review = await call("correct_journal_page", **key, picture_edit=selection)
+                confirmed["reviewed_revision"] = review["reviewed_revision"]
+
+                book = await client.call_tool("make_journal_book", {"title": "The river", "planet": key["planet"]})
+                postcard = await client.call_tool("make_journal_postcard",
+                                                  {"picture_pages": [key["entry_id"]], "planet": key["planet"]})
+                for made in (book, postcard):
+                    self.assertFalse(made.isError, made.content)
+                result = await call("correct_journal_page", **key, picture_edit=confirmed)
+                self.assertEqual((result["status"], result["picture_count"]), ("removed", 2))
+                for made in (book, postcard):
+                    self.assertTrue((await client.call_tool("get_journal_book_file",
+                                                            {"book_id": made.meta["book_id"]})).isError)
+                self.assertIn(PNG, Path(book.structuredContent["saved_to"]).read_text())
+                remaining, = (await call("search_journal_pages", **key))["pages"]
+                self.assertEqual(remaining["pictures"], [pic | {"number": number}
+                    for number, pic in enumerate(before["pictures"][1:], 1)])
+                for field in ("entry_id", "title", "place", "recorded_at", "happened_at", "player_text", "agent_note",
+                              "correction", "corrected_at"):
+                    self.assertEqual(remaining[field], before[field], field)
+                goals = await call("list_goals", goal_id="bench")
+                self.assertIn(key["entry_id"], json.dumps(goals))
+                picture = await client.call_tool("open_journal_picture", key)
+                self.assertEqual(picture.content[0].data, GREEN_PNG)
+                new_book = await client.call_tool("make_journal_book",
+                                                  {"title": "The river after the edit", "all_journals": True})
+                self.assertFalse(new_book.isError, new_book.content)
+                fresh = await call("get_journal_book_file", book_id=new_book.meta["book_id"])
+                self.assertIn(GREEN_PNG, fresh["text"])
+                self.assertNotIn(PNG, fresh["text"])
+                self.assertEqual((await call("correct_journal_page", **key, picture_edit=confirmed))["status"], "not_current")
+                self.assertEqual((await call("undo_journal_save", **key, undo_id=saved["undo_id"],
+                                             expected_saved_at=saved["recorded_at"]))["status"], "not_undoable")
+
+                other = {"entry_id": str(uuid4()), "planet": key["planet"]}
+                only = await call("remember_journal_page", **other, place="Orchard",
+                                  player_text="The greenhouse moved here.", image_base64=PNG)
+                remove = {"picture_number": 1, "picture_sha256": only["pictures"][0]["sha256"]}
+                review = await call("correct_journal_page", **other, picture_edit=remove)
+                await call("correct_journal_page", **other, picture_edit={
+                    **remove, "confirmed": True, "reviewed_revision": review["reviewed_revision"]})
+                self.assertEqual((await call("search_journal_pages", **other, pictures_only=True))["pages"], [])
+                place = await call("revisit_journal_place", planet=other["planet"], place="Orchard")
+                memory, = place["memories"]
+                self.assertEqual(memory["player_words"], "The greenhouse moved here.")
+                self.assertFalse(memory["has_picture"])
+
+            packet = Path(state) / "player.json"
+            transfer.export_player(Path(state), packet)
+            restored = Path(state) / "restored"
+            transfer.restore_player(packet, restored)
+            copy = Journal(restored / "companion.sqlite3")
+            self.assertEqual(pages.open_picture(copy, PlanetRole(**key["planet"]), UUID(key["entry_id"])).data,
+                             base64.b64decode(GREEN_PNG))
+
+    def test_picture_edit_refuses_private_and_empty_pages_and_rolls_back_a_failed_write(self):
+        with TemporaryDirectory() as state:
+            book = Journal(Path(state) / "companion.sqlite3")
+            entry = uuid4()
+            saved = pages.save(book, None, entry, "River", "", "", None, PNG)
+            selection = {"picture_number": 1, "picture_sha256": saved["pictures"][0]["sha256"]}
+            edit = pages.PictureEdit(**selection)
+            self.assertEqual(pages.edit_picture(book, None, entry, edit, None)["status"], "would_be_empty")
+            replacement = pages.original_pictures(GREEN_PNG, None)[0]
+            review = pages.edit_picture(book, None, entry, edit, replacement)
+            confirmed = pages.PictureEdit(**selection, confirmed=True, reviewed_revision=review["reviewed_revision"])
+            pages.set_recall(book, None, entry, False)
+            self.assertEqual(pages.edit_picture(book, None, entry, confirmed, replacement)["status"], "not_found")
+            pages.set_recall(book, None, entry, True)
+            self.assertEqual(pages.edit_picture(book, None, entry, confirmed, replacement)["status"], "not_current")
+            review = pages.edit_picture(book, None, entry, edit, replacement)
+            confirmed = pages.PictureEdit(**selection, confirmed=True, reviewed_revision=review["reviewed_revision"])
+            self.assertEqual(pages.edit_picture(book, None, entry, confirmed, replacement)["status"], "replaced")
+            self.assertEqual(pages.open_picture(book, None, entry).data, base64.b64decode(GREEN_PNG))
+
+            # Its start and end look right, but nobody could open it. The picture it would replace has to stay.
+            green = base64.b64decode(GREEN_PNG)
+            broken = base64.b64encode(green[:40] + green[-12:]).decode()
+            with self.assertRaisesRegex(ValueError, "the one on the page stays"):
+                pages.PictureEdit(**selection, replacement_base64=broken).replacement(None)
+
+            planet = PlanetRole(uid="42", server="fixture")
+            asked = []
+            for place, words in (("Orchard", "Lanterns between the trees."), ("River", "The bench by the water.")):
+                twin = uuid4()
+                kept = pages.save(book, planet, twin, "Evening", words, "", None, PNG, place=place)
+                asked.append(pages.edit_picture(book, planet, twin, pages.PictureEdit(
+                    picture_number=1, picture_sha256=kept["pictures"][0]["sha256"]), None)["message"])
+            self.assertIn("at River, journal fixture/42, beginning “The bench by the water.”", asked[1])
+            self.assertIn("at Orchard", asked[0])
+
+            second = uuid4()
+            saved = pages.save(book, None, second, "Evening", "The river.", "", None, None,
+                               pictures_base64=[PNG, GREEN_PNG])
+            selection["picture_sha256"] = saved["pictures"][0]["sha256"]
+            original = pages.search(book, None, "", "all", second, 1, 0)
+            other_png = BytesIO()
+            Image.new("RGB", (1, 1), "red").save(other_png, format="PNG")
+            replacement = pages.original_pictures(base64.b64encode(other_png.getvalue()).decode(), None)[0]
+            with patch.object(pages, "MAX_ATTACHMENT_BYTES", len(replacement[0])):
+                with self.assertRaisesRegex(ValueError, "original pictures within 20 MiB"):
+                    pages.edit_picture(book, None, second, pages.PictureEdit(**selection), replacement)
+            review = pages.edit_picture(book, None, second, pages.PictureEdit(**selection), replacement)
+            confirmed = pages.PictureEdit(**selection, confirmed=True, reviewed_revision=review["reviewed_revision"])
+            with book.open() as db:
+                db.execute("""CREATE TRIGGER reject_fixture_picture BEFORE INSERT ON journal_page_pictures
+                    BEGIN SELECT RAISE(ABORT, 'fixture write failure'); END""")
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "fixture write failure"):
+                pages.edit_picture(book, None, second, confirmed, replacement)
+            self.assertEqual(pages.search(book, None, "", "all", second, 1, 0), original)
+
     def test_asking_about_a_neighbor_finds_the_pages_that_mention_them(self):
         from petit_mcp import server
         with TemporaryDirectory() as state, patch("petit_mcp.server.private_dir", return_value=Path(state)):

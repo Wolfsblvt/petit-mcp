@@ -19,6 +19,7 @@ from mcp.types import CallToolResult, ToolAnnotations
 from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 
 from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, outfits, planting, price_history, recipes, shop_stock, shopping, traveling_recipes, visits
+from .attachments import ChatAttachment
 from .journal import Journal
 from . import galaxy as galaxies
 from . import planet_deletion
@@ -310,9 +311,18 @@ def keep_journal_page_private(entry_id: UUID, expected_saved_at: AwareDatetime,
     return receipt
 
 
-@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
-def correct_journal_page(entry_id: UUID, player_correction: str, planet: PlanetRole | None = None) -> dict[str, Any]:
-    """On the player's request replace the current correction with their exact words, keeping the original page."""
+@mcp.tool(description=pages.CORRECT_PAGE_DESCRIPTION, meta=pages.PICTURE_EDIT_FILE_META,
+          annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=True))
+def correct_journal_page(entry_id: UUID, player_correction: str | None = None, planet: PlanetRole | None = None, *,
+                         picture_edit: pages.PictureEdit | None = None,
+                         replacement_picture: ChatAttachment | None = None) -> dict[str, Any]:
+    pages.check_page_edit(player_correction, picture_edit, replacement_picture)
+    if picture_edit is not None:
+        replacement = picture_edit.replacement(replacement_picture)
+        receipt = pages.edit_picture(journal(), planet, entry_id, picture_edit, replacement)
+        if receipt["status"] in {"removed", "replaced"}:
+            books.drop("local", [(pages.scope(planet), str(entry_id))])
+        return receipt
     return pages.correct(journal(), planet, entry_id, player_correction)
 
 
