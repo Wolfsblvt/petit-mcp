@@ -513,14 +513,14 @@ async def make_journal_book(title: book.Title, planet: PlanetRole | None = None,
 @mcp.tool(title="Make a postcard or greeting card", meta=BOOK_META, annotations=MAKE_FILE, description=book.POSTCARD_DESCRIPTION)
 async def make_journal_postcard(picture_pages: Annotated[list[UUID], Field(max_length=2)] | None = None,
                                  caption: book.Caption = "", reply_caption: book.Caption = "",
-                                 planet: PlanetRole | None = None) -> CallToolResult:
+                                 planet: PlanetRole | None = None, language: book.BookLanguage = "en") -> CallToolResult:
     def make():
         began = books.begin()
         source = journal()
         selection = book.select_postcard(pages.book_rows(source, planet), picture_pages or [])
         originals = pages.book_pictures(source, planet, selection.picture_ids)
         made = book.make_postcard(selection, originals, books, "local", caption=caption, reply_caption=reply_caption,
-                                  folder=book_folder, since=began)
+                                  folder=book_folder, since=began, language=language)
         return books.result("local", made)
 
     async with making_books.turn():

@@ -2,7 +2,10 @@
       #status { white-space: pre-line; }
       .book-card header p { margin: 0; }
       .book-card h1 { margin-block: .35rem .2rem; }
-      .book-facts { display: flex; flex-wrap: wrap; gap: .25rem .9rem; margin: .2rem 0 .8rem; }
+      .postcard-preview { display: block; width: 100%; max-width: 32rem; height: auto; margin: .65rem auto 0;
+        border-radius: .4rem; box-shadow: 0 0 0 1px var(--rule); }
+      .postcard-preview[hidden] { display: none; }
+      .book-facts:not([hidden]) { display: flex; flex-wrap: wrap; gap: .25rem .9rem; margin: .2rem 0 .8rem; }
       .book-pages ol { margin: .5rem 0 0; padding-inline-start: 1.4rem; }
       .book-pages li { padding-block: .15rem; }
       .book-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
@@ -16,6 +19,8 @@
     <section id="card" class="book-card" hidden>
       <header><p class="label" id="book-kind"></p></header>
       <h1 id="book-title"></h1>
+      <div id="postcard-preview"></div>
+      <p id="postcard-status" class="source" role="status" hidden></p>
       <div class="book-facts source" id="book-facts"></div>
       <details class="book-pages" id="book-pages" hidden>
         <summary id="book-pages-summary"></summary>
@@ -23,6 +28,7 @@
       </details>
       <p class="book-saved source" id="book-saved" hidden></p>
       <div class="book-actions">
+        <button type="button" class="primary goal-choice" id="postcard-save" hidden></button>
         <button type="button" class="primary goal-choice" id="book-save" hidden>Save the file</button>
         <button type="button" class="goal-choice" id="book-link" hidden>Open a download link</button>
       </div>
@@ -46,6 +52,150 @@
       return Number.isFinite(date.getTime()) ? date.toLocaleDateString(language, {dateStyle: "medium"}) : "";
     }
 
+    function postcardLines(context, caption, width) {
+      const graphemes = new Intl.Segmenter(undefined, {granularity: "grapheme"});
+      const probe = element("bdi", "");
+      byId("postcard-preview").append(probe);
+      try {
+        return caption.split(/\r\n?|\n|\u2028|\u2029/).flatMap(paragraph => {
+          // Use the browser's first-strong direction for every wrapped line of a paragraph.
+          probe.textContent = paragraph;
+          const direction = getComputedStyle(probe).direction;
+          context.direction = direction;
+          const lines = [];
+          let line = "";
+          for (const word of paragraph.match(/\S+|[^\S\n]+/gu) ?? []) {
+            if (context.measureText(line + word).width <= width) {
+              line += word;
+              continue;
+            }
+            if (line.trim()) lines.push(line.trimEnd());
+            line = "";
+            if (!word.trim()) continue;
+            // A word can be wider than the whole sheet. Keep emoji and accents together.
+            for (const {segment} of graphemes.segment(word)) {
+              if (context.measureText(segment).width > width) return [{line: null, direction}];
+              if (context.measureText(line + segment).width > width) {
+                lines.push(line);
+                line = "";
+              }
+              line += segment;
+            }
+          }
+          lines.push(line.trimEnd());
+          return lines.map(line => ({line, direction}));
+        });
+      } finally {
+        probe.remove();
+      }
+    }
+
+    async function drawPostcard(canvas, preview) {
+      const images = await Promise.all(preview.pictures.map(async jpeg => {
+        const image = new Image();
+        image.src = "data:image/jpeg;base64," + jpeg;
+        await image.decode();
+        return image;
+      }));
+      const width = 960;
+      const margin = 52;
+      const gap = 20;
+      const inner = width - 2 * margin;
+      const cell = images.length === 2 ? (inner - gap) / 2 : inner;
+      const photos = images.map(image => {
+        const scale = Math.min(cell / image.naturalWidth, 820 / image.naturalHeight);
+        return {image, width: Math.round(image.naturalWidth * scale),
+          height: Math.round(image.naturalHeight * scale)};
+      });
+      const photoHeight = Math.max(0, ...photos.map(photo => photo.height));
+      const context = canvas.getContext("2d", {alpha: false});
+      const font = "44px Georgia, serif";
+      const lineHeight = 62;
+      context.font = font;
+      const lines = preview.caption ? postcardLines(context, preview.caption, inner - 12) : [];
+      const captionTop = margin + photoHeight + (photoHeight && lines.length ? 35 : 0);
+      const height = captionTop + lines.length * lineHeight + margin;
+      // Keep the text readable at chat width and the image within mobile canvas limits.
+      if (height > 3060 || lines.some(({line}) => line === null)) return null;
+      canvas.width = width;
+      canvas.height = height;
+      context.fillStyle = "#fdf9ef";
+      context.fillRect(0, 0, width, height);
+      photos.forEach((photo, index) => {
+        const x = margin + (cell + gap) * index + (cell - photo.width) / 2;
+        context.drawImage(photo.image, x, margin + (photoHeight - photo.height) / 2, photo.width, photo.height);
+      });
+      context.font = font;
+      context.textAlign = "center";
+      context.textBaseline = "alphabetic";
+      context.fillStyle = "#2a251e";
+      lines.forEach(({line, direction}, index) => {
+        context.direction = direction;
+        context.fillText(line, width / 2, captionTop + 46 + index * lineHeight);
+      });
+      const png = canvas.toDataURL("image/png");
+      if (!png.startsWith("data:image/png;base64,")) throw new Error("Postcard PNG is unavailable");
+      return png.slice("data:image/png;base64,".length);
+    }
+
+    function showPostcard(preview, made, words) {
+      const holder = byId("postcard-preview");
+      const notice = byId("postcard-status");
+      const save = byId("postcard-save");
+      holder.replaceChildren();
+      notice.hidden = true;
+      save.hidden = true;
+      save.onclick = null;
+      if (made.kind !== "postcard") return;
+      notice.hidden = false;
+      const unavailable = words("The picture preview is unavailable. You can still use the web postcard.",
+        "Die Bildvorschau ist nicht verfügbar. Du kannst weiterhin die Web-Postkarte verwenden.");
+      if (!preview || !Array.isArray(preview.pictures) || typeof preview.caption !== "string") {
+        notice.textContent = unavailable;
+        return;
+      }
+      notice.textContent = words("Preparing the picture…", "Bild wird vorbereitet …");
+      const canvas = element("canvas", "", "postcard-preview");
+      canvas.hidden = true;
+      canvas.setAttribute("role", "img");
+      canvas.setAttribute("aria-label", [preview.pictures.length ? words("Postcard picture", "Postkartenbild") : "",
+        preview.caption].filter(Boolean).join(". "));
+      holder.append(canvas);
+      drawPostcard(canvas, preview).then(blob => {
+        if (!holder.contains(canvas)) return;
+        if (blob === null) {
+          notice.textContent = words("These words don’t fit on one picture. Use the web postcard or ask for a shorter message.",
+            "Diese Worte passen nicht auf ein Bild. Verwende die Web-Postkarte oder bitte um einen kürzeren Text.");
+          return;
+        }
+        canvas.hidden = false;
+        notice.hidden = Boolean(hostCapabilities.downloadFile);
+        if (notice.hidden) notice.textContent = "";
+        else notice.textContent = words("This chat can show the picture. To get a file, use the web postcard.",
+          "Dieser Chat kann das Bild anzeigen. Verwende die Web-Postkarte, um eine Datei zu erhalten.");
+        if (!hostCapabilities.downloadFile) return;
+        const name = made.file_name.replace(/\.html$/, ".png");
+        save.textContent = words("Save picture", "Bild speichern");
+        save.hidden = false;
+        save.onclick = () => {
+          const id = nextId++;
+          notice.hidden = false;
+          notice.textContent = words("Waiting for this chat to hand over the picture…", "Der Chat übergibt das Bild …");
+          setPending({id, onMessage(accepted) {
+            notice.textContent = accepted
+              ? words("This chat accepted the download. Look for “" + name + "” to send it.",
+                "Der Chat hat den Download angenommen. Zum Senden findest du das Bild unter „" + name + "“.")
+              : words("This chat didn’t save the picture. Try again or use the web postcard.",
+                "Der Chat hat das Bild nicht gespeichert. Versuch es erneut oder verwende die Web-Postkarte.");
+          }});
+          send({id, method: "ui/download-file", params: {contents: [{type: "resource", resource: {
+            uri: "file:///" + encodeURIComponent(name), mimeType: "image/png", blob}}]}});
+        };
+      }).catch(() => {
+        if (holder.contains(canvas)) notice.textContent = unavailable;
+      });
+    }
+
     function render(result) {
       const made = result?.structuredContent;
       const german = made?.language === "de";
@@ -64,24 +214,27 @@
       const bookId = result?._meta?.book_id;
       if (result?.isError || made?.status !== "made" || typeof bookId !== "string"
           || typeof made.file_name !== "string" || !Array.isArray(made.pages)) {
-        status("The keepsake wasn’t made. Check with your assistant before trying again.");
+        status(words("The keepsake wasn’t made. Check with your assistant before trying again.",
+          "Die Datei wurde nicht erstellt. Frag deinen Assistenten, bevor du es erneut versuchst."));
         return;
       }
       const book = made.kind === "book";
       const noun = book ? "book" : "postcard";
-      byId("book-kind").textContent = book ? words("A little book to keep", "Ein kleines Buch zum Behalten") : "A postcard for a friend";
+      byId("book-kind").textContent = words("A little book to keep", "Ein kleines Buch zum Behalten");
+      byId("book-kind").hidden = !book;
       byId("book-title").textContent = made.title;
+      byId("book-title").classList.toggle("source", !book);
       const facts = byId("book-facts");
+      facts.hidden = !book;
       facts.replaceChildren();
-      const pictures = !book && made.picture_count === 0 ? null
-        : made.picture_count === 1 ? words("1 picture", "1 Bild") : made.picture_count + words(" pictures", " Bilder");
-      for (const fact of [book ? made.dates : null, book ? pageCount(made.page_count) : null,
-                          pictures, megabytes(made.bytes)]) {
-        if (fact) facts.append(element("span", fact));
-      }
       const list = byId("book-pages");
       list.hidden = !book;
       if (book) {
+        const pictures = made.picture_count === 1 ? words("1 picture", "1 Bild")
+          : made.picture_count + words(" pictures", " Bilder");
+        for (const fact of [made.dates, pageCount(made.page_count), pictures, megabytes(made.bytes)]) {
+          if (fact) facts.append(element("span", fact));
+        }
         byId("book-pages-summary").textContent = words("Pages in this book", "Seiten in diesem Buch");
         const rows = list.querySelector("ol");
         // A long book lists its first pages for the assistant and all of them for this card.
@@ -93,16 +246,17 @@
       byId("book-private").hidden = !book;
       byId("book-private").textContent = words("Pages you keep just for yourself never go into a book an assistant makes.",
         "Seiten, die du nur für dich behältst, bleiben aus einem vom Assistenten erstellten Buch draußen.");
-      byId("book-offline").textContent = book
-        ? "The file opens offline in any browser and prints from there. " + (made.picture_mode === "print_copies"
-          ? made.picture_note + (made.pictures_unavailable ? " Pictures that couldn’t be copied are marked in the book." : "")
-          : "Its pictures are your originals, which can carry where and when they were taken. Make a postcard to share a picture without that. Your saved journal is unchanged.")
-        : made.picture_count === 0
-        ? "Send the file to a friend. It opens in any browser without the app and carries no journal details."
-        : "Send the file to a friend. It opens in any browser without the app. Its pictures are new copies without where and when they were taken, and it carries no journal details.";
-      if (german) {
-        byId("book-offline").textContent = "Die Datei lässt sich in jedem Browser offline öffnen und drucken. "
+      const offline = byId("book-offline");
+      if (!book) {
+        offline.textContent = words("The web postcard opens in a browser and can include an invitation to reply.",
+          "Die Web-Postkarte öffnet sich im Browser und kann eine Einladung zum Antworten enthalten.");
+      } else if (german) {
+        offline.textContent = "Die Datei lässt sich in jedem Browser offline öffnen und drucken. "
           + made.picture_note + (made.pictures_unavailable ? " Fehlende Druckkopien sind im Buch markiert." : "");
+      } else {
+        offline.textContent = "The file opens offline in any browser and prints from there. " + (made.picture_mode === "print_copies"
+          ? made.picture_note + (made.pictures_unavailable ? " Pictures that couldn’t be copied are marked in the book." : "")
+          : "Its pictures are your originals, which can carry where and when they were taken. Make a postcard to share a picture without that. Your saved journal is unchanged.");
       }
       const saved = byId("book-saved");
       saved.hidden = typeof made.saved_to !== "string";
@@ -116,18 +270,22 @@
       const canCollect = Boolean(hostCapabilities.serverTools);
       save.hidden = !(canCollect && hostCapabilities.downloadFile);
       link.hidden = !(canCollect && hostCapabilities.openLinks) || !save.hidden;
-      save.textContent = words("Save the " + noun, "Buch speichern");
-      link.textContent = words("Open a download link", "Downloadlink öffnen");
+      save.classList.toggle("primary", book);
+      save.textContent = book ? words("Save the book", "Buch speichern")
+        : words("Save web postcard", "Web-Postkarte speichern");
+      link.textContent = book ? words("Open a download link", "Downloadlink öffnen")
+        : words("Open web postcard download", "Download der Web-Postkarte öffnen");
+      const germanNoun = book ? "Buch" : "Web-Postkarte";
       const until = new Date(made.collect_before).toLocaleTimeString(german ? "de" : undefined, {timeStyle: "short"});
       feedback.textContent = save.hidden && link.hidden
         ? (saved.hidden ? words("This assistant can’t hand over files from here. Ask it to make the " + noun + " in a client that can save files.",
-          "Hier kann dein Assistent keine Datei übergeben. Erstelle das Buch in einer App, die Dateien speichern kann.") : "")
-        : words("Waiting for you until " + until + ".", "Verfügbar bis " + until + " Uhr.");
+          "Hier kann dein Assistent keine Datei übergeben. Erstelle die Datei in einer App, die Dateien speichern kann.") : "")
+        : book ? words("Waiting for you until " + until + ".", "Verfügbar bis " + until + " Uhr.") : "";
       const expired = words("The " + noun + " is no longer waiting. Ask your assistant to make it again.",
-        "Das Buch ist nicht mehr verfügbar. Bitte deinen Assistenten, es erneut zu erstellen.");
+        (book ? "Das Buch ist" : "Die Web-Postkarte ist") + " nicht mehr verfügbar. Bitte deinen Assistenten, die Datei erneut zu erstellen.");
 
       save.onclick = () => {
-        feedback.textContent = words("Collecting the " + noun + "…", "Buch wird abgeholt …");
+        feedback.textContent = words("Collecting the " + noun + "…", germanNoun + " wird abgeholt …");
         callCardTool("get_journal_book_file", {book_id: bookId}, data => {
           if (data?.status !== "ready" || typeof data.text !== "string" || data.sha256 !== made.sha256) {
             feedback.textContent = expired;
@@ -152,7 +310,7 @@
         callCardTool("get_journal_book_link", {book_id: bookId}, data => {
           if (data?.status === "no_link") {
             feedback.textContent = words("This companion has no web address for downloads. Ask your assistant where it saved the " + noun + ".",
-              "Dieser Begleiter hat keine Webadresse für Downloads. Frag deinen Assistenten, wo das Buch gespeichert ist.");
+              "Dieser Begleiter hat keine Webadresse für Downloads. Frag deinen Assistenten, wo die Datei gespeichert ist.");
             return;
           }
           if (data?.status !== "ready" || typeof data.url !== "string" || !data.url.startsWith("https://")) {
@@ -172,5 +330,6 @@
       };
       byId("status").hidden = true;
       byId("card").hidden = false;
+      showPostcard(result._meta.postcard_preview, made, words);
     }
     </script>
