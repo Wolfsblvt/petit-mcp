@@ -1402,7 +1402,7 @@ final class PublicGuideTests: XCTestCase {
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), gradeReader: reader)
         let catalogue = try await session.catalogue()
         let answer = try await catalogue.perform("search_daily_tasks", argumentsJSON:
-            #"{"query":" PEAR ","board":"footprints"}"#)
+            #"{"query":" PLUM ","board":"footprints"}"#)
         XCTAssertTrue(answer.contains("footprints · Garden day · Set 1 · Water the plum trees"))
         XCTAssertTrue(answer.contains("footprints · Garden day · Set 2 · Gather plums"))
         XCTAssertTrue(answer.contains("footprints · Garden day · Set 3 · Gather plums"))

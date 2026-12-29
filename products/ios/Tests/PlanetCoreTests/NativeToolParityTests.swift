@@ -485,7 +485,7 @@ final class NativeToolParityTests: XCTestCase {
 
         for expected in ["1 · Rebuild the pond garden · You saved this goal · 240 min · about 80 min a day · 4 days at 60 min",
                          "2 · Gemütliche Villa · Home Rating 850 of 1000 · 150 points to go",
-                         "2026-03-03: 75 · 2026-03-04: 75", "150000 Teig", "Order by 2026-03-04",
+                         "2026-03-03: 75 · 2026-03-04: 75", "150000 Moneten", "Order by 2026-03-04",
                          "3 · Fish · 27 of 30 · 3 to go", "2026-03-05: 1", "Fits beside it · Finish the path · 15 min; Insects · 11 of 12",
                          "Ends soon · Fest (2026-03-04)"] {
             XCTAssertTrue(answer.contains(expected), "\(expected)\n\n\(answer)")
@@ -605,7 +605,8 @@ final class NativeToolParityTests: XCTestCase {
         let conflicted = try await tools.perform(name, argumentsJSON:
             #"{"language":"deu","said_counts":[{"name":"Birne","quantity":6},{"name":"Pear","quantity":2}]}"#)
         XCTAssertTrue(conflicted.contains("Ask which count"), conflicted)
-        XCTAssertFalse(conflicted.contains("Moneten"), conflicted)
+        // House prices may follow. The item with two counts has no value of its own.
+        XCTAssertFalse(conflicted.contains("Moneten each"), conflicted)
         await session.close()
     }
 
