@@ -1014,6 +1014,7 @@ private struct ScreenshotCard: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var editing: MemoryPage?
+    @State private var goalMoment: GoalMoment?
     @Binding var reviewingCrops: Bool
     @Binding var busy: Bool
     @Binding var writing: Bool
@@ -1074,6 +1075,7 @@ private struct ScreenshotCard: View {
             }
         }
         .disabled(busy)
+        .goalMomentOffer($goalMoment, in: scope)
         .scrollDismissesKeyboard(.interactively)
         .sheet(item: $editing) { page in
             NavigationStack {
@@ -1161,11 +1163,11 @@ private struct ScreenshotCard: View {
                 if !saved.playerText.isEmpty { Text("Me · " + saved.playerText) }
                 Text((saved.happenedAt == nil ? "Saved " : "Captured ") + saved.date.formatted()).font(.footnote)
                 if [.quest, .setup, .blueprint, .placement, .tradingRack].contains(item.subject) {
-                    JournalPageGoalAction(scope: scope, page: saved).id(saved.id)
+                    JournalPageGoalAction(scope: scope, page: saved, onFinish: { goalMoment = $0 }).id(saved.id)
                 }
                 DailyTaskReviewButton(scope: scope, page: saved, recognizedLines: item.text?.snippets)
                 RecipeBookReviewButton(scope: scope, page: saved, recognizedLines: item.text?.snippets)
-                SetupBagReviewButton(scope: scope, page: saved)
+                SetupBagReviewButton(scope: scope, page: saved, onFinish: { goalMoment = $0 })
                 Button("Review journal page") { editing = saved }
                 Button("Undo page") { forget(saved) }
             } else if !busy, let data {
@@ -1843,6 +1845,7 @@ struct SetupBagReviewButton: View {
     @Environment(\.gameNames) private var gameNames
     let scope: PlayGoalScope
     let page: MemoryPage
+    let onFinish: (GoalMoment) -> Void
     @State private var showing = false
     @State private var comparison: (requirements: [ScreenshotText.SetupRequirement], plan: PlayGoals)?
     @State private var selections: [Int: CatalogueReader.BackpackItem] = [:]
@@ -1940,10 +1943,14 @@ struct SetupBagReviewButton: View {
                     .sheet(item: $setupDraft) { goal in
                         PlayGoalEditor(goal: goal, existing: comparison?.plan.goals.contains { $0.id == goal.id } == true,
                                        journal: .device, scope: scope, sample: false,
+                                       onFinish: { moment in
+                                           showing = false
+                                           onFinish(moment)
+                                       },
                                        save: { edited in
                                            try await PlayGoalJournal.device.save(edited, in: scope)
                                            savedSetupTitle = edited.title
-                                           showing = false
+                                           if !edited.completed { showing = false }
                                        }, delete: {
                                            try await PlayGoalJournal.device.delete(goal.id, in: scope)
                                            savedSetupTitle = nil

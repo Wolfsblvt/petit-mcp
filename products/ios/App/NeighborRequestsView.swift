@@ -13,6 +13,7 @@ struct NeighborRequestsView: View {
     @State private var plan: PlayGoals?
     @State private var draft: Draft?
     @State private var failure: String?
+    @State private var goalMoment: GoalMoment?
 
     var body: some View {
         List {
@@ -35,8 +36,10 @@ struct NeighborRequestsView: View {
         .navigationTitle("Neighbor requests")
         .task(id: scope) { await load() }
         .sheet(item: $draft, onDismiss: { Task { await load() } }) { draft in
-            NeighborRequestEditor(journal: journal, scope: scope, previous: draft.goal)
+            NeighborRequestEditor(journal: journal, scope: scope, previous: draft.goal,
+                                  onFinish: sample ? nil : { goalMoment = $0 })
         }
+        .goalMomentOffer($goalMoment, in: scope)
     }
 
     private func saved(_ report: NeighborRequest, on goal: PlayGoal) -> some View {
@@ -71,6 +74,8 @@ struct NeighborRequestEditor: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     private let previous: PlayGoal?
+    private let onFinish: ((GoalMoment) -> Void)?
+    @Environment(\.gameNames) private var gameNames
     @Environment(\.dismiss) private var dismiss
     @State private var id = UUID()
     @State private var neighbor: String
@@ -84,10 +89,12 @@ struct NeighborRequestEditor: View {
     @State private var saving = false
     @State private var failure: String?
 
-    init(journal: PlayGoalJournal, scope: PlayGoalScope, previous: PlayGoal? = nil, memoTitle: String? = nil, neighbor: String = "") {
+    init(journal: PlayGoalJournal, scope: PlayGoalScope, previous: PlayGoal? = nil, memoTitle: String? = nil,
+         neighbor: String = "", onFinish: ((GoalMoment) -> Void)? = nil) {
         self.journal = journal
         self.scope = scope
         self.previous = previous
+        self.onFinish = onFinish
         let report = previous?.neighborRequest
         _neighbor = State(initialValue: report?.neighbor ?? neighbor)
         _title = State(initialValue: report?.title ?? memoTitle ?? "")
@@ -151,8 +158,11 @@ struct NeighborRequestEditor: View {
         saving = true
         defer { saving = false }
         do {
-            _ = try await journal.recordNeighborRequest(current, goalID: previous?.id ?? id,
-                                                         replacing: previous?.neighborRequest, in: scope)
+            let goal = try await journal.recordNeighborRequest(current, goalID: previous?.id ?? id,
+                                                               replacing: previous?.neighborRequest, in: scope)
+            if goal.completed && previous?.completed != true {
+                onFinish?(GoalMoment(goal: goal, journal: journal, scope: scope, names: gameNames))
+            }
             dismiss()
         } catch { failure = error.localizedDescription }
     }

@@ -944,6 +944,14 @@ public actor PlayGoalJournal {
         }
     }
 
+    /// Find the plans that reference a page ID. The caller follows any recorded page move from each scope.
+    public func goalsReferencingJournalPage(_ id: UUID) throws -> [SavedGoalMatch] {
+        try load().flatMap { entry in
+            entry.plan.goals.filter { $0.journalPageID == id || $0.supportingJournalPageIDs.contains(id) }
+                .map { SavedGoalMatch(scope: entry.scope, goal: $0) }
+        }
+    }
+
     /// Keep a blank home search focused on goals. A phrase opens the same matches as My collection notes.
     public func findClues(_ query: String, in scopes: Set<PlayGoalScope>) throws -> [SavedClueMatch] {
         let phrase = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1653,6 +1661,17 @@ public actor PlayGoalJournal {
             guard !plan.goals[index].isPutAway else { throw InputError.invalidGoal }
             plan.goals[index].completed = completed
         }
+    }
+
+    /// Add a saved page from this journal to the current goal, including after a finish is undone.
+    @discardableResult
+    public func linkJournalPage(_ pageID: UUID, to goalID: UUID, in scope: PlayGoalScope) throws -> PlayGoals {
+        let current = try read(scope)
+        guard let index = current.goals.firstIndex(where: { $0.id == goalID }) else { throw InputError.missingGoal }
+        var goal = current.goals[index]
+        goal.addSupportingJournalPage(pageID)
+        guard goal != current.goals[index] else { return current }
+        return try update(scope) { $0.goals[index] = goal }
     }
 
     @discardableResult

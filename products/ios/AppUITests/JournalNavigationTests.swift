@@ -2890,6 +2890,57 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Save changes"].exists)
     }
 
+    func testKeepTheFinishedMomentAndReopenItsGoalFromThePage() {
+        executionTimeAllowance = 420
+        continueAfterFailure = false
+        let app = isolatedPlayPlanApp()
+        app.launchEnvironment["JOURNAL_TEST_CHAT_PAGE"] = UUID().uuidString
+        app.launch()
+        openPersonalPlayPlan(in: app)
+        let title = "Build the lantern path " + String(UUID().uuidString.prefix(6))
+        app.buttons["Add goal"].tap()
+        let titleField = app.textFields["Goal title"]
+        XCTAssertTrue(titleField.waitForExistence(timeout: 8), app.debugDescription)
+        titleField.tap()
+        titleField.typeText(title)
+        openJournalSheetRow("Save", in: app)
+
+        openSavedJournalGoal(title, in: app)
+        let completed = app.switches["Completed"].firstMatch
+        for _ in 0..<4 where !completed.isHittable { app.swipeUp() }
+        XCTAssertTrue(completed.isHittable, app.debugDescription)
+        completed.tap()
+        openJournalSheetRow("Save", in: app)
+        let offer = app.buttons["keep-finished-moment"].firstMatch
+        XCTAssertTrue(offer.waitForExistence(timeout: 8), app.debugDescription)
+        let prompt = XCTAttachment(screenshot: app.screenshot())
+        prompt.name = "Finished goal with optional journal offer"
+        prompt.lifetime = .keepAlways
+        add(prompt)
+        offer.tap()
+
+        let words = app.descendants(matching: .any)["memory-words"].firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 8), app.debugDescription)
+        words.tap()
+        let memory = "The lanterns lit up the path at dusk."
+        words.typeText(memory)
+        let privacy = app.switches["Just for you"].firstMatch
+        for _ in 0..<4 where !privacy.isHittable { app.swipeUp() }
+        XCTAssertTrue(privacy.isHittable, app.debugDescription)
+        privacy.tap()
+        openJournalSheetRow("Save page", in: app)
+        openJournalSheetRow("open-page-goal", in: app)
+        XCTAssertTrue(titleField.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(titleField.value as? String, title)
+        let page = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", memory)).firstMatch
+        for _ in 0..<4 where !page.isHittable { app.swipeUp() }
+        XCTAssertTrue(page.isHittable, app.debugDescription)
+        let story = XCTAttachment(screenshot: app.screenshot())
+        story.name = "Private journal page in the goal’s story"
+        story.lifetime = .keepAlways
+        add(story)
+    }
+
     func testLinkAndKeepALaterPageFromASavedGoal() {
         executionTimeAllowance = 420
         continueAfterFailure = false

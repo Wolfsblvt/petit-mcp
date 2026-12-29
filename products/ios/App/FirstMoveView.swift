@@ -418,6 +418,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     @State private var estimating: (goal: PlayGoal, resume: Bool)?
     @State private var duration = ""
     @State private var editing: PlayGoal?
+    @State private var goalMoment: GoalMoment?
     @State private var updating = false
     @State private var changeFailed = false
     @State private var shop: HomeShopReading?
@@ -1253,6 +1254,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         }
         .background { if !inBook { OrbitPalette.sky.ignoresSafeArea() } }
         .safeAreaInset(edge: .bottom, spacing: 4) { standaloneDock }
+        .goalMomentOffer($goalMoment, in: saved?.scope, linked: { plan, _ in self.saved?.plan = plan })
         .environment(\.colorScheme, .dark)
         .tint(OrbitPalette.paper)
         // Keep the interactive list mounted. An expiring market lead or a new day
@@ -1301,6 +1303,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 PlayGoalEditor(goal: goal, existing: saved.plan.goals.contains { $0.id == goal.id },
                                journal: goals, scope: saved.scope, sample: sample,
                                countsChanged: { self.saved?.plan = $0 },
+                               onFinish: { goalMoment = $0 },
                                save: { edited in
                                    let plan = try await goals.save(edited, in: saved.scope)
                                    if goal.minutes != edited.minutes || edited.completed {
@@ -1921,6 +1924,11 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 if draft.scope == saved.scope {
                     draft.finished = completed ? (goal, before, minutes) : nil
                     if draft.minutes == before { draft.minutes = minutes }
+                    if completed && !sample, let finished = plan.goals.first(where: { $0.id == goal.id }) {
+                        goalMoment = GoalMoment(goal: finished, journal: goals, scope: saved.scope, names: gameNames)
+                    } else if goalMoment?.id == goal.id {
+                        goalMoment = nil
+                    }
                 }
             } catch { changeFailed = true }
         }

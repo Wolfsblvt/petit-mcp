@@ -933,7 +933,7 @@ public struct LocalPlanetSession: Sendable {
             }
             if let book = memories ?? pageWriter, JournalPageTools.all.contains(where: { $0.name == request.name }) {
                 let result = try await JournalPageTools.run(request.name, request.arguments ?? [:], in: scope,
-                                                            memories: book, receipts: pageReceipts, canUndo: memories != nil)
+                                                            memories: book, goals: goals, receipts: pageReceipts, canUndo: memories != nil)
                 let metadata = result.page.map { page in
                     Metadata(additionalFields: [Self.pageKey: .array([.string(page.id.uuidString)]),
                                                 Self.pageSaveKey: .string(String(page.recordedAt.timeIntervalSinceReferenceDate))])

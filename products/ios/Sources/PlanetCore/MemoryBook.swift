@@ -33,6 +33,8 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
     /// Words from the saved card, including when its pictures are removed later.
     public fileprivate(set) var keptCardText: String?
     fileprivate var screenshotDraft: Bool?
+    /// The goal to link when the player publishes this draft.
+    public fileprivate(set) var draftGoalID: UUID?
     public fileprivate(set) var idea: Idea?
     public var isIdea: Bool { idea != nil }
     public var ideaLabel: String? { idea.map { $0 == .done ? "Idea · Done" : "Idea" } }
@@ -457,7 +459,7 @@ public actor MemoryBook {
                           title: String = "", playerText: String = "", agentNote: String = "",
                           agentName: String = "Sprout", pictures: [Data]? = nil,
                           happenedAt: Date? = nil, allowsRecall: Bool = true, place: String? = nil,
-                          fromScreenshot: Bool = false, idea: Bool? = nil) throws -> MemoryPage {
+                          fromScreenshot: Bool = false, idea: Bool? = nil, goalID: UUID? = nil) throws -> MemoryPage {
         var drafts = try self.drafts(in: scope)
         guard drafts.first(where: { $0.id == id }) == prior,
               try page(id, in: scope, forAssistant: false) == nil else { throw Problem.changed }
@@ -469,6 +471,7 @@ public actor MemoryBook {
                                pictures: keys, correction: nil, allowsRecall: allowsRecall,
                                place: selectedPlace,
                                screenshotDraft: fromScreenshot ? true : prior?.screenshotDraft,
+                               draftGoalID: goalID ?? prior?.draftGoalID,
                                idea: selectedIdea)
         drafts.removeAll { $0.id == id }
         drafts.insert(draft, at: 0)
@@ -702,13 +705,13 @@ public actor MemoryBook {
     }
 
     /// Follow the recorded move of this page without searching other journals by ID.
-    public func linkedPage(_ id: UUID, from source: PlayGoalScope) throws -> LinkedPage? {
+    public func linkedPage(_ id: UUID, from source: PlayGoalScope, forAssistant: Bool = true) throws -> LinkedPage? {
         let store = try open()
         var scope = source
         var checked = Set<PlayGoalScope>()
         while checked.insert(scope).inserted {
             if let page = try store.page(id, in: scope) {
-                return page.allowsRecall ? LinkedPage(scope: scope, page: page) : nil
+                return !forAssistant || page.allowsRecall ? LinkedPage(scope: scope, page: page) : nil
             }
             guard let destination = try store.moveDestination(id, from: scope) else { return nil }
             scope = destination

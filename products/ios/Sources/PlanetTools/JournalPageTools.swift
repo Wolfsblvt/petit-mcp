@@ -24,10 +24,11 @@ enum JournalPageTools {
     private static let savedAt: Value = ["type": "string", "format": "date-time"]
 
     static let remember = Tool(name: "remember_journal_page", title: "Remember a page in my journal",
-        description: "Only on the player's explicit request, save a dated memory to this journal on this device. Say where it was saved. Generate a UUID and reuse it for retries. Put the player's exact words in player_text and your interpretation in agent_note. Omit an unknown event time. The player can add pictures from the answer. Never choose or request picture data. A page taken back in this conversation is not saved again: use a fresh UUID only for a new explicit request.",
+        description: "On explicit request, save a memory here. For a finished goal, finish it first and pass its goal_id. Report what saved and linked. Reuse the page UUID on retry. Put exact words in player_text and interpretation in agent_note. Omit unknown event time. Players add pictures from the answer. Never request picture data. Do not retry a page taken back.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["entry_id"], "properties": [
             "entry_id": entryID, "title": ["type": "string", "maxLength": 200],
-            "player_text": ["type": "string"], "agent_note": ["type": "string"], "happened_at": savedAt]],
+            "player_text": ["type": "string"], "agent_note": ["type": "string"], "happened_at": savedAt,
+            "goal_id": ["type": "string", "format": "uuid", "description": "Optional finished goal ID from this plan."]]],
         annotations: .init(readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false))
 
     static let correct = Tool(name: "correct_journal_page", title: "Correct a page in my journal",
@@ -83,15 +84,49 @@ enum JournalPageTools {
     }
 
     static func run(_ name: String, _ arguments: [String: Value], in scope: PlayGoalScope, memories: MemoryBook,
-                    receipts: JournalPageReceipts, canUndo: Bool) async throws -> (text: String, page: MemoryPage?) {
+                    goals: PlayGoalJournal, receipts: JournalPageReceipts, canUndo: Bool) async throws -> (text: String, page: MemoryPage?) {
         let reply: String
         switch name {
-        case remember.name: return try await save(arguments, in: scope, memories: memories, receipts: receipts, canUndo: canUndo)
+        case remember.name: return try await saveMoment(arguments, in: scope, memories: memories, goals: goals,
+                                                        receipts: receipts, canUndo: canUndo)
         case correct.name: reply = try await amend(arguments, in: scope, memories: memories)
         case forget.name: reply = try await remove(arguments, in: scope, memories: memories, receipts: receipts)
         default: reply = try await takeBack(arguments, in: scope, memories: memories, receipts: receipts)
         }
         return (reply, nil)
+    }
+
+    private static func saveMoment(_ arguments: [String: Value], in scope: PlayGoalScope, memories: MemoryBook,
+                                   goals: PlayGoalJournal, receipts: JournalPageReceipts, canUndo: Bool) async throws
+        -> (text: String, page: MemoryPage?) {
+        var pageArguments = arguments
+        guard let raw = pageArguments.removeValue(forKey: "goal_id") else {
+            return try await save(arguments, in: scope, memories: memories, receipts: receipts, canUndo: canUndo)
+        }
+        guard case .string(let value) = raw, let goalID = UUID(uuidString: value) else {
+            throw MCPError.invalidParams("Use a finished goal ID from this plan.")
+        }
+        guard let goal = try await goals.read(scope).goals.first(where: { $0.id == goalID }),
+              goal.completed else {
+            return ("Page not saved. That goal is not marked finished in this plan.", nil)
+        }
+        let result: (text: String, page: MemoryPage?)
+        do {
+            result = try await save(pageArguments, in: scope, memories: memories, receipts: receipts, canUndo: canUndo)
+        } catch {
+            return ("The goal is marked finished. The journal page could not be saved. Check the journal before trying again.", nil)
+        }
+        guard let page = result.page else {
+            return ("The goal is marked finished. No new goal page was linked. " + result.text, nil)
+        }
+        let status: String
+        do {
+            try await goals.linkJournalPage(page.id, to: goalID, in: scope)
+            status = "Page saved and linked to the finished goal."
+        } catch {
+            status = "The goal was finished and the page was saved, but the page could not be linked."
+        }
+        return (status + "\n" + result.text, page)
     }
 
     private static func save(_ arguments: [String: Value], in scope: PlayGoalScope, memories: MemoryBook,

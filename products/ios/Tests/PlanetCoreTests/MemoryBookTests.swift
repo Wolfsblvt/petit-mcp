@@ -6,6 +6,39 @@ import XCTest
 @testable import PlanetTools
 
 final class MemoryBookTests: XCTestCase {
+    func testPrivateGoalMomentCanResumeAndStaysLinkedWhenTheGoalReopens() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "fixture"))
+        let goal = PlayGoal(title: "Lantern path", completed: true)
+        try await journal.save(goal, in: scope)
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        try await book.keepDraft(id: UUID(), replacing: nil, in: scope, pictures: [png],
+                                 allowsRecall: false, goalID: goal.id)
+
+        let reopened = MemoryBook(directory: directory)
+        let drafts = try await reopened.drafts(in: scope)
+        let draft = try XCTUnwrap(drafts.first)
+        let goalID = try XCTUnwrap(draft.draftGoalID)
+        let page = try await reopened.finishDraft(draft, in: scope)
+        try await journal.linkJournalPage(page.id, to: goalID, in: scope)
+        let plan = try await journal.setCompleted(false, id: goalID, in: scope)
+        let backlinks = try await journal.goalsReferencingJournalPage(page.id)
+        let playerLink = try await reopened.linkedPage(page.id, from: scope, forAssistant: false)
+        let assistantLink = try await reopened.linkedPage(page.id, from: scope)
+
+        XCTAssertTrue(plan.goals.first?.isOpen == true)
+        XCTAssertEqual(plan.goals.first?.supportingJournalPageIDs, [page.id])
+        XCTAssertEqual(backlinks.map(\.goal.id), [goal.id])
+        XCTAssertEqual(backlinks.map(\.scope), [scope])
+        XCTAssertEqual(playerLink?.page.pictures, page.pictures)
+        XCTAssertFalse(page.pictures.isEmpty)
+        XCTAssertNil(page.draftGoalID)
+        XCTAssertNil(assistantLink)
+    }
+
     func testIdeaKeepsItsKindBesideThePlaceAcrossMoveAndRestore() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

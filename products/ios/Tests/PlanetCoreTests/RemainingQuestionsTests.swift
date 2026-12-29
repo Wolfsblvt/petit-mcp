@@ -463,6 +463,64 @@ final class RemainingQuestionsTests: XCTestCase {
         await session.close()
     }
 
+    func testSproutKeepsAFinishedGoalPageInItsOwnJournal() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let journal = PlayGoalJournal()
+        let goal = PlayGoal(title: "Build the lantern path")
+        try await journal.save(goal, in: planet)
+        try await journal.save(goal, in: .personal)
+        let session = try await LocalPlanetSession.open(in: planet, readings: [], goals: journal, memories: book)
+        let tools = try await session.catalogue()
+        let finish = try await tools.reply("change_play_goal", argumentsJSON:
+            #"{"action":"finish","title":"Build the lantern path"}"#)
+        let goalID = try XCTUnwrap(finish.goal?.id)
+        let pageID = UUID()
+        let arguments = #"{"entry_id":"\#(pageID)","goal_id":"\#(goalID)","player_text":"I finished the lantern path."}"#
+
+        let saved = try await tools.reply("remember_journal_page", argumentsJSON: arguments)
+        let retried = try await tools.reply("remember_journal_page", argumentsJSON: arguments)
+        XCTAssertEqual(saved.pageIDs, [pageID])
+        XCTAssertEqual(retried.pageIDs, saved.pageIDs)
+        XCTAssertTrue(saved.text.contains("linked to the finished goal"), saved.text)
+        let pages = try await book.pages(in: planet)
+        let otherPages = try await book.pages(in: .personal)
+        XCTAssertEqual(pages.map(\.id), [pageID])
+        XCTAssertTrue(otherPages.isEmpty)
+        let plan = try await journal.read(planet)
+        let otherPlan = try await journal.read(.personal)
+        XCTAssertEqual(plan.goals.first?.supportingJournalPageIDs, [pageID])
+        XCTAssertTrue(otherPlan.goals.first?.isOpen == true)
+        XCTAssertEqual(otherPlan.goals.first?.supportingJournalPageIDs, [])
+        await session.close()
+    }
+
+    func testSproutReportsAFailedPageSaveAfterFinishingTheGoal() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let journal = PlayGoalJournal()
+        try await journal.save(PlayGoal(title: "Build the lantern path"), in: planet)
+        let session = try await LocalPlanetSession.open(in: planet, readings: [], goals: journal, pageWriter: book)
+        let tools = try await session.catalogue()
+        let finish = try await tools.reply("change_play_goal", argumentsJSON:
+            #"{"action":"finish","title":"Build the lantern path"}"#)
+        let goalID = try XCTUnwrap(finish.goal?.id)
+        let failed = try await tools.reply("remember_journal_page", argumentsJSON:
+            #"{"entry_id":"\#(UUID())","goal_id":"\#(goalID)","title":"No words or pictures"}"#)
+
+        XCTAssertTrue(failed.text.contains("goal is marked finished"), failed.text)
+        XCTAssertTrue(failed.text.contains("page could not be saved"), failed.text)
+        XCTAssertTrue(failed.pageIDs.isEmpty)
+        let plan = try await journal.read(planet)
+        let pages = try await book.pages(in: planet)
+        XCTAssertTrue(plan.goals.first?.completed == true)
+        XCTAssertEqual(plan.goals.first?.supportingJournalPageIDs, [])
+        XCTAssertTrue(pages.isEmpty)
+        await session.close()
+    }
+
     func testPicturesStayOnTheReviewedPageAndPreventUndo() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
