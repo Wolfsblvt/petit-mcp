@@ -59,6 +59,16 @@ Keep recordings and letters outside the repository. Use invented planets and wor
 
 Each visit leaves `visit.jsonl` with every action, the screens it saw, `letter.md` and `result.json`.
 
+## Words for a question field
+
+A visit shows whether one question found its answer. It says little about the hundred other ways to ask. For a field that has to understand people, `typed.py` collects those first: each person gets a situation from `situations.json`, never the words for it, and types one question.
+
+```bash
+uv run tools/player_tests/typed.py tools/player_tests/situations.json --out ../typed --ledger ../ledger.jsonl --limit 5
+```
+
+The answers land in two halves. `learn.jsonl` may be read while improving the field. `check.jsonl` comes from other people and is only counted, once the work is done. Whoever improves the field doesn't see it. If the first half does much better than the second, the field learned sentences instead of the language.
+
 ## What it can't show
 
 Models read small print, don't get tired and know a lot about apps. They miss what a real thumb, a noisy bus or a slow phone does. The simulator also has no camera, notifications from outside or on-device model. A quiet wave means that these goals worked for these testers.
