@@ -1539,7 +1539,7 @@ private struct RecipeBookReview: View {
                                 .accessibilityIdentifier("recipe-mark-" + dish.id)
                                 .disabled(saving || savedCount != nil)
                                 if marks[dish.id] == .locked {
-                                    Text(dish.conditions).font(.footnote).foregroundStyle(.secondary)
+                                    Text(dish.conditions(copy: .player)).font(.footnote).foregroundStyle(.secondary)
                                 }
                             }
                         }

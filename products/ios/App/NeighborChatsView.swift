@@ -54,7 +54,7 @@ struct NeighborChatsView: View {
                 GuideSection("Neighbors to check") {
                     if let card, card.role == scope.role, card.roster != nil, names.isEmpty {
                         Text("\(card.source) · \(card.observedAt.formatted())").font(.footnote).foregroundStyle(.secondary)
-                        if let coverage = card.roster?.coverage, !coverage.isEmpty { Text(coverage).font(.footnote) }
+                        if let coverage = card.roster?.coverage(copy: .player), !coverage.isEmpty { Text(coverage).font(.footnote) }
                     }
                     DisclosureGroup(card?.roster == nil ? String(localized: "Enter Neighbor names") : String(localized: "Choose specific Neighbors")) {
                         TextField("One name per line", text: $typedNames, axis: .vertical)

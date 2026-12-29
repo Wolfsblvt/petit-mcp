@@ -8623,7 +8623,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(stop.exists)
         app.buttons["Undo today’s visit to Orchard Friend"].tap()
         XCTAssertTrue(stop.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Cove Friend · birthday unknown"].exists)
+        XCTAssertTrue(app.staticTexts["Birthday unknown for Cove Friend."].exists)
         XCTAssertTrue(app.staticTexts["1 entry had no name."].exists)
         goBack(in: app)
         let visits = app.buttons["Plan Neighbor visits"]

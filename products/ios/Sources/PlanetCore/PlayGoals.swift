@@ -240,7 +240,9 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
             }
             return "Move-in wish · \(names.name(moveIn.id, fallback: moveIn.name)) · \(moveIn.savedAt.formatted(date: .abbreviated, time: .omitted))"
         }
-        if let request = neighborRequest { return "\(request.kind.label) · \(request.status.label) · \(request.provenance)" }
+        if let request = neighborRequest {
+            return [request.kind.label(copy: copy), request.status.label(copy: copy), request.provenance(copy: copy)].joined(separator: " · ")
+        }
         if let setup {
             return copy.coreCount("Setup · %1$lld requirements", setup.items.count)
         }

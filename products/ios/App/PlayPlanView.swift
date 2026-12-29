@@ -72,7 +72,7 @@ struct PlayPlanView: View {
                                 if let note = recent.note {
                                     Text(note).lineLimit(textSize.isAccessibilitySize ? nil : 2).foregroundStyle(.secondary)
                                 }
-                                if let detail = recent.savedPlanDetail {
+                                if let detail = recent.savedPlanDetail(names: gameNames, copy: .player) {
                                     Text(detail).font(.footnote).foregroundStyle(.secondary)
                                 }
                                 if scope.role != nil, let step = plan.packingStep(for: recent.id, names: gameNames, copy: .player) {
@@ -596,7 +596,7 @@ struct PlayPlanFiles: View {
                     if !preview.incoming.personalSteps.isEmpty {
                         DisclosureGroup("Your steps in this file") {
                             ForEach(preview.incoming.personalSteps) { step in
-                                Text(step.title + " · " + step.repeats.label)
+                                Text(step.title + " · " + step.repeats.playerLabel)
                             }
                         }
                     }

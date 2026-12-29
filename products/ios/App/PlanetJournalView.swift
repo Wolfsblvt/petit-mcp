@@ -3289,7 +3289,7 @@ struct NeighborVisitMove: View {
                             changed(plan)
                         }
                     } else if round.next == nil {
-                        Text(round.advice).font(.subheadline)
+                        Text(round.advice(names: gameNames, copy: .player)).font(.subheadline)
                     } else {
                         Text("The remaining stops have goals in your play plan.").font(.subheadline)
                     }
