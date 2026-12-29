@@ -144,6 +144,7 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
             answer = await server.plan_recipe("sample-dish", language="deu")
         self.assertEqual({call.args[0]: call.kwargs for call in fetch.await_args_list}, dict.fromkeys(sources, {"langs": "deu,eng"}))
         self.assertEqual(answer["station"], "Entsafter")
+        self.assertIn("Cooking Counter", answer["how_to_cook"])
         unlock = answer["cookware_unlock"]
         self.assertEqual((unlock["memo_query"], unlock["memo_name"]), ("More New Kitchen Appliances", "Beispielmemo"))
         self.assertEqual(unlock["talk_to"], "Mobai")
