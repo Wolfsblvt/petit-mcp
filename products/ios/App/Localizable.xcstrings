@@ -13480,6 +13480,17 @@
         }
       }
     },
+    "Dear Little Planet support (in English)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hilfe zu Dear Little Planet (auf Englisch)"
+          }
+        }
+      }
+    },
     "Dear Planet checks while the app is active, every 15 minutes or when a saved period ends. Sprout can check on demand. Checks pause while you review Starmigo and reuse your sign-in and saved board choices.": {
       "extractionState": "manual",
       "localizations": {
@@ -28275,6 +28286,17 @@
         }
       }
     },
+    "Privacy and data (in English)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datenschutz und Daten (auf Englisch)"
+          }
+        }
+      }
+    },
     "Private Cloud Compute": {
       "extractionState": "manual",
       "localizations": {
@@ -43013,6 +43035,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unbeliebt"
+          }
+        }
+      }
+    },
+    "help-page-language": {
+      "comment": "Folder for both About help pages. Use the app language tag when both pages exist for it. Use en for English fallback.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "de"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "en"
           }
         }
       }

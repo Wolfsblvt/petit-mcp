@@ -1,8 +1,14 @@
+import PlanetCore
 import SwiftUI
 
 /// Show the build, public help and the license texts that travel with the app.
 struct JournalAboutView: View {
     var body: some View {
+        let appLanguage = PlayerLanguage.identifier
+        let helpLanguage = String(localized: "help-page-language", defaultValue: "en")
+        let usesLocalizedHelp = appLanguage != "en" && helpLanguage == appLanguage
+        let usesEnglishFallback = appLanguage != "en" && !usesLocalizedHelp
+        let helpPages = usesLocalizedHelp ? Self.documentation.appendingPathComponent(appLanguage) : Self.documentation
         GuideRoom {
             Section {
                 Text("Every little world has a story.").font(.headline)
@@ -18,10 +24,12 @@ struct JournalAboutView: View {
                 Text("Your pages, pictures, plans and bag are kept on this device. Your device’s own backups can include them. The app has no account of its own, no advertising and no analytics.")
                 Text("If you choose an online model for Ask, its provider receives your questions and what it needs to answer them. Pages marked Just for you stay out.")
                 Text("Signing in to the game is your choice and happens on the game’s own pages.")
-                Link("Privacy and data", destination: Self.documentation.appendingPathComponent("privacy.md"))
+                Link(usesEnglishFallback ? String(localized: "Privacy and data (in English)") : String(localized: "Privacy and data"),
+                     destination: helpPages.appendingPathComponent("privacy.md"))
             }
             GuideSection("Help") {
-                Link("Dear Little Planet support", destination: Self.documentation.appendingPathComponent("support.md"))
+                Link(usesEnglishFallback ? String(localized: "Dear Little Planet support (in English)") : String(localized: "Dear Little Planet support"),
+                     destination: helpPages.appendingPathComponent("support.md"))
             }
             GuideSection("Quick actions") {
                 Text("Touch and hold Dear Planet on your Home Screen, then choose Add Screenshots, Write a Page, or Catch Now.")

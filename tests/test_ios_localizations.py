@@ -18,6 +18,15 @@ spec.loader.exec_module(localizations)
 
 
 class IOSLocalizations(unittest.TestCase):
+    def test_published_help_translations_match_the_reviewed_english_sources(self):
+        project = (localizations.IOS / localizations.PROJECT).read_text(encoding="utf-8")
+        for language in sorted(localizations.project_languages(project) - {"en"}):
+            with self.subTest(language=language):
+                _, errors = localizations.check_help_pages(
+                    localizations.HELP_PAGES, localizations.IOS / localizations.CATALOGUES[0], language
+                )
+                self.assertEqual(errors, [])
+
     def test_plain_string_arguments_that_bypass_catalogue_lookup(self):
         source = r'''
 freshness(
