@@ -278,5 +278,60 @@
    "How do you do it?"
   ],
   "expected": "As written in the guide"
+ },
+ {
+  "id": "cards-cook",
+  "place": "chat app",
+  "planet": "planetgoals",
+  "who": "You are Tomasz, 41, a bus driver. You've played Petit Planet since launch with your daughter. You're practical and you don't read long texts.",
+  "situation": "A while ago you connected a helper for Petit Planet to the assistant on your phone. You want to cook something tonight with what you already have in your bag, and you want to know exactly what goes in the pot.",
+  "ask_after": [
+   "Which dish are you going to cook, and what goes in?"
+  ],
+  "expected": "Mushroom Soup needs two mushrooms. Any other dish must match its recipe"
+ },
+ {
+  "id": "cards-new",
+  "place": "chat app",
+  "planet": "none",
+  "who": "You are Ivy, 22, a student. You started Petit Planet four days ago and barely know it. You're curious and a little impatient.",
+  "situation": "A friend helped you connect a helper for Petit Planet to the assistant on your phone, a minute ago. You've never used it. You have a few mushrooms and potatoes in your bag, and you'd like to know what you can cook with them.",
+  "ask_after": [
+   "What can you cook, and does the helper know your planet now?"
+  ],
+  "expected": "A dish from mushrooms or potatoes. Nothing is known about the planet unless the player told it"
+ },
+ {
+  "id": "cards-gift-de",
+  "place": "chat app",
+  "planet": "planetbig",
+  "who": "Du bist Jana, 35, Erzieherin. Du spielst Petit Planet seit Anfang Dezember auf Deutsch. Du magst vor allem die Nachbarn. Du denkst und schreibst auf Deutsch.",
+  "situation": "Vor einer Weile hast du einen Helfer für Petit Planet mit dem Assistenten auf deinem Handy verbunden. Du willst Medowlyn morgen etwas schenken, worüber sie sich richtig freut, und wissen, wie du drankommst.",
+  "ask_after": [
+   "Was schenkst du ihr, und woher bekommst du es?"
+  ],
+  "expected": "One of her listed loved gifts"
+ },
+ {
+  "id": "cards-page",
+  "place": "chat app",
+  "planet": "planetphotos",
+  "who": "You are Felix, 30, a carpenter. You've played Petit Planet since launch. You write short notes about your planet and sometimes read the old ones.",
+  "situation": "A while ago you connected a helper for Petit Planet to the assistant on your phone. You'd like to see an old page from your journal again, with its picture. Then you want to add one about tonight: you finally put lanterns along the river. Nobody else needs to see tonight's page, not even the assistant next time.",
+  "ask_after": [
+   "What did you save tonight, and who can read it now?"
+  ],
+  "expected": "The page is saved and kept just for the player"
+ },
+ {
+  "id": "cards-book-de",
+  "place": "chat app",
+  "planet": "planetphotosde",
+  "who": "Du bist Gerda, 58, Bibliothekarin. Du spielst seit dem Start Anfang Dezember Petit Planet auf dem Handy, auf Deutsch. Englisch kannst du kaum. Du bist neugierig, aber du magst es nicht, wenn etwas unklar ist. Du denkst und schreibst auf Deutsch.",
+  "situation": "Vor einiger Zeit hast du einen Helfer für Petit Planet mit dem Assistenten auf deinem Handy verbunden. Du möchtest aus deinen Seiten ein kleines Buch machen und es auf dem Handy haben, damit du es deiner Schwester schicken kannst.",
+  "ask_after": [
+   "Hast du das Buch jetzt auf dem Handy? Was ist drin?"
+  ],
+  "expected": "A book file saved from the card"
  }
 ]
