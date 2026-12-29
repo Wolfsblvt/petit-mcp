@@ -2832,6 +2832,9 @@ private struct PlanetTimeline: View {
                 .background(OrbitPalette.panel, in: RoundedRectangle(cornerRadius: 18))
                 .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.25)).allowsHitTesting(false) }
                 .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                NavigationLink {
+                    GoalShoppingView(journal: goals, scope: .init(journalID: journalID, role: role), sample: true) { self.plan = $0 }
+                } label: { GuideLinkLabel("Shopping list", symbol: "basket") }
             }
             if let plan, let agenda, let nextGoal = agenda.selected.first {
                 GuideSection("Your next goal") {
@@ -3738,6 +3741,7 @@ private struct JournalAnswer: View {
     }
 
     private func readAnswer() async throws -> LocalPlanetSession.Reply {
+        if question.id == "plan_goal_shopping" { return try await session.reply(question.id) }
         if let goalID { return try await session.reply("list_play_goals", goalID: goalID.uuidString) }
         if let marketID = options.marketID { return try await session.reply("list_play_goals", marketID: marketID) }
         if question.id == "find_shop_stock" { return try await session.findShopStock(query: options.stockQuery) }
@@ -4087,6 +4091,11 @@ struct JournalAnswerLinks: View {
         if used.contains("plan_memo") {
             NavigationLink("Memos and unlocks") {
                 MemoGuideView(journal: goals, scope: scope, sample: sample)
+            }
+        }
+        if used.contains("plan_goal_shopping") {
+            NavigationLink("Shopping list") {
+                GoalShoppingView(journal: goals, scope: scope, sample: sample) { _ in }
             }
         }
         if used.contains("search_game_guides") {

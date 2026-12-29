@@ -1,6 +1,116 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Shopping list": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einkaufsliste"
+          }
+        }
+      }
+    },
+    "Looking up prices and places…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preise und Fundorte werden geladen …"
+          }
+        }
+      }
+    },
+    "Try sample shopping goals": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einkaufen auf dem Beispielplaneten"
+          }
+        }
+      }
+    },
+    "Totals by currency": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Summen nach Währung"
+          }
+        }
+      }
+    },
+    "Goals without saved materials": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorhaben ohne vorgemerkte Materialien"
+          }
+        }
+      }
+    },
+    "Opening shopping list…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einkaufsliste wird geöffnet …"
+          }
+        }
+      }
+    },
+    "Couldn’t open the shopping list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Einkaufsliste konnte nicht geöffnet werden."
+          }
+        }
+      }
+    },
+    "Open recipe and bag": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rezept und Rucksack öffnen"
+          }
+        }
+      }
+    },
+    "Open goal": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorhaben öffnen"
+          }
+        }
+      }
+    },
+    "See shop offers": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ladenangebote ansehen"
+          }
+        }
+      }
+    },
     "Larger houses": {
       "extractionState": "manual",
       "localizations": {
