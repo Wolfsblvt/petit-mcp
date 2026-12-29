@@ -13,7 +13,8 @@ from pydantic import Field
 from .invitations import FRIENDS_WORDS, MAX_CARD_BYTES, InvitationProblem
 
 FORMAT = "planet-journal-traveling-recipe-1"
-FILE_NAME = "Traveling recipe.json"
+# An iPhone opens this ending in Dear Little Planet. The content is JSON.
+FILE_NAME = "Traveling recipe.petitrecipe"
 DARE = "Change one ingredient and pass it on."
 Title = Annotated[str, Field(min_length=1, max_length=200)]
 Ingredient = Annotated[str, Field(min_length=1, max_length=200)]
