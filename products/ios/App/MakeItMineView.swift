@@ -281,7 +281,7 @@ struct DecorPieceLabel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(piece.name).font(.headline)
-            let place = piece.place == "either" ? "room or garden" : piece.place
+            let place = piece.displayPlace(copy: .player)
             Text(([piece.set, piece.kind.isEmpty ? nil : piece.kind, place, piece.size] as [String?])
                 .compactMap { $0 }.joined(separator: " · ")).font(.subheadline)
             let traits = (piece.colors + piece.materials).map { $0.replacingOccurrences(of: "-", with: " ") }

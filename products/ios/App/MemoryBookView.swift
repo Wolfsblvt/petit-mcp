@@ -96,7 +96,7 @@ struct MemoryBookView: View {
                 PlayGoalScope(journalID: try await journal.journalID(), role: planet.role)
             }
         }
-        if selected != nil { choices.insert(PageMoveDestination(id: nil, title: "Personal journal") { .personal }, at: 0) }
+        if selected != nil { choices.insert(PageMoveDestination(id: nil, title: String(localized: "Personal journal")) { .personal }, at: 0) }
         return choices
     }
 
@@ -640,7 +640,9 @@ struct DatedPages: View {
 
     private var voicePicker: some View {
         Picker("By", selection: $voice) {
-            ForEach(MemoryPage.Voice.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            Text("All").tag(MemoryPage.Voice.all)
+            Text("Me").tag(MemoryPage.Voice.player)
+            Text("Agent").tag(MemoryPage.Voice.agent)
         }
     }
 
@@ -2755,7 +2757,7 @@ struct ReviewMemoryPage: View {
         .disabled(busy)
         .interactiveDismissDisabled(busy)
         .sheet(isPresented: $recordingOutcome) {
-            WriteMemoryPage(scope: scope, name: page.place ?? "Journal", startingPlace: page.place,
+            WriteMemoryPage(scope: scope, name: page.place ?? String(localized: "Journal"), startingPlace: page.place,
                             recordingOutcome: true, startingPrivate: !page.allowsRecall) { _ in
                 // The outcome is a separate memory. Saving it does not invent a completion decision.
             }
@@ -3293,7 +3295,7 @@ private struct PictureReunion: View {
     @State private var blend = 0.5
     @State private var choosing = false
     @State private var makingPostcard = false
-    @State private var question = "What stands out in this view?"
+    @State private var question = String(localized: "What stands out in this view?")
     @State private var answer: String?
     @State private var warning: String?
     @State private var asking = false
@@ -3543,7 +3545,7 @@ private struct PictureReunion: View {
         showingSecond = false
         overlay = false
         answer = nil
-        question = "What stands out in this view?"
+        question = String(localized: "What stands out in this view?")
     }
 
     private func comparison(_ second: Choice) -> some View {

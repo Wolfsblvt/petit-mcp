@@ -174,9 +174,8 @@ public struct ReferenceTable: Decodable, Sendable {
         fileprivate var share: Double { Double(available) / Double(max(1, required)) }
     }
 
-    public func vignetteCandidates(in plan: PlayGoals, query: String = "", player: PlayerPassage? = nil) -> [VignetteCandidate] {
+    public func vignetteCandidates(in plan: PlayGoals, query: String = "", copy: AdviceLanguage? = nil) -> [VignetteCandidate] {
         let now = Date.now
-        let copy = player.map(AdviceLanguage.passage)
         return matches(query: query).compactMap { match -> VignetteCandidate? in
             guard match.section != "decorating-skill", match.fields.contains(where: { $0.id == "name" }) else { return nil }
             let field = match.fields.first { $0.id == "items" }

@@ -181,8 +181,8 @@ private struct MuseumCatchTripView: View {
             Section {
                 ForEach(outing.stops) { stop in
                     VStack(alignment: .leading) {
-                        Text(stop.title).font(.headline)
-                        Text(stop.summary(for: conditions)).font(.footnote)
+                        Text(stop.title(copy: .player)).font(.headline)
+                        Text(stop.summary(for: conditions, copy: .player)).font(.footnote)
                         if let unlock = stop.unlock { Text(unlock).font(.caption) }
                     }
                 }

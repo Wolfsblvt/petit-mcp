@@ -118,6 +118,10 @@ public struct SeedEstimate: Sendable {
         self.fundingGap = fundingGap
     }
 
+    public func label(for change: Change, copy: AdviceLanguage) -> String { change.label(currency: currency, copy: copy) }
+
+    public func summary(of mix: Mix, copy: AdviceLanguage) -> String { mix.summary(currency: currency, copy: copy) }
+
     public var report: [String] { report(copy: .tool) }
 
     public func report(copy: AdviceLanguage) -> [String] {

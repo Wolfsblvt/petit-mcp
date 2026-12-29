@@ -235,7 +235,7 @@ private struct SnowfallPlan: View {
                 let display = needsTime ? result : Snowfall.invitation(neighbor, encounters: encounters, bond: bond,
                                                                       observedAt: reading, at: now, copy: .player)
                 resultSection(result, display: display,
-                              title: "Check \(neighbor)’s move-in invitation", context: context, at: now)
+                              title: String(localized: "Check \(neighbor)’s move-in invitation"), context: context, at: now)
             }
             if scope.role != nil { reportSection }
         }

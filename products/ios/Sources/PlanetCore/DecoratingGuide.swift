@@ -74,6 +74,10 @@ public struct DecoratingGuide: Sendable {
         public let craftingMaterials: String?
         public let prices: [FurniturePrice]
         let lines: [String]
+
+        public func displayPlace(copy: AdviceLanguage) -> String {
+            copy.usesLocalizedProse ? copy.core(place) : (place == "either" ? "room or garden" : place)
+        }
     }
 
     /// Standing shop prices for the pieces still missing, and how far a budget goes when one was given.

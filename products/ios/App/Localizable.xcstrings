@@ -13178,17 +13178,6 @@
         }
       }
     },
-    "Dishes to try · %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gerichte zum Ausprobieren · %@"
-          }
-        }
-      }
-    },
     "Disliked": {
       "extractionState": "manual",
       "localizations": {
@@ -43411,6 +43400,248 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gespeicherte Brettbelohnungen: „%@“"
+          }
+        }
+      }
+    },
+    "Give clothing": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kleidung schenken"
+          }
+        }
+      }
+    },
+    "Suggest an outfit": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Outfit vorschlagen"
+          }
+        }
+      }
+    },
+    "Dye hair or furniture": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haare oder Möbel färben"
+          }
+        }
+      }
+    },
+    "Enter a version name and the ingredients you used.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib einen Namen für die Variante und deine Zutaten ein."
+          }
+        }
+      }
+    },
+    "Enter a version name and one ingredient that’s different.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib einen Namen für die Variante und eine geänderte Zutat ein."
+          }
+        }
+      }
+    },
+    "Check ingredients for %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zutaten für %@ prüfen"
+          }
+        }
+      }
+    },
+    "Check ingredients for this visit": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zutaten für diesen Besuch prüfen"
+          }
+        }
+      }
+    },
+    "Check my bag for this visit": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rucksack für diesen Besuch prüfen"
+          }
+        }
+      }
+    },
+    "Choose goals for this check. Temporary choices on other screens stay there.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle Ziele für diese Prüfung. Vorübergehende Auswahlen auf anderen Seiten bleiben dort."
+          }
+        }
+      }
+    },
+    "What stands out in this view?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was fällt an dieser Aussicht auf?"
+          }
+        }
+      }
+    },
+    "Remove attempt": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versuch entfernen"
+          }
+        }
+      }
+    },
+    "Remove guess": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vermutung entfernen"
+          }
+        }
+      }
+    },
+    "Check the plot for %@ growth": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beet auf Wuchs prüfen: %@"
+          }
+        }
+      }
+    },
+    "Check the %@ plot for %@ growth": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beet mit %1$@ auf Wuchs prüfen: %2$@"
+          }
+        }
+      }
+    },
+    "Miracle Parade · Check the current growth stage in game.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Miracle Parade · Prüfe die aktuelle Wachstumsphase im Spiel."
+          }
+        }
+      }
+    },
+    "Dishes to try · %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerichte zum Ausprobieren · %lld"
+          }
+        }
+      }
+    },
+    "You’ve reached Apple’s daily cloud limit. Try another provider or come back later.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du hast Apples Cloud-Tageslimit erreicht. Probier einen anderen Anbieter oder komm später wieder."
+          }
+        }
+      }
+    },
+    "Turn on Apple Intelligence in Settings to chat on this device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schalte Apple Intelligence in den Einstellungen ein, um auf diesem Gerät zu chatten."
+          }
+        }
+      }
+    },
+    "Private Cloud Compute isn’t available on this device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Private Cloud Compute ist auf diesem Gerät nicht verfügbar."
+          }
+        }
+      }
+    },
+    "Private Cloud Compute isn’t ready yet. Try again later.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Private Cloud Compute ist noch nicht bereit. Versuch es später noch einmal."
+          }
+        }
+      }
+    },
+    "Private Cloud Compute is unavailable. You can still use the journal.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Private Cloud Compute ist nicht verfügbar. Dein Tagebuch kannst du weiter nutzen."
+          }
+        }
+      }
+    },
+    "Apple Intelligence · On this device": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence · Auf diesem Gerät"
           }
         }
       }

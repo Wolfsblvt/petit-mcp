@@ -162,6 +162,8 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
                 case .guess: "Guess"
                 }
             }
+
+            public func title(copy: AdviceLanguage) -> String { copy.core(title) }
         }
 
         public let id: UUID

@@ -225,7 +225,7 @@ struct JournalChatCapture: View {
         }
         .sheet(isPresented: $reviewingScreenshot) {
             if let photo {
-                let name = scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? "Personal journal"
+                let name = scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? String(localized: "Personal journal")
                 ScreenshotInbox(scope: scope, name: name, picture: photo) { reviewingScreenshot = false }
                     .preferredColorScheme(colorScheme)
             }

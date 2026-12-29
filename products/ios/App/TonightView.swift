@@ -61,10 +61,16 @@ struct TonightVisit {
 /// A submitted question is a snapshot. Editing the form clears its old answer, and a late
 /// response can only fill the question that is still open.
 struct TonightView: View {
-    enum Topic: String {
-        case dough = "Earn Dough tonight"
-        case bonds = "Whose friendship first?"
-        case achievements = "Close achievements"
+    enum Topic {
+        case dough, bonds, achievements
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .dough: return "Earn Dough tonight"
+            case .bonds: return "Whose friendship first?"
+            case .achievements: return "Close achievements"
+            }
+        }
     }
 
     private struct Question: Equatable {
@@ -101,7 +107,7 @@ struct TonightView: View {
     @FocusState private var typing: Bool
 
     var body: some View {
-        GuidePage(.tonight, title: topic.rawValue) {
+        GuidePage(.tonight, title: topic.title) {
             if context.sample { Text("Sample planet · fictional tables for practice").font(.footnote) }
             if let notice { Text(notice).font(.footnote) }
             Section {
