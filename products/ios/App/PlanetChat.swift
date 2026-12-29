@@ -1407,7 +1407,7 @@ private struct ApplePlanetChat: View {
                 defer { Task { await session.close() } }
                 let tools = try await session.catalogue()
                 let saved = try await tools.reply("remember_journal_page", argumentsJSON: """
-                    {"entry_id":"\(id)","title":String(localized: "Lantern walk"),"player_text":"The lights came on at dusk."}
+                    {"entry_id":"\(id)","title":"Lantern walk","player_text":"The lights came on at dusk."}
                     """)
                 let book = try await tools.reply("make_journal_book", argumentsJSON: """
                     {"title":"Evening walks","pages_in_order":["\(id)"]}
