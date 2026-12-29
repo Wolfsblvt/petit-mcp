@@ -758,11 +758,13 @@ public struct PlayGoals: Codable, Equatable, Sendable {
                           includeExtensions: Bool = true) -> PlayAgenda {
         let open = goals.filter { $0.isOpen }
         let skipped = open.filter { ids.contains($0.id) }
+        // Equally important goals keep the order the player added them in.
+        let added = Dictionary(open.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
         let ranked = open.filter { !ids.contains($0.id) }.sorted {
             if $0.id != $1.id && ($0.id == firstGoalID || $1.id == firstGoalID) { return $0.id == firstGoalID }
             if $0.priority != $1.priority { return $0.priority > $1.priority }
             if budget != nil && $0.minutes != $1.minutes { return ($0.minutes ?? .max) < ($1.minutes ?? .max) }
-            return $0.id.uuidString < $1.id.uuidString
+            return added[$0.id, default: 0] < added[$1.id, default: 0]
         }
         guard let budget else {
             return PlayAgenda(selected: Array(ranked.prefix(3)), skipped: skipped, needsEstimate: [],

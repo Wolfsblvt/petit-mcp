@@ -64,6 +64,16 @@ final class PlayGoalTests: XCTestCase {
         XCTAssertEqual(updated.goals.first?.supportingJournalPageIDs, [second])
     }
 
+    func testEquallyImportantGoalsKeepTheOrderTheyWereAddedIn() async throws {
+        let journal = PlayGoalJournal()
+        let titles = ["Water", "Pick", "Brush", "Fish", "Bake", "Sweep"]
+        for title in titles { _ = try await journal.change(.save, title: title, minutes: 5, in: .personal) }
+        _ = try await journal.change(.save, title: "Paint", priority: 4, minutes: 5, in: .personal)
+        let plan = try await journal.read(.personal)
+        XCTAssertEqual(plan.agenda(availableMinutes: 60).selected.map(\.title), ["Paint"] + titles)
+        XCTAssertEqual(plan.agenda().selected.map(\.title), ["Paint", "Water", "Pick"])
+    }
+
     func testPutAwaySurvivesTransferWithoutFinishingOrPromotingTheIdea() async throws {
         let journal = PlayGoalJournal()
         let idea = try await journal.change(.save, title: "Pear tree", priority: 5, minutes: 8,
