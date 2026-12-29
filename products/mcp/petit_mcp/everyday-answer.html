@@ -278,7 +278,8 @@
         : byPrice && laterPage ? "More catches by price"
         : comparable.length ? "Highest known shop prices"
         : byPrice && creatures.length ? "No comparable prices on this page"
-        : spots.length ? "Catches at the same spot" : creatures.length ? "Catches for these conditions"
+        : spots.length ? "Catches at the same spot"
+        : creatures.length && data.gone_next_season?.after ? "Gone when " + data.gone_next_season.after + " ends" : creatures.length ? "Catches for these conditions"
         : "No catches on this page", conditionsText(currentWindow ? {...asked, planet_hour: null} : asked));
       if (clockNote) byId("answer-context").append(element("p", clockNote, "source"));
       if (creatures.length) {
@@ -432,7 +433,15 @@
         if (canCall()) row.append(answerButton("Browse " + shelf.shop, () => recheck({shop: shelf.id, offset: 0})));
         return row;
       }));
-      answerGroup("Shop listings", offers.map(offerRow));
+      const listed = offers.map(offerRow);
+      answerGroup("Shop listings", listed.splice(0, 5));
+      if (listed.length) {
+        const more = element("details", "", "answer-group answer-more");
+        const rest = element("ul");
+        rest.append(...listed);
+        more.append(element("summary", listed.length === 1 ? "1 more offer" : listed.length + " more offers"), rest);
+        byId("answer-groups").append(more);
+      }
       answerGroup("Conditional offers", conditional.map(offerRow));
       const other = data.other_prices?.cheapest_by_currency ?? [];
       answerGroup("Examples by currency", other.map(row => answerRow(row.name, priceText(row))));

@@ -116,6 +116,18 @@ class FixtureJournal(unittest.IsolatedAsyncioTestCase):
 
 
 class WhatCanICatch(FixtureJournal):
+    async def test_what_disappears_when_the_season_ends_puts_weather_bound_catches_first(self):
+        self.catalogue.tables["/critter"] = [*CREATURES, creature(8, "Night Moth", "bug", "Air", {"seasons": ["winter"], "hours": [[20, 24]]}),
+                                             {**creature(9, "Half Known Crab", "critter", "Sea"),
+                                              "spawn": [{"seasons": ["winter"]}, {"seasons": "winter"}]}]
+        answer = await self.call("find_what_to_catch", {"season": "winter", "gone_next_season": True})
+        self.assertEqual([row["name"] for row in answer["creatures"]], ["Snow Beetle", "Tide Crab", "Night Moth", "Frost Trout"])
+        self.assertEqual(answer["gone_next_season"], {"after": "winter"})
+        self.assertEqual(answer["matching"], 4)
+        whole = await self.call("find_what_to_catch", {"season": "year", "gone_next_season": True})
+        self.assertEqual(whole["matching"], 9)
+        self.assertIn("Name the season", whole["gone_next_season"])
+
     async def test_latest_exact_name_saved_preference_and_one_trip(self):
         uid = "42"
         planet = {"uid": uid, "server": "os_euro"}

@@ -40,7 +40,8 @@ DESCRIPTION = (
     "Say that game time and when the list changes. Tonight previews 22:00 and by day means 12:00. Call again for a "
     "different hour. Without an hour, out_now=false means outside the current game window. "
     "Use galaxy for this query only. Otherwise use the saved or latest galaxy and explain galaxy_basis. "
-    "Season defaults to the published one. Use year for all seasons. Give planet for saved marks. "
+    "Season defaults to the published one. Use year for all seasons. For what disappears or leaves when a season ends, "
+    "set gone_next_season=true: only those, weather-bound first. Give planet for saved marks. "
     "Unmarked is unknown. skip_ones_i_have hides discoveries and donations. "
     "For best pay set best_paid_first. Lead with the highest comparable sell_price (normal one-star shop price in Dough) "
     "and where to find it. Mention unknown prices and unconfirmed conditions. "
@@ -432,37 +433,50 @@ def shared_spots(rows: list[dict], asked: dict, marks: dict, language: str, limi
     return result
 
 
+def next_season(season: str) -> str:
+    order = get_args(Season)
+    return order[(order.index(season) + 1) % len(order)]
+
+
+def gone_after(rules, season: str) -> bool:
+    """Whether every readable window is in named seasons that include this one and never the next.
+
+    A window that names no season is open all year. One that cannot be read never counts as leaving."""
+    if not isinstance(rules, list) or not rules or not all(isinstance(rule, dict) for rule in rules):
+        return False
+    listed = [_season_names(rule.get("seasons")) for rule in rules]
+    if not all(listed):
+        return False
+    seasons = set().union(*listed)
+    return season in seasons and next_season(season) not in seasons
+
+
 async def leaving_with(season: str | None, language: str) -> dict:
     """Name the creatures the public table lists in this season and in no window of the next one."""
-    order = get_args(Season)
     season = "autumn" if (season or "").casefold() == "fall" else (season or "").casefold()
-    if season not in order:
+    if season not in get_args(Season):
         return {}
     source = await catalogue.fetch("/critter", langs="eng" if language == "eng" else f"{language},eng")
     if source["status"] != "ok" or not isinstance(source["data"], list):
         return {"creatures_leaving": {"after": season, "meaning": "The creature table could not be read, so what leaves is unknown."}}
-    following = order[(order.index(season) + 1) % len(order)]
+    following = next_season(season)
     leaving = defaultdict(list)
     for row in source["data"]:
-        rules = row.get("spawn") if isinstance(row, dict) else None
-        if not isinstance(rules, list) or not rules or not all(isinstance(rule, dict) for rule in rules):
-            continue
-        # A window that names no season is open all year. One that cannot be read never counts as leaving.
-        listed = [_season_names(rule.get("seasons")) for rule in rules]
-        if all(listed) and season in set().union(*listed) and following not in set().union(*listed) \
+        if isinstance(row, dict) and gone_after(row.get("spawn"), season) \
                 and (name := catalogue.localized(row.get("name"), language)):
             leaving[CATEGORY_KIND.get(row.get("category"), "other")].append(name)
     count = sum(map(len, leaving.values()))
     return {"creatures_leaving": {"after": season, "count": count, **{kind: sorted(names) for kind, names in leaving.items()},
-            "meaning": f"Listed for {season} and for no part of {following}. find_what_to_catch with the planet and skip_ones_i_have "
-                       "leaves out the ones already recorded." if count else f"No listed creature leaves when {season} ends."}}
+            "meaning": f"Listed for {season} and for no part of {following}. find_what_to_catch with gone_next_season says where and when. "
+                       "With the planet and skip_ones_i_have it leaves out the ones already recorded." if count else f"No listed creature leaves when {season} ends."}}
 
 
 async def catchable(kind: Kind | None, habitat: Habitat | None, region: Region | None, season: SeasonChoice | None,
                     hour: int | None, weather: Weather | None, language: str, *, limit: int = PAGE, offset: int = 0,
                     skip_have: bool = False, best_paid_first: bool = False, collection: list[dict] | None = None,
                     donations: list[dict] | None = None, same_spot: bool = False, home: galaxy.Home = galaxy.Home(),
-                    current_hour: int | None = None, gift_context: gift_finder.CatchGiftContext | None = None) -> dict[str, Any]:
+                    current_hour: int | None = None, gift_context: gift_finder.CatchGiftContext | None = None,
+                    gone_next_season: bool = False) -> dict[str, Any]:
     """List catchable creatures for the asked conditions. Pass the player's saved rows to tell what is new to them.
 
     Ordinary catch questions read the public creature table. Marks never leave this host. Catalogue descriptions and trivia can
@@ -487,7 +501,8 @@ async def catchable(kind: Kind | None, habitat: Habitat | None, region: Region |
 
     result = from_table(rows, source, asked, language, limit=len(rows) if gift_context else limit,
                         offset=0 if gift_context else offset, skip_have=skip_have, best_paid_first=best_paid_first,
-                        collection=collection, donations=donations, same_spot=same_spot, home=home, current_hour=current_hour)
+                        collection=collection, donations=donations, same_spot=same_spot, home=home, current_hour=current_hour,
+                        gone_next_season=gone_next_season)
     if gift_context is not None and not same_spot:
         catches = result["creatures"]
         if catches:
@@ -516,7 +531,7 @@ async def catch_and_give(kind: Kind | None, habitat: Habitat | None, region: Reg
 def from_table(rows: list, source: dict, asked: dict, language: str, *, limit: int, offset: int = 0,
                skip_have: bool = False, best_paid_first: bool = False, collection: list | None = None,
                donations: list | None = None, same_spot: bool = False, home: galaxy.Home = galaxy.Home(),
-               current_hour: int | None = None) -> dict:
+               current_hour: int | None = None, gone_next_season: bool = False) -> dict:
     """Apply the same window and mark checks to a whole creature table already read for another plan.
 
     current_hour marks what is not out at the moment and leaves the list whole."""
@@ -538,6 +553,8 @@ def from_table(rows: list, source: dict, asked: dict, language: str, *, limit: i
         if habitat is not None and row.get("habitat") != habitat:
             continue
         rules = row["spawn"] if isinstance(row.get("spawn"), list) else []
+        if gone_next_season and season and not gone_after(rules, season):
+            continue
         fit = creature_fit(rules, region, season, hour, weather) if conditions else None
         if conditions and fit is None:
             evidence = (marks or {}).get(row["id"])
@@ -562,6 +579,8 @@ def from_table(rows: list, source: dict, asked: dict, language: str, *, limit: i
         source["other_galaxy"] = home.elsewhere(away)
     if islets:
         source["islets_only"] = f"{len(islets)} only on Starsea islets. Use plan_starsea_voyage to choose one."
+    if gone_next_season:
+        source["gone_next_season"] = {"after": season} if season else "Name the season. Nothing was left out."
     if same_spot:
         result = {**source, "asked": asked, "catalogue": "Miracle Parade",
                   **shared_spots(candidates, asked, marks or {}, language, limit, offset)}
@@ -586,12 +605,16 @@ def from_table(rows: list, source: dict, asked: dict, language: str, *, limit: i
             result["listed_without_ones_you_have"] = len(found)
     elif skip_have:
         result["skip_ones_i_have"] = "Name a planet to hide what the player already has. Nothing was hidden."
+    # Weather is the player's rarest chance, then the hour. Both only matter first when the season runs out.
+    fleeting = {row["id"]: [all(window[limit] for window in row["windows"]) for limit in ("weather", "hours")]
+                for row in found if gone_next_season and season and row.get("windows")}
     # Rank comparable prices before listings with unconfirmed conditions or an unknown price.
     found.sort(key=lambda row: ((row.get("fit") == "unconfirmed", -row.get("sell_price", -1)) if best_paid_first else (),
                                 not (not best_paid_first and row.get("fit") != "unconfirmed"
                                      and row.get("you", {}).get("status") == "new_to_you"),
                                 FIT_ORDER[row["fit"]] if "fit" in row else 0,
                                 STATUS_ORDER[row["you"]["status"]] if "you" in row else 0,
+                                [not limited for limited in fleeting.get(row["id"], ())],
                                 -sum(weight for name, weight in SPECIAL.items() if name in row), row["name"] or row["id"]))
     page = found[offset:offset + limit]
     end = offset + len(page)
