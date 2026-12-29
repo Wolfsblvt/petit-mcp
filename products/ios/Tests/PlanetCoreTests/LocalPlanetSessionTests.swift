@@ -209,13 +209,17 @@ final class LocalPlanetSessionTests: XCTestCase {
                                 counters: ["omnidex.categories.plants.collected": 3, "omnidex.categories.plants.total": 10])
         let empty = PlanetReading(role: role, source: "Chronicle", observedAt: Date(timeIntervalSince1970: 2),
                                   counters: [:], emptyCategoryList: true)
-        let session = try await LocalPlanetSession.open(for: role, readings: [old, empty])
+        let session = try await LocalPlanetSession.open(in: .init(journalID: UUID(), role: role),
+                                                        readings: [old, empty], goals: PlayGoalJournal(),
+                                                        displayAdviceCards: true)
         let dates = try await session.reply("get_reading_coverage")
         XCTAssertEqual(dates.observations.map(\.latest), [empty])
         for operation in ["get_collection_progress", "next_collection_visit", "latest_planet_reading"] {
-            let answer = try await session.answer(operation)
-            XCTAssertTrue(answer.contains("empty category list"), answer)
-            XCTAssertFalse(answer.lowercased().contains("plants"), answer)
+            let reply = try await session.reply(operation)
+            XCTAssertTrue(reply.text.contains("empty category list"), reply.text)
+            XCTAssertFalse(reply.text.lowercased().contains("plants"), reply.text)
+            XCTAssertTrue(reply.displayText.contains("Chronicle"), reply.displayText)
+            XCTAssertFalse(reply.displayText.contains("1970-01-01T00:00:02Z"), reply.displayText)
         }
         let plan = try await session.answer("plan_play_session")
         XCTAssertFalse(plan.lowercased().contains("plants"), plan)

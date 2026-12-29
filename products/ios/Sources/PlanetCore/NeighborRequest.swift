@@ -6,12 +6,16 @@ public struct NeighborRequest: Codable, Equatable, Sendable {
         case request, bondMemo = "bond_memo"
 
         public var label: String { self == .bondMemo ? "Bond Memo" : "Neighbor request" }
+
+        public func label(copy: AdviceLanguage) -> String { copy.core(label) }
     }
 
     public enum Status: String, CaseIterable, Codable, Sendable {
         case open, completed
 
         public var label: String { self == .open ? "Reported open" : "Reported complete" }
+
+        public func label(copy: AdviceLanguage) -> String { copy.core(label) }
     }
 
     public let neighbor, objective: String
@@ -51,9 +55,7 @@ public struct NeighborRequest: Codable, Equatable, Sendable {
 
     public func summary(copy: AdviceLanguage) -> String {
         guard copy.usesLocalizedProse else { return summary }
-        let request = kind == .bondMemo ? copy.core("Bond Memo") : copy.core("Neighbor request")
-        let standing = status == .open ? copy.core("Reported open") : copy.core("Reported complete")
-        return "\(request) · \(goalTitle) · \(standing) · \(provenance(copy: copy))\n\(objective)"
+        return "\(kind.label(copy: copy)) · \(goalTitle) · \(status.label(copy: copy)) · \(provenance(copy: copy))\n\(objective)"
     }
 
     public var valid: Bool {

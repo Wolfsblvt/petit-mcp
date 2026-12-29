@@ -26,6 +26,8 @@ public struct CreatureGuide: Decodable, Sendable {
             case .tafa: "Taffeh"
             }
         }
+
+        public func title(copy: AdviceLanguage) -> String { copy.core(title) }
     }
     public enum Fit: String, Sendable { case possible = "Check here", unknown = "Check conditions", outside = "Outside your conditions" }
 
@@ -39,6 +41,11 @@ public struct CreatureGuide: Decodable, Sendable {
         public var labels: [String] {
             [biome?.title, season?.rawValue.capitalized, weather?.rawValue.capitalized,
              hour.map { "\($0):00" }].compactMap { $0 }
+        }
+
+        public func labels(copy: AdviceLanguage) -> [String] {
+            [biome?.title(copy: copy), season.map { copy.core($0.rawValue.capitalized) },
+             weather.map { copy.core($0.rawValue.capitalized) }, hour.map { "\($0):00" }].compactMap { $0 }
         }
         public init(season: Season? = nil, weather: Weather? = nil, hour: Int? = nil, biome: Biome? = nil) {
             self.season = season
@@ -147,7 +154,8 @@ public struct CreatureGuide: Decodable, Sendable {
 
         public func clues(copy: AdviceLanguage) -> String {
             guard copy.usesLocalizedProse else { return clues }
-            var parts = CatchGuide.listedWindows((spawn ?? []).map(\.raw), localized: true)
+            var parts = habitat.map { [CreatureGuide.habitatTitle($0, copy: copy)] } ?? []
+            parts += CatchGuide.listedWindows((spawn ?? []).map(\.raw), localized: true)
             for field in extra ?? [] {
                 guard let label = field.label["eng"], ["Habitat", "Distribution", "Shadow size", "Catch difficulty"].contains(label),
                       let value = field.value.gameName(language) else { continue }
@@ -200,6 +208,10 @@ public struct CreatureGuide: Decodable, Sendable {
         }
     }
 
+    public static func habitatTitle(_ value: String, copy: AdviceLanguage) -> String {
+        copy.core(habitatTitle(value))
+    }
+
     /// Where a creature lives in the game's own words. A guessed translation can send a player to the wrong water.
     static func habitatTitle(of creature: CatalogueValue, language: String) -> String? {
         let field = creature["extra"]?.array?.first { $0["label"]?.english == "Habitat" }
@@ -207,7 +219,11 @@ public struct CreatureGuide: Decodable, Sendable {
         return creature["habitat"]?.string.map(habitatTitle)
     }
 
-    public enum Shadow: String, Codable, CaseIterable, Sendable { case small = "Small", medium = "Medium", large = "Large" }
+    public enum Shadow: String, Codable, CaseIterable, Sendable {
+        case small = "Small", medium = "Medium", large = "Large"
+
+        public func title(copy: AdviceLanguage) -> String { copy.core(rawValue) }
+    }
 
     /// What a player noticed. Neither a name nor a saved collection entry is required.
     public struct Sighting: Codable, Hashable, Sendable {
@@ -234,6 +250,15 @@ public struct CreatureGuide: Decodable, Sendable {
 
         public var linkTitle: String { "Check clues · " + clues }
 
+        public func clues(copy: AdviceLanguage) -> String {
+            guard copy.usesLocalizedProse else { return clues }
+            var parts = [CreatureGuide.habitatTitle(habitat, copy: copy)]
+            if let shadow { parts.append(copy.core("%@ shadow", copy.core(shadow.rawValue))) }
+            return (parts + conditions.labels(copy: copy)).joined(separator: " · ")
+        }
+
+        public func linkTitle(copy: AdviceLanguage) -> String { copy.core("Check clues · %@", clues(copy: copy)) }
+
         /// Preserve only the player's observations, even after revealing catalogue names.
         public func goal() -> PlayGoal {
             var draft = PlayGoal(title: "Revisit a sighting · " + CreatureGuide.habitatTitle(habitat))
@@ -249,6 +274,12 @@ public struct CreatureGuide: Decodable, Sendable {
             public var id: String { creature.id }
             public var confidence: String {
                 uncertain.isEmpty ? "Fits your clues" : "Unconfirmed · " + uncertain.map(\.rawValue).joined(separator: ", ")
+            }
+
+            public func confidence(copy: AdviceLanguage) -> String {
+                guard copy.usesLocalizedProse else { return confidence }
+                return uncertain.isEmpty ? copy.core("Fits your clues")
+                    : copy.core("Unconfirmed · %@", copy.names(uncertain.map { copy.core($0.rawValue) }))
             }
         }
 
@@ -279,29 +310,29 @@ public struct CreatureGuide: Decodable, Sendable {
         }
 
         /// Aggregate only the reported traits. Descriptions and even slugs can give away a name.
-        public func hint(for leads: [Lead]) -> String {
-            guard !leads.isEmpty else { return "No listed possibilities. Check the habitat or clear a filter." }
+        public func hint(for leads: [Lead], copy: AdviceLanguage = .tool) -> String {
+            guard !leads.isEmpty else { return copy.core("No listed possibilities. Check the habitat or clear a filter.") }
             let matching = leads.filter { $0.uncertain.isEmpty }.count
-            var lines = ["Fits your clues · \(matching) · Unconfirmed · \(leads.count - matching)"]
+            var lines = [copy.core("Fits your clues · %@ · Unconfirmed · %@", matching, leads.count - matching)]
             for trait in [Lead.Missing.conditions, .shadow] {
                 let count = leads.filter { $0.uncertain.contains(trait) }.count
-                if count > 0 { lines.append("Unconfirmed \(trait.rawValue) · \(count)") }
+                if count > 0 { lines.append(copy.core("Unconfirmed %@ · %@", copy.core(trait.rawValue), count)) }
             }
             for (field, options) in [("Shadow size", Shadow.allCases.map(\.rawValue)),
                                      ("Catch difficulty", ["Easy", "Normal", "Hard"])] {
                 let values = leads.compactMap { $0.creature.trait(field) }
                 let counts = options.compactMap { option -> String? in
                     let count = values.filter { $0 == option }.count
-                    return count > 0 ? "\(option) \(count)" : nil
+                    return count > 0 ? "\(copy.core(option)) \(count)" : nil
                 }
-                if !counts.isEmpty { lines.append(field + " · " + counts.joined(separator: ", ")) }
+                if !counts.isEmpty { lines.append(copy.core(field) + " · " + copy.names(counts)) }
             }
             if conditions.biome == nil {
                 let regions = Biome.allCases.compactMap { biome -> String? in
                     let count = leads.filter { $0.creature.fit(.init(biome: biome)) == .possible }.count
-                    return count > 0 ? "\(biome.title) \(count)" : nil
+                    return count > 0 ? "\(biome.title(copy: copy)) \(count)" : nil
                 }
-                if !regions.isEmpty { lines.append("Listed locations · " + regions.joined(separator: ", ")) }
+                if !regions.isEmpty { lines.append(copy.core("Listed locations · %@", copy.names(regions))) }
             }
             return lines.joined(separator: "\n")
         }
@@ -312,6 +343,10 @@ public struct CreatureGuide: Decodable, Sendable {
         public let unlock: String?
         public let matching, uncertain: [String]
         public var names: [String] { matching + uncertain }
+
+        public func title(copy: AdviceLanguage) -> String {
+            Biome(rawValue: id)?.title(copy: copy) ?? title
+        }
 
         /// A location alone says where a creature is listed, not when it appears.
         public func summary(for conditions: Conditions, copy: AdviceLanguage = .tool) -> String {
@@ -341,8 +376,8 @@ public struct CreatureGuide: Decodable, Sendable {
         public func suggestion(copy: AdviceLanguage) -> String {
             guard copy.usesLocalizedProse else { return suggestion }
             return nextDay
-                ? copy.core("Try %@ at %@:00 tomorrow in game for %@.", stop.title, hour, copy.names(stop.names))
-                : copy.core("Try %@ at %@:00 today in game for %@.", stop.title, hour, copy.names(stop.names))
+                ? copy.core("Try %@ at %@:00 tomorrow in game for %@.", stop.title(copy: copy), hour, copy.names(stop.names))
+                : copy.core("Try %@ at %@:00 today in game for %@.", stop.title(copy: copy), hour, copy.names(stop.names))
         }
     }
 

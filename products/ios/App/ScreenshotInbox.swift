@@ -1198,7 +1198,7 @@ private struct ScreenshotCard: View {
         Picker("Keep as", selection: Binding(get: { item.subject }, set: item.selectSubject)) {
             ForEach(ScreenshotText.Subject.allCases, id: \.self) { Text($0.reviewTitle).tag($0) }
         }.pickerStyle(.menu)
-        let guidance: LocalizedStringKey? = switch item.subject {
+        let guidance: String? = switch item.subject {
         case .setup: String(localized: "These are required materials. They won’t change what’s in your bag.")
         case .placement: String(localized: "This shows a possible location. Placement is still unconfirmed.")
         case .quest: String(localized: "Keep the objective as a clue. Check completion in the game.")
@@ -1483,6 +1483,14 @@ private struct RecipeBookReview: View {
         case unknown = "Unclear"
         case learned = "Learned"
         case locked = "Locked"
+
+        var reviewTitle: String {
+            switch self {
+            case .unknown: String(localized: "Unclear")
+            case .learned: String(localized: "Learned")
+            case .locked: String(localized: "Locked")
+            }
+        }
     }
 
     let scope: PlayGoalScope

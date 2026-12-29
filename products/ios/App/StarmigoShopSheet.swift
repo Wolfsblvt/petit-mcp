@@ -592,9 +592,9 @@ struct StarmigoShopSheet: View {
                                 Button(busy ? String(localized: "Reading…") : String(localized: "Read this display again")) { review() }.disabled(busy)
                             }
                         }
-                        ForEach(reviewed.shelfChanges(since: nil, names: gameNames)) { shelf in
+                        ForEach(reviewed.shelfChanges(since: nil, names: gameNames, copy: .player)) { shelf in
                             if shelf.observedAt != nil {
-                                DisclosureGroup("\(shelf.id) to save (\(shelf.listed.count))") {
+                                DisclosureGroup("\(shelf.title(copy: .player)) to save (\(shelf.listed.count))") {
                                     if let end = shelf.endsAt { LabeledContent("Shelf refresh", value: end.formatted()) }
                                     ForEach(Array(shelf.listed.enumerated()), id: \.offset) { _, item in
                                         Text(item)
@@ -607,8 +607,8 @@ struct StarmigoShopSheet: View {
                             if reviewed.bids.isEmpty { Text("No crops were listed in this display.") }
                             ForEach(Array(reviewed.bids.enumerated()), id: \.offset) { _, bid in
                                 LabeledContent(gameNames.bid(bid), value: reviewed.price(for: bid, language: .player))
-                                if let comparison = reviewed.boardComparison(for: bid, units: nil, at: .now) {
-                                    Text(comparison).font(.footnote)
+                                if let comparison = reviewed.boardAdvice(for: bid, units: nil, at: .now, language: .player) {
+                                    Text(comparison.text).font(.footnote)
                                 }
                             }
                         }

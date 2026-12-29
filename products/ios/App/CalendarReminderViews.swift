@@ -233,7 +233,7 @@ struct PublicBirthdaysView: View {
                 if matches.isEmpty, focusedReminder == nil { Text("No matching birthdays.") }
                 ForEach(matches, id: \.key) { birthday in
                     Section {
-                        Text(birthday.sourceTimingLabel)
+                        Text(birthday.playerTimingLabel)
                         CalendarReminderButton(occasion: birthday)
                     } header: { GuideHeading(birthday.title) }
                 }

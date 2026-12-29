@@ -248,7 +248,8 @@ public struct DecoratingGuide: Sendable {
     /// The same comparison as rows, for the decorating screen.
     public static func answer(_ question: Question, using reader: CatalogueReader, copy: AdviceLanguage = .tool) async throws -> Answer {
         let table = try await reader.furnitureTable(language: question.language)
-        let rating = question.homeRating ? try await reader.furnitureReference("home-rating") : nil
+        let ratingLanguage = copy == .player ? GameLanguage.preferred([PlayerLanguage.identifier]).rawValue : "eng"
+        let rating = question.homeRating ? try await reader.furnitureReference("home-rating", language: ratingLanguage) : nil
         let upgrades = question.homeRating ? try await reader.furnitureReference("upgrades", language: question.language) : nil
         let pieces = table.pieces
         let sets = Dictionary(grouping: pieces.filter { $0.theme != nil }, by: { $0.theme ?? "" })
@@ -285,7 +286,7 @@ public struct DecoratingGuide: Sendable {
         }
         let guide = Self(question: question, pieces: pieces, sets: sets, reading: .init(question, pieces: pieces),
                          asked: named, askedPieces: named.reduce(into: Set<String>()) { $0.formUnion($1.pieces) }, rating: rating?.table,
-                         houses: upgrades.map { BiggerProject.houseLines($0.table, language: question.language) } ?? [],
+                         houses: upgrades.map { BiggerProject.houseLines($0.table, language: question.language, copy: copy) } ?? [],
                          pricesAvailable: table.pricesAvailable, owned: owned, materials: materials)
         let saved = [table.savedAt, rating?.savedAt, upgrades?.savedAt]
         let notice = copy.usesLocalizedProse
@@ -347,7 +348,7 @@ public struct DecoratingGuide: Sendable {
             || pieces.contains { $0.displayTheme.map(reading.names) == true }
         guard needsMatch || question.place != nil || !askedPieces.isEmpty || question.budget != nil else {
             return (copy.core("How should the room or garden feel? Try cozy cottage, or name a colour, material or piece."), [], [],
-                    (rating.map(HomeRating.rules) ?? []) + houses, nil, [])
+                    (rating.map { HomeRating.rules($0, copy: copy) } ?? []) + houses, nil, [])
         }
         var ranked: [(theme: String, fit: [FurniturePiece], score: Double, reasons: [String])] = []
         for (theme, members) in sets {
@@ -443,7 +444,7 @@ public struct DecoratingGuide: Sendable {
             chosen.append(PieceIdea(piece: row(idea.piece, copy: copy),
                                     reasons: idea.match.reasons.isEmpty ? [copy.core(idea.piece.kind)] : idea.match.reasons))
         }
-        let rules = (rating.map(HomeRating.rules) ?? []) + houses
+        let rules = (rating.map { HomeRating.rules($0, copy: copy) } ?? []) + houses
         if suggested.isEmpty && chosen.isEmpty && unmet.isEmpty {
             return (copy.core("No match. Try another colour, material or kind, or open a set by name."), [], [], rules, nil, [])
         }
@@ -522,7 +523,7 @@ public struct DecoratingGuide: Sendable {
         let missing = fitting.filter { !have.contains($0.id) }
         let look = Look(set: title, setPieces: setPieces, reasons: reasons, questions: questions, entries: entries,
                         outside: outside.map(\.name), missing: missing.count, fitting: fitting.count, costs: costs(missing), craftingMaterials: craftingMaterials(missing))
-        return (nil, look, rating.map { HomeRating.lines($0, pieces: fitting) } ?? [])
+        return (nil, look, rating.map { HomeRating.lines($0, pieces: fitting, copy: copy) } ?? [])
     }
 
     /// One of each missing craftable piece, added up for the whole look.

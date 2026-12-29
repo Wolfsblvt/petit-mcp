@@ -28,6 +28,7 @@ public enum OnDeviceChatContext {
             Change player records only on request. Never repeat a completed or uncertain change, including from earlier chat. Ground saves in receipts.
             For a saved picture, search this turn for its page before opening it.
             Answer from the lines you received. When a result is an excerpt, say that the rest is in Journal evidence and never call an unlisted item absent. Keep the answer brief.
+            Speak in player words. Keep tool names and argument names out of the reply. Say what the player can ask or tap.
             """ + (language.isEmpty ? "" : "\n" + language)
     }
 

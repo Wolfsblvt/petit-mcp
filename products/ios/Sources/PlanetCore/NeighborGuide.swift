@@ -83,9 +83,26 @@ public struct NeighborGuide: Sendable {
 
     /// Dated guide overlap has no item IDs and cannot take part in packing.
     public struct Hints: Sendable {
-        public let lines: [String]
+        fileprivate let likes, avoids: [String]
+        fileprivate let caution: String?
+        fileprivate let checked: String
         public let guide, wiki: URL
-        public var report: String { (lines + [guide.absoluteString, wiki.absoluteString]).joined(separator: "\n") }
+
+        public var lines: [String] { lines(copy: .tool) }
+        public var report: String { report(copy: .tool) }
+
+        public func report(copy: AdviceLanguage) -> String {
+            (lines(copy: copy) + [guide.absoluteString, wiki.absoluteString]).joined(separator: "\n")
+        }
+
+        private func lines(copy: AdviceLanguage) -> [String] {
+            var result: [String] = []
+            if !likes.isEmpty { result.append(copy.core("May like · %@", copy.names(likes.map { copy.core($0) }))) }
+            if !avoids.isEmpty { result.append(copy.core("May dislike · %@", copy.names(avoids.map { copy.core($0) }))) }
+            if let caution { result.append(copy.core(caution)) }
+            result.append(copy.core("Community guides compared %@. These clues don’t confirm individual gifts.", checked))
+            return result
+        }
     }
 
     private struct Notes: Decodable, Sendable {
@@ -108,12 +125,8 @@ public struct NeighborGuide: Sendable {
     public static func giftHints(for name: String) -> Hints? {
         let slug = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard let notes = Notes.bundled, let row = notes.neighbors[slug] else { return nil }
-        var lines: [String] = []
-        if !row.likes.isEmpty { lines.append("May like · " + row.likes.joined(separator: ", ")) }
-        if !row.avoids.isEmpty { lines.append("May dislike · " + row.avoids.joined(separator: ", ")) }
-        if let caution = row.caution { lines.append(caution) }
-        lines.append("Community guides compared \(row.checked ?? notes.checked). These clues don’t confirm individual gifts.")
-        return Hints(lines: lines, guide: notes.guide, wiki: notes.wiki.appendingPathComponent(slug, isDirectory: true))
+        return Hints(likes: row.likes, avoids: row.avoids, caution: row.caution, checked: row.checked ?? notes.checked,
+                     guide: notes.guide, wiki: notes.wiki.appendingPathComponent(slug, isDirectory: true))
     }
 
     public struct Visit: Sendable {
@@ -257,6 +270,36 @@ public struct NeighborGuide: Sendable {
                 lines += candidates.map(\.report)
             }
             lines.append("An unlisted gift has an unknown reaction. Check your bag and today's gift availability.")
+            return lines.joined(separator: "\n")
+        }
+
+        public func playerReport(names: GameNames) -> String {
+            let copy = AdviceLanguage.player
+            var lines = [names.playerName(neighbor.id, fallback: neighbor.title(in: names.code))]
+            if let birthday { lines.append(copy.core("Birthday: %@", birthday)) }
+            if !profileFacts.isEmpty {
+                lines.append(copy.core("Miracle Parade public profile (original wording):"))
+                lines += profileFacts.map { copy.core($0) }
+            }
+            for reaction in Reaction.allCases {
+                let choices = gifts.filter { $0.reaction == reaction }.map {
+                    names.playerName($0.id, fallback: $0.title)
+                }
+                if !choices.isEmpty { lines.append(reaction.label(copy: copy) + ": " + copy.names(choices)) }
+            }
+            if gifts.isEmpty { lines.append(copy.core("No gift preferences are listed for individual items.")) }
+            if namesUnavailable { lines.append(copy.core("Some gift names are unavailable; check the Neighbor’s tastes in game.")) }
+            lines.append(copy.core("Source: %@", source?.absoluteString ?? copy.core("Sample planet")))
+            if let hints { lines.append(hints.report(copy: copy)) }
+            if !candidates.isEmpty {
+                lines.append(copy.core("Compared public candidates:"))
+                lines += candidates.map { candidate in
+                    let name = names.playerName(candidate.id, fallback: candidate.title)
+                    let reaction = candidate.reaction?.label(copy: copy) ?? copy.core("Unlisted (reaction unknown)")
+                    return ([name, reaction] + candidate.traits.map { copy.core($0) }).joined(separator: " · ")
+                }
+            }
+            lines.append(copy.core("An unlisted gift has an unknown reaction. Check your bag and today's gift availability."))
             return lines.joined(separator: "\n")
         }
     }

@@ -2566,7 +2566,7 @@ private struct ReadingStatusView: View {
                     marketRow(String(localized: "Crop buyer board"), seen: shop.board?.observedAt, end: shop.board?.endsAt)
                     marketRow(String(localized: "Seed board"), seen: shop.seedBoard?.observedAt, end: shop.seedBoard?.endsAt)
                     ForEach(shop.shopShelves) { shelf in
-                        marketRow(String(localized: "\(shelf.id) shelf"), seen: shelf.observedAt, end: shelf.endsAt)
+                        marketRow(String(localized: "\(shelf.title(copy: .player)) shelf"), seen: shelf.observedAt, end: shelf.endsAt)
                     }
                 } else { Text("No saved market display") }
                 if marketRefresh.checking || refreshingMarket {
@@ -2936,17 +2936,18 @@ private struct PlanetTimeline: View {
                         GuideRoom {
                             Section {
                                 ForEach(roster.names, id: \.self) { name in
-                                    NavigationLink(roster.label(for: name, names: gameNames)) {
+                                    NavigationLink(roster.label(for: name, names: gameNames, copy: .player)) {
                                         NeighborGuideView(journal: goals, scope: .init(journalID: journalID, role: role),
                                                           sample: sample, initialName: name, rosterCard: card, readings: cards)
                                     }
                                 }
-                                if !roster.coverage.isEmpty { Text(roster.coverage).foregroundStyle(.secondary) }
+                                let coverage = roster.coverage(copy: .player)
+                                if !coverage.isEmpty { Text(coverage).foregroundStyle(.secondary) }
                             } header: { GuideHeading("Listed on this card") } footer: {
                                 Text("\(card.source) · \(card.observedAt.formatted())")
                             }
                             if let change = RosterComparison(for: role, in: cards) {
-                                GuideSection("Since the previous resident list") { Text(change.report(names: gameNames)).textSelection(.enabled) }
+                                GuideSection("Since the previous resident list") { Text(change.report(names: gameNames, copy: .player)).textSelection(.enabled) }
                             }
                             NavigationLink("Plan Neighbor visits") {
                                 NeighborRoundView(card: card, journal: goals, scope: .init(journalID: journalID, role: role),
@@ -3172,8 +3173,9 @@ private struct SavedReadingView: View {
             if card.emptyCategoryList { Text(OmnidexProgress.emptyListNotice) }
             if let roster = card.roster {
                 GuideSection("Neighbors listed at this reading") {
-                    ForEach(roster.names, id: \.self) { name in Text(roster.label(for: name, names: gameNames)) }
-                    if !roster.coverage.isEmpty { Text(roster.coverage).foregroundStyle(.secondary) }
+                    ForEach(roster.names, id: \.self) { name in Text(roster.label(for: name, names: gameNames, copy: .player)) }
+                    let coverage = roster.coverage(copy: .player)
+                    if !coverage.isEmpty { Text(coverage).foregroundStyle(.secondary) }
                 }
             }
             ForEach(card.counters.keys.sorted(), id: \.self) { key in
@@ -3447,7 +3449,7 @@ struct NeighborRoundView: View {
                                 }
                             }
                         }
-                        if let coverage = card.roster?.coverage, !coverage.isEmpty { Text(coverage).foregroundStyle(.secondary) }
+                        if let coverage = card.roster?.coverage(copy: .player), !coverage.isEmpty { Text(coverage).foregroundStyle(.secondary) }
                     }
                 } else if failure == nil { ProgressView("Opening visit journal…") }
             }
@@ -3952,7 +3954,7 @@ struct JournalAnswerLinks: View {
         let conditions = selection.conditions
         var parts = ["Plan a creature outing"]
         if !selection.query.isEmpty { parts.append("“\(selection.query)”") }
-        return (parts + conditions.labels).joined(separator: " · ")
+        return (parts + conditions.labels(copy: .player)).joined(separator: " · ")
     }
 
     var body: some View {

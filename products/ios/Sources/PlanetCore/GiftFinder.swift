@@ -18,13 +18,15 @@ public enum GiftFinder {
         var exact: Bool { [.listedLoved, .listedLiked, .listedDisliked].contains(basis) }
         var positive: Bool { [.listedLoved, .listedLiked, .likedTrait].contains(basis) }
 
-        public var text: String {
+        public var text: String { text(copy: .tool) }
+
+        public func text(copy: AdviceLanguage) -> String {
             switch basis {
-            case .listedLoved: "Exact gift listing · loved"
-            case .listedLiked: "Exact gift listing · liked"
-            case .listedDisliked: "Exact gift listing · disliked"
-            case .likedTrait: "Liked trait · \(GiftFinder.label(tag ?? "")) · item \(itemIs ?? "")"
-            case .dislikedTrait: "Disliked trait · \(GiftFinder.label(tag ?? "")) · item \(itemIs ?? "")"
+            case .listedLoved: copy.core("Exact gift listing · loved")
+            case .listedLiked: copy.core("Exact gift listing · liked")
+            case .listedDisliked: copy.core("Exact gift listing · disliked")
+            case .likedTrait: copy.core("Liked trait · %@ · item %@", GiftFinder.label(tag ?? ""), itemIs ?? "")
+            case .dislikedTrait: copy.core("Disliked trait · %@ · item %@", GiftFinder.label(tag ?? ""), itemIs ?? "")
             }
         }
     }
@@ -38,17 +40,19 @@ public enum GiftFinder {
         public let favorLevel: Int?
         public let giftToday: GiftRoundTiming?
 
-        public var details: [String] {
+        public var details: [String] { details(copy: .tool) }
+
+        public func details(copy: AdviceLanguage) -> [String] {
             var head: [String] = []
-            if let favorLevel { head.append("Card favor \(favorLevel)") }
+            if let favorLevel { head.append(copy.core("Card favor %@", favorLevel)) }
             switch giftToday {
-            case .recorded?: head.append("gift already reported this game day")
-            case .checkGift?: head.append("a date-only gift report may fall in this game day, check the counter")
-            case .unreported?: head.append("no gift reported this game day")
+            case .recorded?: head.append(copy.core("gift already reported this game day"))
+            case .checkGift?: head.append(copy.core("a date-only gift report may fall in this game day, check the counter"))
+            case .unreported?: head.append(copy.core("no gift reported this game day"))
             case nil: break
             }
             if reaction == .unknown {
-                head.append(preferencesPublished == true ? "no listed reaction to this item" : "no gift preferences published")
+                head.append(preferencesPublished == true ? copy.core("no listed reaction to this item") : copy.core("no gift preferences published"))
             }
             return head
         }
@@ -76,6 +80,8 @@ public enum GiftFinder {
     private static let seafoodSlots: Set = ["seafood", "crab", "lobster", "sea urchin", "shellfish", "shrimp"]
     private static let creatureTags = ["fish": "creature:aquatic-creature", "critter": "creature:shore-dweller"]
     public static let neighborSource = URL(string: "https://api.miracleparade.com/v1/neighbor?langs=eng")!
+
+    public static func coverage(copy: AdviceLanguage) -> String { copy.core(coverage) }
 
     public static let coverage = "Reactions come from the catalogue's per-gift lists and its published liked and disliked traits. "
         + "A trait match says why a Neighbor probably reacts that way and is shown apart from an exact gift listing. Only colours, "
@@ -481,12 +487,15 @@ public enum GiftFinder {
     }
 
     /// Match locally against whole public tables. Only the page needs the age of an offline copy.
-    public static func lookup(_ text: String, using reader: CatalogueReader, planet: Planet?, language: String = "eng") async throws -> Answer {
+    public static func lookup(_ text: String, using reader: CatalogueReader, planet: Planet?, language: String = "eng",
+                              copy: AdviceLanguage = .tool) async throws -> Answer {
         let (table, neighborsDate) = try await neighborTable(using: reader, language: language)
         let (resolution, indexDate) = try await resolveItem(text, using: reader, language: language)
         func result(_ outcome: Answer.Outcome, itemDate: Date? = nil) -> Answer {
-            let notice = CatalogueReader.savedNotice("Gift guide", dates: [neighborsDate, indexDate, itemDate],
-                                                     check: "Check preferences in game.")
+            let dates = [neighborsDate, indexDate, itemDate]
+            let notice = dates.compactMap { $0 }.min().map {
+                copy.core("Gift guide · Saved reference from %@. Check preferences in game.", copy.stamp($0))
+            }
             return Answer(outcome: outcome, notice: notice)
         }
         let id: String
@@ -497,12 +506,13 @@ public enum GiftFinder {
         }
         let (item, itemDate) = try await itemRow(id, using: reader, language: language)
         guard let item else { return result(.missing(id), itemDate: itemDate) }
-        return result(.matches(compare(item, id: id, table: table, planet: planet, language: language)), itemDate: itemDate)
+        return result(.matches(compare(item, id: id, table: table, planet: planet, language: language, copy: copy)), itemDate: itemDate)
     }
 
     /// The practice calendar already contains the two fictional Neighbors' exact gift lists.
     /// Use those listings with the same comparison and never ask for a real catalogue table.
-    public static func sampleLookup(_ text: String, visits: [NeighborGuide.Visit], planet: Planet?) -> Answer {
+    public static func sampleLookup(_ text: String, visits: [NeighborGuide.Visit], planet: Planet?,
+                                    copy: AdviceLanguage = .tool) -> Answer {
         let gifts = visits.flatMap(\.gifts)
         let key = RecipeGuide.catalogueNameKey(text)
         let options = gifts.filter { $0.id == text || RecipeGuide.catalogueNameKey($0.title).contains(key) }
@@ -525,15 +535,15 @@ public enum GiftFinder {
             ]))
         }
         let item = CatalogueValue.fields(["name": .fields(["eng": .text(gift.title)])])
-        return Answer(outcome: .matches(compare(item, id: gift.id, table: table, planet: planet, language: "eng", sample: true)), notice: nil)
+        return Answer(outcome: .matches(compare(item, id: gift.id, table: table, planet: planet, language: "eng", sample: true, copy: copy)), notice: nil)
     }
 
     private static func compare(_ row: CatalogueValue, id: String, table: [Neighbor], planet: Planet?,
-                                language: String, sample: Bool = false) -> Matches {
+                                language: String, sample: Bool = false, copy: AdviceLanguage = .tool) -> Matches {
         let tags = itemTags(row)
         let itemName = row["name"]?.localized(language) ?? id
-        let traits = tags.isEmpty ? "No published traits to compare. Only exact gift listings apply."
-            : "Traits compared · " + tags.map { "\(label($0.tag)) (\($0.via))" }.joined(separator: ", ")
+        let traits = tags.isEmpty ? copy.core("No published traits to compare. Only exact gift listings apply.")
+            : copy.core("Traits compared · %@", copy.names(tags.map { "\(label($0.tag)) (\($0.via))" }))
 
         let roster = planet?.card.flatMap { $0.observedAt <= (planet?.now ?? .now) ? $0.roster : nil }
         var here: [String: (name: String, favor: Int?)] = [:]
@@ -576,15 +586,16 @@ public enum GiftFinder {
         var notes: [String] = []
         if let planet {
             if let card = planet.card, let roster {
-                rosterHeading = "On your planet · Saved roster · \(card.source) · \(card.observedAt.ISO8601Format())"
-                if local.isEmpty { notes.append("No Neighbor on the saved roster matched the catalogue.") }
-                if !unmatched.isEmpty { notes.append("Roster names the catalogue could not match · " + unmatched.joined(separator: ", ")) }
-                if !roster.coverage.isEmpty { notes.append(roster.coverage) }
+                rosterHeading = copy.core("On your planet · Saved roster · %@ · %@", card.source, copy.stamp(card.observedAt))
+                if local.isEmpty { notes.append(copy.core("No Neighbor on the saved roster matched the catalogue.")) }
+                if !unmatched.isEmpty { notes.append(copy.core("Roster names the catalogue could not match · %@", copy.names(unmatched))) }
+                let coverage = roster.coverage(copy: copy)
+                if !coverage.isEmpty { notes.append(coverage) }
             } else {
-                notes.append("No dated roster is saved for this planet. Share a Planet Card with its Neighbors to put them first.")
+                notes.append(copy.core("No dated roster is saved for this planet. Share a Planet Card with its Neighbors to put them first."))
             }
         } else {
-            notes.append("Open a planet to put its Neighbors first with their Favor and today's reported gifts.")
+            notes.append(copy.core("Open a planet to put its Neighbors first with their Favor and today's reported gifts."))
         }
         return Matches(itemName: itemName, id: id, kind: row["kind"]?.string, traits: traits,
                        rosterHeading: rosterHeading, local: local, others: known, rosterNotes: notes,

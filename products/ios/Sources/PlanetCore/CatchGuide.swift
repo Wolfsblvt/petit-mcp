@@ -207,6 +207,14 @@ public enum CatchGuide {
         public let marks: [Mark]
         var displayClues: [(label: String, value: String)] = []
 
+        public func clues(copy: AdviceLanguage) -> [(label: String, value: String)] {
+            copy.usesLocalizedProse ? displayClues : clues
+        }
+
+        public func windows(copy: AdviceLanguage) -> [String] {
+            copy.usesLocalizedProse ? CatchGuide.listedWindows(spawnRules, localized: true) : windows
+        }
+
         func line(currency: String, copy: AdviceLanguage, names: GameNames?) -> String {
             var head = [names?.playerName(id, fallback: name) ?? name]
             if let kind { head.append(copy.usesLocalizedProse ? kind.label(copy: copy) : (kind == .shore ? "shore creature" : kind.rawValue)) }
@@ -221,9 +229,8 @@ public enum CatchGuide {
             // The list by stars starts with the one-star price.
             if let sellPriceByStars { lines.append(copy.core("Sell price by stars · %@", sellPriceByStars)) }
             else if let sellPrice { lines.append(copy.core("Sells for · %@ %@ at one star", sellPrice.formatted(), currency)) }
-            let shownWindows = copy.usesLocalizedProse ? CatchGuide.listedWindows(spawnRules, localized: true) : windows
-            lines += shownWindows.map { copy.core("Listed window · %@", $0) }
-            let notes = copy.usesLocalizedProse ? displayClues : clues
+            lines += windows(copy: copy).map { copy.core("Listed window · %@", $0) }
+            let notes = clues(copy: copy)
             if !notes.isEmpty { lines.append(notes.map { "\($0.label) · \($0.value)" }.joined(separator: " · ")) }
             if !marks.isEmpty {
                 lines.append(copy.core("Saved marks · %@", copy.names(marks.map { $0.line(copy: copy) })))
@@ -252,6 +259,13 @@ public enum CatchGuide {
         var displaySpotReport: String? = nil
         let elsewhere: [String]
         var displayElsewhere: [String] = []
+
+        public func notice(copy: AdviceLanguage) -> String? {
+            guard copy.usesLocalizedProse else { return notice }
+            return savedReference.map {
+                copy.core("Creatures · Saved reference from %@. Check catches in game.", copy.stamp($0))
+            } ?? notice.map { copy.core($0) }
+        }
 
         public var text: String { text(copy: .tool) }
 
@@ -370,13 +384,16 @@ public enum CatchGuide {
 
     /// One line for the season calendar. An unreadable table stays unknown.
     public static func leavingReport(after season: String, using reader: CatalogueReader,
-                                     copy: AdviceLanguage = .tool) async throws -> [String] {
+                                     copy: AdviceLanguage = .tool, names displayNames: GameNames? = nil) async throws -> [String] {
         let word = season.lowercased() == "fall" ? "autumn" : season.lowercased()
         guard let season = CreatureGuide.Season(rawValue: word) else { return [] }
         do {
             let table = try await loadTable(using: reader)
             if copy.usesLocalizedProse {
-                let names = leaving(after: season, rows: table.rows, names: await reader.displayNames())
+                let gameNames: GameNames
+                if let displayNames { gameNames = displayNames }
+                else { gameNames = await reader.displayNames() }
+                let names = leaving(after: season, rows: table.rows, names: gameNames)
                 guard !names.isEmpty else { return [copy.core("No listed creatures leave at the end of this season.")] }
                 let count = names.values.reduce(0) { $0 + $1.count }
                 let headline = count == 1 ? copy.core("One listed creature leaves at the end of this season.")
@@ -876,6 +893,7 @@ public enum CatchGuide {
             if let regions = biomeIDs(rule["biomes"]) {
                 parts.append(regions.map { id in
                     let name = id.replacingOccurrences(of: "planetoid.", with: "")
+                    if localized, let biome = CreatureGuide.Biome(rawValue: id) { return biome.title(copy: .player) }
                     return Region(rawValue: name)?.title ?? name.capitalized
                 }.joined(separator: ", "))
             }

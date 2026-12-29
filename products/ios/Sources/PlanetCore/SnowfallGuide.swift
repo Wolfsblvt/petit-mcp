@@ -10,6 +10,9 @@ public enum Snowfall {
     public static let requirements = "Before the season ends, meet this Neighbor twice in the Starsea and reach Bond Level 2."
     public static let passRequirement = "The Travel Pass feature opens after completing First Starsea Voyage."
 
+    public static func requirements(copy: AdviceLanguage) -> String { copy.core(requirements) }
+    public static func passRequirement(copy: AdviceLanguage) -> String { copy.core(passRequirement) }
+
     /// Only confirmed open Footprints contribute. A listed reward is never added to the player's balance.
     public struct Footprints: Sendable {
         public let potential: Int
@@ -32,11 +35,14 @@ public enum Snowfall {
             details = lines.joined(separator: "\n")
         }
 
-        public var summary: String {
+        public var summary: String { summary(copy: .tool) }
+
+        public func summary(copy: AdviceLanguage) -> String {
             if let savedAt {
-                return "Unchecked Footprints list \(potential) Archiboos. Checklist saved \(savedAt.formatted()). Check each reward in game."
+                return copy.core("Unchecked Footprints list %@ Archiboos. Checklist saved %@. Check each reward in game.",
+                                 potential, Snowfall.shownDate(savedAt, language: copy))
             }
-            return "Open Footprints list \(potential) Archiboos. Check each reward in game."
+            return copy.core("Open Footprints list %@ Archiboos. Check each reward in game.", potential)
         }
     }
 
@@ -60,23 +66,23 @@ public enum Snowfall {
 
     /// A report can establish when the requirements were met. Claim status remains in the game.
     public static func invitation(_ name: String, encounters: Int?, bond: Int?,
-                                  observedAt: Date? = nil, at now: Date) -> String {
+                                  observedAt: Date? = nil, at now: Date, copy: AdviceLanguage = .tool) -> String {
         let reading = observedAt ?? now
-        if reading > now { return "Check the observation time. Use a past report or enter what you see now." }
-        if now < start { return "Look for \(name) in the Starsea when the season starts." }
+        if reading > now { return copy.core("Check the observation time. Use a past report or enter what you see now.") }
+        if now < start { return copy.core("Look for %@ in the Starsea when the season starts.", name) }
         if (encounters ?? 0) >= 2, (bond ?? 0) >= 2, (start..<end).contains(reading) {
-            let check = "Check the move-in invitation for \(name) in game."
-            if now >= end { return "Your dated report shows both requirements before the season ended. " + check }
+            let check = copy.core("Check the move-in invitation for %@ in game.", name)
+            if now >= end { return copy.core("Your dated report shows both requirements before the season ended. ") + check }
             return check
         }
-        if now >= end { return "Check whether you met both requirements with \(name) before the season ended." }
-        if reading < start { return "Check your Starsea encounters and Bond with \(name) since the season began." }
+        if now >= end { return copy.core("Check whether you met both requirements with %@ before the season ended.", name) }
+        if reading < start { return copy.core("Check your Starsea encounters and Bond with %@ since the season began.", name) }
         if let encounters, encounters == 0 || encounters == 1 {
-            return "Look for \(name) in the Starsea · \(2 - encounters) more to reach two encounters."
+            return copy.core("Look for %@ in the Starsea · %@ more to reach two encounters.", name, 2 - encounters)
         }
-        if let bond, bond < 2 { return "Work toward Bond Level 2 with \(name)." }
-        if (encounters ?? -1) < 0 { return "Check your Starsea encounter count for \(name)." }
-        return "Check your Bond level for \(name)."
+        if let bond, bond < 2 { return copy.core("Work toward Bond Level 2 with %@.", name) }
+        if (encounters ?? -1) < 0 { return copy.core("Check your Starsea encounter count for %@.", name) }
+        return copy.core("Check your Bond level for %@.", name)
     }
 }
 
@@ -112,30 +118,43 @@ public struct SnowfallGuide: Decodable, Sendable {
             label + (extra.map { "\nExtra copy · \($0) Archiboos" } ?? "")
         }
 
+        public func label(copy: AdviceLanguage) -> String {
+            copy.core("%@ · Stage %@ · %@", displayNeighbor ?? neighbor, stage, copy.core(track))
+        }
+
+        public func details(copy: AdviceLanguage) -> String {
+            label(copy: copy) + (extra.map { "\n" + copy.core("Extra copy · %@ Archiboos", $0) } ?? "")
+        }
+
         /// A funded stage and an accessible reward track are separate facts.
-        public func access(hasTravelPass: Bool?, at now: Date) -> String {
-            if now < Snowfall.start { return "Keepsake redemption opens when the season starts." }
-            if now >= Snowfall.end { return "Keepsake redemption has closed." }
+        public func access(hasTravelPass: Bool?, at now: Date, copy: AdviceLanguage = .tool) -> String {
+            if now < Snowfall.start { return copy.core("Keepsake redemption opens when the season starts.") }
+            if now >= Snowfall.end { return copy.core("Keepsake redemption has closed.") }
             switch track {
-            case "Free": return "This reward is on the free track."
+            case "Free": return copy.core("This reward is on the free track.")
             case "Travel Pass":
                 switch hasTravelPass {
-                case true?: return "Your reported Travel Pass covers this reward track. Check the stage and claim in game."
-                case false?: return "You reported no Travel Pass for this reward. You can compare free rewards."
-                case nil: return "Check whether you have a Travel Pass or Wonder Travel Pass for this reward."
+                case true?: return copy.core("Your reported Travel Pass covers this reward track. Check the stage and claim in game.")
+                case false?: return copy.core("You reported no Travel Pass for this reward. You can compare free rewards.")
+                case nil: return copy.core("Check whether you have a Travel Pass or Wonder Travel Pass for this reward.")
                 }
-            default: return "Check this reward track and its access requirements in game."
+            default: return copy.core("Check this reward track and its access requirements in game.")
             }
         }
     }
 
     public static let source = URL(string: "https://api.miracleparade.com/v1/datasets/season-of-snowfall?langs=eng")!
-    public private(set) var offlineNotice: String?
+    private var referenceDate: Date?
+    public var offlineNotice: String? { offlineNotice(copy: .tool) }
+
+    public func offlineNotice(copy: AdviceLanguage) -> String? {
+        referenceDate.map { copy.core("Snowfall Keepsakes · Saved reference from %@. Check rewards in game.", copy.stamp($0)) }
+    }
 
     public static func load(using reader: CatalogueReader = .shared, language: String = "eng") async throws -> Self {
         let (table, date) = try await reader.rewardGuide(Self.self, from: source, language: language)
         var guide = table
-        guide.offlineNotice = date.map { "Snowfall Keepsakes · Saved reference from \($0.ISO8601Format()). Check rewards in game." }
+        guide.referenceDate = date
         return guide
     }
 
@@ -194,44 +213,48 @@ public struct SnowfallGuide: Decodable, Sendable {
 
     /// Report a range when the next stage is partially filled by an unknown amount.
     public func budget(for reward: Reward, completed: Int?, remaining: Int?, balance: Int?,
-                       footprints: Snowfall.Footprints? = nil, at now: Date = Date()) -> String {
-        if remaining != nil && completed == nil { return "Include the last completed stage, using zero before stage one." }
-        if let completed, completed >= reward.stage { return "Stage reached. Check the reward and claim status in game." }
+                       footprints: Snowfall.Footprints? = nil, at now: Date = Date(), copy: AdviceLanguage = .tool) -> String {
+        if remaining != nil && completed == nil { return copy.core("Include the last completed stage, using zero before stage one.") }
+        if let completed, completed >= reward.stage { return copy.core("Stage reached. Check the reward and claim status in game.") }
         let next = (completed ?? 0) + 1
         var first = 0
         var total = 0
         for stage in next...reward.stage {
             guard let amounts = costs[reward.neighbor]?[stage], amounts.count == 1, let amount = amounts.first,
-                  total <= Int.max - amount else { return "Check the cost of stage \(stage) in game." }
+                  total <= Int.max - amount else { return copy.core("Check the cost of stage %@ in game.", stage) }
             if stage == next { first = amount }
             total += amount
         }
-        guard completed != nil else { return "\(total) Archiboos from the start. Enter your progress for a personal estimate." }
+        guard completed != nil else { return copy.core("%@ Archiboos from the start. Enter your progress for a personal estimate.", total) }
         let later = total - first
-        if let remaining, remaining > first { return "Check the next stage. Its full cost is \(first) Archiboos." }
+        if let remaining, remaining > first { return copy.core("Check the next stage. Its full cost is %@ Archiboos.", first) }
         let low = later + (remaining ?? 0)
         let high = later + (remaining ?? first)
         let minimum = max(0, low - (balance ?? 0))
         let maximum = max(0, high - (balance ?? 0))
         let open = (Snowfall.start..<Snowfall.end).contains(now)
         if maximum == 0 && balance != nil {
-            return open ? "Your reported balance covers this stage. Check access and claim status in game."
-                        : "Your reported balance covers the listed stage cost."
+            return open ? copy.core("Your reported balance covers this stage. Check access and claim status in game.")
+                        : copy.core("Your reported balance covers the listed stage cost.")
         }
         let count = minimum == maximum ? "\(maximum)" : "\(minimum)–\(maximum)"
         let result: String
-        if balance == nil { result = "\(count) Archiboos to reach this stage." }
-        else if open { result = "\(count) more Archiboos to earn." }
-        else { result = "The reported balance leaves a gap of \(count) Archiboos against the listed stage cost." }
-        let estimate = minimum == maximum ? result : result + " Enter the amount left on stage \(next) to narrow this down."
+        if balance == nil { result = copy.core("%@ Archiboos to reach this stage.", count) }
+        else if open { result = copy.core("%@ more Archiboos to earn.", count) }
+        else { result = copy.core("The reported balance leaves a gap of %@ Archiboos against the listed stage cost.", count) }
+        let estimate = minimum == maximum ? result : result + copy.core(" Enter the amount left on stage %@ to narrow this down.", next)
         guard let footprints, balance != nil, open else { return estimate }
         let least = max(0, minimum - footprints.potential)
         let most = max(0, maximum - footprints.potential)
         let after = least == most ? "\(most)" : "\(least)–\(most)"
         let outlook: String
-        if most == 0 { outlook = "they could cover the gap." }
-        else if least == 0 { outlook = "you may need up to \(most) more Archiboos." }
-        else { outlook = "you’d still need \(after) Archiboos." }
-        return estimate + "\nIf you collect all \(footprints.potential) listed Archiboos, " + outlook
+        if most == 0 {
+            outlook = copy.core("If you collect all %@ listed Archiboos, they could cover the gap.", footprints.potential)
+        } else if least == 0 {
+            outlook = copy.core("If you collect all %@ listed Archiboos, you may need up to %@ more Archiboos.", footprints.potential, most)
+        } else {
+            outlook = copy.core("If you collect all %@ listed Archiboos, you’d still need %@ Archiboos.", footprints.potential, after)
+        }
+        return estimate + "\n" + outlook
     }
 }

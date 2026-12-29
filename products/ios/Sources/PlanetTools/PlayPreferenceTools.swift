@@ -42,13 +42,34 @@ enum PlayPreferenceTools {
         scope.role == nil ? "Personal play plan" : "This planet’s play plan"
     }
 
-    static func readReport(journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
+    static func readReport(journal: PlayGoalJournal, scope: PlayGoalScope, showTranslation: Bool) async throws -> (text: String, display: String?) {
         let preferences = try await journal.read(scope).preferences
-        return ([heading(scope)] + describe(preferences, onPlanet: scope.role != nil)
+        let text = ([heading(scope)] + describe(preferences, onPlanet: scope.role != nil)
                 + ["A visit can use other minutes, focus or reward priority without changing these."]).joined(separator: "\n")
+        let display = showTranslation ? (playerLines(preferences, scope: scope)
+            + [AdviceLanguage.player.tools("You can choose different settings for one visit and keep these defaults.")]).joined(separator: "\n") : nil
+        return (text, display)
     }
 
-    static func change(_ args: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
+    private static func playerLines(_ preferences: PlayPreferences, scope: PlayGoalScope) -> [String] {
+        let copy = AdviceLanguage.player
+        var lines = [copy.tools(heading(scope))]
+        lines.append(preferences.minutes.map { copy.tools("Usual visit: %@ minutes · saved", copy.number($0)) }
+            ?? copy.tools("Usual visit: no saved length"))
+        if scope.role != nil {
+            lines.append(preferences.collectionFocus.map { copy.tools("Collection focus: %@ · saved", $0.playerTitle) }
+                ?? copy.tools("Collection focus: %@ · default", CollectionFocus.nearestFinish.playerTitle))
+            if let reward = preferences.prioritizeReward {
+                lines.append(copy.tools(reward ? "Closest Omnidex reward first · on" : "Closest Omnidex reward first · off"))
+            } else {
+                lines.append(copy.tools("Closest Omnidex reward first · off by default"))
+            }
+        }
+        return lines
+    }
+
+    static func change(_ args: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope,
+                       showTranslation: Bool) async throws -> (text: String, display: String?) {
         let onPlanet = scope.role != nil
         let allowed = onPlanet ? ["default_minutes", "collection_focus", "prioritize_reward"] : ["default_minutes"]
         guard !args.isEmpty, args.keys.allSatisfy({ allowed.contains($0) }) else {
@@ -88,9 +109,22 @@ enum PlayPreferenceTools {
             if let focusChange { preferences.collectionFocus = focusChange }
             if let rewardChange { preferences.prioritizeReward = rewardChange }
         }
+        let copy = AdviceLanguage.player
+        let changed = result.before != result.after
+        var display: String?
+        if showTranslation {
+            var shown = [copy.tools(changed ? "Saved for future visits." : "No change.")]
+            shown += playerLines(result.after, scope: scope)
+            if changed {
+                let before = playerLines(result.before, scope: scope).dropFirst().joined(separator: " · ")
+                shown.append(copy.tools("Before: %@", before))
+                shown.append(copy.tools("To undo, ask Sprout to restore your previous visit settings."))
+            }
+            display = shown.joined(separator: "\n")
+        }
         var lines = [heading(scope)]
-        guard result.before != result.after else {
-            return (lines + ["No change."] + describe(result.after, onPlanet: onPlanet)).joined(separator: "\n")
+        guard changed else {
+            return ((lines + ["No change."] + describe(result.after, onPlanet: onPlanet)).joined(separator: "\n"), display)
         }
         lines.append("Saved for future visits.")
         lines += describe(result.after, onPlanet: onPlanet)
@@ -106,6 +140,6 @@ enum PlayPreferenceTools {
         }
         lines.append("Before: " + describe(result.before, onPlanet: onPlanet).joined(separator: " · "))
         lines.append("To undo, update_play_preferences with {" + undo.joined(separator: ", ") + "}.")
-        return lines.joined(separator: "\n")
+        return (lines.joined(separator: "\n"), display)
     }
 }

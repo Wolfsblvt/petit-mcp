@@ -61,7 +61,7 @@ struct CreatureOutingView: View {
                         ForEach(found) { creature in
                             VStack(alignment: .leading) {
                                 Text(creature.title).font(.headline)
-                                Text(creature.clues).font(.subheadline)
+                                Text(creature.clues(copy: .player)).font(.subheadline)
                                 if !sample { CreatureHomesRow(creature: creature.id, plan: plan) }
                                 if let note = guide.entry(for: creature, in: plan) {
                                     Text(note.state.displayTitle).foregroundStyle(.secondary)
@@ -103,8 +103,8 @@ struct CreatureOutingView: View {
                         }
                         ForEach(outing.stops) { stop in
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(stop.title).font(.headline)
-                                Text(stop.summary(for: conditions))
+                                Text(stop.title(copy: .player)).font(.headline)
+                                Text(stop.summary(for: conditions, copy: .player))
                                 if let unlock = stop.unlock { Text(unlock).font(.footnote).foregroundStyle(.secondary) }
                             }
                         }
@@ -116,7 +116,7 @@ struct CreatureOutingView: View {
                     }
                     if let later = outing.later {
                         Section {
-                            Text(later.suggestion)
+                            Text(later.suggestion(copy: .player))
                             if let unlock = later.stop.unlock {
                                 Text(unlock).font(.footnote).foregroundStyle(.secondary)
                             }
@@ -132,7 +132,7 @@ struct CreatureOutingView: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(creature.title).font(.headline)
                                 Text(creature.fit(conditions).displayTitle)
-                                Text(creature.clues).font(.subheadline).foregroundStyle(.secondary)
+                                Text(creature.clues(copy: .player)).font(.subheadline).foregroundStyle(.secondary)
                                 if !sample { CreatureHomesRow(creature: creature.id, plan: plan) }
                                 if let entry = guide.entry(for: creature, in: plan) {
                                     if !entry.note.isEmpty { Text("Your note: \(entry.note)") }
@@ -176,12 +176,12 @@ struct CreatureOutingView: View {
                 plan = try await journal.read(scope)
                 if sample { guide = try CreatureGuide.sample() }
                 else {
-                    let result = try await CreatureGuide.load(language: gameNames.code)
+                    let result = try await CreatureGuide.load(language: gameNames.code, copy: .player)
                     try Task.checkCancellation()
                     guide = result
                 }
             } catch {
-                if !Task.isCancelled { self.error = error.localizedDescription }
+                if !Task.isCancelled { self.error = CatalogueReader.Failure.display(error) }
             }
         }
         .task(id: [String(vignetteAttempt), gameNames.code]) {
@@ -293,7 +293,7 @@ private struct CreatureHomesRow: View {
                         failed = false
                         report = nil
                         do {
-                            let answer = try await CreatureHomes.load(creature: creature, language: gameNames.code, plan: plan)
+                            let answer = try await CreatureHomes.load(creature: creature, language: gameNames.code, plan: plan, copy: .player)
                             try Task.checkCancellation()
                             report = answer
                         } catch {
@@ -346,7 +346,7 @@ private struct CreatureConditionsView: View {
         GuideSection("On your planet") {
             Picker("Location", selection: $conditions.biome) {
                 Text("Any").tag(CreatureGuide.Biome?.none)
-                ForEach(CreatureGuide.Biome.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
+                ForEach(CreatureGuide.Biome.allCases, id: \.self) { Text($0.title(copy: .player)).tag(Optional($0)) }
             }
             .accessibilityIdentifier("outing-location")
             Picker("Season", selection: $conditions.season) {
@@ -386,6 +386,7 @@ struct CreatureSightingView: View {
     let choose: ((String, CreatureGuide.Conditions) -> Void)?
     let addToGoal: ((CreatureGuide.Sighting) -> Void)?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.gameNames) private var gameNames
     @State private var directory: CreatureGuide.Directory?
     @State private var sighting: CreatureGuide.Sighting
     @State private var revealed: CreatureGuide.Sighting?
@@ -427,13 +428,13 @@ struct CreatureSightingView: View {
                         if !sighting.habitat.isEmpty && !habitats.contains(sighting.habitat) {
                             Text("\(CreatureGuide.habitatTitle(sighting.habitat)) · Not in this list").tag(sighting.habitat)
                         }
-                        ForEach(habitats.sorted(), id: \.self) { Text(CreatureGuide.habitatTitle($0)).tag($0) }
+                        ForEach(habitats.sorted(), id: \.self) { Text(CreatureGuide.habitatTitle($0, copy: .player)).tag($0) }
                     }
                     .accessibilityIdentifier("sighting-habitat")
                     if !sighting.habitat.isEmpty {
                         Picker("Shadow size", selection: $sighting.shadow) {
                             Text("Not sure").tag(CreatureGuide.Shadow?.none)
-                            ForEach(CreatureGuide.Shadow.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
+                            ForEach(CreatureGuide.Shadow.allCases, id: \.self) { Text($0.title(copy: .player)).tag(Optional($0)) }
                         }
                     }
                 } header: {
@@ -446,9 +447,9 @@ struct CreatureSightingView: View {
                     let showingNames = revealed == sighting
                     Section {
                         if directory != nil {
-                            Text(sighting.hint(for: leads))
+                            Text(sighting.hint(for: leads, copy: .player))
                         } else {
-                            Text(sighting.clues)
+                            Text(sighting.clues(copy: .player))
                         }
                         if !leads.isEmpty {
                             Button(showingNames ? String(localized: "Hide names") : String(localized: "Show possible names")) {
@@ -482,8 +483,8 @@ struct CreatureSightingView: View {
                         ForEach(leads) { lead in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(lead.creature.title).font(.headline)
-                                Text(lead.confidence)
-                                Text(lead.creature.clues).font(.subheadline).foregroundStyle(.secondary)
+                                Text(lead.confidence(copy: .player))
+                                Text(lead.creature.clues(copy: .player)).font(.subheadline).foregroundStyle(.secondary)
                                 if let choose {
                                     Button("Use \(lead.creature.title) in outing") {
                                         choose(lead.creature.title, sighting.conditions)
@@ -526,9 +527,12 @@ struct CreatureSightingView: View {
                 }
                 #endif
                 if sample { directory = try CreatureGuide.sample().directory }
-                else { directory = try await CreatureGuide.loadDirectory() }
+                else {
+                    let language = AdviceLanguage.player.usesLocalizedProse ? gameNames.code : "eng"
+                    directory = try await CreatureGuide.loadDirectory(language: language, copy: .player)
+                }
             } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
+                if !Task.isCancelled { failure = CatalogueReader.Failure.display(error) }
             }
         }
     }

@@ -82,7 +82,7 @@ struct MemoGuideView: View {
                     guide = result
                 }
             } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
+                if !Task.isCancelled { failure = CatalogueReader.Failure.display(error) }
             }
         }
         .sheet(item: $draft) { draft in
@@ -208,7 +208,7 @@ struct GameGuidesView: View {
                 completedQuery = request.query
             } catch {
                 guard !Task.isCancelled else { return }
-                failure = error.localizedDescription
+                failure = CatalogueReader.Failure.display(error)
             }
             loading = false
         }
@@ -278,7 +278,7 @@ struct GameCalendarView: View {
             .padding()
             .frame(maxWidth: .infinity)
         }
-        .task(id: gameDate + "-\(attempt)") {
+        .task(id: [gameDate, String(attempt), gameNames.code]) {
             let requestedDay = gameDate
             failure = nil
             do {
@@ -289,11 +289,11 @@ struct GameCalendarView: View {
                 // The rotations stay readable while the larger creature table loads.
                 leaving = []
                 if let running = result.seasons.first?.season {
-                    leaving = try await CatchGuide.leavingReport(after: running, using: .shared)
+                    leaving = try await CatchGuide.leavingReport(after: running, using: .shared, copy: .player, names: gameNames)
                 }
             } catch {
                 guard !Task.isCancelled else { return }
-                failure = error.localizedDescription
+                failure = CatalogueReader.Failure.display(error)
             }
         }
     }
@@ -430,7 +430,7 @@ struct GameEventCalendarView: View {
                 loadedDay = requestedDay
             } catch {
                 guard !Task.isCancelled else { return }
-                failure = error.localizedDescription
+                failure = CatalogueReader.Failure.display(error)
             }
         }
     }
@@ -523,7 +523,7 @@ struct GameNewsView: View {
             announcements = latest
         } catch {
             guard !Task.isCancelled else { return }
-            failure = error.localizedDescription
+            failure = CatalogueReader.Failure.display(error)
         }
     }
 }
@@ -555,7 +555,7 @@ struct RedeemCodesView: View {
                 ForEach(RedeemCodes.Status.allCases, id: \.self) { status in
                     let group = entries.filter { $0.status == status }
                     if !group.isEmpty {
-                        GuideSection(status.title) {
+                        GuideSection(status.title(copy: .player)) {
                             ForEach(group) { entry in codeRow(entry) }
                         }
                     }
@@ -569,7 +569,7 @@ struct RedeemCodesView: View {
                 ProgressView("Opening redeem codes…")
             }
             Section {
-                Text(RedeemCodes.coverage)
+                Text(RedeemCodes.coverage(copy: .player))
                 Link("Miracle Parade · Code list", destination: RedeemCodes.guide)
                 Link("Official redemption page", destination: RedeemCodes.official)
             }
@@ -583,7 +583,7 @@ struct RedeemCodesView: View {
         VStack(alignment: .leading, spacing: 5) {
             Text(entry.code).font(.headline.monospaced()).textSelection(.enabled)
             if let reward = entry.reward { Text(reward) }
-            Text(entry.deadlineLabel)
+            Text(entry.deadlineLabel(copy: .player))
             if let checked = entry.checkedOn { Text("Last checked \(checked)") }
             if let verified = entry.verifiedOn { Text("Last worked \(verified)") }
             if let url = entry.redeemURL { Link("Open official redemption", destination: url) }
@@ -651,7 +651,7 @@ struct ReferenceTablesView: View {
         .task(id: attempt) {
             failure = nil
             do { listings = try await CatalogueReader.shared.referenceTables() }
-            catch { if !Task.isCancelled { failure = error.localizedDescription } }
+            catch { if !Task.isCancelled { failure = CatalogueReader.Failure.display(error) } }
         }
     }
 }
@@ -756,7 +756,7 @@ private struct ReferenceRowsView: View {
                 table = result
                 readAt = .now
             }
-            catch { if !Task.isCancelled { failure = error.localizedDescription } }
+            catch { if !Task.isCancelled { failure = CatalogueReader.Failure.display(error) } }
         }
         .sheet(item: $draft) { entry in
             PlayGoalEditor(goal: entry.goal, existing: false, journal: journal, scope: scope, sample: sample,
@@ -774,6 +774,7 @@ private struct VignetteAcquisitionView: View {
     let setup: SavedSetup
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
+    @Environment(\.gameNames) private var gameNames
     @State private var comparison: String?
     @State private var crafts: [RecipeGuide.CraftLead]?
     @State private var comparisonError: String?
@@ -807,11 +808,16 @@ private struct VignetteAcquisitionView: View {
             craftError = nil
             do {
                 let plan = try await journal.read(scope)
-                comparison = try await RecipeGuide.shared.gathering(targets: setup.gatheringTargets, in: plan)
-            } catch { if !Task.isCancelled { comparisonError = error.localizedDescription } }
+                if AdviceLanguage.player.usesLocalizedProse {
+                    comparison = try await RecipeGuide.shared.gathering(targets: setup.gatheringTargets, in: plan,
+                                                                        gameNames: gameNames, copy: .player)
+                } else {
+                    comparison = try await RecipeGuide.shared.gathering(targets: setup.gatheringTargets, in: plan)
+                }
+            } catch { if !Task.isCancelled { comparisonError = CatalogueReader.Failure.display(error) } }
             do {
                 crafts = try await RecipeGuide.shared.craftingRecipes(for: Set(setup.gatheringTargets.keys))
-            } catch { if !Task.isCancelled { craftError = error.localizedDescription } }
+            } catch { if !Task.isCancelled { craftError = CatalogueReader.Failure.display(error) } }
         }
     }
 }

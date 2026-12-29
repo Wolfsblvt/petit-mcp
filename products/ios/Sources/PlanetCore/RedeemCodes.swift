@@ -8,6 +8,8 @@ public struct RedeemCodes: Decodable, Sendable {
     public static let coverage = "Check your code on the official page or in game. " +
         "Earlier confirmations leave current availability and your account’s eligibility open. Rewards arrive in in-game mail."
 
+    public static func coverage(copy: AdviceLanguage) -> String { copy.core(coverage) }
+
     public enum Status: Int, CaseIterable, Sendable {
         case previouslyVerified, unconfirmed, fullyClaimed, expired
 
@@ -21,6 +23,8 @@ public struct RedeemCodes: Decodable, Sendable {
         }
 
         public var canTry: Bool { self == .previouslyVerified || self == .unconfirmed }
+
+        public func title(copy: AdviceLanguage) -> String { copy.core(title) }
     }
 
     public struct Entry: Identifiable, Sendable {
@@ -35,6 +39,12 @@ public struct RedeemCodes: Decodable, Sendable {
         public var deadlineLabel: String {
             if let expiry { return "Listed deadline " + expiry.formatted(date: .abbreviated, time: .shortened) }
             return expiryListed ? "Listed deadline unclear" : "No published deadline"
+        }
+
+        public func deadlineLabel(copy: AdviceLanguage) -> String {
+            guard copy.usesLocalizedProse else { return deadlineLabel }
+            if let expiry { return copy.core("Listed deadline %@", copy.stamp(expiry)) }
+            return expiryListed ? copy.core("Listed deadline unclear") : copy.core("No published deadline")
         }
 
         public var redeemURL: URL? {

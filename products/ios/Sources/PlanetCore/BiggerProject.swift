@@ -62,7 +62,7 @@ public struct BiggerProject: Sendable {
     }
 
     /// The houses a player can order, smallest first. A house without a published Home Rating needs none.
-    private static func houses(_ table: CatalogueValue, language: String) -> [House] {
+    private static func houses(_ table: CatalogueValue, language: String, copy: AdviceLanguage = .tool) -> [House] {
         let rows = table["sections"]?.array?.first { $0["id"]?.string == "my-house" }?["rows"]?.array ?? []
         return rows.compactMap { row -> House? in
             guard let name = row["house"]?.localized(language) else { return nil }
@@ -71,20 +71,21 @@ public struct BiggerProject: Sendable {
                 .flatMap { Int(unlock[$0].filter(\.isNumber)) }
             let cost = (row["cost"]?.array ?? []).compactMap { part -> String? in
                 guard let quantity = part["qty"]?.whole, let item = part["name"]?.localized(language) else { return nil }
-                return "\(quantity) \(item)"
+                return "\(copy.number(quantity)) \(item)"
             }
             guard gate != nil || !cost.isEmpty else { return nil }
-            let facts = [row["interior"]?.localized(language), row["storage"]?.whole.map { "Storage \($0)" }].compactMap { $0 } + cost
+            let facts = [row["interior"]?.localized(language), row["storage"]?.whole.map { copy.core("Storage %@", copy.number($0)) }]
+                .compactMap { $0 } + cost
             return House(name: name, rating: gate ?? 0, buildDays: row["days"]?.whole ?? 0, facts: facts.joined(separator: " · "))
         }.sorted { $0.rating < $1.rating }
     }
 
     /// What each larger house costs, for a player who asks whether a better Home Rating is worth it.
-    static func houseLines(_ table: CatalogueValue, language: String) -> [String] {
-        let rows = houses(table, language: language)
+    static func houseLines(_ table: CatalogueValue, language: String, copy: AdviceLanguage = .tool) -> [String] {
+        let rows = houses(table, language: language, copy: copy)
         guard !rows.isEmpty else { return [] }
-        return ["Larger houses · the rating only opens the order"] + rows.map { house in
-            let gate = house.rating > 0 ? "Home Rating \(house.rating)" : "no Home Rating needed"
+        return [copy.core("Larger houses · the rating only opens the order")] + rows.map { house in
+            let gate = house.rating > 0 ? copy.core("Home Rating %@", copy.number(house.rating)) : copy.core("no Home Rating needed")
             return [house.name, gate, house.facts].filter { !$0.isEmpty }.joined(separator: " · ")
         }
     }

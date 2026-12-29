@@ -364,7 +364,7 @@ final class RemainingQuestionsTests: XCTestCase {
         goal.setBookmark("At the bridge")
         goal.completed = true
         _ = try await journal.save(goal, in: planet)
-        let session = try await LocalPlanetSession.open(in: planet, readings: [], goals: journal)
+        let session = try await LocalPlanetSession.open(in: planet, readings: [], goals: journal, displayAdviceCards: true)
         let tools = try await session.catalogue()
         do {
             _ = try await tools.perform("delete_play_goal", argumentsJSON:
@@ -376,8 +376,12 @@ final class RemainingQuestionsTests: XCTestCase {
         var plan = try await journal.read(planet)
         XCTAssertEqual(plan.goals.count, 1)
 
-        let deleted = try await tools.perform("delete_play_goal", argumentsJSON:
+        let reply = try await tools.reply("delete_play_goal", argumentsJSON:
             #"{"goal_id":"\#(goal.id.uuidString)","title":"long walk"}"#)
+        let deleted = reply.text
+        XCTAssertTrue(reply.displayText.contains("Long walk"), reply.displayText)
+        XCTAssertFalse(reply.displayText.contains("undo_goal_deletion"), reply.displayText)
+        XCTAssertFalse(reply.displayText.contains("undo_id"), reply.displayText)
         XCTAssertTrue(deleted.contains("Deleted “Long walk” from this play plan."), deleted)
         XCTAssertTrue(deleted.contains("Long walk"), deleted)
         plan = try await journal.read(planet)

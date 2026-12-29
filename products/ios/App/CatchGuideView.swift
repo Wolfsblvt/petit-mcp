@@ -49,7 +49,7 @@ struct CatchGuideView: View {
                             .accessibilityIdentifier("catch-kind")
                     }
                     GuideCondition("Place", selection: $question.habitat, unset: "Anywhere",
-                                   choices: CreatureGuide.knownHabitats) { Text(CreatureGuide.habitatTitle($0)) }
+                                   choices: CreatureGuide.knownHabitats) { Text(CreatureGuide.habitatTitle($0, copy: .player)) }
                     GuideCondition("Region", selection: $question.region, unset: "Any",
                                    choices: CatchGuide.Region.allCases) { Text($0.title) }
                     GuideCondition("Season", selection: $question.season, unset: "Any",
@@ -72,7 +72,7 @@ struct CatchGuideView: View {
                 }
             }
             if let head {
-                if !sample, let notice = head.notice { Text(notice.withPlainDates).font(.footnote) }
+                if !sample, let notice = head.notice(copy: .player) { Text(notice.withPlainDates).font(.footnote) }
                 Section {
                     GuideAnswer(summary(head)) {
                         if let planet = planetCounts(head) { Text(planet) }
@@ -148,7 +148,7 @@ struct CatchGuideView: View {
                 rows = answer.rows
                 nextOffset = answer.nextOffset
             } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
+                if !Task.isCancelled { failure = CatalogueReader.Failure.display(error) }
             }
         }
     }
@@ -202,7 +202,7 @@ struct CatchGuideView: View {
                 rows += answer.rows
                 nextOffset = answer.nextOffset
             } catch {
-                failure = error.localizedDescription
+                failure = CatalogueReader.Failure.display(error)
             }
         }
     }
@@ -226,7 +226,7 @@ struct CatchGuideView: View {
     @ViewBuilder private func creature(_ row: CatchGuide.Row) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(row.name).font(.headline)
-            let facts = [row.kind?.displayTitle, row.habitat.map(CreatureGuide.habitatTitle)].compactMap { $0 }
+            let facts = [row.kind?.displayTitle, row.habitat.map { CreatureGuide.habitatTitle($0, copy: .player) }].compactMap { $0 }
             if !facts.isEmpty { Text(facts.joined(separator: " · ")).font(.subheadline) }
             if let fit = fit(row) { Text(fit).font(.subheadline) }
             if row.status == .donated { Text("Donated").font(.subheadline).foregroundStyle(.secondary) }
@@ -236,11 +236,12 @@ struct CatchGuideView: View {
             } else if let price = row.sellPrice {
                 Text("Sells for \(price.formatted()) \(GameMoney.name("Dough", language: gameNames.code)) at one star").font(.subheadline)
             }
-            ForEach(row.windows, id: \.self) { window in
+            ForEach(row.windows(copy: .player), id: \.self) { window in
                 Text("Listed · \(window)").font(.footnote).foregroundStyle(.secondary)
             }
-            if !row.clues.isEmpty {
-                Text(row.clues.map { "\($0.label) · \($0.value)" }.joined(separator: "\n"))
+            let clues = row.clues(copy: .player)
+            if !clues.isEmpty {
+                Text(clues.map { "\($0.label) · \($0.value)" }.joined(separator: "\n"))
                     .font(.footnote).foregroundStyle(.secondary)
             }
             if scope.role != nil, row.status == .unknown {

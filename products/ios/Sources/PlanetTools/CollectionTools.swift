@@ -263,22 +263,32 @@ enum CollectionTools {
         description: "When asked to bring back a forgotten collection entry, use its undo_id from forget_collection_entry on this planet. Restore the original report once, including its date. A later save wins.",
         inputSchema: PlayGoalTools.undoSchema, annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false))
 
-    static func undo(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
+    static func undo(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope,
+                     showTranslation: Bool) async throws -> (text: String, display: String?) {
         let id = try PlayGoalTools.undoID(arguments)
+        let player = AdviceLanguage.player
         guard let entry = try await journal.undoCollectionForget(id, in: scope) else {
-            return "This note can’t be brought back on this planet. Nothing changed."
+            let message = "This note can’t be brought back on this planet. Nothing changed."
+            return (message, showTranslation ? player.tools(message) : nil)
         }
-        return "Brought back your original note · " + entry.description
+        let display = showTranslation ? player.tools("Brought back your original note · %@", entry.description(names: .init(), copy: player)) : nil
+        return ("Brought back your original note · " + entry.description, display)
     }
 
-    static func remove(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
+    static func remove(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope,
+                       showTranslation: Bool) async throws -> (text: String, display: String?) {
         guard Set(arguments.keys) == ["category", "name"], case .string(let group) = arguments["category"],
               let category = CollectionNote.Category(rawValue: group), case .string(let typed) = arguments["name"],
               !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw MCPError.invalidParams("Give the Omnidex category and the entry's name from list_collection_entries.")
         }
+        let player = AdviceLanguage.player
+        let title = typed.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let entry = try await journal.read(scope).collectionEntry(named: typed, category: category) else {
-            return "No \(group) note named “\(typed.trimmingCharacters(in: .whitespacesAndNewlines))” is saved on this planet, so nothing was forgotten."
+            let text = "No \(group) note named “\(title)” is saved on this planet, so nothing was forgotten."
+            let shown = showTranslation ? player.tools("No note named “%@” is saved under %@ on this planet. Nothing changed.",
+                                                       title, CollectionVisit.playerCategory(group)) : nil
+            return (text, shown)
         }
         let receipt: UUID
         do {
@@ -291,11 +301,19 @@ enum CollectionTools {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         let call = String(decoding: try encoder.encode(Value.object(restore)), as: UTF8.self)
-        return ["Forgot your note · \(entry.description)",
+        let unchanged = "Official counts, other entries and recipe book marks are unchanged."
+        let text = ["Forgot your note · \(entry.description)",
                 "To bring it back while the app is running, use undo_collection_forget with undo_id \(receipt.uuidString).",
-                "Official counts, other entries and recipe book marks are unchanged.",
+                unchanged,
                 "For a new report, use record_collection_entry with \(call). It will carry a new report time."]
             .joined(separator: "\n")
+        let display = showTranslation ? [
+            player.tools("Removed your note · %@", entry.description(names: .init(), copy: player)),
+            player.tools("While the app is open, ask Sprout to bring back your original note."),
+            player.tools(unchanged),
+            player.tools("You can also make a new report. It will have a new date.")
+        ].joined(separator: "\n") : nil
+        return (text, display)
     }
 
     static func add(_ arguments: [String: Value], journal: PlayGoalJournal,

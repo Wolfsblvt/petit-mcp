@@ -23,6 +23,19 @@ public struct FurniturePrice: Sendable {
         return terms
     }
 
+    public func terms(copy: AdviceLanguage) -> [String] {
+        copy.usesLocalizedProse ? presentationTerms(copy: copy) : terms
+    }
+
+    private func presentationTerms(copy: AdviceLanguage) -> [String] {
+        var terms: [String] = []
+        if temporary { terms.append(copy.core("Temporary offer · check in game")) }
+        if let schedule = schedule(copy: copy) { terms.append(schedule) }
+        if let level, level > 1 { terms.append(copy.core("Shop level %@", level)) }
+        if let limit, limit > 0 { terms.append(copy.core("Up to %@ per purchase", limit)) }
+        return terms
+    }
+
     /// The listed price for several pieces. Nil for one piece, or when the sum cannot be held.
     public func total(for quantity: Int) -> Int? {
         let total = amount.multipliedReportingOverflow(by: quantity)
@@ -42,12 +55,7 @@ public struct FurniturePrice: Sendable {
 
     func presentation(copy: AdviceLanguage) -> String {
         let amount = self.amount.formatted(.number.locale(PlayerLanguage.locale))
-        var lines = [copy.core("%@ %@ each", amount, unit)]
-        if temporary { lines.append(copy.core("Temporary offer · check in game")) }
-        if let schedule = schedule(copy: copy) { lines.append(schedule) }
-        if let level, level > 1 { lines.append(copy.core("Shop level %@", level)) }
-        if let limit, limit > 0 { lines.append(copy.core("Up to %@ per purchase", limit)) }
-        return lines.joined(separator: " · ")
+        return ([copy.core("%@ %@ each", amount, unit)] + presentationTerms(copy: copy)).joined(separator: " · ")
     }
 
     func schedule(copy: AdviceLanguage) -> String? {

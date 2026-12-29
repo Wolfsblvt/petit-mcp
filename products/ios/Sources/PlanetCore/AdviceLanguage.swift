@@ -25,8 +25,13 @@ public enum AdviceLanguage: Sendable {
 
     /// Tool timestamps are stable; player timestamps use the active language and device region.
     public func stamp(_ date: Date) -> String {
-        guard usesLocalizedProse else { return date.ISO8601Format() }
+        guard self == .player else { return date.ISO8601Format() }
         return date.formatted(.dateTime.year().month().day().hour().minute().locale(PlayerLanguage.locale))
+    }
+
+    /// Format a count for the player while keeping machine-facing numbers stable.
+    public func number(_ count: Int) -> String {
+        self == .player ? count.formatted(.number.locale(PlayerLanguage.locale)) : String(count)
     }
 
     /// Localize a published game-clock value for display while preserving the original tool value.

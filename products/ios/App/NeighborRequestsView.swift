@@ -42,10 +42,10 @@ struct NeighborRequestsView: View {
     }
 
     private func saved(_ report: NeighborRequest, on goal: PlayGoal) -> some View {
-        GuideSection(report.kind.label) {
+        GuideSection(report.kind.label(copy: .player)) {
             Text(report.goalTitle).font(.headline)
             Text(report.objective)
-            Text("\(report.status.label) · \(report.provenance)").font(.footnote).foregroundStyle(.secondary)
+            Text("\(report.status.label(copy: .player)) · \(report.provenance(copy: .player))").font(.footnote).foregroundStyle(.secondary)
             Text(goal.completed ? String(localized: "Finished in the play plan") : (goal.isPutAway ? String(localized: "Put away in the play plan") : String(localized: "Open in the play plan")))
                 .font(.footnote).foregroundStyle(.secondary)
             Button("Update report") { draft = Draft(goal: goal) }
@@ -121,7 +121,7 @@ struct NeighborRequestEditor: View {
                     TextField("Current objective", text: $objective, axis: .vertical)
                         .accessibilityLabel("Current objective").lineLimit(2...5)
                     Picker("Kind", selection: $kind) {
-                        ForEach(NeighborRequest.Kind.allCases, id: \.self) { kind in Text(kind.label).tag(kind) }
+                        ForEach(NeighborRequest.Kind.allCases, id: \.self) { kind in Text(kind.label(copy: .player)).tag(kind) }
                     }
                     Picker("Status shown in game", selection: $status) {
                         Text("Open").tag(NeighborRequest.Status.open)

@@ -228,7 +228,7 @@ struct MoveInCheck: View {
 
     var body: some View {
         // A list drops this row once it scrolls away, so saving reads the plan again by itself.
-        Text(MoveIn.warning).task(id: gameNames.code) { await reload() }
+        Text(MoveIn.warning(copy: .player)).task(id: gameNames.code) { await reload() }
         if let comparison {
             Text(readable(comparison.roster))
             Text(readable(comparison.galaxy))
@@ -272,8 +272,8 @@ struct MoveInCheck: View {
             ForEach(comparison.unmatched, id: \.self) { Text(readable($0)) }
             inputs
             DisclosureGroup("How moving in works") {
-                Text(MoveIn.route)
-                Text(MoveIn.shared)
+                Text(MoveIn.route(copy: .player))
+                Text(MoveIn.shared(copy: .player))
                 Text("Card favor and visits are separate from Bond. Purchases are decoration examples. Co-build costs come later.")
                 if comparison.sources.contains("Unavailable") {
                     Text("Part of the guide couldn’t be read. Details missing here are unknown.")
@@ -552,7 +552,8 @@ struct NeighborGiftRoundView: View {
                     Text("Check the roster observation time · \(savedCard.observedAt.formatted()). You can enter names confirmed in game.")
                 } else if let savedCard, let roster = savedCard.roster {
                     Text("\(roster.names.count) names on the saved roster · \(savedCard.observedAt.formatted())")
-                    if !roster.coverage.isEmpty { Text(roster.coverage).font(.footnote).foregroundStyle(.secondary) }
+                    let coverage = roster.coverage(copy: .player)
+                    if !coverage.isEmpty { Text(coverage).font(.footnote).foregroundStyle(.secondary) }
                     Text("Check who is present and eligible in game.").font(.footnote).foregroundStyle(.secondary)
                 } else {
                     Text("No dated roster is available. You can enter the names you confirmed in game.")

@@ -105,7 +105,7 @@ struct ShopGuideView: View {
                 }
             }
             if let head {
-                if let notice = head.notice { Text(notice.withPlainDates).font(.footnote) }
+                if let notice = head.notice(copy: .player) { Text(notice.withPlainDates).font(.footnote) }
                 answer(head)
                 Section {
                     if shelf == nil {
@@ -113,11 +113,11 @@ struct ShopGuideView: View {
                             SeedShoppingLoader(journal: journal, scope: scope)
                         } label: { GuideLinkLabel("Plan seed shopping", symbol: "leaf") }
                     }
-                    if !head.giftariumRead { Text(ShopAnswer.giftariumMissing).font(.footnote) }
+                    if !head.giftariumRead { Text(ShopAnswer.giftariumMissing(copy: .player)).font(.footnote) }
                     Link("Miracle Parade · Shops", destination: ReferenceTable.source("shops"))
                     Link("Miracle Parade · Giftarium", destination: ReferenceTable.source("neighbor-services"))
                 } footer: {
-                    Text(ShopAnswer.caution)
+                    Text(ShopAnswer.caution(copy: .player))
                 }
             } else if failure == nil {
                 ProgressView("Reading the shop table…")
@@ -138,7 +138,7 @@ struct ShopGuideView: View {
                 nextOffset = answer.nextOffset
                 if !answer.currencies.isEmpty && asked.currency.isEmpty { currencies = answer.currencies }
             } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
+                if !Task.isCancelled { failure = CatalogueReader.Failure.display(error) }
             }
         }
     }
@@ -166,8 +166,8 @@ struct ShopGuideView: View {
                     }
                 }
             }
-            if !head.shopLevels.isEmpty {
-                Section { ForEach(head.shopLevels, id: \.self) { Text($0) } }
+            if !head.shopLevels(copy: .player).isEmpty {
+                Section { ForEach(head.shopLevels(copy: .player), id: \.self) { Text($0) } }
             }
         case .chooseItem(let choices):
             GuideSection("Which one do you mean?") {
@@ -202,7 +202,7 @@ struct ShopGuideView: View {
                 // The count answers the question. The amount it was compared with qualifies it.
                 GuideAnswer(matching(head)) {
                     if let budget = head.budget {
-                        if let savedAt = budget.savedAt, let source = budget.savedSource {
+                        if let savedAt = budget.savedAt, let source = budget.savedSource(copy: .player) {
                             Text("Saved on this planet · \(budget.amount.formatted()) \(budget.currency)")
                             Text("\(savedAt.formatted(date: .abbreviated, time: .shortened)) · \(source). Check the current balance in game.")
                                 .font(.footnote).foregroundStyle(.secondary)
@@ -246,7 +246,7 @@ struct ShopGuideView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(offer.name).font(.headline)
             Text("\(offer.price.amount.formatted()) \(offer.price.unit)").font(.body.weight(.semibold)).monospacedDigit()
-            Text(([offer.price.shop] + offer.price.terms).joined(separator: " · "))
+            Text(([offer.price.shop] + offer.price.terms(copy: .player)).joined(separator: " · "))
                 .font(.footnote).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
@@ -319,7 +319,7 @@ struct ShopGuideView: View {
                 conditional += answer.conditional
                 nextOffset = answer.nextOffset
             } catch {
-                failure = error.localizedDescription
+                failure = CatalogueReader.Failure.display(error)
             }
         }
     }
@@ -356,7 +356,7 @@ struct SeedShoppingLoader: View {
                 try Task.checkCancellation()
                 table = result
             } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
+                if !Task.isCancelled { failure = CatalogueReader.Failure.display(error) }
             }
         }
     }

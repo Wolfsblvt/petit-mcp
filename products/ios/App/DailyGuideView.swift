@@ -124,7 +124,7 @@ struct DailyGuideView: View {
         page {
             if let screenshot {
                 Section {
-                    if let evidence = screenshot.observation.note { Text(evidence).font(.footnote).foregroundStyle(.secondary) }
+                    if let evidence = screenshot.observation.note(copy: .player) { Text(evidence).font(.footnote).foregroundStyle(.secondary) }
                     Toggle("Show all guide tasks", isOn: $showAllTasks)
                 } footer: {
                     Text("Select only tasks you can confirm are still open. Matching text can appear on several boards or sets.")
@@ -145,13 +145,13 @@ struct DailyGuideView: View {
             }
             if let addedSummary { Text(addedSummary).font(.footnote) }
             if let guide {
-                if let notice = guide.offlineNotice { Text(notice).font(.footnote) }
+                if let notice = guide.offlineNotice(copy: .player) { Text(notice).font(.footnote) }
                 if !openIDs.isEmpty { activities(guide).id("selection") }
                 Section {
                     Picker("Board", selection: $board) {
                         Text("All boards").tag(DailyGuide.Board?.none)
                         ForEach(DailyGuide.Board.allCases, id: \.self) { item in
-                            Text(item.label).tag(Optional(item))
+                            Text(item.label(copy: .player)).tag(Optional(item))
                         }
                     }
                     Toggle("Shared objectives only", isOn: $sharedOnly)
@@ -184,8 +184,13 @@ struct DailyGuideView: View {
                     ForEach(matches) { item in
                         let selected = openIDs.contains(item.id)
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(item.action).font(.headline)
-                            Text(item.details).foregroundStyle(.secondary)
+                            let localizes = AdviceLanguage.player.usesLocalizedProse
+                            Text(localizes ? guide.playerAction(item, gameLanguage: gameNames.language) : item.action)
+                                .font(.headline)
+                            let title = localizes ? guide.playerTitle(item, gameLanguage: gameNames.language) : item.title
+                            let label = item.label(copy: .player, title: title)
+                            Text(([label, item.note, item.prizes].filter { !$0.isEmpty }).joined(separator: "\n"))
+                                .foregroundStyle(.secondary)
                             Button(selected ? String(localized: "Remove from this visit") : String(localized: "Add to this visit")) {
                                 addedSummary = nil
                                 if selected { openIDs.removeAll { $0 == item.id } }
@@ -194,8 +199,8 @@ struct DailyGuideView: View {
                             .buttonStyle(.borderless)
                             .disabled(saving)
                             .accessibilityLabel(selected
-                                ? String(localized: "Remove \(item.label)")
-                                : String(localized: "Add \(item.label)"))
+                                ? String(localized: "Remove \(label)")
+                                : String(localized: "Add \(label)"))
                         }
                     }
                 } header: {
@@ -230,7 +235,7 @@ struct DailyGuideView: View {
                     guide = result
                 }
             } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
+                if !Task.isCancelled { failure = CatalogueReader.Failure.display(error) }
             }
         }
         .alert("Checklist", isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
@@ -255,7 +260,10 @@ struct DailyGuideView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(activity.action).font(.headline)
                     ForEach(activity.tasks) { item in
-                        Text(item.label).font(.subheadline)
+                        let title = AdviceLanguage.player.usesLocalizedProse
+                            ? guide.playerTitle(item, gameLanguage: gameNames.language) : item.title
+                        Text(item.label(copy: .player, title: title))
+                            .font(.subheadline)
                     }
                     if saved.contains(activity.id) {
                         Text("Added to your play plan").foregroundStyle(.secondary)
@@ -353,8 +361,8 @@ struct LaunchRewardsView: View {
                 Text("Complete \(guide.unlockMemo) to unlock the Event Center.")
                 ForEach(guide.events) { event in
                     GuideSection(event.title) {
-                        Text(event.nextStep(at: .now)).font(.headline)
-                        Text(event.description)
+                        Text(event.nextStep(at: .now, copy: .player)).font(.headline)
+                        Text(event.description(copy: .player))
                         if let end = event.endsExclusive {
                             Text("Event Center deadline · \(end.formatted())").font(.footnote)
                             if let occasion = event.reminder, end > .now, occasion.key != focusedReminder?.key {
@@ -364,7 +372,7 @@ struct LaunchRewardsView: View {
                         Link("Official notice", destination: event.source)
                     }
                 }
-                Text(LaunchRewardGuide.coverage).font(.footnote)
+                Text(LaunchRewardGuide.coverage(copy: .player)).font(.footnote)
             } else if failure {
                 Text("Couldn’t open the launch reward guide.")
             } else {
@@ -413,7 +421,7 @@ private struct TaskByNameForm: View {
             Form {
                 Section {
                     Picker("Board", selection: $board) {
-                        ForEach(DailyGuide.Board.allCases, id: \.self) { Text($0.label).tag($0) }
+                        ForEach(DailyGuide.Board.allCases, id: \.self) { Text($0.label(copy: .player)).tag($0) }
                     }
                     TextField("Task title in game", text: $title).autocorrectionDisabled()
                     TextField("Set number (optional)", text: $number).keyboardType(.numberPad)
@@ -452,7 +460,7 @@ private struct TaskByNameForm: View {
                 updated(plan)
                 dismiss()
             } catch let error as DailyGuide.Checklist.ReportError {
-                failure = error.localizedDescription
+                failure = CatalogueReader.Failure.display(error)
             } catch {
                 failure = String(localized: "Couldn’t add this task. Reopen the checklist to see your latest changes.")
             }
@@ -477,13 +485,14 @@ struct ChecklistMove: View {
                 Text(activity.action).font(.headline)
                 Text("Check each counter in game. Your time budget stays the same.").font(.footnote)
                 ForEach(activity.tasks) { entry in
-                    Button("Mark done · \(entry.label)") { change(entry, done: true) }
+                    Button("Mark done · \(entry.label(copy: .player))") { change(entry, done: true) }
                 }
             } else {
-                Text(checklist.advice() ?? String(localized: "All selected tasks are checked off."))
+                Text(checklist.advice(language: AdviceLanguage.player.usesLocalizedProse ? .player : .tool)
+                     ?? String(localized: "All selected tasks are checked off."))
             }
             if let entry = lastChecked, checklist.completed.contains(entry.id), checklist.entries.contains(entry) {
-                Button("Undo · \(entry.label)") { change(entry, done: false) }
+                Button("Undo · \(entry.label(copy: .player))") { change(entry, done: false) }
             }
         }
         .buttonStyle(.borderless)
@@ -542,9 +551,10 @@ struct SavedChecklistView: View {
         let checked = checklist.entries.filter { checklist.completed.contains($0.id) && !checklist.needsRecheck($0, at: now) }
         GuidePage(.daily, title: "Saved checklist") {
             Section {
-                Text(checklist.advice(at: now) ?? String(localized: "All selected tasks are checked off.")).font(.headline)
+                Text(checklist.advice(at: now, language: AdviceLanguage.player.usesLocalizedProse ? .player : .tool)
+                     ?? String(localized: "All selected tasks are checked off.")).font(.headline)
                 Text("Saved \(checklist.savedAt.formatted())").foregroundStyle(.secondary)
-                if let notice = checklist.offlineNotice { Text(notice).font(.footnote) }
+                if let notice = checklist.offlineNotice(copy: .player) { Text(notice).font(.footnote) }
                 if scope.role != nil {
                     NavigationLink("Plan before reset") { BeforeResetView(journal: journal, scope: scope, sample: sample) }
                 }
@@ -593,7 +603,7 @@ struct SavedChecklistView: View {
 
     private func row(_ entry: DailyGuide.Entry, done: Bool, recheck: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(entry.label)
+            Text(entry.label(copy: .player))
             if !entry.note.isEmpty { Text(entry.note).font(.footnote).foregroundStyle(.secondary) }
             if !entry.prizes.isEmpty { Text(entry.prizes).font(.footnote).foregroundStyle(.secondary) }
             if recheck {
@@ -623,7 +633,7 @@ struct SavedChecklistView: View {
     private func checkButton(_ title: String, entry: DailyGuide.Entry, done: Bool) -> some View {
         Button(title) { apply(checklist.changing(entry.id, done: done)) }
             .buttonStyle(.borderless)
-            .accessibilityLabel("\(title) \(entry.label)")
+            .accessibilityLabel("\(title) \(entry.label(copy: .player))")
     }
 
     private func apply(_ next: DailyGuide.Checklist?) {
@@ -868,7 +878,7 @@ struct BeforeResetView: View {
             result = Result(options: current.options, answer: answer, checkedAt: .now)
         } catch {
             guard !Task.isCancelled, check?.id == current.id else { return }
-            problem = String(localized: "Couldn’t check the plan. Try again with the same details. \(error.localizedDescription)")
+            problem = String(localized: "Couldn’t check the plan. Try again with the same details. \(CatalogueReader.Failure.display(error))")
         }
     }
 

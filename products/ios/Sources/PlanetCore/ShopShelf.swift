@@ -180,6 +180,8 @@ public struct ShopShelfComparison: Identifiable, Sendable {
     public let listed: [String]
     public let changes: [String]
 
+    public func title(copy: AdviceLanguage) -> String { copy.core(id) }
+
     init(_ section: ShopShelf.Section, readings: [ShopShelf], since: Date? = nil, names: GameNames = .init(),
          copy: AdviceLanguage = .tool) {
         id = section.rawValue.capitalized

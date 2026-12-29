@@ -7,6 +7,7 @@ extension NeighborGuide {
             public let id: Int
             public let activity: String
             public let detail: String
+            let displayDetail: String
             let timed: Bool
         }
 
@@ -22,18 +23,29 @@ extension NeighborGuide {
                     + [Self.note, "Source: " + Self.source.absoluteString]).joined(separator: "\n")
         }
 
+        public func playerReport() -> String {
+            let copy = AdviceLanguage.player
+            guard !entries.isEmpty else { return copy.core("What they do all day: not published. Shopkeepers have no listed pastimes.") }
+            let rest = more > 0 ? [copy.core("%@ more in the guide.", copy.number(more))] : []
+            return ([copy.core("What they do all day:")] + entries.map { "\($0.activity) · \($0.displayDetail)" } + rest
+                    + [copy.core(Self.note), copy.core("Source: %@", Self.source.absoluteString)]).joined(separator: "\n")
+        }
+
         init(_ table: CatalogueValue, neighborID: String, language: String) throws {
             guard let sections = table["sections"]?.array else { throw CatalogueReader.Failure.unavailable }
             let key = neighborID.replacingOccurrences(of: ".", with: "-")
             let rows = sections.first { $0["id"]?.string == key }?["rows"]?.array ?? []
             let all = rows.enumerated().compactMap { index, row -> Pastime? in
                 guard let activity = row["activity"]?.localized(language) else { return nil }
-                var parts = [row["hours"]?.localized(language)].compactMap { $0 }
-                if let likes = row["likes"]?.localized(language) { parts.append("likes " + likes) }
-                if let avoids = row["avoids"]?.localized(language) { parts.append("avoids " + avoids) }
-                if let early = row["early"]?.localized(language) { parts.append("new friend: " + early) }
-                if let close = row["close"]?.localized(language) { parts.append("close friend: " + close) }
-                return Pastime(id: index, activity: activity, detail: parts.joined(separator: " · "),
+                func detail(_ copy: AdviceLanguage) -> String {
+                    var parts = [row["hours"]?.localized(language)].compactMap { $0 }
+                    if let likes = row["likes"]?.localized(language) { parts.append(copy.core("likes %@", likes)) }
+                    if let avoids = row["avoids"]?.localized(language) { parts.append(copy.core("avoids %@", avoids)) }
+                    if let early = row["early"]?.localized(language) { parts.append(copy.core("new friend: %@", early)) }
+                    if let close = row["close"]?.localized(language) { parts.append(copy.core("close friend: %@", close)) }
+                    return parts.joined(separator: " · ")
+                }
+                return Pastime(id: index, activity: activity, detail: detail(.tool), displayDetail: detail(.player),
                                timed: row["hours"]?.english?.contains(where: \.isNumber) == true)
             }
             let timed = all.filter(\.timed), anytime = all.filter { !$0.timed }

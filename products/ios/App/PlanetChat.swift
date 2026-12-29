@@ -455,7 +455,7 @@ struct JournalMessageRow: View {
                     }
                 }
                 ForEach(message.sightings, id: \.self) { sighting in
-                    NavigationLink(sighting.linkTitle) {
+                    NavigationLink(sighting.linkTitle(copy: .player)) {
                         CreatureSightingView(journal: guidesOnly ? nil : goals, scope: scope,
                                              sample: sample && !guidesOnly, initial: sighting)
                     }
@@ -1632,7 +1632,11 @@ private struct ApplePlanetChat: View {
                 memoryRevision = currentRevision
                 contextStart = messages.count
                 let result = readings.isEmpty ? "Ask again to use the current journal." : "Here are the results that were returned."
-                messages.append(Message(speaker: "Journal", text: String(localized: "The journal changed during this answer. \(result)"), readings: readings))
+                let display = readings.isEmpty
+                    ? String(localized: "The journal changed during this answer. Ask again to use the current journal.")
+                    : String(localized: "The journal changed during this answer. You can read the results below.")
+                messages.append(Message(speaker: "Journal", text: String(localized: "The journal changed during this answer. \(result)"),
+                                        readings: readings, playerText: display))
             } else {
                 let more = await turn.hasLongReading ? "\n\n" + String(localized: "Open Journal evidence for the complete reading.") : ""
                 messages.append(Message(speaker: "Planet companion", text: answer.content + more, readings: readings))

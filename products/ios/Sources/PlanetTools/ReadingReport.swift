@@ -135,43 +135,46 @@ struct ReadingReport {
     }
 
     /// These displays have no planet ID. Never attach them to a resident's planet history.
-    static func shopCoverage(_ shop: HomeShopReading, at now: Date) -> (text: String, next: Date?) {
-        var lines = ["Starmigo · No planet ID. These dates don’t confirm a live connection."]
+    static func shopCoverage(_ shop: HomeShopReading, at now: Date, copy: AdviceLanguage = .tool) -> (text: String, next: Date?) {
+        var lines = [copy.tools("Starmigo · No planet ID. These dates don’t confirm a live connection.")]
         var changes: [Date] = []
         func display(_ name: String, _ seen: Date?, _ end: Date?) {
             guard let seen else {
-                lines.append(name + " · No saved display in this visit.")
+                lines.append(copy.tools("%@ · No saved display in this visit.", name))
                 return
             }
-            var line = name + " · " + seen.ISO8601Format()
+            var line = name + " · " + copy.stamp(seen)
             if seen > now {
                 changes.append(seen)
-                line += " · Future reading. Check the clock."
+                line += copy.tools(" · Future reading. Check the clock.")
             } else if let end {
                 if end > now {
                     changes.append(end)
-                    line += " · Recorded until " + end.ISO8601Format()
+                    line += copy.tools(" · Recorded until %@", copy.stamp(end))
                 } else {
-                    line += " · Expired " + end.ISO8601Format()
+                    line += copy.tools(" · Expired %@", copy.stamp(end))
                 }
             } else {
-                line += " · Deadline unknown"
+                line += copy.tools(" · Deadline unknown")
             }
             lines.append(line)
         }
-        display("Home crop bids", shop.observedAt, shop.endsAt)
-        display("Buyer board (comparison period)", shop.board?.observedAt, shop.observedAt <= now ? shop.comparisonEnd : nil)
-        for shelf in shop.shopShelves { display(shelf.id + " shelf", shelf.observedAt, shelf.endsAt) }
-        display("Seed board", shop.seedBoard?.observedAt, shop.seedBoard?.endsAt)
-        for board in shop.unavailableBoards ?? [] { lines.append(board.title + " was unavailable during this read.") }
-        lines.append("Read the shop and relevant boards together before traveling if a period ended or is unknown.")
+        display(copy.tools("Home crop bids"), shop.observedAt, shop.endsAt)
+        display(copy.tools("Buyer board (comparison period)"), shop.board?.observedAt, shop.observedAt <= now ? shop.comparisonEnd : nil)
+        for shelf in shop.shopShelves {
+            let name = copy == .player ? copy.tools("Shelf · %@", copy.tools(shelf.id.lowercased())) : shelf.id + " shelf"
+            display(name, shelf.observedAt, shelf.endsAt)
+        }
+        display(copy.tools("Seed board"), shop.seedBoard?.observedAt, shop.seedBoard?.endsAt)
+        for board in shop.unavailableBoards ?? [] { lines.append(copy.tools("%@ was unavailable during this read.", copy.tools(board.title))) }
+        lines.append(copy.tools("Read the shop and relevant boards together before traveling if a period ended or is unknown."))
         return (lines.joined(separator: "\n"), changes.min())
     }
 
     /// Keep each section with its own observation. A resident count is not a roster.
-    static func coverage(_ selected: [PlanetReading]) -> [Self] {
+    static func coverage(_ selected: [PlanetReading], copy: AdviceLanguage = .tool) -> [Self] {
         guard !selected.isEmpty else {
-            return [Self(text: "No saved account readings for this planet. Save a Planet Card or import a readings file.")]
+            return [Self(text: copy.tools("No saved account readings for this planet. Save a Planet Card or import a readings file."))]
         }
         var sections: [Int: [String]] = [:]
         var missing: [String] = []
@@ -186,29 +189,31 @@ struct ReadingReport {
         }
         var sectionIndices: [PlanetReading.Section: Int] = [:]
         for section in PlanetReading.Section.allCases {
-            sectionIndices[section] = latest(section.rawValue, matching: section.isPresent(in:))
+            sectionIndices[section] = latest(copy.tools(section.rawValue), matching: section.isPresent(in:))
         }
         let categoryIndex = sectionIndices[.categories]
         let rosterIndex = sectionIndices[.neighbors]
 
-        var reports = [Self(text: "Latest saved reading for each section. These dates don’t confirm a live connection.")]
+        var reports = [Self(text: copy.tools("Latest saved reading for each section. These dates don’t confirm a live connection."))]
         for (index, names) in sections.sorted(by: { $0.key < $1.key }) {
             let reading = selected[index]
-            var line = "\(reading.source) · \(reading.observedAt.ISO8601Format())\n" + names.joined(separator: ", ")
-            if index == categoryIndex, reading.emptyCategoryList { line += "\n" + OmnidexProgress.emptyListNotice }
-            if index == rosterIndex, let roster = reading.roster, !roster.coverage.isEmpty {
-                line += "\n" + roster.coverage
+            var line = "\(reading.source) · \(copy.stamp(reading.observedAt))\n" + copy.names(names)
+            if index == categoryIndex, reading.emptyCategoryList { line += "\n" + copy.tools(OmnidexProgress.emptyListNotice) }
+            if index == rosterIndex, let roster = reading.roster {
+                let coverage = roster.coverage(copy: copy)
+                if !coverage.isEmpty { line += "\n" + coverage }
             }
             reports.append(Self(text: line, latestIndex: index))
         }
         if !missing.isEmpty {
-            reports.append(Self(text: "No saved data for " + missing.joined(separator: ", ") + "."))
+            reports.append(Self(text: copy.tools("No saved data for %@.", copy.names(missing))))
         }
         return reports
     }
 
     /// Filter the source before finding the baseline. Retain original indices even for tied dates.
-    static func reports(_ selected: [PlanetReading], arguments: [String: Value], history: Bool) throws -> [Self] {
+    static func reports(_ selected: [PlanetReading], arguments: [String: Value], history: Bool,
+                        copy: AdviceLanguage = .tool) throws -> [Self] {
         var options = arguments
         var offset = 0
         if history, let value = options.removeValue(forKey: "offset") {
@@ -224,7 +229,7 @@ struct ReadingReport {
             }
             indices = indices.filter { selected[$0].source == name }
             if indices.isEmpty, !selected.isEmpty {
-                return [Self(text: "Choose a saved source: " + Set(selected.map(\.source)).sorted().joined(separator: ", "))]
+                return [Self(text: copy.tools("Choose a saved source: %@", copy.names(Set(selected.map(\.source)).sorted())))]
             }
         }
         var missingBaseline = false
@@ -232,62 +237,80 @@ struct ReadingReport {
             if let baseline = indices.firstIndex(where: { selected[$0].observedAt <= since }) {
                 if baseline == 0 {
                     let latest = selected[indices[0]]
-                    return [Self(text: "There is no newer reading since \(stamp). Latest: \(latest.source) · \(latest.observedAt.ISO8601Format()).")]
+                    return [Self(text: copy.tools("There is no newer reading since %@. Latest: %@ · %@.",
+                                                 copy == .player ? copy.stamp(since) : stamp, latest.source, copy.stamp(latest.observedAt)))]
                 }
                 indices = Array(indices[...baseline])
             } else if history {
                 missingBaseline = true
             } else {
-                return [Self(text: "There is no saved reading at or before \(stamp) for this selection.")]
+                return [Self(text: copy.tools("There is no saved reading at or before %@ for this selection.",
+                                             copy == .player ? copy.stamp(since) : stamp))]
             }
         }
         guard indices.count >= 2 else {
             if arguments["source"] != nil, let index = indices.first {
                 let only = selected[index]
-                return [Self(text: "Only one reading from \(only.source) · \(only.observedAt.ISO8601Format()). Save another from this source to compare.")]
+                return [Self(text: copy.tools("Only one reading from %@ · %@. Save another from this source to compare.",
+                                             only.source, copy.stamp(only.observedAt)))]
             }
-            return [Self(text: "Save two dated readings of this planet to compare its progress.")]
+            return [Self(text: copy.tools("Save two dated readings of this planet to compare its progress."))]
         }
         if !history {
             let from = arguments["since"] == nil ? 1 : indices.count - 1
-            return [try compare(selected, from: indices[from], to: indices[0], detailed: true)]
+            return [try compare(selected, from: indices[from], to: indices[0], detailed: true, copy: copy)]
         }
 
         // Page by pair rather than by date so the boundary reading serves both pages.
         let count = indices.count - 1
-        guard offset < count else { return [Self(text: "No older comparisons for this selection.")] }
+        guard offset < count else { return [Self(text: copy.tools("No older comparisons for this selection."))] }
         let end = offset + min(LocalPlanetSession.timelinePageSize, count - offset)
-        var heading = "Showing \(end - offset) of \(count) consecutive comparisons, oldest first on this page."
-        if missingBaseline { heading += " No reading at or before the start. History begins with the first saved reading." }
-        if end < count { heading += " For older comparisons, use offset \(end)." }
+        var heading = copy.tools("Showing %@ of %@ consecutive comparisons, oldest first on this page.",
+                                 copy.number(end - offset), copy.number(count))
+        if missingBaseline { heading += " " + copy.tools("No reading at or before the start. History begins with the first saved reading.") }
+        if end < count {
+            heading += copy == .player ? " " + copy.tools("Ask Sprout for earlier comparisons.") : " For older comparisons, use offset \(end)."
+        }
         let pairs = try (offset..<end).reversed().map { position in
-            try compare(selected, from: indices[position + 1], to: indices[position], detailed: false)
+            try compare(selected, from: indices[position + 1], to: indices[position], detailed: false, copy: copy)
         }
         return [Self(text: heading, nextOffset: end < count ? end : nil)] + pairs
     }
 
-    static func compare(_ selected: [PlanetReading], from: Int, to: Int, detailed: Bool) throws -> Self {
+    static func compare(_ selected: [PlanetReading], from: Int, to: Int, detailed: Bool, copy: AdviceLanguage = .tool) throws -> Self {
         let earlier = selected[from], latest = selected[to]
         let comparison = try PlanetProgress(earlier: earlier, latest: latest)
-        var lines = ["\(earlier.source) (\(earlier.observedAt.ISO8601Format())) → \(latest.source) (\(latest.observedAt.ISO8601Format()))"]
-        if let note = comparison.comparisonNote { lines.append(note) }
-        if comparison.comparable.isEmpty { lines.append("No counter appeared in both readings.") }
-        else if comparison.changes.isEmpty { lines.append("The comparable counters stayed the same.") }
+        var lines = ["\(earlier.source) (\(copy.stamp(earlier.observedAt))) → \(latest.source) (\(copy.stamp(latest.observedAt)))"]
+        if let note = comparison.comparisonNote { lines.append(copy.tools(note)) }
+        if comparison.comparable.isEmpty { lines.append(copy.tools("No counter appeared in both readings.")) }
+        else if comparison.changes.isEmpty { lines.append(copy.tools("The comparable counters stayed the same.")) }
+        func counter(_ key: String) -> String {
+            if copy == .player { return PlanetReading.playerCounterLabel(key) }
+            return detailed ? key : PlanetReading.counterLabel(key)
+        }
         for change in comparison.changes {
-            let name = detailed ? change.field : PlanetReading.counterLabel(change.field)
-            lines.append("\(name): \(change.before) → \(change.after)")
+            lines.append("\(counter(change.field)): \(copy.number(change.before)) → \(copy.number(change.after))")
         }
         if let labels = comparison.recordCardProgressComparison {
-            lines.append("Record card · Omnidex progress: \(labels)")
+            let missing = copy.tools("Not reported")
+            let shown = copy == .player
+                ? "\(earlier.recordCardOmnidexProgress ?? missing) → \(latest.recordCardOmnidexProgress ?? missing)" : labels
+            lines.append(copy.tools("Record card · Omnidex progress: %@", shown))
         }
         let unfinished = detailed ? comparison.unchangedUnfinished : []
         if !unfinished.isEmpty {
-            lines.append("Unfinished collections with the same count")
-            for visit in unfinished { lines.append("\(visit.category.capitalized) · \(visit.collected) of \(visit.total)") }
-            lines.append("Both readings show these counts. They can’t tell what you played in between.")
+            lines.append(copy.tools("Unfinished collections with the same count"))
+            for visit in unfinished {
+                let category = copy == .player ? CollectionVisit.playerCategory(visit.category) : visit.category.capitalized
+                lines.append(copy.tools("%@ · %@ of %@", category, copy.number(visit.collected), copy.number(visit.total)))
+            }
+            lines.append(copy.tools("Both readings show these counts. They can’t tell what you played in between."))
         }
-        if !comparison.onlyInEarlier.isEmpty { lines.append("Only in the earlier reading: " + comparison.onlyInEarlier.joined(separator: ", ")) }
-        if !comparison.onlyInLatest.isEmpty { lines.append("Only in the latest reading: " + comparison.onlyInLatest.joined(separator: ", ")) }
+        func keys(_ fields: [String]) -> String {
+            copy.names(copy == .player ? fields.map(PlanetReading.playerCounterLabel) : fields)
+        }
+        if !comparison.onlyInEarlier.isEmpty { lines.append(copy.tools("Only in the earlier reading: %@", keys(comparison.onlyInEarlier))) }
+        if !comparison.onlyInLatest.isEmpty { lines.append(copy.tools("Only in the latest reading: %@", keys(comparison.onlyInLatest))) }
         return Self(text: lines.joined(separator: "\n"), earlierIndex: from, latestIndex: to)
     }
 }

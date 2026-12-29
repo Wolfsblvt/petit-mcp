@@ -107,7 +107,12 @@ public struct OmnidexRewards: Decodable, Sendable {
     private let milestones: [String: [Row]]
     private let ranks: [Row]
 
-    public private(set) var offlineNotice: String?
+    private var referenceDate: Date?
+    public var offlineNotice: String? { offlineNotice(copy: .tool) }
+
+    public func offlineNotice(copy: AdviceLanguage) -> String? {
+        referenceDate.map { copy.core("Omnidex rewards · Saved reference from %@. Check milestones in game.", copy.stamp($0)) }
+    }
 
     private var language = "eng"
 
@@ -115,7 +120,7 @@ public struct OmnidexRewards: Decodable, Sendable {
         let (table, date) = try await reader.rewardGuide(Self.self, from: source, language: language)
         var guide = table
         guide.language = language
-        guide.offlineNotice = date.map { "Omnidex rewards · Saved reference from \($0.ISO8601Format()). Check milestones in game." }
+        guide.referenceDate = date
         return guide
     }
 

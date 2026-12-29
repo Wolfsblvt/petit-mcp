@@ -306,6 +306,12 @@ enum NeighborLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func run(_ arguments: [String: Value], guide: NeighborGuide, plan: PlayGoals? = nil) async throws -> String {
+        try await reply(arguments, guide: guide, plan: plan, showTranslation: false).text
+    }
+
+    static func reply(_ arguments: [String: Value], guide: NeighborGuide, plan: PlayGoals? = nil,
+                      showTranslation: Bool, names: GameNames = .init()) async throws -> (text: String, display: String?) {
+        let player = AdviceLanguage.player
         let isQuery = arguments["query"] != nil
         let allowed: Set<String> = isQuery ? ["query"] : ["slug", "candidate_ids"]
         guard Set(arguments.keys).isSubset(of: allowed),
@@ -323,27 +329,39 @@ enum NeighborLookup {
             if isQuery {
                 let matches = try await guide.search(name, language: GameLanguage.selected.rawValue)
                 if matches.isEmpty {
-                    return ["Miracle Parade returned no Neighbors with that name.", plan?.bondReading(for: [name])?.report]
-                        .compactMap { $0 }.joined(separator: "\n")
+                    let message = "Miracle Parade returned no Neighbors with that name."
+                    let bond = plan?.bondReading(for: [name])
+                    return ([message, bond?.report].compactMap { $0 }.joined(separator: "\n"),
+                            showTranslation ? [player.tools(message), bond?.report(copy: player)].compactMap { $0 }.joined(separator: "\n") : nil)
                 }
-                return matches.map { "\($0.title(in: GameLanguage.selected.rawValue)) (slug: \($0.slug))" }.joined(separator: "\n")
+                let canonical = matches.map { "\($0.title(in: GameLanguage.selected.rawValue)) (slug: \($0.slug))" }.joined(separator: "\n")
+                let display = showTranslation ? matches.map { names.playerName($0.id, fallback: $0.title(in: names.code)) }.joined(separator: "\n") : nil
+                return (canonical, display)
             }
             let language = GameLanguage.selected.rawValue
             let visit = try await guide.visit(name, candidateIDs: candidateIDs, language: language)
-            let day: String
-            do { day = try await guide.pastimes(of: visit.neighbor, language: language).report }
+            let day: NeighborGuide.Pastimes?
+            do { day = try await guide.pastimes(of: visit.neighbor, language: language) }
             catch {
                 try Task.checkCancellation()
-                day = "What they do all day: couldn’t read the guide."
+                day = nil
             }
+            let unavailable = "What they do all day: couldn’t read the guide."
             let bond = plan?.bondReading(for: visit.neighbor.bondNames.union([name]))
-            return [visit.report, bond?.report, day].compactMap { $0 }.joined(separator: "\n")
+            return ([visit.report, bond?.report, day?.report ?? unavailable].compactMap { $0 }.joined(separator: "\n"),
+                    showTranslation ? [visit.playerReport(names: names), bond?.report(copy: player), day?.playerReport() ?? player.tools(unavailable)]
+                        .compactMap { $0 }.joined(separator: "\n") : nil)
         } catch {
             guard !Task.isCancelled else { throw error }
-            let hints = NeighborGuide.giftHints(for: name).map { "Only the bundled gift clues are available.\n" + $0.report }
-            let bond = plan?.bondReading(for: [name])?.report
+            let hints = NeighborGuide.giftHints(for: name)
+            let bond = plan?.bondReading(for: [name])
             guard hints != nil || bond != nil else { throw error }
-            return ["Couldn’t read this Neighbor from Miracle Parade.", bond, hints].compactMap { $0 }.joined(separator: "\n")
+            func report(_ copy: AdviceLanguage) -> String {
+                let clues = hints.map { copy.tools("Only the bundled gift clues are available.") + "\n" + $0.report(copy: copy) }
+                return [copy.tools("Couldn’t read this Neighbor from Miracle Parade."), bond?.report(copy: copy), clues]
+                    .compactMap { $0 }.joined(separator: "\n")
+            }
+            return (report(.tool), showTranslation ? report(player) : nil)
         }
     }
 }

@@ -23,17 +23,25 @@ enum ShoppingLookup {
     }
 
     /// Use exactly the public offer lookup, without a wallet, budget or raw question.
-    static func spendingReport(_ currency: String, reader: CatalogueReader, language: String) async throws -> String {
+    static func spendingReport(_ currency: String, reader: CatalogueReader, language: String,
+                               showTranslation: Bool) async throws -> (text: String, display: String?) {
         let name = GameMoney.name(currency, language: language)
         let heading = String(localized: "What you can buy with \(name)", bundle: .module)
         do {
             let answer = try await reader.shopAnswer(shop: nil, item: nil, kind: nil, currency: currency,
                 budget: nil, affordable: false, plan: nil, limit: 20, offset: 0, language: language)
             let next = String(localized: "To check what fits an amount, use browse_shops with this currency and a budget.", bundle: .module)
-            return [heading, answer.text, next].joined(separator: "\n")
+            let display: String?
+            if showTranslation {
+                let shown = answer.text(copy: .player, names: await reader.displayNames())
+                display = [heading, shown, AdviceLanguage.player.tools("Tell Sprout your budget and currency to see what you can afford.")]
+                    .joined(separator: "\n")
+            } else { display = nil }
+            return ([heading, answer.text, next].joined(separator: "\n"), display)
         } catch {
             try Task.checkCancellation()
-            return heading + "\n" + String(localized: "Public shop prices are unavailable. Check prices in game.", bundle: .module)
+            let text = heading + "\n" + String(localized: "Public shop prices are unavailable. Check prices in game.", bundle: .module)
+            return (text, showTranslation ? text : nil)
         }
     }
 

@@ -42,6 +42,8 @@ public struct DailyGuide: Decodable, Sendable {
             case .bazaar: return "First Bazaar tasks"
             }
         }
+
+        public func label(copy: AdviceLanguage) -> String { copy.core(label) }
     }
 
     public struct Entry: Identifiable, Codable, Equatable, Sendable {
@@ -72,6 +74,12 @@ public struct DailyGuide: Decodable, Sendable {
         public var details: String {
             [label, note, prizes].filter { !$0.isEmpty }.joined(separator: "\n")
         }
+
+        public func label(copy: AdviceLanguage, title: String? = nil) -> String {
+            let heading = board.label(copy: copy) + " · " + (title ?? self.title)
+            if sets.isEmpty { return heading }
+            return heading + copy.core(" · Set %@", sets.map(String.init).joined(separator: ", "))
+        }
     }
 
     public struct Activity: Identifiable, Sendable {
@@ -96,8 +104,10 @@ public struct DailyGuide: Decodable, Sendable {
     private var referenceDate: Date?
     public var offlineNotice: String? { Self.notice(referenceDate) }
 
-    private static func notice(_ date: Date?) -> String? {
-        date.map { "Daily tasks · Saved reference from \($0.ISO8601Format()). Check active tasks in game." }
+    public func offlineNotice(copy: AdviceLanguage) -> String? { Self.notice(referenceDate, copy: copy) }
+
+    private static func notice(_ date: Date?, copy: AdviceLanguage = .tool) -> String? {
+        date.map { copy.core("Daily tasks · Saved reference from %@. Check active tasks in game.", copy.stamp($0)) }
     }
 
     public static func load(using reader: CatalogueReader = .shared, language: String = "eng") async throws -> Self {
@@ -230,21 +240,26 @@ public struct DailyGuide: Decodable, Sendable {
             case playerConfirmation
             case screenshot(capturedAt: Date?)
 
-            public var note: String? {
+            public var note: String? { note(copy: .tool) }
+
+            public func note(copy: AdviceLanguage) -> String? {
                 switch self {
                 case .playerConfirmation: nil
                 case .screenshot(let capturedAt):
-                    capturedAt.map { "Screenshot captured \($0.ISO8601Format())." } ?? "Screenshot capture time unknown."
+                    capturedAt.map { copy.core("Screenshot captured %@.", copy.stamp($0)) }
+                        ?? copy.core("Screenshot capture time unknown.")
                 }
             }
         }
 
         public let savedAt: Date
         private let referenceDate: Date?
-        public var offlineNotice: String? {
+        public var offlineNotice: String? { offlineNotice(copy: .tool) }
+
+        public func offlineNotice(copy: AdviceLanguage) -> String? {
             let dates = Set(entries.compactMap { $0.reportID == nil ? referenceDate : $0.addedReferenceDate })
             guard !dates.isEmpty else { return nil }
-            return dates.sorted().compactMap { DailyGuide.notice($0) }.joined(separator: "\n")
+            return dates.sorted().compactMap { DailyGuide.notice($0, copy: copy) }.joined(separator: "\n")
         }
         public private(set) var entries: [Entry]
         public private(set) var completed: Set<Int> = []
