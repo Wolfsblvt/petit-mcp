@@ -13,6 +13,10 @@ from petit_mcp.ingredients import PlanetRole
 from petit_mcp.journal import Journal
 from petit_mcp.seed_shopping import Order
 
+HOUSES = {"sections": [{"id": "my-house", "rows": [
+    {"house": {"eng": "Small Cottage"}, "cost": [{"name": {"eng": "Dough"}, "qty": 150}]},
+    {"house": {"eng": "Charming Cottage"}, "unlock": {"eng": "Reach a Home Rating of 350"}, "cost": [{"name": {"eng": "Dough"}, "qty": 400}]}]}]}
+
 
 class PlayerWallet(unittest.IsolatedAsyncioTestCase):
     async def test_history_reaches_wallet_and_seed_plan_and_survives_transfer(self):
@@ -22,7 +26,8 @@ class PlayerWallet(unittest.IsolatedAsyncioTestCase):
         first = latest - timedelta(days=2)
         too_close = latest - timedelta(minutes=3)
         table = {"sections": [{"id": "crops", "rows": [{"crop": {"eng": "Wheat"}, "seed_price": 300}]}]}
-        tables = {"/currency": [{"id": wallet.DOUGH, "name": {"eng": "Dough"}}], "/datasets/crop-grades": table}
+        tables = {"/currency": [{"id": wallet.DOUGH, "name": {"eng": "Dough"}}], "/datasets/crop-grades": table,
+                  "/datasets/upgrades": HOUSES}
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             source = root / "source"
@@ -39,6 +44,10 @@ class PlayerWallet(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(outlook["earlier_count"]["quantity"], 100)
                 self.assertEqual(outlook["net_dough_per_day"], 50)
                 self.assertEqual(datetime.fromisoformat(outlook["estimated_at"]), latest + timedelta(days=2))
+                small, large = result["houses"]
+                self.assertEqual((small["house"], small["status"]), ("Small Cottage", "covered_at_last_count"))
+                self.assertEqual((large["dough"], large["home_rating"], large["missing_dough"]), (400, 350, 200))
+                self.assertEqual(datetime.fromisoformat(large["estimated_at"]), latest + timedelta(days=4))
                 seeds = await server.plan_seed_shopping(crops, planet=role)
                 self.assertEqual(seeds["budget"]["dough_outlook"], outlook)
                 trip = await server.plan_seed_shopping(crops, planet=role, available_dough=0)
@@ -115,13 +124,14 @@ class PlayerWallet(unittest.IsolatedAsyncioTestCase):
         first, second = (PlanetRole(uid="42", server=region) for region in ("one", "two"))
         currencies = [{"id": wallet.DOUGH, "name": {"eng": "Dough"}}, {"id": "currency.200005", "name": {"eng": "Omni-Voucher"}}]
         crops = {"sections": [{"id": "crops", "rows": [{"crop": {"eng": "Wheat"}, "seed_price": 2}]}]}
-        tables = {"/currency": currencies, "/datasets/crop-grades": crops}
+        tables = {"/currency": currencies, "/datasets/crop-grades": crops, "/datasets/upgrades": HOUSES}
         with TemporaryDirectory() as tmp, patch("petit_mcp.server.private_dir", return_value=Path(tmp)), \
                 patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **k: {"data": tables[path], "status": "ok"}) as fetch:
             server.record_bag_counts(**first.model_dump(), counts={wallet.DOUGH: 0, "crop.1": 10}, observed_at=date)
             server.record_bag_counts(**second.model_dump(), counts={wallet.DOUGH: 12}, observed_at=date)
             funds = await server.get_recorded_wallet(**first.model_dump())
             self.assertEqual([(r["name"], r["quantity"]) for r in funds["balances"]], [("Dough", 0)])
+            self.assertEqual([(row["dough"], row["status"]) for row in funds["houses"]], [(150, "need_two_counts"), (400, "need_two_counts")])
             self.assertEqual(funds["uncounted_currencies"], [{"item_id": "currency.200005", "name": "Omni-Voucher"}])
             short = (await server.plan_seed_shopping({"Wheat": 3, "Mystery": 1}, planet=first))["budget"]
             self.assertEqual((short["status"], short["short_by_at_least_dough"]), ("short_at_reference_prices", 6))

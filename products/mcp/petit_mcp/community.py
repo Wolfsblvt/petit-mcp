@@ -3126,7 +3126,8 @@ def application(settings: CommunitySettings, keys=None):
     @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
     async def get_recorded_wallet(uid: PlanetUid | None = None, server: Region | None = None, language: Language = "eng",
                                   target_dough: ItemCount | None = None) -> dict:
-        """Read dated currency counts and Dough history. For an affordability date, give the full cost as target_dough."""
+        """Read dated currency counts and Dough history, with each larger house’s price and when the saved pace
+        reaches it. For anything else the player is saving for, give the full cost as target_dough."""
         player = player_subject()
         records = await journal.ingredient_counts(player, uid, server)
         return await wallet.recorded_wallet(records, await journal.dough_counts(player, uid, server), language, target_dough)

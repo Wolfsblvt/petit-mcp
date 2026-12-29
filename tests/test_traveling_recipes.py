@@ -34,7 +34,7 @@ class PassTheBowl(unittest.TestCase):
         with patch.object(traveling_recipes, "uuid4", return_value="0d9c1a52-7b1e-4f43-a7f5-0e2b6c8d9f10"):
             made = server.make_traveling_recipe(" Café Stew ", ["2 potatoes", " 1/2 onion "], "Cook it\nslowly.")
         self.assertEqual(made["file_json"], (FIXTURES / "traveling-recipe-from-server.json").read_text())
-        self.assertEqual(made["file_name"], "Traveling recipe.json")
+        self.assertEqual(made["file_name"], "Traveling recipe.petitrecipe")
 
     def test_two_swaps_or_a_repeated_ingredient_are_refused(self):
         card = json.loads(self.phone_card())

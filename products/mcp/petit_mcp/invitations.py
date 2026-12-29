@@ -10,7 +10,8 @@ from typing import Annotated, Literal
 from pydantic import Field
 
 FORMAT = "planet-journal-traveling-invitation-1"
-FILE_NAME = "Traveling invitation.json"
+# An iPhone opens this ending in Dear Little Planet. The content is JSON.
+FILE_NAME = "Traveling invitation.petitinvitation"
 MAX_CARD_BYTES = 256 * 1024
 Kind = Literal["outing", "decorating", "scavengerHunt"]
 KIND_TITLES: dict[str, str] = {"outing": "Outing", "decorating": "Decorating prompt", "scavengerHunt": "Scavenger hunt"}

@@ -1,9 +1,10 @@
 """Use player-counted game currency for a dated wallet and seed shopping estimates."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from math import ceil
 
-from . import catalogue
+from . import catalogue, decorating
 
 DOUGH = "currency.200002"
 PACE_INTERVAL = timedelta(days=1)
@@ -75,11 +76,25 @@ async def balances(records: list[dict], language: str) -> dict:
                         "A currency without a recorded count has an unknown balance."}
 
 
+async def house_outlook(counts: list[dict], language: str) -> dict:
+    """What each larger house costs and when the saved pace would reach its price."""
+    table = await catalogue.fetch("/datasets/upgrades", langs="eng" if language == "eng" else f"{language},eng")
+    rows = []
+    for row in decorating.houses(table.get("data"), language) if table["status"] == "ok" else []:
+        if len(row["cost"]) != 1 or type(price := row["cost"][0]["quantity"]) is not int:
+            continue
+        pace = dough_outlook(counts, target=price)
+        rows.append({"house": row["house"], "dough": price, "home_rating": row["home_rating"], "status": pace["status"],
+                     **{key: pace[key] for key in ("missing_dough", "estimated_at") if key in pace}})
+    return {"houses": rows, "house_note": decorating.HOUSE_NOTE, "houses_url": catalogue.SOURCE + "/data/upgrades"} if rows else {}
+
+
 async def recorded_wallet(records: list[dict], counts: list[dict], language: str, target: int | None) -> dict:
     """Keep the displayed Dough balance and dated outlook on the same saved history."""
     latest = [row for row in records if row["item_id"] != DOUGH] + counts[:1]
-    return {**await balances(sorted(latest, key=lambda row: row["item_id"]), language),
-            "dough_counts": counts, "dough_outlook": dough_outlook(counts, target=target)}
+    funds, houses = await asyncio.gather(balances(sorted(latest, key=lambda row: row["item_id"]), language),
+                                         house_outlook(counts, language))
+    return {**funds, "dough_counts": counts, "dough_outlook": dough_outlook(counts, target=target), **houses}
 
 
 def seed_budget(known_cost: int, total: int | None, available: int | None, records: list[dict], *,
