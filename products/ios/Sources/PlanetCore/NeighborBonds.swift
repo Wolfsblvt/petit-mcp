@@ -225,7 +225,7 @@ public enum NeighborBonds {
                         continue
                     }
                     gifts.append(gift)
-                    let gap = level.map { copy.core("%@ levels left", max(0, bff - $0)) } ?? copy.core("gap unknown")
+                    let gap = level.map { copy.coreCount("%1$lld levels left", max(0, bff - $0)) } ?? copy.core("gap unknown")
                     text.append(copy.core("%@ · %@ · Bond 8 · %@ · %@", copy.core(title), gift.name, gap, gift.owned ? copy.core("owned") : copy.core("ownership unknown")))
                 }
             }

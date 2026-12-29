@@ -31,7 +31,7 @@ public struct MoveInProgress: Codable, Equatable, Sendable {
     func next(copy: AdviceLanguage) -> String {
         guard let gap else { return copy.core("Check Bond in Starcove. The usual invitation needs Bond 3.") }
         if gap == 0 { return copy.core("Bond 3 reached at the last report. Check the invitation and a free slot in game.") }
-        return gap == 1 ? copy.core("1 more Bond level to reach 3.") : copy.core("%@ more Bond levels to reach 3.", gap)
+        return copy.coreCount("%1$lld more Bond levels to reach 3.", gap, one: "%1$lld more Bond level to reach 3.")
     }
 
     public var evidence: String { evidence(copy: .tool) }
@@ -150,7 +150,7 @@ public struct MoveIn: Sendable {
             if seen { return copy.core("Seen on the Card. Check residency in Starcove before choosing.") }
             guard let gap else { return copy.core("Check Bond in Starcove. The usual invitation needs Bond 3.") }
             if gap == 0 { return copy.core("Bond 3 reached at the last report. Check the invitation and a free slot in game.") }
-            return gap == 1 ? copy.core("1 more Bond level to reach 3.") : copy.core("%@ more Bond levels to reach 3.", gap)
+            return copy.coreCount("%1$lld more Bond levels to reach 3.", gap, one: "%1$lld more Bond level to reach 3.")
         }
 
         public var details: String { details(copy: .tool) }

@@ -306,8 +306,7 @@ public struct AchievementGuide: Decodable, Sendable {
                 playerProgress($0.tiers, language: language, evidence: $0.current, listTiers: listTiers, in: copy).joined(separator: "\n")
             }
             if !search.isEmpty && shown.count < results.count {
-                shownLines.append(copy.core("Showing %@ of %@ matches. Try a more specific name or goal.",
-                                            copy.number(shown.count), copy.number(results.count)))
+                shownLines.append(copy.coreCount("Showing %2$@ of %1$lld matches. Try a more specific name or goal.", results.count, copy.number(shown.count)))
             }
             return [shownLines.joined(separator: "\n\n")]
         }

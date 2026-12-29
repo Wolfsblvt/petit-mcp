@@ -1,0 +1,406 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>%2$@ · Opens %1$lld dishes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ · damit ist %1$lld Gericht möglich</string>
+			<key>other</key>
+			<string>%2$@ · damit sind %1$lld Gerichte möglich</string>
+		</dict>
+	</dict>
+	<key>%2$@ (%1$lld pages)</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ (%1$lld Seite)</string>
+			<key>other</key>
+			<string>%2$@ (%1$lld Seiten)</string>
+		</dict>
+	</dict>
+	<key> Skipped %1$lld unavailable journal page links.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string> Eine Verknüpfung zu einer nicht verfügbaren Tagebuchseite wurde übersprungen.</string>
+			<key>other</key>
+			<string> %1$lld Verknüpfungen zu nicht verfügbaren Tagebuchseiten wurden übersprungen.</string>
+		</dict>
+	</dict>
+	<key>Your closest known reward needs %1$lld new discoveries.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Bis zur nächsten bekannten Belohnung fehlt dir eine Entdeckung.</string>
+			<key>other</key>
+			<string>Bis zur nächsten bekannten Belohnung fehlen dir %1$lld Entdeckungen.</string>
+		</dict>
+	</dict>
+	<key>With %1$lld more minutes, “%2$@” would be your first scheduled goal (%3$@ min total).</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Mit %1$lld Minute mehr wäre „%2$@“ dein erstes geplantes Ziel (%3$@ Min. insgesamt).</string>
+			<key>other</key>
+			<string>Mit %1$lld Minuten mehr wäre „%2$@“ dein erstes geplantes Ziel (%3$@ Min. insgesamt).</string>
+		</dict>
+	</dict>
+	<key>With %1$lld minutes in total, keep all scheduled goals and add “%2$@”.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Mit %1$lld Minute insgesamt kannst du alle geplanten Ziele behalten und „%2$@“ dazunehmen.</string>
+			<key>other</key>
+			<string>Mit %1$lld Minuten insgesamt kannst du alle geplanten Ziele behalten und „%2$@“ dazunehmen.</string>
+		</dict>
+	</dict>
+	<key>Check the %1$lld saved setup requirements before starting.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Prüfe vor dem Start die %1$lld gespeicherte Anforderung.</string>
+			<key>other</key>
+			<string>Prüfe vor dem Start die %1$lld gespeicherten Anforderungen.</string>
+		</dict>
+	</dict>
+	<key>%2$@ of %1$lld discoveries</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ von %1$lld Entdeckung</string>
+			<key>other</key>
+			<string>%2$@ von %1$lld Entdeckungen</string>
+		</dict>
+	</dict>
+	<key>%2$@ · %3$@ of %1$lld discoveries</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ · %3$@ von %1$lld Entdeckung</string>
+			<key>other</key>
+			<string>%2$@ · %3$@ von %1$lld Entdeckungen</string>
+		</dict>
+	</dict>
+	<key>Open %2$@ in your Omnidex. You have %3$@ of %1$lld discoveries. Observed: %4$@, %5$@. Time needed is unknown. Focus: %6$@.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Öffne %2$@ in deinem Omnidex. Du hast %3$@ von %1$lld Entdeckung. Erfasst: %4$@, %5$@. Der Zeitbedarf ist unbekannt. Fokus: %6$@.</string>
+			<key>other</key>
+			<string>Öffne %2$@ in deinem Omnidex. Du hast %3$@ von %1$lld Entdeckungen. Erfasst: %4$@, %5$@. Der Zeitbedarf ist unbekannt. Fokus: %6$@.</string>
+		</dict>
+	</dict>
+	<key>Open %2$@ in your Omnidex. You have %3$@ of %1$lld discoveries. Observed: %4$@, %5$@. Focus: %6$@.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Öffne %2$@ in deinem Omnidex. Du hast %3$@ von %1$lld Eintrag entdeckt. Erfasst: %4$@, %5$@. Schwerpunkt: %6$@.</string>
+			<key>other</key>
+			<string>Öffne %2$@ in deinem Omnidex. Du hast %3$@ von %1$lld Einträgen entdeckt. Erfasst: %4$@, %5$@. Schwerpunkt: %6$@.</string>
+		</dict>
+	</dict>
+	<key>Keep the scheduled goals and add “%2$@” with %1$lld minutes in all.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Mit insgesamt %1$lld Min. kannst du deine geplanten Ziele behalten und „%2$@“ dazunehmen.</string>
+			<key>other</key>
+			<string>Mit insgesamt %1$lld Min. kannst du deine geplanten Ziele behalten und „%2$@“ dazunehmen.</string>
+		</dict>
+	</dict>
+	<key>“%2$@” fits if you have %1$lld minutes in all.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>„%2$@“ passt, wenn du insgesamt %1$lld Min. hast.</string>
+			<key>other</key>
+			<string>„%2$@“ passt, wenn du insgesamt %1$lld Min. hast.</string>
+		</dict>
+	</dict>
+	<key> × %1$lld crafts</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string> × %1$lld pro Runde</string>
+			<key>other</key>
+			<string> × %1$lld pro Runde</string>
+		</dict>
+	</dict>
+	<key>Saved batch: %1$lld crafts.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Gespeicherte Menge pro Runde: %1$lld.</string>
+			<key>other</key>
+			<string>Gespeicherte Menge pro Runde: %1$lld.</string>
+		</dict>
+	</dict>
+	<key>%2$@ · %1$lld dish ideas across all pages.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ · %1$lld Gerichtsidee auf allen Seiten.</string>
+			<key>other</key>
+			<string>%2$@ · %1$lld Gerichtsideen auf allen Seiten.</string>
+		</dict>
+	</dict>
+	<key>Miracle Parade · %1$lld possible dishes across all pages.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Miracle Parade · %1$lld mögliches Gericht auf allen Seiten.</string>
+			<key>other</key>
+			<string>Miracle Parade · %1$lld mögliche Gerichte auf allen Seiten.</string>
+		</dict>
+	</dict>
+	<key>Offline · %1$lld saved cooking goals, including completed ones.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Offline · %1$lld gespeichertes Kochziel, einschließlich abgeschlossener Ziele.</string>
+			<key>other</key>
+			<string>Offline · %1$lld gespeicherte Kochziele, einschließlich abgeschlossener Ziele.</string>
+		</dict>
+	</dict>
+	<key>Miracle Parade · %1$lld dishes one ingredient away across the whole menu.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Miracle Parade · Im ganzen Menü fehlt bei %1$lld Gericht genau eine Zutat.</string>
+			<key>other</key>
+			<string>Miracle Parade · Im ganzen Menü fehlt bei %1$lld Gerichten genau eine Zutat.</string>
+		</dict>
+	</dict>
+	<key>Usual visit: %1$lld minutes · saved</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Übliche Besuchsdauer: %1$lld Minute · gespeichert</string>
+			<key>other</key>
+			<string>Übliche Besuchsdauer: %1$lld Minuten · gespeichert</string>
+		</dict>
+	</dict>
+	<key>Your own steps stay in today’s plan and need %1$lld more minutes than the budget.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Deine eigenen Schritte bleiben im heutigen Plan. Dafür brauchst du %1$lld Minute mehr als vorgesehen.</string>
+			<key>other</key>
+			<string>Deine eigenen Schritte bleiben im heutigen Plan. Dafür brauchst du %1$lld Minuten mehr als vorgesehen.</string>
+		</dict>
+	</dict>
+	<key>Hint for %1$lld minutes · %2$@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Ein Hinweis für %1$lld Minute · %2$@</string>
+			<key>other</key>
+			<string>Ein Hinweis für %1$lld Minuten · %2$@</string>
+		</dict>
+	</dict>
+	<key>An invitation for %1$lld minutes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Ein Ausflug für %1$lld Minute</string>
+			<key>other</key>
+			<string>Ein Ausflug für %1$lld Minuten</string>
+		</dict>
+	</dict>
+	<key>%1$lld dishes with progress</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Fortschritt bei %1$lld Gericht</string>
+			<key>other</key>
+			<string>Fortschritt bei %1$lld Gerichten</string>
+		</dict>
+	</dict>
+	<key>Showing 6 of %1$lld matches. Tell me the islet or resource to narrow the list.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Hier sind 6 von %1$lld Treffer. Nenne eine Sterneninsel oder ein Material, um die Suche einzugrenzen.</string>
+			<key>other</key>
+			<string>Hier sind 6 von %1$lld Treffern. Nenne eine Sterneninsel oder ein Material, um die Suche einzugrenzen.</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

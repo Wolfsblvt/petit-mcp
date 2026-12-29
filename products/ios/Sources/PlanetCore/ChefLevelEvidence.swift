@@ -55,7 +55,7 @@ public struct ChefLevelEvidence: Sendable {
         if case .stated = source { basis = copy.core("the level you gave") } else { basis = copy.core("your saved Chef Level") }
         if level >= required { return copy.core("Chef Level %@ reached at %@ %@", required, basis, level) }
         let gap = required - level
-        return gap == 1 ? copy.core("1 level above %@ %@", basis, level) : copy.core("%@ levels above %@ %@", gap, basis, level)
+        return copy.coreCount("%1$lld levels above %2$@ %3$@", gap, basis, level, one: "%1$lld level above %2$@ %3$@")
     }
 }
 

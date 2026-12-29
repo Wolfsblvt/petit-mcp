@@ -64,9 +64,12 @@ public struct FurniturePlan: Sendable {
         public var id: String { slug }
 
         /// How much one craft makes and how many crafts the wanted pieces take.
-        public func yieldNote(quantity: Int) -> String {
-            guard let yield = outputPerCraft, let crafts = craftsForQuantity else { return "output per craft not listed" }
-            return "\(yield) per craft · \(crafts) \(crafts == 1 ? "craft" : "crafts") for \(quantity)"
+        public func yieldNote(quantity: Int, copy: AdviceLanguage = .tool) -> String {
+            guard let yield = outputPerCraft, let crafts = craftsForQuantity else {
+                return copy.core("output per craft not listed")
+            }
+            return copy.coreCount("%2$@ per craft · %1$lld crafts for %3$@", crafts, yield, quantity,
+                                  one: "%2$@ per craft · %1$lld craft for %3$@")
         }
 
         func line(quantity: Int) -> String { "\(title) [\(slug)] · " + yieldNote(quantity: quantity) }

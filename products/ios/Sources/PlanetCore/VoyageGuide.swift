@@ -527,8 +527,7 @@ public struct VoyageGuide: Sendable {
         public var anchorSummary: String { anchorSummary(language: .tool) }
 
         public func anchorSummary(language: AdviceLanguage) -> String {
-            let cost = needed == 1 ? language.core("One Star Anchor for one docking")
-                : language.core("%@ Star Anchors for %@ dockings", needed, needed)
+            let cost = language.coreCount("%1$lld Star Anchors for %1$lld dockings", needed, one: "One Star Anchor for one docking")
             guard let anchors else { return language.core("%@ · Your count is unknown.", cost) }
             if let shortage, shortage > 0 {
                 return language.core("%@ · %@ reported · %@ more needed.", cost, anchors, shortage)
@@ -673,12 +672,11 @@ public struct VoyageGuide: Sendable {
             lines.append(prose.core("A bag holds ten Star Anchors. Plan another departure for the remaining landings and check the shop before sailing again."))
         } else if let shortage, shortage > 0 {
             let action: String
-            if shortage == 1 {
-                action = prose.core("Find 1 more Star Anchor or plan fewer landings. Check today’s remaining stock at Loomix Mart. The shop sells up to three per day at 300 Footprints each.")
-            } else if shortage <= 3 {
-                action = prose.core("Find %@ more Star Anchors or plan fewer landings. Check today’s remaining stock at Loomix Mart. The shop sells up to three per day at 300 Footprints each.", shortage)
+            if shortage <= 3 {
+                action = prose.coreCount("Find %1$lld more Star Anchors or plan fewer landings. Check today’s remaining stock at Loomix Mart. The shop sells up to three per day at 300 Footprints each.", shortage, one: "Find %1$lld more Star Anchor or plan fewer landings. Check today’s remaining stock at Loomix Mart. The shop sells up to three per day at 300 Footprints each.")
             } else {
-                action = prose.core("Find %@ more Star Anchors or plan fewer landings. Check today’s remaining stock at Loomix Mart. If you’ve claimed the introductory anchors, this takes more than one day of purchases. The shop sells up to three per day at 300 Footprints each.", shortage)
+                action = prose.coreCount("Find %1$lld more Star Anchors or plan fewer landings. Check today’s remaining stock at Loomix Mart. If you’ve claimed the introductory anchors, this takes more than one day of purchases. The shop sells up to three per day at 300 Footprints each.",
+                    shortage)
             }
             lines.append(action)
         } else if shortage == nil {

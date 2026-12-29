@@ -47,23 +47,28 @@ public final class PlayerPassage: @unchecked Sendable {
     /// Arguments are already selected evidence, not localization keys.
     public func message(_ source: String, _ arguments: [String], in bundle: Bundle) -> String {
         let language = Locale.Language(identifier: identifier).languageCode
-        let template: String
-        if language?.identifier == "en" {
-            template = source
-        } else if let selected = Bundle.preferredLocalizations(from: bundle.localizations, forPreferences: [identifier]).first,
-                  Locale.Language(identifier: selected).languageCode == language,
-                  let path = bundle.path(forResource: selected, ofType: "lproj"),
-                  let strings = Bundle(path: path) {
-            template = strings.localizedString(forKey: source, value: Self.missing, table: nil)
-        } else {
-            template = Self.missing
-        }
-        guard template != Self.missing else {
-            lock.withLock { complete = false }
-            return ""
-        }
+        guard let template = language?.identifier == "en" ? source : localizedTemplate(source, in: bundle) else { return "" }
         let values: [any CVarArg] = arguments.map { $0 }
         return values.isEmpty ? template : String(format: template, arguments: values)
+    }
+
+    func countedMessage(_ source: String, _ arguments: [any CVarArg], in bundle: Bundle) -> String {
+        guard let template = localizedTemplate(source, in: bundle) else { return "" }
+        // The text's region can change its plural rules even when the device uses the same language.
+        return String(format: template, locale: Locale(identifier: identifier), arguments: arguments)
+    }
+
+    private func localizedTemplate(_ source: String, in bundle: Bundle) -> String? {
+        let language = Locale.Language(identifier: identifier).languageCode
+        if let selected = Bundle.preferredLocalizations(from: bundle.localizations, forPreferences: [identifier]).first,
+           Locale.Language(identifier: selected).languageCode == language,
+           let path = bundle.path(forResource: selected, ofType: "lproj"),
+           let strings = Bundle(path: path) {
+            let template = strings.localizedString(forKey: source, value: Self.missing, table: nil)
+            if template != Self.missing { return template }
+        }
+        lock.withLock { complete = false }
+        return nil
     }
 
     public func date(_ date: Date) -> String {
@@ -76,5 +81,10 @@ public final class PlayerPassage: @unchecked Sendable {
 
     func core(_ source: String, _ arguments: String...) -> String {
         message(source, arguments, in: .module)
+    }
+
+    /// The number comes first, as in `AdviceLanguage.coreCount`.
+    func coreCount(_ source: String, _ count: Int, _ arguments: String...) -> String {
+        countedMessage(source, count, arguments, in: .module)
     }
 }

@@ -191,8 +191,8 @@ private struct SaleOption {
         let destination = buyer.map { language.core("Try %@ instead", $0) } ?? language.core("Stay home")
         let amount: String
         if subtotal < target { amount = language.core("%@ Dough short on confirmed bids", target - subtotal) }
-        else if buyer == nil { amount = language.core("%@ units instead of %@", units, visitUnits) }
-        else { amount = units == 1 ? language.core("1 unit") : language.core("%@ units", units) }
+        else if buyer == nil { amount = language.coreCount("%1$lld units instead of %2$@", units, visitUnits) }
+        else { amount = language.coreCount("%1$lld units", units, one: "%1$lld unit") }
         var details: [String]
         if buyer != nil {
             details = lines.map { $0.report(language: language) }
@@ -313,7 +313,7 @@ extension HomeShopReading {
                 }
             }
             if best.subtotal >= targetDough {
-                let quantity = best.units == 1 ? language.core("1 unit") : language.core("%@ units", best.units)
+                let quantity = language.coreCount("%1$lld units", best.units, one: "%1$lld unit")
                 let difference = best.subtotal == targetDough ? language.core("exact amount") : language.core("%@ Dough over", best.subtotal - targetDough)
                 comparison = language.core("Target %@ Dough · %@ · %@.", targetDough, quantity, difference)
             } else {
@@ -322,9 +322,7 @@ extension HomeShopReading {
         } else if best.buyer != nil {
             comparison = home.missing == 0
                 ? language.core("All at home: %@ Dough · gain: %@ Dough.", String(home.subtotal), String(best.subtotal - home.subtotal))
-                : home.missing == 1
-                    ? language.core("At home: %@ Dough priced · 1 unpriced stack.", String(home.subtotal))
-                    : language.core("At home: %@ Dough priced · %@ unpriced stacks.", String(home.subtotal), String(home.missing))
+                : language.coreCount("At home: %2$@ Dough priced · %1$lld unpriced stacks.", home.missing, home.subtotal, one: "At home: %2$@ Dough priced · %1$lld unpriced stack.")
         }
         var warnings: [String] = []
         if uncertain { warnings.append(language.core("Conflicting or incomplete bids were excluded.")) }

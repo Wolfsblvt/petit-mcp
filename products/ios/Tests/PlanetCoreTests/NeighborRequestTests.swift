@@ -80,7 +80,7 @@ final class NeighborRequestTests: XCTestCase {
             XCTFail("An earlier format cannot declare request reports.")
         } catch PlayPlanFileError.unreadable {}
         let desktop = try await receiver.exportPortablePlayer(in: scope)
-        XCTAssertTrue(desktop.included.contains { $0.contains("Neighbor request reports") })
+        XCTAssertTrue(desktop.included.contains { $0 == "1 Neighbor request report" })
     }
 
     func testMemoReferenceSuppliesTheTitleAndExactListedNeighborOnly() throws {

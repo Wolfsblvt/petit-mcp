@@ -42,7 +42,7 @@ final class SnowfallReportTests: XCTestCase {
             XCTFail("The earlier format cannot declare a backup with Snowfall reports.")
         } catch PlayPlanFileError.unreadable {}
         let desktop = try await reopened.exportPortablePlayer(in: planet, at: now)
-        XCTAssertTrue(desktop.included.contains("1 Snowfall reports"))
+        XCTAssertTrue(desktop.included.contains("1 Snowfall report"))
 
         let corrected = SnowfallReport(id: report.id, neighbor: report.neighbor, source: report.source,
                                        observedAt: report.observedAt, completedStage: 1)

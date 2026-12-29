@@ -200,7 +200,7 @@ enum JournalRecap {
                     if !places.isEmpty {
                         let names = places.values.sorted { (-$0.count, $0[0]) < (-$1.count, $1[0]) }.prefix(10)
                         let summaries = names.map { entries in
-                            copy.tools(entries.count == 1 ? "%@ (%@ page)" : "%@ (%@ pages)", entries[0], entries.count)
+                            copy.toolsCount("%2$@ (%1$lld pages)", entries.count, entries[0], one: "%2$@ (%1$lld page)")
                         }
                         lines.append(copy.tools("Places · %@", summaries.joined(separator: ", ")))
                     }
@@ -234,7 +234,7 @@ enum JournalRecap {
                             let details = [report.chefLevel.map { wording.tools("Chef Level %@", $0) }, report.chefXP.map { wording.tools("%@ XP", $0) },
                                            report.learnedTotal.map { wording.tools("%@ learned", $0) }, report.cookedTotal.map { wording.tools("%@ cooked", $0) },
                                            report.proficientTotal.map { wording.tools("%@ proficient", $0) }, report.gameDay,
-                                           report.dishes.map { wording.tools("%@ dishes with progress", $0.count) }, report.milestoneNotes].compactMap { $0 }
+                                           report.dishes.map { wording.toolsCount("%1$lld dishes with progress", $0.count) }, report.milestoneNotes].compactMap { $0 }
                             return ([wording.tools("Cooking report")] + details).joined(separator: " · ")
                         })
                     }

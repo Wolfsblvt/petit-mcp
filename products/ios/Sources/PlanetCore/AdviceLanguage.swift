@@ -33,6 +33,22 @@ public enum AdviceLanguage: Sendable, Equatable {
         return values.isEmpty ? template : String(format: template, arguments: values)
     }
 
+    /// The first argument selects a Foundation plural form. The source and optional singular
+    /// are also the stable English formats used for tool output and direct-display fallback.
+    public func countedMessage(_ source: String, _ count: Int, _ arguments: [any CustomStringConvertible],
+                               one: String?, in bundle: Bundle) -> String {
+        let values = [Int64(count) as any CVarArg] + arguments.map { $0.description as any CVarArg }
+        if case .passage(let passage) = self {
+            return passage.countedMessage(source, values, in: bundle)
+        }
+        if !isTool {
+            let passage = PlayerPassage.begin()
+            let text = passage.countedMessage(source, values, in: bundle)
+            if let text = passage.finish(text) { return text }
+        }
+        return String(format: count == 1 ? one ?? source : source, arguments: values)
+    }
+
     public func names(_ names: [String]) -> String {
         if usesLocalizedProse {
             return names.formatted(.list(type: .and).locale(PlayerLanguage.locale))
@@ -62,5 +78,10 @@ public enum AdviceLanguage: Sendable, Equatable {
 extension AdviceLanguage {
     func core(_ source: String, _ arguments: any CustomStringConvertible...) -> String {
         message(source, arguments, in: .module)
+    }
+
+    func coreCount(_ source: String, _ count: Int, _ arguments: any CustomStringConvertible...,
+                   one: String? = nil) -> String {
+        countedMessage(source, count, arguments, one: one, in: .module)
     }
 }

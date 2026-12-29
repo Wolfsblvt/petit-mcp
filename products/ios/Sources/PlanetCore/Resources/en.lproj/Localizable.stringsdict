@@ -1,0 +1,1142 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Crop board read · %1$lld listings</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Crop board read · %1$lld listing</string>
+			<key>other</key>
+			<string>Crop board read · %1$lld listings</string>
+		</dict>
+	</dict>
+	<key>%1$lld stacks</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld stack</string>
+			<key>other</key>
+			<string>%1$lld stacks</string>
+		</dict>
+	</dict>
+	<key>%1$lld units</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld unit</string>
+			<key>other</key>
+			<string>%1$lld units</string>
+		</dict>
+	</dict>
+	<key>%1$lld more Bond levels to reach 3.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld more Bond level to reach 3.</string>
+			<key>other</key>
+			<string>%1$lld more Bond levels to reach 3.</string>
+		</dict>
+	</dict>
+	<key>%1$lld listed creatures leave at the end of this season.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>One listed creature leaves at the end of this season.</string>
+			<key>other</key>
+			<string>%1$lld listed creatures leave at the end of this season.</string>
+		</dict>
+	</dict>
+	<key>%1$lld creatures leave when %2$@ ends</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld creature leaves when %2$@ ends</string>
+			<key>other</key>
+			<string>%1$lld creatures leave when %2$@ ends</string>
+		</dict>
+	</dict>
+	<key>%1$lld days old</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld day old</string>
+			<key>other</key>
+			<string>%1$lld days old</string>
+		</dict>
+	</dict>
+	<key>None of the %1$lld buyers compared pays more for these stacks</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>The %1$lld buyer compared pays no more for these stacks</string>
+			<key>other</key>
+			<string>None of the %1$lld buyers compared pays more for these stacks</string>
+		</dict>
+	</dict>
+	<key>Try building up to %1$lld small snowmen for Pure Snowflakes if the open ground is snowy.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Try building up to %1$lld small snowman for Pure Snowflakes if the open ground is snowy.</string>
+			<key>other</key>
+			<string>Try building up to %1$lld small snowmen for Pure Snowflakes if the open ground is snowy.</string>
+		</dict>
+	</dict>
+	<key>%1$lld levels above %2$@ %3$@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld level above %2$@ %3$@</string>
+			<key>other</key>
+			<string>%1$lld levels above %2$@ %3$@</string>
+		</dict>
+	</dict>
+	<key>Shop level %2$@ · %1$lld more items · %3$@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Shop level %2$@ · %1$lld more item · %3$@</string>
+			<key>other</key>
+			<string>Shop level %2$@ · %1$lld more items · %3$@</string>
+		</dict>
+	</dict>
+	<key>%2$@ [%3$@] · %1$lld listings · %4$@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ [%3$@] · %1$lld listing · %4$@</string>
+			<key>other</key>
+			<string>%2$@ [%3$@] · %1$lld listings · %4$@</string>
+		</dict>
+	</dict>
+	<key>%1$lld steps have no time estimate</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld step has no time estimate</string>
+			<key>other</key>
+			<string>%1$lld steps have no time estimate</string>
+		</dict>
+	</dict>
+	<key>%1$lld gifts are ready to bring</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld gift is ready to bring</string>
+			<key>other</key>
+			<string>%1$lld gifts are ready to bring</string>
+		</dict>
+	</dict>
+	<key>%1$lld stacks need a recount. These totals assume the old count.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld stack needs a recount. These totals assume the old count.</string>
+			<key>other</key>
+			<string>%1$lld stacks need a recount. These totals assume the old count.</string>
+		</dict>
+	</dict>
+	<key>%1$lld entries had no name.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld entry had no name.</string>
+			<key>other</key>
+			<string>%1$lld entries had no name.</string>
+		</dict>
+	</dict>
+	<key>At home: %2$@ Dough priced · %1$lld unpriced stacks.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>At home: %2$@ Dough priced · %1$lld unpriced stack.</string>
+			<key>other</key>
+			<string>At home: %2$@ Dough priced · %1$lld unpriced stacks.</string>
+		</dict>
+	</dict>
+	<key>%1$lld Star Anchors for %1$lld dockings</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>One Star Anchor for one docking</string>
+			<key>other</key>
+			<string>%1$lld Star Anchors for %1$lld dockings</string>
+		</dict>
+	</dict>
+	<key>Find %1$lld more Star Anchors or plan fewer landings. Check today’s remaining stock at Loomix Mart. The shop sells up to three per day at 300 Footprints each.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Find %1$lld more Star Anchor or plan fewer landings. Check today’s remaining stock at Loomix Mart. The shop sells up to three per day at 300 Footprints each.</string>
+			<key>other</key>
+			<string>Find %1$lld more Star Anchors or plan fewer landings. Check today’s remaining stock at Loomix Mart. The shop sells up to three per day at 300 Footprints each.</string>
+		</dict>
+	</dict>
+	<key>One bag for %1$lld matching goals</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>For this goal alone</string>
+			<key>other</key>
+			<string>One bag for %1$lld matching goals</string>
+		</dict>
+	</dict>
+	<key>Setup · %1$lld requirements</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Setup · %1$lld requirement</string>
+			<key>other</key>
+			<string>Setup · %1$lld requirements</string>
+		</dict>
+	</dict>
+	<key>Displayed crop board · %1$lld listings · </key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Displayed crop board · %1$lld listing · </string>
+			<key>other</key>
+			<string>Displayed crop board · %1$lld listings · </string>
+		</dict>
+	</dict>
+	<key>%1$lld units instead of %2$@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld unit instead of %2$@</string>
+			<key>other</key>
+			<string>%1$lld units instead of %2$@</string>
+		</dict>
+	</dict>
+	<key>Check %1$lld unmatched creature notes before selling.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Check %1$lld unmatched creature note before selling.</string>
+			<key>other</key>
+			<string>Check %1$lld unmatched creature notes before selling.</string>
+		</dict>
+	</dict>
+	<key>Check prices for %1$lld other spare stacks.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Check prices for %1$lld other spare stack.</string>
+			<key>other</key>
+			<string>Check prices for %1$lld other spare stacks.</string>
+		</dict>
+	</dict>
+	<key>%1$lld directory entries have no published exhibit.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld directory entry has no published exhibit.</string>
+			<key>other</key>
+			<string>%1$lld directory entries have no published exhibit.</string>
+		</dict>
+	</dict>
+	<key>%1$lld more discoveries from the reported total.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld more discovery from the reported total.</string>
+			<key>other</key>
+			<string>%1$lld more discoveries from the reported total.</string>
+		</dict>
+	</dict>
+	<key>%1$lld more Proficient dishes from the reported total.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld more Proficient dish from the reported total.</string>
+			<key>other</key>
+			<string>%1$lld more Proficient dishes from the reported total.</string>
+		</dict>
+	</dict>
+	<key>%2$@ alone · %1$lld dishes · %3$@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ alone · %1$lld dish · %3$@</string>
+			<key>other</key>
+			<string>%2$@ alone · %1$lld dishes · %3$@</string>
+		</dict>
+	</dict>
+	<key>%1$lld dishes take all of %2$@ · one slot per ingredient. Check grades on the card.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld dish takes all of %2$@ · one slot per ingredient. Check grades on the card.</string>
+			<key>other</key>
+			<string>%1$lld dishes take all of %2$@ · one slot per ingredient. Check grades on the card.</string>
+		</dict>
+	</dict>
+	<key> (%1$lld more items fit)</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string> (%1$lld more item fits)</string>
+			<key>other</key>
+			<string> (%1$lld more items fit)</string>
+		</dict>
+	</dict>
+	<key>%2$@ · %1$lld matching options</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ · %1$lld matching option</string>
+			<key>other</key>
+			<string>%2$@ · %1$lld matching options</string>
+		</dict>
+	</dict>
+	<key> · if confirmed, %2$@ would cover %1$lld crafts of this stack</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string> · if confirmed, %2$@ would cover %1$lld craft of this stack</string>
+			<key>other</key>
+			<string> · if confirmed, %2$@ would cover %1$lld crafts of this stack</string>
+		</dict>
+	</dict>
+	<key>Maximum from these counts: %1$lld crafts</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Maximum from these counts: %1$lld craft</string>
+			<key>other</key>
+			<string>Maximum from these counts: %1$lld crafts</string>
+		</dict>
+	</dict>
+	<key>Showing %2$@ of %1$lld matches. Try a more specific name or goal.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Showing %2$@ of %1$lld match. Try a more specific name or goal.</string>
+			<key>other</key>
+			<string>Showing %2$@ of %1$lld matches. Try a more specific name or goal.</string>
+		</dict>
+	</dict>
+	<key> · %1$lld days at %2$@ min per day</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string> · %1$lld day at %2$@ min per day</string>
+			<key>other</key>
+			<string> · %1$lld days at %2$@ min per day</string>
+		</dict>
+	</dict>
+	<key>A plan for %1$lld days from %2$@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>A plan for %1$lld day from %2$@</string>
+			<key>other</key>
+			<string>A plan for %1$lld days from %2$@</string>
+		</dict>
+	</dict>
+	<key>%1$lld pages since %2$@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld page since %2$@</string>
+			<key>other</key>
+			<string>%1$lld pages since %2$@</string>
+		</dict>
+	</dict>
+	<key>%2$@ · a story with %1$lld entries</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ · a story with %1$lld entry</string>
+			<key>other</key>
+			<string>%2$@ · a story with %1$lld entries</string>
+		</dict>
+	</dict>
+	<key>used in %1$lld dishes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>used in %1$lld dish</string>
+			<key>other</key>
+			<string>used in %1$lld dishes</string>
+		</dict>
+	</dict>
+	<key>%1$lld more checks · review your goals and recipe book.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld more check · review your goals and recipe book.</string>
+			<key>other</key>
+			<string>%1$lld more checks · review your goals and recipe book.</string>
+		</dict>
+	</dict>
+	<key>%2$@ held across %1$lld plans · check remaining goals</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ held across %1$lld plan · check remaining goals</string>
+			<key>other</key>
+			<string>%2$@ held across %1$lld plans · check remaining goals</string>
+		</dict>
+	</dict>
+	<key>+%1$lld dishes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>+%1$lld dish</string>
+			<key>other</key>
+			<string>+%1$lld dishes</string>
+		</dict>
+	</dict>
+	<key>Your bag · %1$lld stacks. These are the units left after your saved plans. Check before giving away or selling anything.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Your bag · %1$lld stack. These are the units left after your saved plans. Check before giving away or selling anything.</string>
+			<key>other</key>
+			<string>Your bag · %1$lld stacks. These are the units left after your saved plans. Check before giving away or selling anything.</string>
+		</dict>
+	</dict>
+	<key> · %1$lld crafts from free stock, %2$@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string> · %1$lld craft from free stock, %2$@</string>
+			<key>other</key>
+			<string> · %1$lld crafts from free stock, %2$@</string>
+		</dict>
+	</dict>
+	<key>%2$@ · %1$lld named discoveries</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ · %1$lld named discovery</string>
+			<key>other</key>
+			<string>%2$@ · %1$lld named discoveries</string>
+		</dict>
+	</dict>
+	<key>%1$lld levels left</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld level left</string>
+			<key>other</key>
+			<string>%1$lld levels left</string>
+		</dict>
+	</dict>
+	<key>Find %1$lld more Star Anchors or plan fewer landings. Check today’s remaining stock at Loomix Mart. If you’ve claimed the introductory anchors, this takes more than one day of purchases. The shop sells up to three per day at 300 Footprints each.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Find %1$lld more Star Anchor or plan fewer landings. Check today’s remaining stock at Loomix Mart. If you’ve claimed the introductory anchors, this takes more than one day of purchases. The shop sells up to three per day at 300 Footprints each.</string>
+			<key>other</key>
+			<string>Find %1$lld more Star Anchors or plan fewer landings. Check today’s remaining stock at Loomix Mart. If you’ve claimed the introductory anchors, this takes more than one day of purchases. The shop sells up to three per day at 300 Footprints each.</string>
+		</dict>
+	</dict>
+	<key> That leaves %1$lld more minutes free.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string> That leaves %1$lld more minute free.</string>
+			<key>other</key>
+			<string> That leaves %1$lld more minutes free.</string>
+		</dict>
+	</dict>
+	<key> That leaves %1$lld fewer minutes free.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string> You have %1$lld minute less free.</string>
+			<key>other</key>
+			<string> That leaves %1$lld fewer minutes free.</string>
+		</dict>
+	</dict>
+	<key>%2$@ per craft · %1$lld crafts for %3$@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ per craft · %1$lld craft for %3$@</string>
+			<key>other</key>
+			<string>%2$@ per craft · %1$lld crafts for %3$@</string>
+		</dict>
+	</dict>
+	<key>%1$lld cooking reports</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld cooking report</string>
+			<key>other</key>
+			<string>%1$lld cooking reports</string>
+		</dict>
+	</dict>
+	<key>%1$lld date-only gift reports</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld date-only gift report</string>
+			<key>other</key>
+			<string>%1$lld date-only gift reports</string>
+		</dict>
+	</dict>
+	<key>%1$lld Neighbor chat reports</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld Neighbor chat report</string>
+			<key>other</key>
+			<string>%1$lld Neighbor chat reports</string>
+		</dict>
+	</dict>
+	<key>%1$lld Neighbor request reports</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld Neighbor request report</string>
+			<key>other</key>
+			<string>%1$lld Neighbor request reports</string>
+		</dict>
+	</dict>
+	<key>%1$lld Snowfall reports</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld Snowfall report</string>
+			<key>other</key>
+			<string>%1$lld Snowfall reports</string>
+		</dict>
+	</dict>
+	<key>%1$lld Crown bed reports</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld Crown bed report</string>
+			<key>other</key>
+			<string>%1$lld Crown bed reports</string>
+		</dict>
+	</dict>
+	<key>%1$lld linked journal pages with their original pictures</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld linked journal page with its original pictures</string>
+			<key>other</key>
+			<string>%1$lld linked journal pages with their original pictures</string>
+		</dict>
+	</dict>
+	<key>%1$lld Omnidex reports</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld Omnidex report</string>
+			<key>other</key>
+			<string>%1$lld Omnidex reports</string>
+		</dict>
+	</dict>
+	<key>%1$lld Bond reports</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld Bond report</string>
+			<key>other</key>
+			<string>%1$lld Bond reports</string>
+		</dict>
+	</dict>
+	<key>%1$lld earlier Dough counts</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld earlier Dough count</string>
+			<key>other</key>
+			<string>%1$lld earlier Dough counts</string>
+		</dict>
+	</dict>
+	<key>%1$lld recipe marks</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld recipe mark</string>
+			<key>other</key>
+			<string>%1$lld recipe marks</string>
+		</dict>
+	</dict>
+	<key>%1$lld ingredient counts</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld ingredient count</string>
+			<key>other</key>
+			<string>%1$lld ingredient counts</string>
+		</dict>
+	</dict>
+	<key>%1$lld collection notes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld collection note</string>
+			<key>other</key>
+			<string>%1$lld collection notes</string>
+		</dict>
+	</dict>
+	<key>%1$lld visit reports</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld visit report</string>
+			<key>other</key>
+			<string>%1$lld visit reports</string>
+		</dict>
+	</dict>
+	<key>%1$lld museum donation marks</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld museum donation mark</string>
+			<key>other</key>
+			<string>%1$lld museum donation marks</string>
+		</dict>
+	</dict>
+	<key>%1$lld crop stacks stay in this app. Their names match no single crop in the item list.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld crop stack stays in this app. Their names match no single crop in the item list.</string>
+			<key>other</key>
+			<string>%1$lld crop stacks stay in this app. Their names match no single crop in the item list.</string>
+		</dict>
+	</dict>
+	<key>Journal archive · %1$lld pages stay in the source file with original pictures and metadata.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Journal archive · %1$lld page stays in the source file with original pictures and metadata.</string>
+			<key>other</key>
+			<string>Journal archive · %1$lld pages stay in the source file with original pictures and metadata.</string>
+		</dict>
+	</dict>
+	<key>Planet names · %1$lld planets named in a conversation stay in the source file.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Planet names · %1$lld planet named in a conversation stays in the source file.</string>
+			<key>other</key>
+			<string>Planet names · %1$lld planets named in a conversation stay in the source file.</string>
+		</dict>
+	</dict>
+	<key>%2$@: %1$lld rows stay in the source file.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@: %1$lld row stays in the source file.</string>
+			<key>other</key>
+			<string>%2$@: %1$lld rows stay in the source file.</string>
+		</dict>
+	</dict>
+	<key>%2$@: %1$lld fields stay in the source file.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@: %1$lld field stays in the source file.</string>
+			<key>other</key>
+			<string>%2$@: %1$lld fields stay in the source file.</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

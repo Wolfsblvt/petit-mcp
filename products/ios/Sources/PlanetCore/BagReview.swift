@@ -410,7 +410,7 @@ struct BagReview {
         lines += priced.map { $0.line }
         lines.append(copy.core("Normal total if the rest is sold · %@ %@", total.formatted(), currency))
         lines += open + checks.prefix(5)
-        if checks.count > 5 { lines.append(copy.core("%@ more checks · review your goals and recipe book.", copy.number(checks.count - 5))) }
+        if checks.count > 5 { lines.append(copy.coreCount("%1$lld more checks · review your goals and recipe book.", checks.count - 5)) }
         return lines.joined(separator: "\n")
     }
 
@@ -522,12 +522,13 @@ struct BagReview {
         let page = stacks.dropFirst(offset).prefix(12)
         let unit = GameMoney.name("Dough", language: language)
         var lines = [copy.isTool ? "Bag · \(stacks.count) stacks · Miracle Parade. Spare after listed plans only. Never discard on this evidence."
-                     : copy.core("Your bag · %@ stacks. These are the units left after your saved plans. Check before giving away or selling anything.", copy.number(stacks.count)),
+                     : copy.coreCount("Your bag · %1$lld stacks. These are the units left after your saved plans. Check before giving away or selling anything.",
+                         stacks.count),
                      copy.core("Check counts, grades, recipes and other uses. Gifts, dishes and normal prices are alternatives.")]
         if let card { lines.append(copy.core("Neighbors · %@", copy.stamp(card.observedAt))) }
         else { lines.append(copy.core("No dated roster for gifts.")) }
         lines += checks.prefix(5)
-        if checks.count > 5 { lines.append(copy.core("%@ more checks · review your goals and recipe book.", copy.number(checks.count - 5))) }
+        if checks.count > 5 { lines.append(copy.coreCount("%1$lld more checks · review your goals and recipe book.", checks.count - 5)) }
         var shown = Set<String>()
         for row in page {
             let id = row.catalogueItemID ?? row.itemID
@@ -543,7 +544,7 @@ struct BagReview {
                 for reason in holds.keys.sorted().prefix(3) { parts.append(copy.core("keep %@ for %@", copy.number(holds[reason] ?? 0), reason)) }
                 if holds.count > 3 {
                     let total = (counts[id] ?? 0) - amount
-                    parts.append(copy.core("%@ held across %@ plans · check remaining goals", copy.number(total), copy.number(holds.count)))
+                    parts.append(copy.coreCount("%2$@ held across %1$lld plans · check remaining goals", holds.count, copy.number(total)))
                 }
                 let remainder = copy.core("%@ spare", copy.number(amount))
                 parts.append(remainder)
@@ -564,7 +565,7 @@ struct BagReview {
                             : (dishes[key]?.suggestion(for: id, linked: links.contains(key), spare: spare, copy: copy)?.label ?? detail)
                         parts.append(shown.insert(key).inserted ? shownDetail : dishes[key]?.name ?? key)
                     }
-                    if options.count > 3 { parts.append(copy.core("+%@ dishes", copy.number(options.count - 3))) }
+                    if options.count > 3 { parts.append(copy.coreCount("+%1$lld dishes", options.count - 3)) }
                     if parts.last == remainder { parts.append(copy.core("uses unknown")) }
                 }
             }

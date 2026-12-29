@@ -37,7 +37,7 @@ public struct JournalTreasures: Sendable {
             let told = landmark.pages.first { !words($0).isEmpty } ?? newest
             var line = landmark.name
             line += " · " + (landmark.pages.count > 1
-                ? copy.core("%@ pages since %@", landmark.pages.count, date(oldest))
+                ? copy.coreCount("%1$lld pages since %2$@", landmark.pages.count, date(oldest))
                 : copy.core("a place you named · %@", date(newest)))
             if !words(told).isEmpty { line += " · " + copy.core("you wrote %@", quoted(words(told))) }
             return Treasure(line: line, page: told.id)
@@ -51,7 +51,7 @@ public struct JournalTreasures: Sendable {
             return Treasure(line: [title, date(page), copy.core("you wrote %@", quoted(words(page)))].joined(separator: " · "), page: page.id)
         }
         let stories = goals.filter { $0.storyEntries.count > 1 }.map { goal in
-            Treasure(line: copy.core("%@ · a story with %@ entries", goal.title, goal.storyEntries.count))
+            Treasure(line: copy.coreCount("%2$@ · a story with %1$lld entries", goal.storyEntries.count, goal.title))
         }
         let finds = (plan?.collectionNotes ?? [])
             .filter { $0.category == .creatures && $0.state == .discovered && !$0.note.isEmpty }

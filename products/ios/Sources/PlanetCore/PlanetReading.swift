@@ -332,8 +332,7 @@ public struct ResidentRoster: Codable, Hashable, Sendable {
     public var coverage: String { coverage(copy: .tool) }
 
     public func coverage(copy: AdviceLanguage) -> String {
-        if unnamedCount == 1 { return copy.core("1 entry had no name.") }
-        if unnamedCount > 1 { return copy.core("%@ entries had no name.", unnamedCount) }
+        if unnamedCount > 0 { return copy.coreCount("%1$lld entries had no name.", unnamedCount, one: "%1$lld entry had no name.") }
         return names.isEmpty ? copy.core("The card returned no resident entries.") : ""
     }
 }

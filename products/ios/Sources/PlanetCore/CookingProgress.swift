@@ -17,11 +17,11 @@ struct CookingMilestone: Sendable {
         guard let requirement else { return nil }
         if let match = requirement.prefixMatch(of: #/([0-9]+) dishes discovered/#),
            let required = Int(match.1), let learned {
-            return copy.core("%@ more discoveries from the reported total.", max(0, required - learned))
+            return copy.coreCount("%1$lld more discoveries from the reported total.", max(0, required - learned))
         }
         if let match = requirement.prefixMatch(of: #/([0-9]+) dishes at Proficient/#),
            let required = Int(match.1), let proficient {
-            return copy.core("%@ more Proficient dishes from the reported total.", max(0, required - proficient))
+            return copy.coreCount("%1$lld more Proficient dishes from the reported total.", max(0, required - proficient))
         }
         return nil
     }

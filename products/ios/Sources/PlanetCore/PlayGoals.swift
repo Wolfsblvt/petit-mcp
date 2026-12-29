@@ -240,8 +240,7 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
         }
         if let request = neighborRequest { return "\(request.kind.label) · \(request.status.label) · \(request.provenance)" }
         if let setup {
-            if copy.usesLocalizedProse && setup.items.count == 1 { return copy.core("Setup · one requirement") }
-            return copy.core("Setup · %@ requirements", setup.items.count)
+            return copy.coreCount("Setup · %1$lld requirements", setup.items.count)
         }
         if let gift = giftVisit {
             if copy == .player {
@@ -279,7 +278,7 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
             let requirement = quantity + names.requirement(slot)
             let check = slot.requiresGradeCheck == true ? copy.core(" · Check grade") : ""
             if items.count > 1 {
-                return copy.core("%@ · %@ matching options", requirement, items.count) + check
+                return copy.coreCount("%2$@ · %1$lld matching options", items.count, requirement) + check
             }
             if slot.partial || slot.choices.count > 1 {
                 return copy.core("%@ as an option for %@", label, requirement) + check
@@ -455,9 +454,9 @@ public struct PlayAgenda: Sendable {
         if let remainingMinutes, let original = remaining, original != remainingMinutes {
             if preview { return summary + language.core(" You’d have %@ min free instead of %@.", remainingMinutes, original) }
             let difference = abs(remainingMinutes - original)
-            let direction = remainingMinutes > original ? language.core("more") : language.core("fewer")
-            let unit = difference == 1 ? language.core("minute") : language.core("minutes")
-            summary += language.core(" That leaves %@ %@ %@ free.", difference, direction, unit)
+            summary += remainingMinutes > original
+                ? language.coreCount(" That leaves %1$lld more minutes free.", difference, one: " That leaves %1$lld more minute free.")
+                : language.coreCount(" That leaves %1$lld fewer minutes free.", difference, one: " That leaves %1$lld fewer minute free.")
         }
         return summary
     }

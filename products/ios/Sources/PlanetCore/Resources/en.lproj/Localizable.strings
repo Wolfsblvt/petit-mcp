@@ -158,7 +158,6 @@
 " · home comparison unavailable" = " · home comparison unavailable";
 "Check buyer %@ · %@ Dough per unit" = "Check buyer %@ · %@ Dough per unit";
 "Crop ID unknown. Cannot match a buyer." = "Crop ID unknown. Cannot match a buyer.";
-"Displayed crop board · %@ listings · " = "Displayed crop board · %@ listings · ";
 "No confirmed visit bid for this crop on the displayed board." = "No confirmed visit bid for this crop on the displayed board.";
 "Refresh the shop and board before choosing where to sell." = "Refresh the shop and board before choosing where to sell.";
 "Sell at home. The highest confirmed visit bid was %@ Dough per unit." = "Sell at home. The highest confirmed visit bid was %@ Dough per unit.";
@@ -188,11 +187,8 @@
 "%@ Dough over" = "%@ Dough over";
 "%@ Dough short on confirmed bids" = "%@ Dough short on confirmed bids";
 "%@ at %@ each" = "%@ at %@ each";
-"%@ units" = "%@ units";
-"%@ units instead of %@" = "%@ units instead of %@";
 "%@ · %@ · %@ Dough" = "%@ · %@ · %@ Dough";
 "%@ · no confirmed bid" = "%@ · no confirmed bid";
-"1 unit" = "1 unit";
 "All at home: %@ Dough · gain: %@ Dough." = "All at home: %@ Dough · gain: %@ Dough.";
 "Buyer comparison expires: " = "Buyer comparison expires: ";
 "Check buyer %@ before traveling." = "Check buyer %@ before traveling.";
@@ -222,8 +218,6 @@
 "Use home bids only for this comparison." = "Use home bids only for this comparison.";
 "exact amount" = "exact amount";
 
-"At home: %@ Dough priced · %@ unpriced stacks." = "At home: %@ Dough priced · %@ unpriced stacks.";
-"At home: %@ Dough priced · 1 unpriced stack." = "At home: %@ Dough priced · 1 unpriced stack.";
 "Backup buyer %@ · %@ Dough per unit" = "Backup buyer %@ · %@ Dough per unit";
 "Board expired. Read it again before comparing buyers." = "Board expired. Read it again before comparing buyers.";
 "Check the board observation time before comparing buyers." = "Check the board observation time before comparing buyers.";
@@ -290,8 +284,6 @@
 "%@Miracle Parade · prices per item. No rates or session total. Keep needed catches and check unknown marks." = "%@Miracle Parade · prices per item. No rates or session total. Keep needed catches and check unknown marks.";
 "Catch %@ · %@ %@ at one star · %@ · %@ · %@" = "Catch %@ · %@ %@ at one star · %@ · %@ · %@";
 "Check " = "Check ";
-"Check %@ unmatched creature notes before selling." = "Check %@ unmatched creature notes before selling.";
-"Check prices for %@ other spare stacks." = "Check prices for %@ other spare stacks.";
 "Compare cooking" = "Compare cooking";
 "Cook instead" = "Cook instead";
 "Estimates are for a successful cook. Raw uses a quoted bid where available." = "Estimates are for a successful cook. Raw uses a quoted bid where available.";
@@ -320,17 +312,14 @@
 "unlocked places limit where you can go" = "unlocked places limit where you can go";
 "weather changes appearances" = "weather changes appearances";
 
-" That leaves %@ %@ %@ free." = " That leaves %@ %@ %@ free.";
 " You’d have %@ min free instead of %@." = " You’d have %@ min free instead of %@.";
 "Already first in this plan." = "Already first in this plan.";
 "Already first in your usual order." = "Already first in your usual order.";
 "For %@, %@ would replace %@." = "For %@, %@ would replace %@.";
 "Same goals as usual, in a different order." = "Same goals as usual, in a different order.";
 "Same goals, in a different order." = "Same goals, in a different order.";
-"fewer" = "fewer";
 "minute" = "minute";
 "minutes" = "minutes";
-"more" = "more";
 "this visit" = "this visit";
 "your first three goals" = "your first three goals";
 
@@ -349,8 +338,6 @@
 "%@ Dough less" = "%@ Dough less";
 "%@ Dough short of %@" = "%@ Dough short of %@";
 "%@ in the bag%@" = "%@ in the bag%@";
-"%@ stacks" = "%@ stacks";
-"1 stack" = "1 stack";
 "At home" = "At home";
 "At home · %@ Dough each" = "At home · %@ Dough each";
 "Buyer %@" = "Buyer %@";
@@ -372,13 +359,11 @@
 "No home bid" = "No home bid";
 "No trip" = "No trip";
 "No trip needed" = "No trip needed";
-"None of the %@ buyers compared pays more for these stacks" = "None of the %@ buyers compared pays more for these stacks";
 "Oldest bag count" = "Oldest bag count";
 "Reaches %@ Dough" = "Reaches %@ Dough";
 "Recount before selling. A recipe or gift may have used some." = "Recount before selling. A recipe or gift may have used some.";
 "Same Dough" = "Same Dough";
 "Split · home and %@" = "Split · home and %@";
-"The 1 buyer compared pays no more for these stacks" = "The 1 buyer compared pays no more for these stacks";
 "What to sell" = "What to sell";
 "Where to sell" = "Where to sell";
 "With a buyer" = "With a buyer";
@@ -399,15 +384,9 @@
 "Home bids only. No buyer board saved with this display." = "Home bids only. No buyer board saved with this display.";
 "Period ends: %@" = "Period ends: %@";
 
-"%@ stacks need a recount. These totals assume the old count." = "%@ stacks need a recount. These totals assume the old count.";
-"1 stack needs a recount. These totals assume the old count." = "1 stack needs a recount. These totals assume the old count.";
 "Cleaning up a snowman does not restore a used build." = "Cleaning up a snowman does not restore a used build.";
-"Crop board read · %@ listings" = "Crop board read · %@ listings";
-"Crop board read · 1 listing" = "Crop board read · 1 listing";
 "No snow on the ground was reported." = "No snow on the ground was reported.";
 "Snowman builds left today · %@. Free placement space · %@." = "Snowman builds left today · %@. Free placement space · %@.";
-"Try building up to %@ small snowmen for Pure Snowflakes if the open ground is snowy." = "Try building up to %@ small snowmen for Pure Snowflakes if the open ground is snowy.";
-"Try building up to 1 small snowman for Pure Snowflakes if the open ground is snowy." = "Try building up to 1 small snowman for Pure Snowflakes if the open ground is snowy.";
 "during this visit" = "during this visit";
 
 "%@ · %@. From your saved checklist. Check each counter in game. Time needed is unknown." = "%@ · %@. From your saved checklist. Check each counter in game. Time needed is unknown.";
@@ -415,8 +394,6 @@
 
 "%@ min free" = "%@ min free";
 "%@ min over" = "%@ min over";
-"%@ steps have no time estimate" = "%@ steps have no time estimate";
-"1 step has no time estimate" = "1 step has no time estimate";
 
 "Clothing" = "Clothing";
 "Crops" = "Crops";
@@ -548,8 +525,6 @@
 "Look for %@ for a Neighbor visit.%@ %@%@ Source: %@, %@." = "Look for %@ for a Neighbor visit.%@ %@%@ Source: %@, %@.";
 
 "No gift is confirmed yet" = "No gift is confirmed yet";
-"1 gift is ready to bring" = "1 gift is ready to bring";
-"%@ gifts are ready to bring" = "%@ gifts are ready to bring";
 "%@ from the bag" = "%@ from the bag";
 "%@ to cook" = "%@ to cook";
 "%@ to check" = "%@ to check";
@@ -581,8 +556,6 @@
 
 "Cheapest · %@ · %@ %@" = "Cheapest · %@ · %@ %@";
 " · temporary" = " · temporary";
-"%@ [%@] · 1 listing · %@" = "%@ [%@] · 1 listing · %@";
-"%@ [%@] · %@ listings · %@" = "%@ [%@] · %@ listings · %@";
 "Your budget · %@ %@" = "Your budget · %@ %@";
 "Saved on this planet · %@ %@ · %@ · %@. Check the current balance in game." = "Saved on this planet · %@ %@ · %@ · %@. Check the current balance in game.";
 "This shop does not list %@. Search again without a shop." = "This shop does not list %@. Search again without a shop.";
@@ -641,7 +614,6 @@
 "Halls" = "Halls";
 "Exhibits" = "Exhibits";
 "Unmarked · %@" = "Unmarked · %@";
-"%@ directory entries have no published exhibit." = "%@ directory entries have no published exhibit.";
 
 "Not donated" = "Not donated";
 
@@ -740,8 +712,6 @@
 " or " = " or ";
 
 "%@ · Favor %@" = "%@ · Favor %@";
-"1 entry had no name." = "1 entry had no name.";
-"%@ entries had no name." = "%@ entries had no name.";
 "The card returned no resident entries." = "The card returned no resident entries.";
 
 "gift history screenshot" = "gift history screenshot";
@@ -750,8 +720,6 @@
 
 "Bond %@ · %@ · Observation time unknown" = "Bond %@ · %@ · Observation time unknown";
 "Less than a day old" = "Less than a day old";
-"1 day old" = "1 day old";
-"%@ days old" = "%@ days old";
 "Bond %@ · %@ · %@ · %@" = "Bond %@ · %@ · %@ · %@";
 
 "Recheck %@ in game for this reset." = "Recheck %@ in game for this reset.";
@@ -817,16 +785,12 @@
 "the level you gave" = "the level you gave";
 "your saved Chef Level" = "your saved Chef Level";
 "Chef Level %@ reached at %@ %@" = "Chef Level %@ reached at %@ %@";
-"1 level above %@ %@" = "1 level above %@ %@";
-"%@ levels above %@ %@" = "%@ levels above %@ %@";
 "Cooked in: %@" = "Cooked in: %@";
 "Quality: %@" = "Quality: %@";
 "No ingredient list was supplied." = "No ingredient list was supplied.";
 "Community recipe reference: %@" = "Community recipe reference: %@";
 "Synthetic recipe for the sample planet." = "Synthetic recipe for the sample planet.";
 "Chef Level %@" = "Chef Level %@";
-"%@ more discoveries from the reported total." = "%@ more discoveries from the reported total.";
-"%@ more Proficient dishes from the reported total." = "%@ more Proficient dishes from the reported total.";
 "Check cooking reports dated after this plan: %@." = "Check cooking reports dated after this plan: %@.";
 "conflicting reports" = "conflicting reports";
 "Unlock the %@ before cooking." = "Unlock the %@ before cooking.";
@@ -970,8 +934,6 @@
 "Which ingredient is “%@”? %@" = "Which ingredient is “%@”? %@";
 "Unrecognised ingredient: %@. Check the name before choosing a dish." = "Unrecognised ingredient: %@. Check the name before choosing a dish.";
 "No listed dish has a separate slot for every named ingredient: %@." = "No listed dish has a separate slot for every named ingredient: %@.";
-"%@ alone · %@ dishes · %@" = "%@ alone · %@ dishes · %@";
-"%@ dishes take all of %@ · one slot per ingredient. Check grades on the card." = "%@ dishes take all of %@ · one slot per ingredient. Check grades on the card.";
 " · Catalogue base %@ %@" = " · Catalogue base %@ %@";
 "%@%% chance" = "%@%% chance";
 "When gifted" = "When gifted";
@@ -987,7 +949,6 @@
 "Check your bag first. Each line is a gap in the recorded counts. Choose among alternatives for the same slot. Check access and availability in game." = "Check your bag first. Each line is a gap in the recorded counts. Choose among alternatives for the same slot. Check access and availability in game.";
 "Other sources and items to check" = "Other sources and items to check";
 "Only the items listed here are priced. Confirm grades, prices and stock in game." = "Only the items listed here are priced. Confirm grades, prices and stock in game.";
-" (%@ more items fit)" = " (%@ more items fit)";
 "Sample gathering places" = "Sample gathering places";
 "Miracle Parade · possible locations" = "Miracle Parade · possible locations";
 "From a screenshot" = "From a screenshot";
@@ -1010,11 +971,8 @@
 "Daily limit reached: %@" = "Daily limit reached: %@";
 "Reported cooks remaining today: %@" = "Reported cooks remaining today: %@";
 "Remaining cooks today are unknown." = "Remaining cooks today are unknown.";
-"Setup · one requirement" = "Setup · one requirement";
-"Setup · %@ requirements" = "Setup · %@ requirements";
 "Check quantity · " = "Check quantity · ";
 " · Check grade" = " · Check grade";
-"%@ · %@ matching options" = "%@ · %@ matching options";
 "%@ as an option for %@" = "%@ as an option for %@";
 "Recipe options · %@" = "Recipe options · %@";
 " · Recount after the reported gift for %@. The remaining quantity is unknown." = " · Recount after the reported gift for %@. The remaining quantity is unknown.";
@@ -1023,7 +981,6 @@
 "No count recorded for market grade [%@]." = "No count recorded for market grade [%@].";
 "No open recipe or gift has a saved link to this grade. Check unlinked ingredients before selling." = "No open recipe or gift has a saved link to this grade. Check unlinked ingredients before selling.";
 "For this goal alone" = "For this goal alone";
-"One bag for %@ matching goals" = "One bag for %@ matching goals";
 "Each recipe at its saved batch and one item per gift. This check doesn’t reserve anything." = "Each recipe at its saved batch and one item per gift. This check doesn’t reserve anything.";
 "Other ingredients cover this plan" = "Other ingredients cover this plan";
 "%@ · %@ unallocated in this comparison." = "%@ · %@ unallocated in this comparison.";
@@ -1183,7 +1140,6 @@
 "Season has not opened" = "Season has not opened";
 "Season has ended" = "Season has ended";
 "One Star Anchor for one docking" = "One Star Anchor for one docking";
-"%@ Star Anchors for %@ dockings" = "%@ Star Anchors for %@ dockings";
 "%@ · Your count is unknown." = "%@ · Your count is unknown.";
 "%@ · %@ reported · %@ more needed." = "%@ · %@ reported · %@ more needed.";
 "%@ · %@ reported · Check this count." = "%@ · %@ reported · Check this count.";
@@ -1201,9 +1157,6 @@
 "Look for %@ on this voyage’s chart. Encounters can change between trips." = "Look for %@ on this voyage’s chart. Encounters can change between trips.";
 "Check whether you can dock at %@ on the current voyage chart." = "Check whether you can dock at %@ on the current voyage chart.";
 "Prepare to dock at %@. Recheck the chart before spending an anchor." = "Prepare to dock at %@. Recheck the chart before spending an anchor.";
-"Find 1 more Star Anchor or plan fewer landings. Check today’s remaining stock at Loomix Mart. The shop sells up to three per day at 300 Footprints each." = "Find 1 more Star Anchor or plan fewer landings. Check today’s remaining stock at Loomix Mart. The shop sells up to three per day at 300 Footprints each.";
-"Find %@ more Star Anchors or plan fewer landings. Check today’s remaining stock at Loomix Mart. The shop sells up to three per day at 300 Footprints each." = "Find %@ more Star Anchors or plan fewer landings. Check today’s remaining stock at Loomix Mart. The shop sells up to three per day at 300 Footprints each.";
-"Find %@ more Star Anchors or plan fewer landings. Check today’s remaining stock at Loomix Mart. If you’ve claimed the introductory anchors, this takes more than one day of purchases. The shop sells up to three per day at 300 Footprints each." = "Find %@ more Star Anchors or plan fewer landings. Check today’s remaining stock at Loomix Mart. If you’ve claimed the introductory anchors, this takes more than one day of purchases. The shop sells up to three per day at 300 Footprints each.";
 "Expert" = "Expert";
 "Enthusiast" = "Enthusiast";
 "Weak" = "Weak";
@@ -1279,7 +1232,6 @@
 "Limited time, until February 28, 2027" = "Limited time, until February 28, 2027";
 "Temporary offer" = "Temporary offer";
 "Limited time, event tab" = "Limited time, event tab";
-"%@ listed creatures leave at the end of this season." = "%@ listed creatures leave at the end of this season.";
 "%@ · listed code %@" = "%@ · listed code %@";
 "Board refresh · %@" = "Board refresh · %@";
 "Check availability in game. Prices and quantities are unknown." = "Check availability in game. Prices and quantities are unknown.";
@@ -1399,8 +1351,6 @@
 "long-socks" = "long-socks";
 "tights" = "tights";
 "What a higher shop level adds" = "What a higher shop level adds";
-"Shop level %@ · 1 more item · %@" = "Shop level %@ · 1 more item · %@";
-"Shop level %@ · %@ more items · %@" = "Shop level %@ · %@ more items · %@";
 "  New shelves · %@" = "  New shelves · %@";
 "Several shelves also show more items a day at a higher level. No table gives the cost of a level or how to reach it. Ask what the upgrade screen in game says. https://miracleparade.com/guides/glenns-goods" = "Several shelves also show more items a day at a higher level. No table gives the cost of a level or how to reach it. Ask what the upgrade screen in game says. https://miracleparade.com/guides/glenns-goods";
 "Exhibit" = "Exhibit";
@@ -1539,14 +1489,13 @@
 "%@ · need %@" = "%@ · need %@";
 " · have %@ · missing %@" = " · have %@ · missing %@";
 " · count and shortfall open" = " · count and shortfall open";
-" · if confirmed, %@ would cover %@ crafts of this stack" = " · if confirmed, %@ would cover %@ crafts of this stack";
 " · where: %@" = " · where: %@";
 " · %@ per craft" = " · %@ per craft";
 "Inspo Card · %@" = "Inspo Card · %@";
 "unlock unknown" = "unlock unknown";
 "Incomplete recipe · check the card in game." = "Incomplete recipe · check the card in game.";
-"Maximum from these counts: %@ crafts" = "Maximum from these counts: %@ crafts";
 "Maximum crafts open" = "Maximum crafts open";
+"output per craft not listed" = "output per craft not listed";
 "Covered · %@" = "Covered · %@";
 "To check · %@" = "To check · %@";
 "No matching designs. Try a name or count a material first." = "No matching designs. Try a name or count a material first.";
@@ -1728,7 +1677,6 @@
 "Check your earned achievements in game. This list compares counts with published targets." = "Check your earned achievements in game. This list compares counts with published targets.";
 "No matching achievement. Try a name or goal." = "No matching achievement. Try a name or goal.";
 "Which goal does this count describe?" = "Which goal does this count describe?";
-"Showing %@ of %@ matches. Try a more specific name or goal." = "Showing %@ of %@ matches. Try a more specific name or goal.";
 "No catalogue match for %@." = "No catalogue match for %@.";
 "Several residents match %@." = "Several residents match %@.";
 "Birthday unknown for %@." = "Birthday unknown for %@.";
@@ -1748,7 +1696,6 @@
 "%@ · %@ of %@ · still needed: %@" = "%@ · %@ of %@ · still needed: %@";
 "%@ · Your saved goal" = "%@ · Your saved goal";
 "%@ · %@ min" = "%@ · %@ min";
-" · %@ days at %@ min per day" = " · %@ days at %@ min per day";
 "%@ · Your saved goal · %@ min · about %@ min a day" = "%@ · Your saved goal · %@ min · about %@ min a day";
 "Ends soon" = "Ends soon";
 "Starts meanwhile" = "Starts meanwhile";
@@ -1757,7 +1704,6 @@
 "The next Omnidex reward · How many fish, insects or shore finds does your Omnidex show?" = "The next Omnidex reward · How many fish, insects or shore finds does your Omnidex show?";
 "More recipes · How many recipes have you learned?" = "More recipes · How many recipes have you learned?";
 "A museum wing · How many fish, insects or shore finds have you donated?" = "A museum wing · How many fish, insects or shore finds have you donated?";
-"A plan for %@ days from %@" = "A plan for %@ days from %@";
 "Smaller things that fit alongside" = "Smaller things that fit alongside";
 "Check daily tasks first. The daily amounts are a way to divide the work." = "Check daily tasks first. The daily amounts are a way to divide the work.";
 "These references didn’t load: %@. The missing counts are unknown." = "These references didn’t load: %@. The missing counts are unknown.";
@@ -1930,11 +1876,9 @@
 "Check the dates in the recipe book before importing it again." = "Check the dates in the recipe book before importing it again.";
 "Unlisted (reaction unknown)" = "Unlisted (reaction unknown)";
 "An unlisted gift has an unknown reaction. Check your bag and today's gift availability." = "An unlisted gift has an unknown reaction. Check your bag and today's gift availability.";
-"%@ pages since %@" = "%@ pages since %@";
 "a place you named · %@" = "a place you named · %@";
 "you wrote %@" = "you wrote %@";
 "A memory you kept" = "A memory you kept";
-"%@ · a story with %@ entries" = "%@ · a story with %@ entries";
 "%@ · a find you wrote about · %@" = "%@ · a find you wrote about · %@";
 "%@ · a goal you finished" = "%@ · a goal you finished";
 "Reading only · highest favor %@ · %@ · %@" = "Reading only · highest favor %@ · %@ · %@";
@@ -1953,7 +1897,6 @@
 "exhibit %@" = "exhibit %@";
 "In your journal: %@" = "In your journal: %@";
 "sells for %@ %@" = "sells for %@ %@";
-"used in %@ dishes" = "used in %@ dishes";
 "%@ · Check %@ at home before spending an anchor." = "%@ · Check %@ at home before spending an anchor.";
 "%@ drops when you chop %@ in %@." = "%@ drops when you chop %@ in %@.";
 "%@ drops when you chop %@." = "%@ drops when you chop %@.";
@@ -2089,7 +2032,6 @@
 "%@ (learned dish)" = "%@ (learned dish)";
 "%@ (open goal)" = "%@ (open goal)";
 "your minimum" = "your minimum";
-"%@ more checks · review your goals and recipe book." = "%@ more checks · review your goals and recipe book.";
 "A larger house gives you more Storage. There is no listed upgrade for the bag itself. Tell Sprout which house you live in." = "A larger house gives you more Storage. There is no listed upgrade for the bag itself. Tell Sprout which house you live in.";
 "Check Neighbor %@" = "Check Neighbor %@";
 "Check learned recipe · %@" = "Check learned recipe · %@";
@@ -2120,9 +2062,7 @@
 "%@ %@ each, %@ total" = "%@ %@ each, %@ total";
 "%@ (link)" = "%@ (link)";
 "%@ [%@] ×%@ · %@" = "%@ [%@] ×%@ · %@";
-"%@ held across %@ plans · check remaining goals" = "%@ held across %@ plans · check remaining goals";
 "%@ spare" = "%@ spare";
-"+%@ dishes" = "+%@ dishes";
 "Ask Sprout for the rest of the bag." = "Ask Sprout for the rest of the bag.";
 "Check counts, grades, recipes and other uses. Gifts, dishes and normal prices are alternatives." = "Check counts, grades, recipes and other uses. Gifts, dishes and normal prices are alternatives.";
 "Gift %@" = "Gift %@";
@@ -2130,7 +2070,6 @@
 "No dated roster for gifts." = "No dated roster for gifts.";
 "There are no more stacks on this page. Ask Sprout to start from the first stack." = "There are no more stacks on this page. Ask Sprout to start from the first stack.";
 "Trait clue %@" = "Trait clue %@";
-"Your bag · %@ stacks. These are the units left after your saved plans. Check before giving away or selling anything." = "Your bag · %@ stacks. These are the units left after your saved plans. Check before giving away or selling anything.";
 "check ingredients" = "check ingredients";
 "counts fit" = "counts fit";
 "keep %@ for %@" = "keep %@ for %@";
@@ -2139,7 +2078,6 @@
 "uses unknown" = "uses unknown";
 "%@ (%@, learned)" = "%@ (%@, learned)";
 "%@ (%@, check unlock)" = "%@ (%@, check unlock)";
-" · %@ crafts from free stock, %@" = " · %@ crafts from free stock, %@";
 " · count to check" = " · count to check";
 " · fewer than requested" = " · fewer than requested";
 " · free stock falls short" = " · free stock falls short";
@@ -2157,7 +2095,6 @@
 "Sell the materials instead" = "Sell the materials instead";
 "Some reservations need a stock check. Check open goals before using these materials." = "Some reservations need a stock check. Check open goals before using these materials.";
 "Worth crafting" = "Worth crafting";
-"%@ · %@ named discoveries" = "%@ · %@ named discoveries";
 "Shore-dwellers" = "Shore-dwellers";
 "Chef Level %@ is not listed" = "Chef Level %@ is not listed";
 "Chef Level %@ · reported by the player" = "Chef Level %@ · reported by the player";
@@ -2199,12 +2136,10 @@
 "Stellar" = "Stellar";
 "%@ Bond to go" = "%@ Bond to go";
 "%@ Starsea encounters" = "%@ Starsea encounters";
-"%@ more Bond levels to reach 3." = "%@ more Bond levels to reach 3.";
 "%@ reported Starsea encounters · %@" = "%@ reported Starsea encounters · %@";
 "%@ · Check PuffPost for a letter starting a Memo. These routes can begin without a voyage." = "%@ · Check PuffPost for a letter starting a Memo. These routes can begin without a voyage.";
 "%@ · Fewest Bond levels left among reported routes with no outstanding seasonal check." = "%@ · Fewest Bond levels left among reported routes with no outstanding seasonal check.";
 "%@ · Matches your interest. Check the perk level separately from Bond 3." = "%@ · Matches your interest. Check the perk level separately from Bond 3.";
-"1 more Bond level to reach 3." = "1 more Bond level to reach 3.";
 "Bond %@" = "Bond %@";
 "Bond 3 reached at the last report. Check the invitation and a free slot in game." = "Bond 3 reached at the last report. Check the invitation and a free slot in game.";
 "Bond 3 reached" = "Bond 3 reached";
@@ -2268,7 +2203,6 @@
 " · Already at the listed BFF level. Check the unconfirmed gifts in game." = " · Already at the listed BFF level. Check the unconfirmed gifts in game.";
 " · No saved visit. Check when you last saw them." = " · No saved visit. Check when you last saw them.";
 " · Oldest last recorded visit." = " · Oldest last recorded visit.";
-"%@ levels left" = "%@ levels left";
 "%@ not listed" = "%@ not listed";
 "%@ · %@ at Bond 8. Check ownership in game." = "%@ · %@ at Bond 8. Check ownership in game.";
 "%@ · %@ · Bond 8 · %@ · %@" = "%@ · %@ · Bond 8 · %@ · %@";
