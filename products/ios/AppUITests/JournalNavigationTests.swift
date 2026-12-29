@@ -3935,6 +3935,60 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 8), app.debugDescription)
     }
 
+    func testDeleteIsVisibleOnOpeningANewPageAndRequiresConfirmation() throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("This journey checks the first phone viewport.") }
+        continueAfterFailure = false
+        executionTimeAllowance = 240
+        for german in [false, true] {
+            let app = isolatedPlayPlanApp()
+            app.launchArguments += [
+                "-AppleLanguages", german ? "(de)" : "(en)",
+                "-AppleLocale", german ? "de_DE" : "en_US",
+                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"
+            ]
+            app.launch()
+            let journal = german ? "Mein Tagebuch öffnen" : "Open my journal"
+            let cover = app.buttons[journal].firstMatch
+            if canTap(cover, in: app) { cover.tap() } else { openJournalRow(journal, in: app) }
+            openJournalRow(german ? "Eine Seite schreiben" : "Write a page", in: app)
+            let input = app.descendants(matching: .any)["memory-words"].firstMatch
+            for _ in 0..<4 where !canTap(input, in: app) { app.swipeUp() }
+            XCTAssertTrue(canTap(input, in: app), app.debugDescription)
+            input.tap()
+            let words = german ? "Entwurf am Fluss" : "A line by the river"
+            input.typeText(words)
+            app.buttons[german ? "Seite speichern" : "Save page"].tap()
+
+            let delete = app.buttons["journal-page-delete"]
+            XCTAssertTrue(delete.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(canTap(delete, in: app), "Delete should be available without scrolling.\n" + app.debugDescription)
+            XCTAssertEqual(delete.label, german ? "Seite löschen" : "Delete page")
+            photographGuidePage("Delete at the top · \(german ? "German" : "English")")
+            let sheet = app.sheets.firstMatch
+            let confirmation = sheet.buttons[german ? "Seite löschen" : "Delete page"]
+            delete.tap()
+            XCTAssertTrue(confirmation.waitForExistence(timeout: 5), app.debugDescription)
+            sheet.buttons[german ? "Abbrechen" : "Cancel"].tap()
+            XCTAssertTrue(delete.waitForExistence(timeout: 5), app.debugDescription)
+            let original = app.staticTexts[words]
+            for _ in 0..<4 where !original.exists { app.swipeUp() }
+            XCTAssertTrue(original.exists, app.debugDescription)
+
+            for _ in 0..<4 where !canTap(delete, in: app) { app.swipeDown() }
+            XCTAssertTrue(canTap(delete, in: app), app.debugDescription)
+            delete.tap()
+            XCTAssertTrue(confirmation.waitForExistence(timeout: 5), app.debugDescription)
+            confirmation.tap()
+            XCTAssertTrue(delete.waitForNonExistence(timeout: 10), app.debugDescription)
+            app.terminate()
+            app.launch()
+            if canTap(cover, in: app) { cover.tap() } else { openJournalRow(journal, in: app) }
+            XCTAssertTrue(app.collectionViews.buttons[german ? "Eine Seite schreiben" : "Write a page"].firstMatch.waitForExistence(timeout: 10))
+            XCTAssertFalse(app.staticTexts[words].exists, app.debugDescription)
+            app.terminate()
+        }
+    }
+
     func testWritePersonalPageAndReadItAfterRelaunch() {
         executionTimeAllowance = 300
         continueAfterFailure = false

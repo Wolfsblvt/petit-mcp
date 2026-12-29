@@ -177,7 +177,7 @@ Use **Add pictures** to keep more originals with the page. Tap **Remove picture*
 
 The editor automatically keeps unfinished pages on this device. **Draft on this device** appears once the current changes and selected pictures are stored. Tap **Keep draft** to leave. To continue from chat, tap **Save to journal** again on the same message. You can also open the same journal after an interruption and tap **Resume** or **Discard** under **Unfinished**. The latest keystrokes or pictures still loading may be missing after a sudden stop. Sprout and journal exports only see finished pages, subject to your privacy choices. Unsent chat pictures stay temporary. Deleting a planet also removes its unfinished pages.
 
-Search the words on the page, or switch between **All**, **Me** and **Agent**. **Open page** shows both voices. Add a correction there, change privacy or delete the page. A voice filter only changes the view. A private page still appears in your book.
+Search the words on the page, or switch between **All**, **Me** and **Agent**. **Open page** shows both voices. **Add a correction** keeps the original words and adds yours. To remove the page, choose **Delete page** at the top and confirm. A voice filter only changes the view. A private page still appears in your book.
 
 From **My journal**, open a saved page and choose **Move to another journal**. Pick a saved planet or **Personal journal** and confirm. Its date, pictures, both voices and privacy choice travel with it. An existing goal stays in its own plan and can still open the moved page while the page is available to Sprout.
 

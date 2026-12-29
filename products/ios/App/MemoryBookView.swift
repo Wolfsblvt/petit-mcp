@@ -2772,6 +2772,14 @@ struct ReviewMemoryPage: View {
     var body: some View {
         let page = currentPage
         GuideRoom(readingColumn: true) {
+            Section {
+                Button("Delete page", role: .destructive) { deleting = true }
+                    .accessibilityIdentifier("journal-page-delete")
+                    .confirmationDialog("Delete this page and its pictures from the journal?", isPresented: $deleting, titleVisibility: .visible) {
+                        Button("Delete page", role: .destructive) { change(delete: true) }
+                        Button("Cancel", role: .cancel) {}
+                    }
+            }
             PageContent(scope: scope, page: page, voice: .all, removals: $removals)
             if !page.pictures.isEmpty || !page.playerText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Button("Send as a postcard") { sendingPostcard = true }.disabled(hasChanges)
@@ -2876,8 +2884,8 @@ struct ReviewMemoryPage: View {
                 TextField("My correction", text: $correction, axis: .vertical)
                     .accessibilityLabel("My correction")
                 Toggle("Just for you", isOn: $privatePage)
-                if wouldBeEmpty { Text("Add your words to keep a text page, or delete the entire page below.") }
-            } header: { GuideHeading("Correct the record") } footer: {
+                if wouldBeEmpty { Text("Add your words to keep a text page, or use Delete page at the top.") }
+            } header: { GuideHeading("Add a correction") } footer: {
                 Text("The original words stay on the page. Start a fresh chat after making a page private. Previous replies and copies may still contain it.")
             }
             Section {
@@ -2906,8 +2914,6 @@ struct ReviewMemoryPage: View {
             } footer: {
                 Text("The file contains this page, both voices and any original pictures with their metadata. Anyone with the file can read it.")
             }
-            if failure { Text("Couldn’t change this page. Reopen it to check for newer changes.") }
-            Button("Delete page", role: .destructive) { deleting = true }
         }
         .goalMomentOffer($goalMoment, in: scope)
         .navigationTitle(page.isIdea ? String(localized: "Journal idea") : String(localized: "Journal page"))
@@ -2970,8 +2976,8 @@ struct ReviewMemoryPage: View {
             if canOpenLinkedGoals { linkedGoals = await PageGoalLinks.goals(for: page.id, in: scope) }
         }
         .onDisappear { observationTask?.cancel() }
-        .confirmationDialog("Delete this page and its pictures from the journal?", isPresented: $deleting, titleVisibility: .visible) {
-            Button("Delete page", role: .destructive) { change(delete: true) }
+        .alert("Couldn’t change this page. Reopen it to check for newer changes.", isPresented: $failure) {
+            Button("OK", role: .cancel) {}
         }
         .confirmationDialog("Move this page?", isPresented: Binding(get: { moveTarget != nil }, set: {
             if !$0 { moveTarget = nil }

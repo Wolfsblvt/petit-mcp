@@ -3785,13 +3785,13 @@
         }
       }
     },
-    "Add your words to keep a text page, or delete the entire page below.": {
+    "Add your words to keep a text page, or use Delete page at the top.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schreib ein paar Worte, um die Seite als Textseite zu behalten, oder lösche sie unten ganz."
+            "value": "Schreib ein paar Worte, um die Seite als Textseite zu behalten, oder wähle oben „Seite löschen“."
           }
         }
       }
@@ -10010,13 +10010,13 @@
         }
       }
     },
-    "Correct the record": {
+    "Add a correction": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Etwas richtigstellen"
+            "value": "Korrektur ergänzen"
           }
         }
       }
