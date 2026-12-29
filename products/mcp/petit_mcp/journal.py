@@ -446,7 +446,7 @@ class Journal:
                              LEFT JOIN goal_crafts USING (id) LEFT JOIN goal_stories USING (id) LEFT JOIN goal_setups USING (id)
                              LEFT JOIN goal_looks USING (id) LEFT JOIN goal_finished USING (id)
                              WHERE ? IS NULL OR goals.id=?
-                             ORDER BY done, priority DESC, goals.id""", (key, key))
+                             ORDER BY done, priority DESC, goals.rowid""", (key, key))
 
     @staticmethod
     def read_goals(db, *, recall: bool = False) -> list[dict]:

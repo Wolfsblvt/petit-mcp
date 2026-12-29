@@ -129,7 +129,7 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
                 donations = museum.rows_for_transfer(db.execute("SELECT * FROM museum_donations ORDER BY uid,server,creature_id"))
                 preferences = Journal.read_preferences(db)
                 omnidex_counts = [dict(row) for row in db.execute("SELECT * FROM omnidex_counts ORDER BY uid,server,track")]
-                goals = sorted(Journal.read_goals(db), key=lambda goal: goal["id"])
+                goals = Journal.read_goals(db)
                 finished = dict(db.execute("SELECT id, finished_at FROM goal_finished"))
                 for goal in goals:
                     if goal["done"] and goal["id"] in finished:

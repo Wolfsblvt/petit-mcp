@@ -1190,6 +1190,15 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("Check before “Go fishing”", with_fishing)
         self.assertIn("Unallocated: 2 minutes", with_fishing)
 
+    def test_equally_important_goals_keep_the_order_they_were_added_in(self):
+        for key, title in (("z", "Water the orchard"), ("m", "Pick plums"), ("a", "Sweep the porch")):
+            self.run_plan("goal", "set", key, title, "--estimate", "5")
+        for options in ((), ("--minutes", "20")):
+            with self.subTest(options):
+                plan = self.run_plan(*options)
+                self.assertLess(plan.index("Water the orchard"), plan.index("Pick plums"))
+                self.assertLess(plan.index("Pick plums"), plan.index("Sweep the porch"))
+
     def test_try_first_for_one_visit_and_restore_priority(self):
         self.run_plan("goal", "set", "orchard", "Plant fruit", "--estimate", "10", "--priority", "5")
         self.run_plan("goal", "set", "hill", "Visit Hill", "--estimate", "4")
