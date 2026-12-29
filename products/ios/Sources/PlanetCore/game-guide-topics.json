@@ -4,62 +4,1039 @@
       {
         "aliases": ["visit a friend", "visit my friend", "visit another player", "visit someone else's planet", "visit my cousin", "flatmate's planet", "star code", "star codes", "multiplayer"],
         "english": "Can You Trade in Petit Planet? Trading Racks, Gifting and Sharing Items with Friends: Visiting by Star Code",
-        "chapter": true
+        "toolLookup": true,
+        "chapter": true,
+        "rules": [
+          [
+            ["visit", "walk around", "go to", "join", "travel to", "enter"],
+            ["planet", "flatmate", "friend", "sister", "brother", "cousin", "world", "partner"]
+          ],
+          [
+            ["star code", "multiplayer"]
+          ],
+          [
+            ["someone else's planet", "flatmate's planet"]
+          ],
+          [
+            ["show me", "see", "look at", "check out"],
+            ["planet", "world", "place"],
+            ["friend", "friends", "sister", "brother", "cousin", "flatmate", "partner"]
+          ],
+          [
+            ["trade", "trading", "swap*", "exchange*"],
+            ["friend*", "sister", "brother", "cousin", "player*", "each other", "someone", "somebody"]
+          ]
+        ],
+        "title": "Visit and trade with friends"
       },
       {
         "aliases": ["plant a tree", "plant trees", "planting trees", "grow trees", "trees grow", "tree grow", "sapling", "saplings"],
         "english": "Life Guide: How do I leave enough room for trees to grow?",
-        "chapter": true
+        "toolLookup": true,
+        "chapter": true,
+        "rules": [
+          [
+            ["tree*", "sapling*"],
+            ["grow*", "tiny", "small", "stick", "planted", "plant", "room", "space"]
+          ]
+        ],
+        "title": "Give trees room to grow"
       },
       {
         "aliases": ["axe", "chop", "chopping", "cut trees", "cut down trees", "cut a tree", "cut down a tree", "wood", "ore", "ores", "mine", "mining", "stone", "stones", "pickaxe"],
         "english": "Life Guide: How do I use the Mattock?",
-        "chapter": true
+        "toolLookup": true,
+        "chapter": true,
+        "rules": [
+          [
+            ["wood", "logs", "stone", "stones", "rocks", "rock", "ore", "mattock", "pickaxe", "axe"],
+            ["where", "how", "need", "want", "get", "find", "gather", "collect", "use"]
+          ],
+          [
+            ["chop trees", "cut down trees", "cut trees"]
+          ]
+        ],
+        "title": "Wood, stone and the Mattock"
       },
       {
         "aliases": ["bug", "bugs", "insect", "insects", "butterfly", "butterflies"],
         "english": "Life Guide: How do I catch insects?",
-        "chapter": true
+        "toolLookup": true,
+        "chapter": true,
+        "rules": [
+          [
+            ["butterfl*", "catch insects", "catch bugs", "bug net", "insect net"]
+          ],
+          [
+            ["bugs", "insects"],
+            ["scare", "scaring", "approach*", "catch*", "net", "run away", "fly away"]
+          ]
+        ],
+        "title": "Catch insects"
       },
       {
         "aliases": ["how do i fish", "how to fish", "fishing", "catch fish", "catch a fish", "catching fish", "reel", "reeling"],
         "english": "Life Guide: How do I fish?",
+        "toolLookup": true,
         "chapter": true,
         "then": {
           "english": "Life Guide: How do I reel in the line?"
-        }
+        },
+        "rules": [
+          [
+            ["fishing rod", "rod"],
+            ["water", "fish", "line", "cast"]
+          ],
+          [
+            ["how do i fish", "how to fish", "fishing", "cast my line", "reel in", "catch a fish", "how can i fish", "where do i fish", "where can i fish"]
+          ]
+        ],
+        "title": "Go fishing"
       },
       {
         "aliases": ["shell", "shells", "clam", "clams"],
         "english": "Life Guide: How do I go beachcombing?",
-        "chapter": true
+        "toolLookup": true,
+        "chapter": true,
+        "rules": [
+          [
+            ["beachcomb*", "seashell*"]
+          ],
+          [
+            ["beach", "shore", "sand", "coast", "shells"],
+            ["find", "things", "stuff", "pick*", "collect*", "lying", "gather*"]
+          ]
+        ],
+        "title": "Things on the beach"
       },
       {
         "aliases": ["tired", "exhausted", "stamina", "energy", "out of strength", "can't run", "cannot run", "sprint", "sprinting", "walk really slowly", "walking slowly", "walking so slow", "running so slow", "I'm so slow", "I am so slow"],
         "english": "Life Guide: How do I recover Strength?",
-        "chapter": true
+        "toolLookup": true,
+        "chapter": true,
+        "rules": [
+          [
+            ["character", "avatar", "figure", "walk", "walking", "move", "moving"],
+            ["crawl*", "slow", "slowly", "faster", "can’t run", "cant run", "won’t run", "wont run", "snail s pace", "barely move", "sluggish", "slower"]
+          ],
+          [
+            ["stamina", "exhausted", "out of strength", "can’t run", "cant run", "cannot run", "sprint", "sprinting"]
+          ],
+          [
+            ["breath", "exhausted", "worn out", "energy", "no strength"]
+          ],
+          [
+            ["swing"],
+            ["tool*", "axe", "mattock"]
+          ]
+        ],
+        "title": "Get Strength back"
       },
       {
         "aliases": ["climb", "climbing", "jump", "swim", "cross the river", "cross a river"],
         "english": "Life Guide: How do I traverse different terrain?",
-        "chapter": true
+        "toolLookup": true,
+        "chapter": true,
+        "rules": [
+          [
+            ["river", "stream"],
+            ["across", "other side", "cross", "bridge"]
+          ],
+          [
+            ["traverse", "swim", "climb", "jump"]
+          ],
+          [
+            ["cliff*", "ledge*", "mountain*", "rock wall", "hill*"],
+            ["get up", "reach", "climb*", "get to", "up there", "on top", "ladder", "go up"]
+          ]
+        ],
+        "title": "Cross rivers and climb"
       },
       {
         "aliases": ["fertilizer", "fertiliser", "fertilizers", "fertilisers", "compost", "composter"],
         "english": "Farming: How to Grow Plump, Strange, Dreamcrown and Radiant Crown Crops: Fertilizers and the Composter",
-        "chapter": true
+        "toolLookup": true,
+        "chapter": true,
+        "rules": [
+          [
+            ["fertiliz*", "fertilis*", "compost*"]
+          ],
+          [
+            ["bin", "barrel"],
+            ["beds", "garden", "vegetable*", "crops"]
+          ]
+        ],
+        "title": "Fertilizer and the Composter"
       },
       {
         "aliases": ["sell crops", "sell my crops", "sell a crop", "sell vegetables", "sell my vegetables", "sell my harvest"],
         "english": "Life Guide: About Today's Greenmarket",
-        "chapter": true
+        "toolLookup": true,
+        "chapter": true,
+        "title": "Today’s Greenmarket"
       },
       {
         "aliases": ["craft furniture", "crafting furniture", "make furniture", "workbench"],
         "english": "Life Guide: How do I use an Inspo Card?",
-        "chapter": true
+        "toolLookup": true,
+        "chapter": true,
+        "rules": [
+          [
+            ["chair", "furniture", "table", "stool"],
+            ["craft*", "make", "build*"]
+          ],
+          [
+            ["inspo card", "workbench"]
+          ]
+        ],
+        "title": "Craft furniture"
+      },
+      {
+        "aliases": ["kitchen", "how do i cook", "how to cook", "cooking station"],
+        "english": "Life Guide: How do I cook?",
+        "chapter": true,
+        "rules": [
+          [
+            ["kitchen", "how do i cook", "how to cook", "cooking station", "how can i cook", "how do you cook"]
+          ]
+        ],
+        "title": "Cook a dish"
+      },
+      {
+        "aliases": ["picture", "screenshot", "camera", "selfie"],
+        "english": "Life Guide: How do I take photos?",
+        "action": "photo",
+        "chapter": true,
+        "rules": [
+          [
+            ["photo*", "picture", "screenshot", "camera", "selfie", "pic", "pics"]
+          ]
+        ],
+        "title": "Take photos"
+      },
+      {
+        "aliases": ["invite neighbors", "new neighbors", "new residents"],
+        "english": "How to Invite Neighbors to Live on Your Planet (and Ask Them to Leave): How the invitation works",
+        "action": "move",
+        "chapter": true,
+        "rules": [
+          [
+            ["neighbors", "neighbours", "residents", "animals"],
+            ["move onto", "move in", "settle"]
+          ],
+          [
+            ["neighbors", "neighbours", "residents"],
+            ["more", "new", "recruit", "invite"]
+          ],
+          [
+            ["neighbors", "neighbours", "residents", "animals"],
+            ["invite", "recruit"],
+            ["planet", "island"]
+          ],
+          [
+            ["neighbors", "neighbours", "residents", "animals"],
+            ["live on", "live here", "live with me", "come and live", "come live"],
+            ["more", "new", "get", "how", "make"]
+          ],
+          [
+            ["neighbor*", "neighbour*", "resident*"],
+            ["kick*", "evict*", "move out", "get rid of", "make leave", "leave my planet"]
+          ]
+        ],
+        "title": "Invite Neighbors or ask them to leave"
+      },
+      {
+        "aliases": ["clothes", "clothing", "wardrobe", "dress up"],
+        "english": "How to Change Clothes, Hair, Eyes and Hair Color in Petit Planet",
+        "chapter": true,
+        "rules": [
+          [
+            ["clothes", "clothing", "outfit*", "wardrobe", "dress up"]
+          ],
+          [
+            ["hair", "haircut", "hairstyle", "hairdo", "hair color", "hair colour", "eye color"]
+          ]
+        ],
+        "title": "Clothes, hair and eyes"
+      },
+      {
+        "aliases": ["farming", "crop care", "watering crops"],
+        "english": "farming crops growing",
+        "rules": [
+          [
+            ["crops", "plants", "seedlings"],
+            ["grow*", "water*", "plant*", "pest*"]
+          ],
+          [
+            ["farming", "watering crops", "crop care"]
+          ],
+          [
+            ["crops", "plants", "vegetables"],
+            ["alive", "die", "dying", "wither*", "dry", "dried", "rot", "spoil*"]
+          ]
+        ],
+        "title": "Grow crops"
+      },
+      {
+        "aliases": ["giant vegetables", "giant crops", "dreamcrown", "radiant crown"],
+        "english": "Farming: How to Grow Plump, Strange, Dreamcrown and Radiant Crown Crops",
+        "chapter": true,
+        "rules": [
+          [
+            ["giant", "huge", "oversized", "big", "large", "radiant crown", "dreamcrown"],
+            ["vegetables", "crops", "harvest", "produce"]
+          ],
+          [
+            ["vegetables", "crops", "harvest"],
+            ["ordinary", "better", "quality", "grade"]
+          ]
+        ],
+        "title": "Giant and special crops"
+      },
+      {
+        "aliases": ["daylight saving", "daylight changes", "clock change", "summer time"],
+        "english": "Life Guide: How do I check when daylight changes take effect and what they affect?",
+        "chapter": true,
+        "rules": [
+          [
+            ["daylight saving", "daylight changes", "clock change", "summer time"]
+          ]
+        ],
+        "title": "When daylight changes"
+      },
+      {
+        "aliases": ["seasonal catches", "catch creatures in different seasons", "catch creatures in rain", "weather conditions"],
+        "english": "Life Guide: How do I catch creatures in different seasons and weather conditions?",
+        "chapter": true,
+        "rules": [
+          [
+            ["seasonal catches", "catch creatures in different seasons", "catch creatures in rain", "weather conditions"]
+          ],
+          [
+            ["rain*", "storm*", "snowing", "snows", "weather", "fog*"],
+            ["animal*", "fish", "bugs", "insect*", "creature*", "critter*", "catch*", "show up", "appear*"]
+          ]
+        ],
+        "title": "Catches by season and weather"
+      },
+      {
+        "aliases": ["compare prices", "compare bids", "check market prices"],
+        "english": "Life Guide: How do I compare prices?",
+        "chapter": true,
+        "rules": [
+          [
+            ["compare prices", "compare bids", "check market prices"]
+          ],
+          [
+            ["sell*", "pays", "price*"],
+            ["cousin", "friend*", "sister", "brother", "another planet", "other planet*", "someone else's", "elsewhere"]
+          ]
+        ],
+        "title": "Compare prices"
+      },
+      {
+        "aliases": ["freestyle mode", "freestyle cooking", "discover recipes"],
+        "english": "Life Guide: How do I cook using Freestyle Mode?",
+        "chapter": true,
+        "rules": [
+          [
+            ["freestyle mode", "freestyle cooking", "discover recipes"]
+          ]
+        ],
+        "title": "Cook without a recipe"
+      },
+      {
+        "aliases": ["earn dough", "make money", "earn money", "get more dough"],
+        "english": "Life Guide: How do I earn Dough?",
+        "chapter": true,
+        "rules": [
+          [
+            ["earn dough", "make money", "earn money", "get more dough"]
+          ],
+          [
+            ["money", "dough", "coins", "cash", "rich"],
+            ["earn*", "make", "making", "get", "more", "fast", "quick*", "need", "low on"]
+          ],
+          [
+            ["broke"]
+          ]
+        ],
+        "title": "Earn Dough"
+      },
+      {
+        "aliases": ["neighbor gifts", "neighbour gifts", "favorite gifts", "favourite gifts"],
+        "english": "neighbor gifts birthdays",
+        "rules": [
+          [
+            ["neighbor gifts", "neighbour gifts", "favorite gifts", "favourite gifts"]
+          ]
+        ],
+        "title": "Gifts for Neighbors"
+      },
+      {
+        "aliases": ["raise neighbor bond", "raise neighbour bond", "increase bond", "bond level"],
+        "english": "Raise Neighbor Bond",
+        "rules": [
+          [
+            ["raise neighbor bond", "raise neighbour bond", "increase bond", "bond level"]
+          ],
+          [
+            ["marry*", "dating", "girlfriend", "boyfriend", "romance", "romantic", "crush", "relationship"]
+          ],
+          [
+            ["bond"],
+            ["level*", "raise", "increase", "higher", "grow"]
+          ],
+          [
+            ["neighbor*", "neighbour*", "resident*", "she", "he"],
+            ["like me", "likes me", "upset", "mad at me", "angry", "talk to me", "talked to me", "make up", "ignoring me", "ignores me"]
+          ]
+        ],
+        "title": "Get closer to a Neighbor"
+      },
+      {
+        "aliases": ["neighbor guide", "neighbour guide", "residents", "keepsakes"],
+        "english": "neighbors",
+        "rules": [
+          [
+            ["neighbor guide", "neighbour guide"]
+          ]
+        ],
+        "title": "About the Neighbors"
+      },
+      {
+        "aliases": ["make friends in the starsea", "starsea contacts", "starsea friends"],
+        "english": "making friends in the starsea",
+        "rules": [
+          [
+            ["make friends in the starsea", "starsea contacts", "starsea friends"]
+          ]
+        ],
+        "title": "Friends in the Starsea"
+      },
+      {
+        "aliases": ["redeem codes", "gift codes", "redemption codes", "promo codes"],
+        "english": "Redeem Codes",
+        "chapter": true,
+        "rules": [
+          [
+            ["redeem codes", "gift codes", "redemption codes", "promo codes"]
+          ]
+        ],
+        "title": "Redeem codes"
+      },
+      {
+        "aliases": ["daily reset", "reset time", "game day starts"],
+        "english": "Petit Planet Daily Reset Time and What Resets",
+        "chapter": true,
+        "rules": [
+          [
+            ["daily reset", "reset time", "game day starts"]
+          ]
+        ],
+        "title": "When the day resets"
+      },
+      {
+        "aliases": ["beginner guide", "first day", "first steps", "daily checklist", "daily tasks"],
+        "english": "Petit Planet Beginner Guide: Day 1 Checklist and First Week Tips",
+        "chapter": true,
+        "rules": [
+          [
+            ["beginner guide", "first day", "first steps", "daily checklist", "daily tasks"]
+          ],
+          [
+            ["beginner*", "new to this", "new to the game", "just started", "getting started", "tutorial"]
+          ],
+          [
+            ["installed", "downloaded", "started"],
+            ["yesterday", "today", "just", "only", "new"]
+          ]
+        ],
+        "title": "Your first days"
+      },
+      {
+        "aliases": ["luca arbor", "luca tree", "luca"],
+        "english": "How does the Luca Arbor work?",
+        "rules": [
+          [
+            ["luca arbor", "luca tree"]
+          ],
+          [
+            ["luca*"]
+          ],
+          [
+            ["big tree", "giant tree", "huge tree", "special tree", "large tree"]
+          ]
+        ],
+        "title": "The Luca Arbor"
+      },
+      {
+        "aliases": ["unlock vignettes", "vignettes", "scene catalog"],
+        "english": "Unlock Vignettes",
+        "rules": [
+          [
+            ["unlock vignettes", "scene catalog"]
+          ],
+          [
+            ["vignette*"]
+          ]
+        ],
+        "title": "Unlock Vignettes"
+      },
+      {
+        "aliases": ["dye furniture", "recolor furniture", "recolour furniture", "furniture dye"],
+        "english": "Life Guide: How do I dye furniture?",
+        "chapter": true,
+        "rules": [
+          [
+            ["dye furniture", "recolor furniture", "recolour furniture", "furniture dye"]
+          ],
+          [
+            ["sofa*", "couch", "furniture", "chair*", "table*", "bed", "lamp*", "rug*", "carpet*", "curtain*", "shelf", "wallpaper"],
+            ["color*", "colour*", "dye*", "paint*", "recolor*", "recolour*"]
+          ]
+        ],
+        "title": "Dye furniture"
+      },
+      {
+        "aliases": ["home rating", "decorate my house", "decorate furniture", "decorating", "furniture"],
+        "english": "furniture home rating decorating",
+        "rules": [
+          [
+            ["home rating", "decorate my house", "decorate furniture"]
+          ],
+          [
+            ["decorat*", "home rating", "house rating"]
+          ],
+          [
+            ["house", "home", "place", "room"],
+            ["bare", "empty", "cozy", "cozier", "nicer", "prettier", "rating*", "rate*", "score"]
+          ]
+        ],
+        "title": "Decorate your house"
+      },
+      {
+        "aliases": ["memo", "track tasks", "pin tasks"],
+        "english": "Life Guide: How do I use Memo?",
+        "chapter": true,
+        "rules": [
+          [
+            ["track tasks", "pin tasks"]
+          ],
+          [
+            ["memo"]
+          ]
+        ],
+        "title": "Use Memo"
+      },
+      {
+        "aliases": ["snowman", "snowball", "snowballs"],
+        "english": "Life Guide: How do I build a snowman?",
+        "chapter": true,
+        "rules": [
+          [
+            ["snowman", "snowmen", "snowball*"]
+          ]
+        ],
+        "title": "Build a snowman"
+      },
+      {
+        "aliases": ["star anchor", "star anchors"],
+        "english": "Life Guide: About Star Anchors",
+        "chapter": true,
+        "rules": [
+          [
+            ["star anchor", "star anchors"]
+          ]
+        ],
+        "title": "Star Anchors"
+      },
+      {
+        "aliases": ["starsea voyage", "starsea voyages", "star voyages", "starsea"],
+        "english": "Starsea Voyages",
+        "rules": [
+          [
+            ["starsea voyage", "starsea voyages", "star voyages"]
+          ],
+          [
+            ["starsea", "voyage*", "spaceship", "rocket"]
+          ],
+          [
+            ["stars", "space", "star trip"],
+            ["trip*", "travel*", "leave", "go to", "go on", "journey", "fly"]
+          ]
+        ],
+        "title": "Starsea voyages"
+      },
+      {
+        "aliases": ["terraform", "terraforming", "make a waterfall", "build a river"],
+        "english": "terraforming",
+        "rules": [
+          [
+            ["make a waterfall", "build a river"]
+          ],
+          [
+            ["terraform*", "waterfall*"]
+          ],
+          [
+            ["hill*", "cliff*", "pond", "river", "terrain", "land"],
+            ["build", "make", "create", "dig", "shape", "flatten", "raise", "change"]
+          ]
+        ],
+        "title": "Shape your planet"
+      },
+      {
+        "aliases": ["flower breeding", "breed flowers", "crossbreed flowers", "flower colors"],
+        "english": "Flower breeding",
+        "rules": [
+          [
+            ["flower breeding", "breed flowers", "crossbreed flowers", "flower colors"]
+          ],
+          [
+            ["flower*", "rose*", "tulip*"],
+            ["blue", "purple", "black", "pink", "orange", "color*", "colour*", "breed*", "cross*", "mix*", "rare"]
+          ]
+        ],
+        "title": "Breed flowers"
+      },
+      {
+        "aliases": ["house upgrade", "house upgrades", "bigger house", "add a room"],
+        "english": "house upgrades",
+        "rules": [
+          [
+            ["house upgrade", "house upgrades", "bigger house", "add a room"]
+          ]
+        ],
+        "title": "Upgrade your house"
+      },
+      {
+        "aliases": ["game events", "events calendar", "event rewards", "events"],
+        "english": "events rewards",
+        "rules": [
+          [
+            ["game events", "events calendar", "event rewards"]
+          ]
+        ],
+        "title": "Events and rewards"
+      },
+      {
+        "aliases": ["omnidex", "omni gallery", "museum", "donate creatures"],
+        "english": "Omnidex creature donations",
+        "rules": [
+          [
+            ["omni gallery", "donate creatures"]
+          ],
+          [
+            ["museum", "omnidex", "donat*", "omni gallery"]
+          ],
+          [
+            ["where", "who", "place"],
+            ["take", "bring", "give", "hand", "turn in", "collects", "wants"],
+            ["beetle*", "bug", "bugs", "insect*", "butterfl*", "fish", "creature*", "critter*", "caught"]
+          ]
+        ],
+        "title": "Donate creatures"
+      },
+      {
+        "aliases": ["shops", "where to buy", "go shopping", "glenn", "loomix"],
+        "english": "shops buying",
+        "rules": [
+          [
+            ["where to buy", "go shopping"]
+          ]
+        ],
+        "title": "Shops"
+      },
+      {
+        "aliases": ["starmigo", "starmigos", "companion skills"],
+        "english": "Starmigo skills",
+        "rules": [
+          [
+            ["companion skills"]
+          ],
+          [
+            ["starmigo*"]
+          ]
+        ],
+        "title": "Starmigo skills"
       }
-    ]
+    ],
+    "ask": {
+      "habitats": {
+        "river": "river",
+        "sea": "sea",
+        "ocean": "sea",
+        "lake": "lake",
+        "pond": "pond"
+      },
+      "seasons": {
+        "spring": "spring",
+        "summer": "summer",
+        "fall": "autumn",
+        "autumn": "autumn",
+        "winter": "winter"
+      },
+      "durations": {
+        "quarter hour": 15,
+        "quarter of an hour": 15,
+        "half an hour": 30
+      },
+      "minuteUnits": ["min", "mins", "minute", "minutes"],
+      "plurals": {
+        "": ["s", "es"],
+        "y": ["ies"],
+        "f": ["ves"],
+        "fe": ["ves"]
+      },
+      "rules": [
+        {
+          "intent": "journalPrivacy",
+          "all": [
+            ["journal", "notes", "note", "diary", "pages", "questions", "chat", "writing", "what i write", "stuff i write", "wrote", "data", "what i type", "i type here"],
+            ["read", "see", "private", "shared", "share", "strangers", "stored", "sent", "saved", "leave", "sent to", "goes"]
+          ]
+        },
+        {
+          "intent": "journalPrivacy",
+          "all": [
+            ["who can read it", "who can see it"],
+            ["personal", "private", "wrote"]
+          ]
+        },
+        {
+          "intent": "journalPrivacy",
+          "all": [
+            ["what gets sent", "what do you send", "what is sent", "what gets shared"]
+          ]
+        },
+        {
+          "intent": "crops",
+          "all": [
+            ["can you", "could you", "would you", "will you", "please", "for me", "while im away", "while i m away", "while im gone", "while i m gone"],
+            ["water", "watering", "harvest", "look after", "take care"],
+            ["crops", "plants", "beds", "farm", "them"]
+          ],
+          "without": ["tell me how", "show me how", "explain how", "teach me how"]
+        },
+        {
+          "intent": "photo",
+          "all": [
+            ["can you", "could you", "would you", "will you", "please", "for me"],
+            ["take", "make", "snap"],
+            ["photo", "picture", "screenshot", "photograph"]
+          ],
+          "without": ["tell me how", "show me how", "explain how", "teach me how"]
+        },
+        {
+          "intent": "move",
+          "all": [
+            ["can you", "could you", "would you", "will you", "please", "for me"],
+            ["move", "relocate", "invite", "evict", "kick out"],
+            ["resident*", "neighbor*", "neighbour*", "animal*", "someone", "them"]
+          ],
+          "without": ["tell me how", "show me how", "explain how", "teach me how"]
+        },
+        {
+          "intent": "house",
+          "all": [
+            ["house", "home"],
+            ["next", "bigger", "upgrade*", "expand*", "extension", "larger", "cost*", "enlarge*"]
+          ]
+        },
+        {
+          "intent": "leaving",
+          "all": [
+            ["fish", "bugs", "insects", "animals", "creatures", "critters", "catches"],
+            ["leave", "leav*", "disappear*", "vanish*", "go away", "gone", "only"],
+            ["spring", "summer", "autumn", "winter", "fall", "season*"]
+          ]
+        },
+        {
+          "intent": "catchNow",
+          "all": [
+            ["fish", "bugs", "insects", "creatures", "catch", "biting"],
+            ["right now", "now", "at the moment", "this hour", "out now", "today", "tonight", "what can i catch", "what can we catch", "what can i fish for", "what is biting", "what s biting", "this time", "time of day", "at this hour", "which fish can i catch", "what fish can i catch", "which bugs can i catch", "what bugs can i catch"]
+          ],
+          "without": ["how do i fish", "how to fish", "fishing rod", "butterfl*", "leave", "disappear*", "season ends", "evening", "at night", "late"]
+        },
+        {
+          "intent": "firstMove",
+          "all": [
+            ["what should i do", "what can i do", "what could i do", "what should we do", "where do i start", "where should i start", "what s next", "no plan", "got no plan", "nothing to do", "good first move", "should i be doing", "what do i do first", "where do i even start", "feel lost", "a bit lost", "so lost"]
+          ],
+          "without": ["every day", "daily", "dailies", "what should i do to", "what should i do with", "what can i do with", "what should i do for", "what can i do to", "each day", "what can i do in the", "what can i do about", "what should i do about"]
+        },
+        {
+          "intent": "firstMove",
+          "all": [
+            ["quarter hour", "quarter of an hour", "half an hour", "min", "mins", "minute", "minutes"],
+            ["only", "have", "got"]
+          ],
+          "without": ["every day", "daily", "dailies", "fish", "catch", "cook", "plant", "reset", "till", "until", "evening"]
+        },
+        {
+          "intent": "market",
+          "all": [
+            ["market", "greenmarket", "bids", "market prices"]
+          ]
+        },
+        {
+          "intent": "market",
+          "all": [
+            ["harvest", "crops", "vegetables", "produce"],
+            ["sell", "selling", "pays", "paying", "money", "price", "profit", "worth"]
+          ],
+          "without": ["how much do", "how much does", "worth planting", "worth growing", "worth the", "worth it", "can i plant", "should i plant", "should i grow"]
+        },
+        {
+          "intent": "market",
+          "all": [
+            ["where should i sell", "where can i sell", "where do i sell"]
+          ]
+        },
+        {
+          "intent": "price",
+          "all": [
+            ["sell for", "sells for", "selling price", "sale price", "what can i get for", "how much can i get for", "how much would i get for", "how much do i get for", "price of", "price for", "how much for", "prices of", "how many coins for"]
+          ],
+          "without": ["market", "greenmarket", "harvest", "produce", "crops", "vegetables", "house", "home"]
+        },
+        {
+          "intent": "gifts",
+          "all": [
+            ["gifts", "gift", "present", "presents", "give to"]
+          ],
+          "without": ["birthday", "code", "codes", "redeem", "star code", "free stuff", "goodies"]
+        },
+        {
+          "intent": "gifts",
+          "all": [
+            ["like doing", "likes doing", "favorite thing", "favourite thing", "become friends", "become close friends", "befriend", "friendship", "neighbor bond", "neighbour bond", "friends with", "closer friends", "better friends", "closer to"]
+          ],
+          "without": ["star code", "star codes", "multiplayer", "online"]
+        },
+        {
+          "intent": "gifts",
+          "all": [
+            ["what does", "what would"],
+            ["like", "love", "want"]
+          ],
+          "without": ["sell", "cost", "event", "weather", "game", "look like", "plant", "grow"]
+        },
+        {
+          "intent": "recipe",
+          "all": [
+            ["recipe*", "what goes into", "what goes in", "whats in", "what s in"]
+          ],
+          "without": ["kitchen", "furniture", "chair", "workbench", "crafting"]
+        },
+        {
+          "intent": "recipe",
+          "all": [
+            ["how do i make", "how can i make", "how do i cook", "how can i cook", "how do i bake", "what do i need to make", "what do i need to cook"],
+            ["soup*", "salad*", "cake*", "pie*", "meal*", "dish*", "stew*", "bread*", "pudding*", "juice*", "sandwich*"]
+          ]
+        },
+        {
+          "intent": "birthdays",
+          "all": [
+            ["birthday", "birthdays"]
+          ]
+        },
+        {
+          "intent": "codes",
+          "all": [
+            ["redeem", "redemption", "gift code", "gift codes", "promo code", "promo codes", "coupon", "coupons"]
+          ]
+        },
+        {
+          "intent": "codes",
+          "all": [
+            ["code", "codes"],
+            ["free", "reward*", "goodies", "enter", "claim", "put in", "type in", "use", "input"]
+          ],
+          "without": ["star code", "star codes"]
+        },
+        {
+          "intent": "calendar",
+          "all": [
+            ["event", "events", "calendar", "limited time"]
+          ],
+          "without": ["birthday", "birthdays"]
+        },
+        {
+          "intent": "calendar",
+          "all": [
+            ["this week", "upcoming"],
+            ["happening", "special", "on", "scheduled", "limited"]
+          ]
+        },
+        {
+          "intent": "daily",
+          "all": [
+            ["daily tasks", "daily chores", "dailies", "daily checklist", "daily routine", "every day", "each day"]
+          ]
+        },
+        {
+          "intent": "planting",
+          "all": [
+            ["empty beds", "free beds", "what to plant", "what should i plant", "what can i plant"]
+          ],
+          "without": ["animals", "residents", "neighbors", "neighbours", "water", "harvest for me"]
+        },
+        {
+          "intent": "clothes",
+          "all": [
+            ["clothes", "clothing", "outfit*", "wardrobe", "dress up"]
+          ],
+          "without": ["dye*", "craft furniture"]
+        },
+        {
+          "intent": "reset",
+          "all": [
+            ["daily reset", "day reset", "reset time", "day starts", "day start", "day begin", "day begins", "day rolls over", "day change", "day changes", "daily rollover", "day ticks over", "day switches"]
+          ]
+        },
+        {
+          "intent": "price",
+          "all": [
+            ["worth"],
+            ["what is", "what s", "whats", "how much"]
+          ],
+          "without": ["worth doing", "worth getting", "worth it", "every day", "harvest", "worth planting", "worth growing", "crops", "vegetables"]
+        },
+        {
+          "intent": "leaving",
+          "all": [
+            ["what leaves", "what disappears", "what goes away"],
+            ["spring", "summer", "fall", "autumn", "winter", "season*"]
+          ]
+        },
+        {
+          "intent": "crops",
+          "all": [
+            ["water my", "water the", "harvest my", "harvest the", "look after my", "take care of my"],
+            ["crops", "plants", "beds", "farm"]
+          ],
+          "without": ["how do", "how can", "how to", "how should", "how often", "when do", "when should", "when to", "tell me how", "show me how"]
+        },
+        {
+          "intent": "recipe",
+          "all": [
+            ["ingredient*"],
+            ["what", "which", "need", "for", "in"]
+          ],
+          "without": ["kitchen", "furniture", "chair", "workbench", "crafting", "where do", "where can", "where to"]
+        },
+        {
+          "intent": "recipeIfNamed",
+          "all": [
+            ["how do i make", "how can i make", "how to make", "how do i cook", "how can i cook", "how to cook", "how do i bake", "how can i bake", "how to bake"]
+          ],
+          "without": ["kitchen", "furniture", "chair", "workbench", "walk faster", "make money", "make friends", "recipe*"]
+        },
+        {
+          "intent": "reset",
+          "all": [
+            ["game", "server"],
+            ["reset", "resets"],
+            ["when", "time", "hour"]
+          ]
+        },
+        {
+          "intent": "crops",
+          "all": [
+            ["can you harvest", "could you harvest", "please harvest", "would you harvest", "can you water", "could you water", "would you water", "please water"]
+          ],
+          "without": ["tell me how", "show me how", "explain how", "teach me how"]
+        },
+        {
+          "intent": "planting",
+          "all": [
+            ["what", "which"],
+            ["grow", "plant", "sow"],
+            ["crops", "seeds", "vegetables", "beds"]
+          ],
+          "without": ["giant", "oversized", "big", "huge", "where to find", "how to grow", "how do i", "before i"]
+        },
+        {
+          "intent": "planting",
+          "all": [
+            ["crops", "crop", "vegetables", "seeds", "plants"],
+            ["worth planting", "worth growing", "worth the", "worth it", "most profitable"]
+          ],
+          "without": ["harvest", "sell", "selling"]
+        },
+        {
+          "intent": "price",
+          "all": [
+            ["what do", "what does", "what can i", "what would", "how much do", "how much does", "how much can", "how much would", "how many coins", "how much dough"],
+            ["bring", "brings", "fetch", "fetches", "trade", "go for", "goes for", "sell", "selling"]
+          ],
+          "without": ["market", "greenmarket", "harvest", "produce", "crops", "vegetables", "house", "home", "friend*", "player*", "visit", "bring back", "bring to"]
+        },
+        {
+          "intent": "journalPrivacy",
+          "all": [
+            ["strangers", "anyone", "anybody", "other players", "other people", "others", "somebody else"],
+            ["see it", "see that", "see this", "read it", "read that", "read this"]
+          ]
+        },
+        {
+          "intent": "market",
+          "all": [
+            ["where", "who", "which"],
+            ["sell", "pays"],
+            ["my", "harvest", "most", "best", "today", "everything", "stuff"]
+          ],
+          "without": ["they sell", "do you sell", "shops sell", "sells", "sell for"]
+        },
+        {
+          "intent": "shop",
+          "all": [
+            ["where", "who sells", "which shop", "what shop", "which store"],
+            ["buy", "sold", "sells", "purchase"]
+          ],
+          "without": ["clothes", "clothing", "outfit*", "wardrobe", "dress"]
+        },
+        {
+          "intent": "planting",
+          "all": [
+            ["garden beds", "beds", "garden"],
+            ["put in", "plant", "fill", "grow"]
+          ],
+          "without": ["animals", "residents", "neighbors", "neighbours", "water", "harvest for me", "how do i", "how to"]
+        },
+        {
+          "intent": "pantry",
+          "all": [
+            ["what can i", "what could i", "what can we", "any idea what", "what should i", "what to"],
+            ["make with", "make from", "make out of", "cook with", "cook from", "do with", "make"],
+            ["potato*", "mushroom*", "egg*", "milk", "wheat", "flour", "berr*", "strawberr*", "tomato*", "carrot*", "fish", "ingredient*", "vegetables"]
+          ],
+          "without": ["recipe*", "sell*", "furniture", "chair"]
+        },
+        {
+          "intent": "shop",
+          "all": [
+            ["where", "how"],
+            ["get", "find", "buy"],
+            ["seeds", "seedlings", "sapling*"]
+          ]
+        },
+        {
+          "intent": "evening",
+          "all": [
+            ["fish", "fishes", "swim*", "catch", "critters", "bugs", "insects"],
+            ["evening*", "night", "late", "after dark", "after 8", "after 9", "after 10"]
+          ],
+          "without": ["tonight", "stay up", "how do i", "how to"]
+        }
+      ],
+      "seasonReferences": ["after {season}", "when {season} ends", "{season} ends", "end of {season}", "only in {season}", "with {season}", "during {season}"],
+      "nextQuestion": ["and how", "and what", "and when", "and where", "and who", "or how", "or what", "or when", "or where", "or who"],
+      "fillers": ["actually", "really", "just", "please", "even", "ever", "exactly", "kindly"]
+    }
   },
   "deu": {
     "examples": ["Wie angle ich?", "Insekten fangen", "Wie koche ich?"],
@@ -67,43 +1044,106 @@
       {
         "aliases": ["tageslicht", "tageslichtwechsel", "tageslichtänderung", "sommerzeit", "winterzeit"],
         "english": "Life Guide: How do I check when daylight changes take effect and what they affect?",
-        "chapter": true
+        "chapter": true,
+        "title": "Wann sich das Tageslicht ändert"
       },
       {
         "aliases": ["umziehen", "einziehen", "einzug", "neue nachbarn", "neuen nachbarn", "nachbarn einladen", "bewohner einladen", "neuer nachbar", "neue nachbarin", "noch ein nachbar", "nachbarn bekommen"],
         "query": "So lädst du Nachbarn ein, auf deinem Planeten zu wohnen (und bittest sie zu gehen): So läuft die Einladung ab",
         "english": "How to Invite Neighbors to Live on Your Planet (and Ask Them to Leave): How the invitation works",
-        "chapter": true
+        "action": "move",
+        "chapter": true,
+        "rules": [
+          [
+            ["tiernachbar*", "nachbar*", "bewohner*", "tiere"],
+            ["einladen", "einzieh*", "anziehen"]
+          ],
+          [
+            ["einziehen", "einzug"]
+          ],
+          [
+            ["nachbar*", "bewohner*", "tiernachbar*"],
+            ["rauswerf*", "rausschmeiß*", "auszieh*", "loswerd*", "wegzieh*"]
+          ],
+          [
+            ["mehr nachbarn", "mehr tiernachbarn", "mehr bewohner", "mehr tiere", "neue nachbarn", "neue tiernachbarn", "neue bewohner", "neue tiere", "neuen nachbarn", "neuen tiernachbarn", "neuen bewohner", "neuen tiere", "weitere nachbarn", "weitere tiernachbarn", "weitere bewohner", "weitere tiere", "noch einen nachbarn", "noch einen tiernachbarn", "noch einen bewohner", "noch einen tiere", "noch ein paar nachbarn", "noch ein paar tiernachbarn", "noch ein paar bewohner", "noch ein paar tiere", "neuer nachbar", "neuen nachbar", "mehr leute"]
+          ]
+        ],
+        "title": "Nachbarn einladen oder verabschieden"
       },
       {
         "aliases": ["besuch", "besuche", "besuchen", "sternencode", "sternencodes", "mehrspieler", "freunde besuchen", "freundin besuchen", "star code", "star codes", "besucht"],
         "query": "Kann man in Petit Planet handeln? Handelsregale, Geschenke und Gegenstände mit Freunden teilen: Besuche per Sternencode",
         "english": "Can You Trade in Petit Planet? Trading Racks, Gifting and Sharing Items with Friends: Visiting by Star Code",
-        "chapter": true
+        "chapter": true,
+        "rules": [
+          [
+            ["sternencode*", "mehrspieler"]
+          ],
+          [
+            ["besuche", "besuchen", "besucht", "besuch"],
+            ["planet*", "schwester", "bruder", "freund*", "cousine", "cousin", "jemanden", "anderen"]
+          ],
+          [
+            ["zeig*", "sehen", "anschauen", "ansehen", "angucken"],
+            ["planet*"],
+            ["schwester*", "bruder*", "freund*", "cousin*", "mitbewohner*"]
+          ],
+          [
+            ["tausch*", "handeln"],
+            ["freund*", "schwester*", "bruder*", "cousin*", "spieler*", "jemand*", "anderen", "sachen", "gegenst*", "item*"]
+          ]
+        ],
+        "title": "Freunde besuchen und tauschen"
       },
       {
         "aliases": ["jahreszeit", "jahreszeiten", "saison", "saisons", "frühling", "sommer", "herbst", "winter", "wetter", "regen", "tiere fangen", "fange ich tiere", "tiere"],
         "query": "Lebensguide: Wie man Lebewesen zu verschiedenen Jahreszeiten und bei unterschiedlichen Wetterbedingungen fängt",
         "english": "Life Guide: How do I catch creatures in different seasons and weather conditions?",
-        "chapter": true
+        "chapter": true,
+        "rules": [
+          [
+            ["regen*", "regnet", "gewitter*", "schneit", "wetter*", "nebel*"],
+            ["tier*", "fisch*", "insekt*", "käfer*", "lebewesen", "fang*", "auftauch*"]
+          ]
+        ],
+        "title": "Fänge nach Jahreszeit und Wetter"
       },
       {
         "aliases": ["preise vergleichen", "preis", "preise", "bauernmarkt", "bauernmärkte", "marktpreise", "verkaufen", "ankaufspreise", "verkaufe", "verkauft", "verkauf", "markt", "markttafel"],
         "query": "Lebensguide: Wie man Preise vergleicht",
         "english": "Life Guide: How do I compare prices?",
-        "chapter": true
+        "chapter": true,
+        "title": "Preise vergleichen",
+        "rules": [
+          [
+            ["verkauf*", "krieg*", "bekomm*", "preis*", "teurer", "mehr für"],
+            ["cousin*", "freund*", "schwester*", "anderen planet*", "anderer planet*", "woanders"]
+          ]
+        ]
       },
       {
         "aliases": ["freie modus", "freier modus", "freien modus", "rezepte entdecken", "gerichte entdecken"],
         "query": "Lebensguide: Wie man Gerichte im Freien Modus zubereitet",
         "english": "Life Guide: How do I cook using Freestyle Mode?",
-        "chapter": true
+        "chapter": true,
+        "title": "Ohne Rezept kochen"
       },
       {
         "aliases": ["moneten", "geld verdienen", "geld", "reich werden"],
         "query": "Lebensguide: Wie man Moneten verdient",
         "english": "Life Guide: How do I earn Dough?",
-        "chapter": true
+        "chapter": true,
+        "rules": [
+          [
+            ["geld", "moneten", "münzen", "dough"],
+            ["verdien*", "mehr", "schnell*", "bekomm*", "komm*", "krieg*", "brauch*"]
+          ],
+          [
+            ["pleite", "reich werden"]
+          ]
+        ],
+        "title": "Moneten verdienen"
       },
       {
         "aliases": ["angeln", "angle", "angel", "angele", "angelrute", "fischen", "fisch", "fische", "fischfang", "angelt", "fischt", "fische fangen"],
@@ -113,202 +1153,860 @@
         "then": {
           "query": "Lebensguide: Wie man die Schnur einholt",
           "english": "Life Guide: How do I reel in the line?"
-        }
+        },
+        "rules": [
+          [
+            ["angel", "angeln", "angelt", "angle", "angelrute", "angel auswerfen", "köder"]
+          ]
+        ],
+        "title": "Angeln"
       },
       {
         "aliases": ["insekt", "insekten", "käfer", "schmetterling", "insektennetz", "insekten fangen"],
         "query": "Lebensguide: Wie man Insekten fängt",
         "english": "Life Guide: How do I catch insects?",
-        "chapter": true
+        "chapter": true,
+        "rules": [
+          [
+            ["schmetterling*", "insekten", "käfer fangen", "kescher"]
+          ]
+        ],
+        "title": "Insekten fangen"
       },
       {
         "aliases": ["kochen", "koch", "koche", "kocht", "küche", "kochstation", "gericht", "gerichte", "rezept", "rezepte", "zutaten", "küchenutensilien", "backen", "backe", "backt", "kochtheke", "küchentheke"],
         "query": "Lebensguide: Wie man Gerichte zubereitet",
         "english": "Life Guide: How do I cook?",
-        "chapter": true
+        "chapter": true,
+        "rules": [
+          [
+            ["küche", "koche", "koch", "kochen", "kochstation"]
+          ]
+        ],
+        "title": "Kochen"
       },
       {
         "aliases": ["muschel", "muscheln", "muschelzange", "strandgut", "küstenlebewesen"],
         "query": "Lebensguide: Wie man Strandgut sammelt",
         "english": "Life Guide: How do I go beachcombing?",
-        "chapter": true
+        "chapter": true,
+        "rules": [
+          [
+            ["strandgut", "muschel*"]
+          ],
+          [
+            ["strand", "sand", "küste"],
+            ["lieg*", "sammel*", "find*", "aufheb*", "sachen", "mitnehm*"]
+          ]
+        ],
+        "title": "Strandgut sammeln"
       },
       {
         "aliases": ["baum pflanzen", "bäume pflanzen", "bäume wachsen", "setzling", "setzlinge", "baumabstand"],
         "query": "Lebensguide: Wie man Bäumen Platz zum Wachsen lässt",
         "english": "Life Guide: How do I leave enough room for trees to grow?",
-        "chapter": true
+        "chapter": true,
+        "rules": [
+          [
+            ["baum", "bäume", "*bäumchen", "setzling*", "apfelbaum*"],
+            ["wächst", "wachs*", "klein*", "stock", "stöckchen", "gepflanzt", "pflanzen", "platz", "abstand"]
+          ]
+        ],
+        "title": "Bäumen Platz zum Wachsen geben"
       },
       {
         "aliases": ["axt", "erz abbauen", "bergbau", "holz", "holz hacken", "bäume fällen", "baum fällen", "stein", "steine", "erz", "erze", "äste"],
         "query": "Lebensguide: Wie man die Axt benutzt",
         "english": "Life Guide: How do I use the Mattock?",
-        "chapter": true
+        "chapter": true,
+        "rules": [
+          [
+            ["holz", "stein", "steine", "erz", "axt", "spitzhacke", "mattock"],
+            ["wo", "wie", "brauch*", "benötig*", "bekomm*", "krieg*", "find*", "sammel*", "benutz*", "an holz"]
+          ],
+          [
+            ["bäume fällen", "baum fällen"]
+          ]
+        ],
+        "title": "Holz, Steine und die Axt"
       },
       {
         "aliases": ["schenken", "geschenk", "geschenke", "geschenktipps", "lieblingsgeschenk", "geschenkepavillon", "geburtstag", "geburtstage", "schenke", "schenkt", "was mag", "was mögen"],
         "query": "Nachbarn Geschenke",
-        "english": "neighbor gifts birthdays"
+        "english": "neighbor gifts birthdays",
+        "title": "Geschenke für Nachbarn"
       },
       {
         "aliases": ["vertrautheit", "vertrautheitsstufe", "vertrautheitsstufen", "verbundenheit", "bond", "bindung", "beste freunde"],
         "query": "Nachbarn Vertrautheit Geschenke",
-        "english": "Raise Neighbor Bond"
+        "english": "Raise Neighbor Bond",
+        "rules": [
+          [
+            ["heirat*", "verlieb*", "verknallt", "beziehung", "romanz*"]
+          ],
+          [
+            ["vertrautheit*"]
+          ],
+          [
+            ["nachbar*", "tiernachbar*", "bewohner*", "sie", "er"],
+            ["mich mag", "wieder mag", "versöhn*", "sauer auf", "böse auf", "beleidigt", "redet nicht", "redet seit", "nicht mehr mit mir", "ignoriert"]
+          ]
+        ],
+        "title": "Einem Nachbarn näherkommen"
       },
       {
         "aliases": ["nachbar", "nachbarn", "nachbarin", "nachbarinnen", "bewohner", "bewohnerin", "andenken"],
         "query": "Nachbarn Geschenke",
-        "english": "neighbors"
+        "english": "neighbors",
+        "title": "Über die Nachbarn"
       },
       {
         "aliases": ["freund", "freunde", "freundin", "freundinnen", "freundschaft", "sternenkontakte"],
         "query": "Freunde finden im Sternenmeer",
-        "english": "making friends in the starsea"
+        "english": "making friends in the starsea",
+        "title": "Freunde im Sternenmeer"
       },
       {
         "aliases": ["dünger", "düngen", "dünge", "kompost", "komposter"],
         "query": "Anbau: So züchtest du üppige, seltsame und traumhafte Pflanzen und schillernde Königsfrüchte: Dünger und der Komposter",
         "english": "Farming: How to Grow Plump, Strange, Dreamcrown and Radiant Crown Crops: Fertilizers and the Composter",
-        "chapter": true
+        "chapter": true,
+        "title": "Dünger und Komposter",
+        "rules": [
+          [
+            ["dünger*", "düng*", "kompost*"]
+          ],
+          [
+            ["tonne", "fass"],
+            ["beet*", "gemüse", "garten"]
+          ]
+        ]
       },
       {
         "aliases": ["kleidung", "kleider", "anziehen", "outfit", "outfits", "frisur", "frisuren", "haare", "haarfarbe", "augenfarbe", "aussehen"],
         "query": "Petit Planet: Kleidung, Frisur, Augen und Haarfarbe ändern",
         "english": "How to Change Clothes, Hair, Eyes and Hair Color in Petit Planet",
-        "chapter": true
+        "chapter": true,
+        "rules": [
+          [
+            ["kleidung", "kleider", "klamotten", "outfit*", "garderobe", "anziehen"]
+          ],
+          [
+            ["frisur*", "haare", "haarschnitt*", "haarfarbe*", "augenfarbe*"]
+          ]
+        ],
+        "title": "Kleidung, Frisur und Augen"
       },
       {
         "aliases": ["code einlösen", "codes einlösen", "einlösecode", "einlösecodes", "gutschein", "gutscheine", "gutscheincode", "code", "codes"],
         "query": "Einlösecodes",
         "english": "Redeem Codes",
-        "chapter": true
+        "chapter": true,
+        "title": "Codes einlösen"
       },
       {
         "aliases": ["tageswechsel", "reset", "neuer tag", "tag neu", "zurückgesetzt", "wetteruhr"],
         "query": "Petit Planet: Uhrzeit des Tageswechsels (Daily Reset) und was zurückgesetzt wird",
         "english": "Petit Planet Daily Reset Time and What Resets",
-        "chapter": true
+        "chapter": true,
+        "title": "Wann der neue Tag beginnt"
       },
       {
         "aliases": ["anfänger", "anfängerin", "anfangen", "erste schritte", "erster tag", "neu hier", "tägliche aufgaben", "täglich", "jeden tag", "tipps"],
         "query": "Petit Planet Anfänger-Guide: Checkliste für Tag 1 und Tipps für die erste Woche",
         "english": "Petit Planet Beginner Guide: Day 1 Checklist and First Week Tips",
-        "chapter": true
+        "chapter": true,
+        "rules": [
+          [
+            ["anfänger*", "neu im spiel", "gerade angefangen", "erst angefangen", "tutorial"]
+          ],
+          [
+            ["erst seit", "gestern", "neu"],
+            ["installiert", "angefangen", "spiel", "runtergeladen"]
+          ]
+        ],
+        "title": "Deine ersten Tage"
       },
       {
         "aliases": ["kraft", "ausdauer", "energie", "stamina", "müde", "erschöpft", "kraftbalken", "rennen", "renne", "sprinten"],
         "query": "Lebensguide: Wie man Kraft wiederherstellt",
         "english": "Life Guide: How do I recover Strength?",
-        "chapter": true
+        "chapter": true,
+        "rules": [
+          [
+            ["figur", "charakter", "laufen", "lauf*", "beweg*"],
+            ["langsam*", "schleich*", "schneller", "renn*"]
+          ],
+          [
+            ["keine kraft", "ausdauer", "erschöpft", "müde", "kraftbalken"]
+          ],
+          [
+            ["puste", "atem", "außer atem", "energie", "entkräftet"]
+          ],
+          [
+            ["schwing*", "geschwungen"],
+            ["werkzeug*", "axt"]
+          ]
+        ],
+        "title": "Kraft zurückbekommen"
       },
       {
         "aliases": ["springen", "springe", "klettern", "klettere", "klippe", "klippen", "über den fluss", "fluss überqueren", "schwimmen"],
         "query": "Lebensguide: Wie man Gelände überwindet",
         "english": "Life Guide: How do I traverse different terrain?",
-        "chapter": true
+        "chapter": true,
+        "rules": [
+          [
+            ["fluss*", "flüsse", "bach", "wasser"],
+            ["über", "andere seite", "überquer*", "brücke"]
+          ],
+          [
+            ["schwimmen", "klettern", "springen"]
+          ],
+          [
+            ["klippe*", "felsen", "berg*", "hügel*", "abhang"],
+            ["rauf", "hoch", "hinauf", "hochkomm*", "komm", "komme", "kletter*", "erreich*", "oben", "leiter"]
+          ]
+        ],
+        "title": "Flüsse überqueren und klettern"
       },
       {
         "aliases": ["luca", "luca baum", "lucabaum"],
         "query": "Luca-Baum",
-        "english": "How does the Luca Arbor work?"
+        "english": "How does the Luca Arbor work?",
+        "rules": [
+          [
+            ["luca*"]
+          ],
+          [
+            ["große baum", "großer baum", "großen baum", "besondere baum", "besonderer baum", "besonderen baum", "riesige baum", "riesiger baum", "riesigen baum"]
+          ]
+        ],
+        "title": "Der Luca-Baum"
       },
       {
         "aliases": ["szene", "szenen", "szenenkatalog", "kulisse", "kulissen", "vignette", "vignetten"],
         "query": "Szenen",
-        "english": "Unlock Vignettes"
+        "english": "Unlock Vignettes",
+        "rules": [
+          [
+            ["vignette*", "szenen"]
+          ]
+        ],
+        "title": "Szenen freischalten"
       },
       {
         "aliases": ["möbel färben", "möbel umfärben", "färben", "umfärben"],
         "query": "Lebensguide: Wie man Möbel färbt",
         "english": "Life Guide: How do I dye furniture?",
-        "chapter": true
+        "chapter": true,
+        "rules": [
+          [
+            ["sofa*", "couch", "möbel*", "stuhl", "stühle", "tisch", "bett", "lampe*", "teppich*", "regal*", "sessel"],
+            ["farbe*", "färb*", "umfärb*", "lackier*", "umlackier*", "streichen", "anmal*"]
+          ]
+        ],
+        "title": "Möbel färben"
       },
       {
         "aliases": ["ideenkarte", "ideenkarten", "werkbank", "basteln", "herstellen"],
         "query": "Lebensguide: Wie man die Ideenkarten verwendet",
         "english": "Life Guide: How do I use an Inspo Card?",
-        "chapter": true
+        "chapter": true,
+        "rules": [
+          [
+            ["stuhl", "tisch", "möbel", "hocker"],
+            ["bau*", "mach*", "bastel*", "herstell*"]
+          ],
+          [
+            ["ideenkarte*", "werkbank"]
+          ]
+        ],
+        "title": "Möbel selbst bauen"
       },
       {
         "aliases": ["möbel", "einrichten", "dekoration", "dekorieren", "hauswertung", "dekoriere", "einrichtung"],
         "query": "Dekoration Möbel Hauswertung",
-        "english": "furniture home rating decorating"
+        "english": "furniture home rating decorating",
+        "rules": [
+          [
+            ["dekor*", "deko", "einricht*", "hauswertung"]
+          ],
+          [
+            ["haus*", "häuschen", "wohnung", "zimmer"],
+            ["kahl*", "leer*", "gemütlich*", "schöner", "hübscher", "bewert*"]
+          ]
+        ],
+        "title": "Dein Haus einrichten"
       },
       {
         "aliases": ["memo", "memos", "aufträge verfolgen"],
         "query": "Lebensguide: Wie man das Memo benutzt",
         "english": "Life Guide: How do I use Memo?",
-        "chapter": true
+        "chapter": true,
+        "rules": [
+          [
+            ["memo"]
+          ]
+        ],
+        "title": "Memo benutzen"
       },
       {
         "aliases": ["foto", "fotos", "fotografieren", "kamera", "album", "foto machen", "selfie"],
         "query": "Lebensguide: Wie man Fotos macht",
         "english": "Life Guide: How do I take photos?",
-        "chapter": true
+        "action": "photo",
+        "chapter": true,
+        "rules": [
+          [
+            ["foto*", "fotograf*", "kamera", "bild machen", "screenshot*"]
+          ],
+          [
+            ["bild", "bilder"],
+            ["planet*", "mach*", "aufnehm*", "schieß*"]
+          ]
+        ],
+        "title": "Fotos machen"
       },
       {
         "aliases": ["schneemann", "schneeball", "schneebälle"],
         "query": "Lebensguide: Wie man einen Schneemann baut",
         "english": "Life Guide: How do I build a snowman?",
-        "chapter": true
+        "chapter": true,
+        "rules": [
+          [
+            ["schneemann*", "schneemänner", "schneekugel*", "schneeball*"]
+          ]
+        ],
+        "title": "Einen Schneemann bauen"
       },
       {
         "aliases": ["sternanker", "sternenanker"],
         "query": "Lebensguide: Über Sternanker",
         "english": "Life Guide: About Star Anchors",
-        "chapter": true
+        "chapter": true,
+        "rules": [
+          [
+            ["sternanker*"]
+          ]
+        ],
+        "title": "Sternanker"
       },
       {
         "aliases": ["sternenreise", "sternenreisen", "sterneninsel", "sterneninseln", "sternenmeer", "sternensee", "reise", "reisen"],
         "query": "Sternenreisen Sterneninseln",
-        "english": "Starsea Voyages"
+        "english": "Starsea Voyages",
+        "rules": [
+          [
+            ["sternenmeer", "sternenreise*", "sterneninsel*", "raumschiff", "rakete"]
+          ],
+          [
+            ["sterne", "sternen", "weltall"],
+            ["reis*", "flieg*", "ausflug*", "aufbrech*", "trip"]
+          ]
+        ],
+        "title": "Reisen ins Sternenmeer"
       },
       {
         "aliases": ["terra formen", "terraforming", "fluss bauen", "wasserfall", "gelände verändern"],
         "query": "Terraforming",
-        "english": "terraforming"
+        "english": "terraforming",
+        "rules": [
+          [
+            ["terraform*", "wasserfall*", "wasserfälle"]
+          ],
+          [
+            ["hügel*", "klippe*", "teich*", "fluss*", "gelände", "berg*", "boden"],
+            ["bau*", "grab*", "anleg*", "erstell*", "formen", "erhöh*", "ebnen", "veränder*"]
+          ]
+        ],
+        "title": "Deinen Planeten formen"
       },
       {
         "aliases": ["saatgut", "samen", "gießen", "pflanzen", "anbauen", "anbau", "ernten", "ernte", "erntegut", "beet", "feldfrüchte", "säen", "säe", "pflanze", "pflanzt", "baue an", "ernte ich"],
         "query": "Anbau Saatgut Ernte",
-        "english": "farming crops growing"
+        "english": "farming crops growing",
+        "rules": [
+          [
+            ["pflanzen", "feldfrüchte", "saatgut", "samen"],
+            ["wachs*", "gieß*", "giess*", "anbau*", "schädling*"]
+          ],
+          [
+            ["anbauen", "säen", "bewässern", "beetpflege"]
+          ],
+          [
+            ["pflanzen", "beete", "gemüse", "ernte"],
+            ["vertrockn*", "eingeh*", "verwelk*", "sterben", "verdorr*"]
+          ]
+        ],
+        "title": "Pflanzen anbauen"
       },
       {
         "aliases": ["blumen kreuzen", "blumen züchten", "blumenzucht", "blumenfarben", "blaue blume", "blaue blumen", "blumen"],
         "query": "Blumenzucht",
-        "english": "Flower breeding"
+        "english": "Flower breeding",
+        "rules": [
+          [
+            ["blume*", "rosen", "tulpe*"],
+            ["blau*", "lila", "schwarz*", "rosa", "farb*", "kreuz*", "zücht*", "misch*", "selten*"]
+          ]
+        ],
+        "title": "Blumen züchten"
       },
       {
         "aliases": ["haus", "hausausbau", "haus erweitern", "häuschen", "räume", "zimmer", "größeres haus", "umbauen", "hausgröße"],
         "query": "Haus ausbauen",
-        "english": "house upgrades"
+        "english": "house upgrades",
+        "title": "Dein Haus ausbauen"
       },
       {
         "aliases": ["event", "events", "ereignisse", "veranstaltung", "veranstaltungen", "termin", "termine", "belohnungen"],
         "query": "Veranstaltungen Belohnungen",
-        "english": "events rewards"
+        "english": "events rewards",
+        "title": "Veranstaltungen und Belohnungen"
       },
       {
-        "aliases": ["omnidex", "omni galerie", "museum", "spenden", "sammlung", "lebewesen", "spende", "mors"],
+        "aliases": ["omnidex", "omni galerie", "museum", "spenden", "sammlung", "lebewesen", "spende"],
         "query": "Omni-Galerie Lebewesen",
-        "english": "Omnidex creature donations"
+        "english": "Omnidex creature donations",
+        "rules": [
+          [
+            ["museum*", "omnidex", "omni galerie"]
+          ],
+          [
+            ["käfer*", "insekt*", "schmetterling*", "fisch*", "tier*", "lebewesen"],
+            ["abgeb*", "spend*", "ausstell*", "sammelt", "sammlung*", "abliefer*"]
+          ]
+        ],
+        "title": "Lebewesen abgeben"
       },
       {
         "aliases": ["laden", "läden", "einkaufen", "kaufen", "shop", "glenns", "loomix", "kaufe", "kauft", "glenn", "glenns laden"],
         "query": "Läden Einkaufen",
-        "english": "shops buying"
+        "english": "shops buying",
+        "title": "Läden"
       },
       {
         "aliases": ["starmigo", "starmigos", "begleiter", "begleiterin"],
         "query": "Begleiter Fähigkeiten",
-        "english": "Starmigo skills"
+        "english": "Starmigo skills",
+        "rules": [
+          [
+            ["starmigo*"]
+          ]
+        ],
+        "title": "Fähigkeiten der Starmigos"
       },
       {
         "aliases": ["langsam", "langsamer"],
         "query": "Lebensguide: Wie man Kraft wiederherstellt",
         "english": "Life Guide: How do I recover Strength?",
-        "chapter": true
+        "chapter": true,
+        "title": "Kraft zurückbekommen"
+      },
+      {
+        "aliases": ["riesengemüse", "riesenpflanzen", "königsfrucht"],
+        "english": "Farming: How to Grow Plump, Strange, Dreamcrown and Radiant Crown Crops",
+        "chapter": true,
+        "rules": [
+          [
+            ["riesig*", "riesen*", "übergroß*", "traumhaft*", "königsfrucht*"],
+            ["gemüse", "pflanzen", "feldfrüchte", "ernte"]
+          ],
+          [
+            ["riesengemüse", "riesenpflanzen"]
+          ],
+          [
+            ["gemüse", "pflanzen", "ernte"],
+            ["gewöhnlich*", "hochwertig*", "besser*", "qualität*"]
+          ]
+        ],
+        "query": "Anbau: So züchtest du üppige, seltsame und traumhafte Pflanzen und schillernde Königsfrüchte",
+        "title": "Riesige und besondere Pflanzen"
       }
-    ]
+    ],
+    "ask": {
+      "habitats": {
+        "fluss": "river",
+        "meer": "sea",
+        "see": "lake",
+        "teich": "pond"
+      },
+      "seasons": {
+        "fruhling": "spring",
+        "fruhjahr": "spring",
+        "sommer": "summer",
+        "herbst": "autumn",
+        "winter": "winter"
+      },
+      "durations": {
+        "viertelstunde": 15,
+        "viertel stunde": 15,
+        "halbe stunde": 30,
+        "halben stunde": 30,
+        "viertelstundchen": 15,
+        "viertel stundchen": 15
+      },
+      "minuteUnits": ["min", "minute", "minuten"],
+      "plurals": {
+        "": ["e", "en", "n", "s", "er"]
+      },
+      "rules": [
+        {
+          "intent": "journalPrivacy",
+          "all": [
+            ["tagebuch", "notiz*", "seiten", "fragen", "frage", "chat", "daten", "text", "geschrieben", "reingeschrieben"],
+            ["lesen", "mitlesen", "sehen", "einsehen", "privat", "sicher", "geheim", "geschickt", "gesendet", "gespeichert", "abgelegt", "verlässt"]
+          ]
+        },
+        {
+          "intent": "journalPrivacy",
+          "all": [
+            ["wer liest mit", "wer liest hier mit", "was wird gesendet", "was wird geschickt", "was wird übertragen"]
+          ]
+        },
+        {
+          "intent": "crops",
+          "all": [
+            ["kannst du", "könntest du", "würdest du", "bitte", "für mich", "wenn ich weg bin", "während ich weg bin"],
+            ["gießen", "giessen", "ernten", "kümmern", "versorgen"],
+            ["pflanze*", "beet*", "ernte", "garten", "feld*", "gemüse"]
+          ],
+          "without": ["wie ich", "wie man", "erklär*", "zeig*"]
+        },
+        {
+          "intent": "photo",
+          "all": [
+            ["kannst du", "könntest du", "würdest du", "bitte", "für mich"],
+            ["mach*", "knips*", "aufnehmen"],
+            ["foto*", "bild*", "screenshot*"]
+          ],
+          "without": ["wie ich", "wie man", "erklär*", "zeig*"]
+        },
+        {
+          "intent": "move",
+          "all": [
+            ["kannst du", "könntest du", "würdest du", "bitte", "für mich"],
+            ["umziehen", "umsiedeln", "verschieben", "einladen", "rauswerfen"],
+            ["nachbar*", "tiernachbar*", "bewohner*", "jemanden", "tiere"]
+          ],
+          "without": ["wie ich", "wie man", "erklär*", "zeig*"]
+        },
+        {
+          "intent": "house",
+          "all": [
+            ["haus", "häuschen", "hausausbau"],
+            ["nächst*", "größer*", "ausbau*", "erweiter*", "kost*", "vergrößer*", "umbau*"]
+          ]
+        },
+        {
+          "intent": "leaving",
+          "all": [
+            ["tier*", "fisch*", "lebewesen", "insekten", "käfer"],
+            ["verschwinde*", "verschwindet", "sind weg", "gehen weg", "nur"],
+            ["frühling", "frühjahr", "sommer", "herbst", "winter", "saison*", "jahreszeit*"]
+          ]
+        },
+        {
+          "intent": "catchNow",
+          "all": [
+            ["fisch*", "insekten", "tiere", "fang*", "beißt"],
+            ["jetzt", "gerade", "heute", "uhrzeit", "im moment", "was kann ich fangen", "welche fische kann ich fangen", "was beißt"]
+          ],
+          "without": ["wie angle ich", "wie angelt man", "angel benutzen", "schmetterling*", "verschwinde*", "abends", "nachts", "spätabends"]
+        },
+        {
+          "intent": "firstMove",
+          "all": [
+            ["was soll ich", "was kann ich", "was kann man", "was könnte ich"],
+            ["machen", "tun", "anfangen"]
+          ],
+          "without": ["jeden tag", "täglich*", "pflanz*", "beet*", "wie viel", "wieviel", "rezept*", "was kann ich mit", "was soll ich mit", "was kann man mit", "was kann ich damit", "was soll ich damit", "küche", "daraus", "draus", "aus", "abends", "spätabends", "nachts"]
+        },
+        {
+          "intent": "firstMove",
+          "all": [
+            ["womit soll ich anfangen", "womit kann ich anfangen", "wo soll ich anfangen", "wo kann ich anfangen", "als nächstes an", "kein plan", "als erstes", "keinen plan", "auf dem schlauch", "was mach ich hier", "was mache ich hier"]
+          ],
+          "without": ["täglich*", "jeden tag"]
+        },
+        {
+          "intent": "firstMove",
+          "all": [
+            ["viertelstunde", "viertel stunde", "halbe stunde", "halben stunde", "min", "minute", "minuten", "viertelstündchen"],
+            ["nur", "habe", "hab", "hat"]
+          ],
+          "without": ["täglich*", "jeden tag", "fisch*", "fang*", "koch*", "pflanz*", "tageswechsel", "bis"]
+        },
+        {
+          "intent": "market",
+          "all": [
+            ["markt", "markttafel", "bauernmarkt", "marktpreise", "ankaufspreise"]
+          ]
+        },
+        {
+          "intent": "market",
+          "all": [
+            ["ernte", "geerntet", "erntegut", "obst", "gemüse", "*ernte"],
+            ["verkauf*", "zahlt", "bezahlt", "geld", "moneten", "lohnt", "preis*"]
+          ],
+          "without": ["wieviel", "wie viel", "pflanz*", "anpflanz*", "anbau*"]
+        },
+        {
+          "intent": "market",
+          "all": [
+            ["wo verkaufe ich", "wo kann ich verkaufen", "wo soll ich verkaufen", "wie stehen die preise", "wie sind die preise"]
+          ]
+        },
+        {
+          "intent": "price",
+          "all": [
+            ["was bringt", "wieviel bringt", "wie viel bringt", "was bringen", "bekomme ich für", "krieg ich für", "verkaufspreis", "preis für", "preis von", "wert", "für wie viel", "für wieviel"]
+          ],
+          "without": ["markt", "haus", "ernte", "zahlt am besten"]
+        },
+        {
+          "intent": "gifts",
+          "all": [
+            ["geschenk", "geschenke", "geschenken", "geschenkideen", "lieblingsgeschenk*", "schenk*", "schenke", "worüber freut sich"]
+          ],
+          "without": ["geburtstag*", "code*", "einlös*", "*code", "*codes", "gutschein*", "eingeb*", "eingib*", "eintipp*", "eintrag*"]
+        },
+        {
+          "intent": "gifts",
+          "all": [
+            ["befreundet", "freundschaft", "vertrautheit", "was mag", "was machst du gern", "mag am liebsten", "magst du", "was wünscht sich", "freundin von", "freund von", "näherkommen", "anfreunden", "freundschaft*", "freunde mit", "freunde werden", "befreunden"]
+          ],
+          "without": ["sternencode*", "mehrspieler"]
+        },
+        {
+          "intent": "recipe",
+          "all": [
+            ["rezept*", "was kommt in", "was gehört in", "was muss in", "was kommt da hinein", "was kommt da rein", "was kommt hinein", "was kommt rein", "was muss da rein", "was muss rein", "was gehört hinein", "was gehört da rein"]
+          ],
+          "without": ["küche", "möbel", "stuhl", "werkbank"]
+        },
+        {
+          "intent": "recipe",
+          "all": [
+            ["koch*", "back*", "wie mach*"],
+            ["suppe*", "salat*", "kuchen*", "torte*", "gericht*", "eintopf*", "brot*", "saft*", "sandwich*"]
+          ]
+        },
+        {
+          "intent": "birthdays",
+          "all": [
+            ["geburtstag", "geburtstage", "geburtstags*"]
+          ]
+        },
+        {
+          "intent": "codes",
+          "all": [
+            ["code*", "einlösecode*", "gutschein*", "*code", "*codes"]
+          ],
+          "without": ["sternencode*"]
+        },
+        {
+          "intent": "codes",
+          "all": [
+            ["kostenlos", "umsonst", "gratis", "geschenkt"],
+            ["eingeben", "einlösen", "code*"]
+          ]
+        },
+        {
+          "intent": "calendar",
+          "all": [
+            ["event*", "spielkalender", "veranstaltung*"]
+          ],
+          "without": ["geburtstag*"]
+        },
+        {
+          "intent": "calendar",
+          "all": [
+            ["diese woche", "dieser woche", "wochenende"],
+            ["besonderes", "los", "findet statt", "geplant", "termin*"]
+          ]
+        },
+        {
+          "intent": "daily",
+          "all": [
+            ["jeden tag", "täglich*", "tagesaufgabe*", "lohnt sich heute", "lohnt es sich heute"]
+          ]
+        },
+        {
+          "intent": "planting",
+          "all": [
+            ["freie beete", "freien beete", "leere beete", "leeren beete", "was pflanzen", "was soll ich pflanzen", "was kann ich pflanzen", "reinsetzen"]
+          ],
+          "without": ["gieß*", "giess*", "für mich ernten"]
+        },
+        {
+          "intent": "clothes",
+          "all": [
+            ["kleidung", "kleider", "klamotten", "outfit*", "garderobe"]
+          ],
+          "without": ["färb*"]
+        },
+        {
+          "intent": "reset",
+          "all": [
+            ["tageswechsel", "daily reset", "spieltag beginnt", "neuer tag", "neue tag", "tag fängt", "tag anfängt", "tag startet", "tag beginnt"]
+          ]
+        },
+        {
+          "intent": "codes",
+          "all": [
+            ["eingeben", "einlösen", "eingib*", "eintipp*", "tippe"],
+            ["geschenk*", "geschenkt", "umsonst", "gratis", "kostenlos"]
+          ]
+        },
+        {
+          "intent": "leaving",
+          "all": [
+            ["was verschwindet", "was geht weg"],
+            ["frühling", "sommer", "herbst", "winter", "saison*", "jahreszeit*"]
+          ]
+        },
+        {
+          "intent": "crops",
+          "all": [
+            ["gieß meine", "gieß die", "ernte meine", "ernte die", "kümmere dich"],
+            ["pflanze*", "beet*", "garten", "feld*"]
+          ],
+          "without": ["wie ich", "wie man", "wie oft", "wie gieße", "wie ernte", "wann", "erklären"]
+        },
+        {
+          "intent": "recipe",
+          "all": [
+            ["zutat*"],
+            ["welche", "was", "brauche", "brauch", "für", "in"]
+          ],
+          "without": ["küche", "möbel", "stuhl", "werkbank", "wo krieg*", "wo bekomm*", "wo finde*"]
+        },
+        {
+          "intent": "recipeIfNamed",
+          "all": [
+            ["wie koche ich", "wie koch ich", "wie backe ich", "wie back ich", "wie mache ich", "wie mach ich", "wie kann ich kochen", "wie kann ich backen"]
+          ],
+          "without": ["küche", "möbel", "stuhl", "werkbank", "geld", "freunde", "foto*", "bild*", "als erstes", "was", "rezept*"]
+        },
+        {
+          "intent": "reset",
+          "all": [
+            ["spieltag", "tag"],
+            ["neu*", "nächst*"],
+            ["anfang*", "beginnt", "beginn", "fängt", "start*"]
+          ]
+        },
+        {
+          "intent": "codes",
+          "all": [
+            ["code*"],
+            ["eingeben", "einlösen", "trage", "tippe"]
+          ],
+          "without": ["sternencode*"]
+        },
+        {
+          "intent": "planting",
+          "all": [
+            ["pflanzen", "samen", "saatgut", "gemüse", "feldfrüchte"],
+            ["lohnt", "lohnen"]
+          ],
+          "without": ["verkauf*", "ernte", "geerntet"]
+        },
+        {
+          "intent": "price",
+          "all": [
+            ["wie viel", "wie viele", "wieviel", "wieviele"],
+            ["münze*", "geld", "dough", "taler"],
+            ["bekomm*", "krieg*", "bring*", "gibt", "verkauf*"]
+          ],
+          "without": ["haus*", "ernte", "geerntet", "markt", "gemüse"]
+        },
+        {
+          "intent": "recipe",
+          "all": [
+            ["koch*", "back*", "was kommt", "wie mach*", "zutat*", "brauch*"],
+            ["*suppe", "*salat", "*kuchen", "*torte", "*eintopf", "*brot", "*saft", "*auflauf", "*brei", "*sandwich"]
+          ]
+        },
+        {
+          "intent": "journalPrivacy",
+          "all": [
+            ["fremde*", "jemand", "andere", "anderen", "niemand"],
+            ["das lesen", "es lesen", "das sehen", "es sehen", "mitlesen"]
+          ]
+        },
+        {
+          "intent": "market",
+          "all": [
+            ["wo", "wem", "welcher", "welche", "wer"],
+            ["verkaufen", "verkaufe", "loswerden", "zahlt", "verkauf"]
+          ],
+          "without": ["wie viel*", "wieviel*"]
+        },
+        {
+          "intent": "price",
+          "all": [
+            ["wie viel", "wie viele", "wieviel", "wieviele", "was"],
+            ["krieg*", "bekomm*", "zahlt", "bezahlt", "bring*"],
+            ["für"]
+          ],
+          "without": ["haus*", "ernte", "geerntet", "markt", "gemüse", "geburtstag*", "geschenk*", "code*", "*code", "*codes"]
+        },
+        {
+          "intent": "leaving",
+          "all": [
+            ["tier*", "fisch*", "lebewesen", "insekten", "käfer"],
+            ["weg", "verschwunden"],
+            ["frühling*", "frühjahr", "sommer", "herbst", "winter", "saison*", "jahreszeit*"]
+          ]
+        },
+        {
+          "intent": "shop",
+          "all": [
+            ["wo", "wer", "welcher laden", "welches geschäft"],
+            ["kaufen", "kauf", "verkauft", "kaufe", "gekauft"]
+          ],
+          "without": ["kleidung", "kleider", "klamotten", "outfit*", "verkauf ich", "verkaufe ich", "verkaufen"]
+        },
+        {
+          "intent": "shop",
+          "all": [
+            ["wo"],
+            ["krieg*", "bekomm*", "gibt", "find*", "her"],
+            ["lampe*", "möbel*", "sofa*", "couch", "stuhl", "tisch", "bett", "teppich*", "tapete*", "samen", "saatgut", "dünger", "angel", "kescher", "werkzeug*", "deko*"]
+          ],
+          "without": ["angeln", "bau*", "mach*", "bastel*"]
+        },
+        {
+          "intent": "pantry",
+          "all": [
+            ["was kann ich", "was kann man", "was könnte ich", "was könnte man", "was lässt sich", "was koch*"],
+            ["daraus", "draus", "aus", "damit", "mit", "kochen", "zubereiten", "machen"],
+            ["kartoffel*", "pilze*", "ei", "eier*", "milch", "weizen", "mehl", "beeren", "erdbeere*", "tomate*", "möhre*", "karotte*", "fisch", "zutat*", "gemüse"]
+          ],
+          "without": ["rezept*", "verkauf*", "münze*", "möbel", "stuhl", "pflanzen", "anpflanzen", "anbauen"]
+        },
+        {
+          "intent": "evening",
+          "all": [
+            ["fisch*", "schwimm*", "angeln", "fangen", "tiere", "insekten"],
+            ["abends", "nachts", "spätabends", "spät abends", "nacht", "abend"]
+          ],
+          "without": ["wie angle", "wie fange", "heute abend"]
+        },
+        {
+          "intent": "journalPrivacy",
+          "all": [
+            ["fremde*", "andere leute", "anderen leute", "andere spieler"],
+            ["lesen", "mitlesen", "einsehen"]
+          ]
+        }
+      ],
+      "seasonReferences": ["nach dem {season}", "nach {season}", "ende vom {season}", "ende des {season}", "mit dem {season}", "nur im {season}"],
+      "nextQuestion": ["und wie", "und was", "und wann", "und wo", "und wer", "oder wie", "oder was", "oder wann", "oder wo", "oder wer"],
+      "fillers": ["eigentlich", "denn", "mal", "bitte", "halt", "eben", "überhaupt", "bloß", "wohl", "doch"]
+    }
   }
 }

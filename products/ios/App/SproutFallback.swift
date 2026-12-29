@@ -22,8 +22,10 @@ extension EnvironmentValues {
 /// The few existing pages and public guide passages an on-device fallback can offer.
 struct SproutAnswerDetails {
     enum Page {
-        case almanac, guides, house, market, firstMove
-        case recipe(String), price(String), gifts(String)
+        case almanac, house, market, firstMove, cropCare
+        case guides(GameGuideSearch?), topic(GameGuideSearch)
+        case reference(SproutSignpost.Page)
+        case recipe(String?), price(String?), gifts(String?)
         case catching(habitat: String?), leaving(CreatureGuide.Season?)
     }
 
@@ -58,8 +60,14 @@ struct SproutAnswerLinks: View {
         switch page {
         case .almanac:
             if let almanac { NavigationLink("Almanac") { almanac(.index) } }
-        case .guides:
-            NavigationLink("Game guides") { GameGuidesView(journal: goals, scope: scope, sample: sample) }
+        case .guides(let guide):
+            NavigationLink("Game guides") { GameGuidesView(journal: goals, scope: scope, sample: sample, openingOn: guide) }
+        case .topic(let topic):
+            NavigationLink(topic.title) { GameGuidesView(journal: goals, scope: scope, sample: sample, openingOn: topic) }
+        case .cropCare:
+            NavigationLink("Crop care") { CropCareView(journal: goals, scope: scope, sample: sample) }
+        case .reference(let reference):
+            referenceLink(reference)
         case .house:
             NavigationLink("What does the next house cost?") {
                 if let almanac { almanac(.house(scope.role)) }
@@ -76,10 +84,10 @@ struct SproutAnswerLinks: View {
                 RecipeGuideView(journal: goals, scope: scope, sample: sample, openingOn: sample ? nil : dish)
             }
         case .price(let item):
-            NormalSellPriceLink(bags: nil, item: item)
+            NormalSellPriceLink(bags: nil, item: item ?? "")
         case .gifts(let neighbor):
             NavigationLink("Neighbor gift guide") {
-                NeighborGuideView(journal: goals, scope: scope, sample: sample, initialName: sample ? "" : neighbor,
+                NeighborGuideView(journal: goals, scope: scope, sample: sample, initialName: sample ? "" : (neighbor ?? ""),
                                   rosterCard: cards.first { $0.roster != nil }, readings: cards)
             }
         case .catching(let habitat):
@@ -90,6 +98,34 @@ struct SproutAnswerLinks: View {
             NavigationLink("What can I catch?") {
                 CatchGuideView(journal: goals, scope: scope, sample: sample, question: leavingQuestion(season))
             }
+        }
+    }
+
+    @ViewBuilder private func referenceLink(_ page: SproutSignpost.Page) -> some View {
+        switch page {
+        case .birthdays:
+            NavigationLink("Resident birthdays") { PublicBirthdaysView() }
+        case .codes:
+            NavigationLink("Redeem codes") { RedeemCodesView() }
+        case .calendar:
+            NavigationLink("Game calendar") { GameEventCalendarView() }
+        case .daily:
+            NavigationLink("Daily tasks") { DailyGuideView(journal: goals, scope: scope, sample: sample) }
+        case .planting:
+            NavigationLink("What should I plant?") { PlantingView(journal: goals, scope: scope, sample: sample) }
+        case .clothes:
+            NavigationLink("Where do I buy it?") { ShopGuideView(journal: goals, scope: scope) }
+            NavigationLink("Plan an outfit") { OutfitPlanView(journal: goals, scope: scope) }
+        case .shop:
+            NavigationLink("Where do I buy it?") { ShopGuideView(journal: goals, scope: scope) }
+        case .pantry:
+            NavigationLink("What can I make?") { PantryView(journal: goals, scope: scope, sample: sample) }
+        case .evening:
+            NavigationLink("What can I catch?") {
+                CatchGuideView(journal: goals, scope: scope, sample: sample, question: .init(hour: 21))
+            }
+        case .reset:
+            NavigationLink("Plan before reset") { BeforeResetView(journal: goals, scope: scope, sample: sample) }
         }
     }
 
@@ -111,16 +147,26 @@ struct SproutFallback {
 
     func answer(_ question: String) async -> JournalMessage {
         let language = GameLanguage.preferred([PlayerLanguage.identifier])
-        guard let signpost = SproutSignpost(question, language: language) else {
-            return message(String(localized: "I couldn’t match that question to anything I can look up. Try the Almanac or Game guides."),
-                           pages: [.almanac, .guides])
+        // English is always understood beside the asked language. An English question can still use the chosen game names.
+        let catalogueLanguage = language == .eng ? (GameLanguage(rawValue: gameLanguage) ?? language) : language
+        guard let intent = SproutSignpost(question, language: language),
+              let signpost = await intent.resolvingName(in: question, language: catalogueLanguage) else {
+            return await choices(for: question, language: language, catalogueLanguage: catalogueLanguage)
         }
         switch signpost {
         case .journalPrivacy:
             return message(String(localized: "Other players can’t see the journal on your phone. Sprout can use pages to help you, except pages marked Just for you. If you share a copy or switch to an online chat provider, what you send is handled separately."))
-        case .cannotWater:
-            return message(String(localized: "I can’t water your crops or take actions in the game."), pages: [.guides])
+        case .cannotAct(let action):
+            let page: SproutAnswerDetails.Page = action == .crops ? .cropCare :
+                .guides(GameGuideSearch.help(for: action, language: language))
+            return message(String(localized: "I can’t take actions in the game. This guide can help you do it yourself."),
+                           pages: [page])
+        case .page(let page):
+            return message(String(localized: "This page can help with that."), pages: [.reference(page)])
         case .gifts(let name):
+            guard let name else {
+                return message(String(localized: "Choose a Neighbor in the gift guide."), pages: [.gifts(nil)])
+            }
             return message(String(localized: "The gift guide shows which gifts are listed for this Neighbor."), pages: [.gifts(name)])
         case .market:
             return message(String(localized: "Open the Market to check today’s bids."), pages: [.market])
@@ -130,11 +176,20 @@ struct SproutFallback {
             if let guide = try? await CatalogueReader.shared.searchGuides(topic), !guide.passages.isEmpty {
                 return message(String(localized: "I found this in the game guides:"), guide: guide)
             }
-            return message(String(localized: "I couldn’t find the matching passage right now."), pages: [.guides, .almanac])
+            return message(String(localized: "I couldn’t find the matching passage right now."), pages: [.guides(topic), .almanac])
         case .recipe(let dish):
-            return await lookup(signpost, page: .recipe(dish),
+            guard let dish else {
+                return message(String(localized: "I couldn’t find one matching dish. You can check the recipe guide."),
+                               pages: [.recipe(nil)])
+            }
+            return await lookup(signpost, page: .recipe(dish.title),
                                 missing: String(localized: "I couldn’t find one matching dish. You can check the recipe guide."))
+        case .recipeIfNamed:
+            return await choices(for: question, language: language, catalogueLanguage: catalogueLanguage)
         case .price(let item):
+            guard let item else {
+                return message(String(localized: "I couldn’t check that selling price."), pages: [.price(nil)])
+            }
             return await lookup(signpost, page: .price(item),
                                 missing: String(localized: "I couldn’t check that selling price."))
         case .catchNow(let habitat):
@@ -150,6 +205,36 @@ struct SproutFallback {
         case .firstMove:
             return await lookup(signpost, page: .firstMove,
                                 missing: String(localized: "I couldn’t check your next move here."))
+        }
+    }
+
+    /// A guess is only offered as a choice. It never stands there as the answer.
+    private func choices(for question: String, language: GameLanguage, catalogueLanguage: GameLanguage) async -> JournalMessage {
+        var pages: [SproutAnswerDetails.Page] = []
+        for suggestion in SproutSignpost.suggestions(for: question, language: language) {
+            let named = await suggestion.resolvingName(in: question, language: catalogueLanguage) ?? suggestion
+            if let link = page(for: named) { pages.append(link) }
+        }
+        guard !pages.isEmpty else {
+            return message(String(localized: "I couldn’t find one clear answer. Try the Almanac or Game guides."),
+                           pages: [.almanac, .guides(nil)])
+        }
+        return message(String(localized: "I’m not sure what you mean. Maybe one of these helps:"), pages: pages + [.almanac])
+    }
+
+    private func page(for signpost: SproutSignpost) -> SproutAnswerDetails.Page? {
+        switch signpost {
+        case .recipe(let dish): return .recipe(dish?.title)
+        case .price(let item): return .price(item)
+        case .gifts(let name): return .gifts(name)
+        case .catchNow(let habitat): return .catching(habitat: habitat)
+        case .leaving(let season): return .leaving(season)
+        case .firstMove: return .firstMove
+        case .market: return .market
+        case .house: return .house
+        case .page(let page): return .reference(page)
+        case .guide(let topic): return .topic(topic)
+        case .journalPrivacy, .cannotAct, .recipeIfNamed: return nil
         }
     }
 
