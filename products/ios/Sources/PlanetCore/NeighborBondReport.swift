@@ -49,10 +49,14 @@ public struct NeighborBondReading: Sendable {
     public var report: String { report(copy: .tool) }
 
     public func report(copy: AdviceLanguage) -> String {
+        let source = if !copy.isTool, self.source.hasPrefix("Snowfall · ") {
+            copy.core("Snowfall · %@", copy.core(String(self.source.dropFirst("Snowfall · ".count))))
+        } else { copy.core(self.source) }
         guard let level else { return source }
         guard let observedAt else { return copy.core("Bond %@ · %@ · Observation time unknown", level, source) }
         let days = max(0, Int(Date.now.timeIntervalSince(observedAt) / 86_400))
-        let age = days == 0 ? copy.core("Less than a day old") : (days == 1 ? copy.core("1 day old") : copy.core("%@ days old", days))
+        let age = days == 0 ? copy.core("Less than a day old")
+            : copy.coreCount("%1$lld days old", days, one: "%1$lld day old")
         return copy.core("Bond %@ · %@ · %@ · %@", level, source, copy.stamp(observedAt), age)
     }
 }

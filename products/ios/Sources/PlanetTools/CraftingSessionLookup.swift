@@ -19,7 +19,7 @@ enum CraftingSessionLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func run(_ args: [String: Value], guide: RecipeGuide, goals: PlayGoalJournal, scope: PlayGoalScope,
-                    sample: Bool) async throws -> String {
+                    sample: Bool, showPlayer: Bool) async throws -> (text: String, display: String?) {
         guard scope.role != nil else { throw MCPError.invalidParams("Open the planet whose bag you want to check.") }
         guard args.keys.allSatisfy({ ["crafts_by_recipe", "goal_ids", "find_stops"].contains($0) }) else {
             throw MCPError.invalidParams("Use crafts_by_recipe, goal_ids and an optional find_stops.")
@@ -77,40 +77,60 @@ enum CraftingSessionLookup {
                 previews.append((SavedRecipe(try await guide.recipe(extra.slug)), extra.crafts))
             } catch {
                 try Task.checkCancellation()
-                return "Couldn’t read the recipe \(extra.slug). \(error.localizedDescription) Retry the crafting list once this recipe is available."
+                return PlayerPassage.answer(showPlayer: showPlayer) { copy in
+                    copy.isTool
+                        ? "Couldn’t read the recipe \(extra.slug). \(error.localizedDescription) Retry the crafting list once this recipe is available."
+                        : copy.tools("Couldn’t read the recipe %@. Try this crafting list again when the recipe is available.", extra.slug)
+                }
             }
         }
 
-        let packing = plan.packRecipes(savedOrders, previews: previews)
-        var lines = [sample ? "Sample planet · crafting check" : "Crafting check · this planet’s dated counts",
-                     "Preview only. Goals and counts stay unchanged."]
-        if !goalIDs.isEmpty {
-            lines.append("Each saved goal uses its saved batch: " + zip(savedRecipes, savedOrders)
-                .map { recipe, order in "\(recipe.title) × \(order.1)" }.joined(separator: ", ") + ".")
-        }
-        if let nameNote { lines.append(nameNote) }
-        lines.append(packing.report)
-        if !packing.smallerPreviews.isEmpty || !packing.smallerBatches.isEmpty {
-            lines.append("Try one change at a time. Keep the other recipes.")
-            for option in packing.smallerPreviews {
-                lines.append("\(option.title) [\(option.slug)]: try \(option.crafts) instead.")
-            }
-            for option in packing.smallerBatches {
-                lines.append("\(option.title) [\(option.goalID)]: try \(option.crafts) instead.")
-            }
-        }
+        let player = showPlayer ? PlayerPassage.begin() : nil
+        let now = Date.now
+        let packing = plan.packRecipes(savedOrders, previews: previews, at: now)
+        let playerPacking = player.map { plan.packRecipes(savedOrders, previews: previews, at: now, copy: .passage($0)) }
         let recipes = savedRecipes + previews.map(\.recipe)
-        if recipes.count == 1, let only = recipes.first, let batch = only.largestCountedBatch(in: plan) {
-            lines.append("Largest batch from the recorded counts: \(batch). Uncounted stacks may cover more.")
-        }
+        let batch = recipes.count == 1 ? recipes.first?.largestCountedBatch(in: plan) : nil
+        var gathering: (text: String, display: String?)?
         if findStops && packing.canLookUpStops {
             do {
-                lines.append(try await guide.gathering(for: packing, sample: sample).report)
+                gathering = try await guide.gatheringReports(for: packing, playerPacking: playerPacking, sample: sample, player: player)
             } catch {
                 try Task.checkCancellation()
-                lines.append("Gathering locations unavailable. Try Miracle Parade again later.")
+                let message = "Gathering locations unavailable. Try Miracle Parade again later."
+                gathering = (message, player.map { AdviceLanguage.passage($0).tools(message) })
             }
         }
-        return lines.joined(separator: "\n")
+        func render(_ packing: RecipePacking, copy: AdviceLanguage, stops: String?) -> String {
+            var lines = [copy.tools(sample ? "Sample planet · crafting check" : "Crafting check · this planet’s dated counts"),
+                         copy.tools("Preview only. Goals and counts stay unchanged.")]
+            if !goalIDs.isEmpty {
+                let orders = zip(savedRecipes, savedOrders).map { recipe, order in "\(recipe.title) × \(order.1)" }
+                lines.append(copy.tools("Each saved goal uses its saved batch: %@.", copy.names(orders)))
+            }
+            if let nameNote {
+                lines.append(copy.isTool ? nameNote : copy.tools("The catalogue names were unavailable. Items without a name are listed by ID."))
+            }
+            lines.append(packing.report)
+            if !packing.smallerPreviews.isEmpty || !packing.smallerBatches.isEmpty {
+                lines.append(copy.tools("Try one change at a time. Keep the other recipes."))
+                for option in packing.smallerPreviews {
+                    lines.append(copy.isTool ? "\(option.title) [\(option.slug)]: try \(option.crafts) instead."
+                        : copy.tools("Try making %@ × %@.", copy.number(option.crafts), option.title))
+                }
+                for option in packing.smallerBatches {
+                    lines.append(copy.isTool ? "\(option.title) [\(option.goalID)]: try \(option.crafts) instead."
+                        : copy.tools("Try making %@ × %@.", copy.number(option.crafts), option.title))
+                }
+            }
+            if let batch {
+                lines.append(copy.tools("Largest batch from the recorded counts: %@. Uncounted stacks may cover more.", copy.number(batch)))
+            }
+            if let stops { lines.append(stops) }
+            return lines.joined(separator: "\n")
+        }
+        return (render(packing, copy: .tool, stops: gathering?.text), player.flatMap { passage in
+            playerPacking.flatMap { passage.finish(render($0, copy: .passage(passage), stops: gathering?.display)) }
+        })
     }
 }

@@ -20,6 +20,12 @@ public struct OmnidexCount: Codable, Equatable, Sendable {
     public var line: String {
         "\(track.capitalized) · \(collected) of \(total) · Your report · \(observedAt.ISO8601Format())"
     }
+
+    public func line(copy: AdviceLanguage) -> String {
+        guard !copy.isTool else { return line }
+        return copy.core("%@ · %@ of %@ · Your report · %@", CollectionVisit.playerCategory(track, copy: copy),
+                         collected, total, copy.stamp(observedAt))
+    }
 }
 
 /// Public discovery milestones and Archivist ranks. Progress stays on the selected planet.
@@ -61,6 +67,13 @@ public struct OmnidexRewards: Decodable, Sendable {
             return "\(id.capitalized) · \(current) of \(next) · \(gap) to go"
         }
 
+        func summary(copy: AdviceLanguage) -> String {
+            guard !copy.isTool else { return summary }
+            let name = CollectionVisit.playerCategory(id, copy: copy)
+            guard let next, let gap else { return copy.core("%@ · %@ · Last listed milestone reached", name, current) }
+            return copy.core("%@ · %@ of %@ · %@ to go", name, current, next, gap)
+        }
+
         public func goal(sample: Bool, reference: String? = nil) -> PlayGoal {
             var goal = PlayGoal(title: "Check \(id.capitalized) in the Omnidex")
             let table = sample ? "Sample rewards" : "Miracle Parade"
@@ -89,14 +102,26 @@ public struct OmnidexRewards: Decodable, Sendable {
             return "No higher milestone is listed for the known counts."
         }
 
-        public var report: String {
-            var lines = [advice]
+        public var report: String { report(copy: .tool) }
+
+        public func report(copy: AdviceLanguage) -> String {
+            let heading: String
+            if copy.isTool { heading = advice }
+            else if !nearest.isEmpty {
+                let names = nearest.map { CollectionVisit.playerCategory($0.id, copy: copy) }
+                heading = copy.core("Check %@ for your closest known reward.", copy.names(names))
+            } else {
+                heading = tracks.isEmpty ? copy.core("Enter a subgroup count to find a reward.")
+                    : copy.core("No higher milestone is listed for the known counts.")
+            }
+            var lines = [heading]
             for track in tracks {
-                lines.append([track.summary, track.prizes, track.source].filter { !$0.isEmpty }.joined(separator: "\n"))
+                lines.append([track.summary(copy: copy), track.prizes, copy.isTool ? track.source : track.displaySource]
+                    .filter { !$0.isEmpty }.joined(separator: "\n"))
             }
             if let rank { lines.append(rank) }
-            if !withoutCount.isEmpty { lines.append((["No count yet. All listed milestones:"] + withoutCount).joined(separator: "\n")) }
-            lines.append("Miracle Parade · \(OmnidexRewards.source.absoluteString)\nCheck discoveries and claims in game.")
+            if !withoutCount.isEmpty { lines.append(([copy.core("No count yet. All listed milestones:")] + withoutCount).joined(separator: "\n")) }
+            lines.append("Miracle Parade · \(OmnidexRewards.source.absoluteString)\n" + copy.core("Check discoveries and claims in game."))
             return lines.joined(separator: "\n\n")
         }
     }
@@ -165,7 +190,7 @@ public struct OmnidexRewards: Decodable, Sendable {
                 current = report.collected
                 source = report.line
                 displaySource = prose.usesLocalizedProse
-                    ? prose.core("%@ · %@ of %@ · Your report · %@", CollectionVisit.playerCategory(report.track),
+                    ? prose.core("%@ · %@ of %@ · Your report · %@", CollectionVisit.playerCategory(report.track, copy: prose),
                                  report.collected, report.total, prose.stamp(report.observedAt))
                     : source
             } else {
@@ -183,13 +208,13 @@ public struct OmnidexRewards: Decodable, Sendable {
         let scoreCard = readings.filter { $0.role == role && $0.counters["omnidex.score"] != nil }
             .sorted { $0.observedAt == $1.observedAt ? $0.source < $1.source : $0.observedAt > $1.observedAt }.first
         return Plan(tracks: known, rank: nextRank(scoreCard, prose: prose), unknown: unknown.sorted(),
-                    withoutCount: unknown.sorted().map(allMilestones))
+                    withoutCount: unknown.sorted().map { allMilestones($0, copy: prose) })
     }
 
-    private func allMilestones(_ track: String) -> String {
+    private func allMilestones(_ track: String, copy: AdviceLanguage) -> String {
         let rows = (milestones[track] ?? []).sorted { ($0.count ?? 0) < ($1.count ?? 0) }
         let steps = rows.map { row in [String(row.count ?? 0), row.prizes(language: language)].filter { !$0.isEmpty }.joined(separator: ": ") }
-        return ([track.capitalized] + steps).joined(separator: " · ")
+        return ([copy.isTool ? track.capitalized : CollectionVisit.playerCategory(track, copy: copy)] + steps).joined(separator: " · ")
     }
 
     private func nextRank(_ reading: PlanetReading?, prose: AdviceLanguage) -> String? {

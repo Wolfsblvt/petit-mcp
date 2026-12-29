@@ -138,11 +138,10 @@ enum OmnidexLookup {
         let categories = nearest.map { CollectionVisit.playerCategory($0.id) }
         let list = categories.formatted(.list(type: .or).locale(PlayerLanguage.locale))
         var shown = [copy.tools("Look for an undiscovered entry in your Omnidex · %@", list),
-                     gap == 1 ? copy.tools("Your closest known reward needs 1 new discovery.")
-                        : copy.tools("Your closest known reward needs %@ new discoveries.", gap)]
+                     copy.toolsCount("Your closest known reward needs %1$lld new discoveries.", gap, one: "Your closest known reward needs %1$lld new discovery.")]
         for track in nearest {
             if let next = track.next {
-                shown.append(copy.tools("%@ · %@ of %@ discoveries", CollectionVisit.playerCategory(track.id), track.current, next))
+                shown.append(copy.toolsCount("%2$@ · %3$@ of %1$lld discoveries", next, CollectionVisit.playerCategory(track.id), track.current))
             }
             shown += [track.prizes, track.source].filter { !$0.isEmpty }
         }
@@ -155,13 +154,15 @@ enum OmnidexLookup {
     }
 
     static func run(_ args: [String: Value], role: PlanetReading.Role?, readings: [PlanetReading],
-                    reader: CatalogueReader, saved: PlayGoals?) async throws -> String {
+                    reader: CatalogueReader, saved: PlayGoals?, showPlayer: Bool) async throws -> (text: String, display: String?) {
         guard args.keys.allSatisfy({ $0 == "subgroup_counts" }) else {
             throw MCPError.invalidParams("Supply only subgroup counts for this planet.")
         }
         let counts = try Self.counts(args["subgroup_counts"])
         let guide = try await OmnidexRewards.load(using: reader, language: GameLanguage.selected.rawValue)
-        let report = guide.plan(role: role, readings: readings, counts: counts, saved: saved).report
-        return [guide.offlineNotice, report].compactMap { $0 }.joined(separator: "\n")
+        return PlayerPassage.answer(showPlayer: showPlayer) { copy in
+            let report = guide.plan(role: role, readings: readings, counts: counts, saved: saved, prose: copy)
+            return [guide.offlineNotice(copy: copy), report.report(copy: copy)].compactMap { $0 }.joined(separator: "\n")
+        }
     }
 }

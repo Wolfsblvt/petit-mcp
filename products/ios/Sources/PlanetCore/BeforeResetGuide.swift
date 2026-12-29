@@ -114,8 +114,13 @@ public struct BeforeResetGuide: Sendable {
     }
 
     public static func priceChanges(server: Server?, at now: Date, in copy: PlayerPassage) -> String {
+        priceChanges(server: server, at: now, copy: .passage(copy))
+    }
+
+    public static func priceChanges(server: Server?, at now: Date, copy: AdviceLanguage) -> String {
+        if copy.isTool { return priceChanges(server: server, at: now) }
         let times = priceSchedule(server: server, at: now)
-            .map { $0.servers.joined(separator: ", ") + " · " + copy.date($0.date) }
+            .map { $0.servers.joined(separator: ", ") + " · " + copy.stamp($0.date) }
         return ([copy.core("Crop prices refresh at 12:00 and 20:00 server time."),
                  copy.core("Next refresh in your local time:")] + times
                 + [copy.core("Check the current bid and sell before it refreshes.")]).joined(separator: "\n")
@@ -299,9 +304,7 @@ public struct BeforeResetGuide: Sendable {
         }
         let possible = min(remaining, free)
         let count = possible.formatted(.number.locale(PlayerLanguage.locale))
-        let step = possible == 1
-            ? language.core("Try building up to 1 small snowman for Pure Snowflakes if the open ground is snowy.")
-            : language.core("Try building up to %@ small snowmen for Pure Snowflakes if the open ground is snowy.", String(possible))
+        let step = language.coreCount("Try building up to %1$lld small snowmen for Pure Snowflakes if the open ground is snowy.", possible, one: "Try building up to %1$lld small snowman for Pure Snowflakes if the open ground is snowy.")
         return (detail, .init(step, by: reset,
             cardTitle: String(localized: "Build on open snowy ground · Up to \(count)", bundle: .module)))
     }

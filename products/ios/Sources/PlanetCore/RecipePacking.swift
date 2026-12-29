@@ -290,7 +290,7 @@ extension PlayGoals {
             return ([], lines.joined(separator: "\n"))
         }
         let packing = packOneEach(matches, names: names, copy: copy)
-        lines.append(matches.count == 1 ? copy.core("For this goal alone") : copy.core("One bag for %@ matching goals", matches.count))
+        lines.append(copy.coreCount("One bag for %1$lld matching goals", matches.count, one: "For this goal alone"))
         lines.append(copy.core("Each recipe at its saved batch and one item per gift. This check doesn’t reserve anything."))
         if let crop, packing.covered, packing.unresolvedMarketItems.isEmpty, !needsRecount(crop) {
             let uses = packing.marketUses[id] ?? [:]
@@ -656,7 +656,7 @@ private enum PackingNode: Hashable { case bag, item(String), slot(Int), recipe }
 
 /// Residual edges let a flexible slot give a stack back to a later slot that needs that exact item.
 func allocate(_ slots: [RecipeRequirement], needed: [Int?], counts: [String: Int], preferAbundant: Bool = false,
-              itemOrder: [String]? = nil)
+              itemOrder: [String]? = nil, unchecked: Set<String> = [])
     -> (used: [[String: Int]], spare: Set<String>) {
     var edges: [PackingNode: [PackingNode]] = [:]
     var capacity: [PackingNode: [PackingNode: Int]] = [:]
@@ -673,8 +673,11 @@ func allocate(_ slots: [RecipeRequirement], needed: [Int?], counts: [String: Int
     for (index, slot) in slots.enumerated() {
         guard let quantity = needed[index] else { continue }
         connect(.slot(index), .recipe, quantity)
-        for option in slot.choices where counts[option.id] != nil { connect(.item(option.id), .slot(index), quantity) }
+        for option in slot.choices where counts[option.id] != nil || unchecked.contains(option.id) {
+            connect(.item(option.id), .slot(index), quantity)
+        }
     }
+    var pending = unchecked
     var spare = Set<String>()
     while true {
         var parent: [PackingNode: PackingNode] = [.bag: .bag]
@@ -689,6 +692,12 @@ func allocate(_ slots: [RecipeRequirement], needed: [Int?], counts: [String: Int
             }
         }
         guard parent[.recipe] != nil else {
+            // Exhaust recorded stock before testing what unchecked stacks could cover.
+            if !pending.isEmpty {
+                for id in pending.sorted() { connect(.bag, .item(id), Int.max) }
+                pending.removeAll()
+                continue
+            }
             // The final search finds both unused units and stacks a chain of substitutions can free.
             for case let .item(id) in queue { spare.insert(id) }
             break

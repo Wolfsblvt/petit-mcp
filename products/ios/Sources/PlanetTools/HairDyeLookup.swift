@@ -13,7 +13,8 @@ enum HairDyeLookup {
                     "properties": ["name": name, "quantity": ["type": "integer", "minimum": 0]]]]]],
         annotations: .init(readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true))
 
-    static func report(_ arguments: [String: Value], reader: CatalogueReader, plan: PlayGoals?) async throws -> String {
+    static func report(_ arguments: [String: Value], reader: CatalogueReader, plan: PlayGoals?, showPlayer: Bool) async throws
+        -> (text: String, display: String?) {
         func text(_ value: Value?) throws -> String {
             guard case .string(let raw) = value, (1...300).contains(raw.count),
                   !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -38,7 +39,7 @@ enum HairDyeLookup {
                 counts.append((try text(fields["name"]), quantity))
             }
         }
-        return try await reader.hairDye(target: target, language: CatalogueLanguage.read(arguments["language"]),
-                                        saidCounts: counts, plan: plan)
+        return try await reader.hairDyeReport(target: target, language: CatalogueLanguage.read(arguments["language"]),
+                                              saidCounts: counts, plan: plan, showPlayer: showPlayer)
     }
 }

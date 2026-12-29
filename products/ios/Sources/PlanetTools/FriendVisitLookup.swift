@@ -4,7 +4,7 @@ import PlanetCore
 
 enum FriendVisitLookup {
     static let special = Tool(name: "find_what_is_special", title: "What is special about my planet?",
-        description: "What’s the most special thing about my planet? What could I show a friend? Read places, memories, stories, finds and finished goals from this journal. Quote the player’s words as theirs. Offer the first with its reason and let them decide. A Neighbor’s favor is only a dated reading. Private pages stay out. With nothing saved, ask what they love there and add nothing yourself.",
+        description: "What’s the most special thing about my planet? What could I show a friend? Read places, memories, stories, finds and finished goals from this journal. Quote the player’s words as theirs. Offer the first with its reason and let them decide. A Neighbor’s favor is only a dated reading. Private pages stay out. With nothing saved, ask what they love there and add nothing yourself. For the rarest or most valuable thing in the bag use review_bag_space.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": .object([:])],
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 

@@ -446,6 +446,7 @@ extension PlayGoalJournal {
                                     dishGuide: DishGuide? = nil, memories: MemoryBook = .device) async throws -> PortablePlayerExport {
         guard let role = scope.role, PortablePlayerPacket.role(role) else { throw PortablePlayerError.missingPlanet }
         let plan = try read(scope)
+        let copy = AdviceLanguage.player
         var included: [String] = []
         var omitted = ["Goals without a decorating look, finish date or linked journal page stay in the app. So do your preferences, price watches, task boards, market and planet readings, and every other journal page with its original pictures. Use the app’s own backups to keep them.",
                        "Journal changes you took back aren’t listed in this file."]
@@ -488,7 +489,7 @@ extension PlayGoalJournal {
         }
         let nativeOnlyCrops = plan.cropBag.count - marketCrops.count
         if nativeOnlyCrops > 0 {
-            omitted.append("\(nativeOnlyCrops == 1 ? "1 crop stack stays" : "\(nativeOnlyCrops) crop stacks stay") in this app. Their names match no single crop in the item list.")
+            omitted.append(copy.coreCount("%1$lld crop stacks stay in this app. Their names match no single crop in the item list.", nativeOnlyCrops))
         }
         if !marketCrops.isEmpty { omitted.append("Crop grades stay in this app.") }
         var collection: [[String: Any]] = []
@@ -671,26 +672,26 @@ extension PlayGoalJournal {
                 row["server"] = role.server
                 return row
             }
-            if !plan.cookingReports.isEmpty { included.append("\(plan.cookingReports.count) cooking reports") }
+            if !plan.cookingReports.isEmpty { included.append(copy.coreCount("%1$lld cooking reports", plan.cookingReports.count)) }
         }
         if !giftDays.isEmpty {
             packet["neighbor_gift_days"] = giftDays
-            included.append("\(giftDays.count) date-only gift reports")
+            included.append(copy.coreCount("%1$lld date-only gift reports", giftDays.count))
         }
         if !neighborRows.isEmpty {
             packet["format"] = snowfallRows.isEmpty ? "petit-player-v25" : "petit-player-v26"
             packet["neighbor_gift_days"] = giftDays
             packet["neighbor_reports"] = neighborRows
-            if !chatRows.isEmpty { included.append("\(chatRows.count) Neighbor chat reports") }
-            if !requestRows.isEmpty { included.append("\(requestRows.count) Neighbor request reports") }
-            if !snowfallRows.isEmpty { included.append("\(snowfallRows.count) Snowfall reports") }
+            if !chatRows.isEmpty { included.append(copy.coreCount("%1$lld Neighbor chat reports", chatRows.count)) }
+            if !requestRows.isEmpty { included.append(copy.coreCount("%1$lld Neighbor request reports", requestRows.count)) }
+            if !snowfallRows.isEmpty { included.append(copy.coreCount("%1$lld Snowfall reports", snowfallRows.count)) }
         }
         if !cropFieldRows.isEmpty || !goalRows.isEmpty {
             packet["format"] = "petit-player-v27"
             packet["neighbor_gift_days"] = giftDays
             packet["neighbor_reports"] = neighborRows
             packet["crop_field_reports"] = cropFieldRows
-            if !cropFieldRows.isEmpty { included.append("\(cropFieldRows.count) Crown bed reports") }
+            if !cropFieldRows.isEmpty { included.append(copy.coreCount("%1$lld Crown bed reports", cropFieldRows.count)) }
         }
         if !goalRows.isEmpty {
             packet["format"] = "petit-player-v29"
@@ -703,7 +704,7 @@ extension PlayGoalJournal {
                 guard let data = pages[id] else { throw PortablePlayerError.invalidFile }
                 return try JSONSerialization.jsonObject(with: data)
             }
-            included.append("\(includedPages.count) linked journal pages with their original pictures")
+            included.append(copy.coreCount("%1$lld linked journal pages with their original pictures", includedPages.count))
         }
         if !plan.omnidexCounts.isEmpty {
             packet["format"] = "petit-player-v32"
@@ -714,7 +715,7 @@ extension PlayGoalJournal {
                 ["uid": role.uid, "server": role.server, "track": count.track, "collected": count.collected,
                  "total": count.total, "observed_at": PlanetReading.exportTimestamp(count.observedAt)]
             }
-            included.append("\(plan.omnidexCounts.count) Omnidex reports")
+            included.append(copy.coreCount("%1$lld Omnidex reports", plan.omnidexCounts.count))
         }
         if let galaxy = plan.moveInGalaxy {
             if includedPages.isEmpty && plan.omnidexCounts.isEmpty {
@@ -732,7 +733,7 @@ extension PlayGoalJournal {
             for key in ["crop_field_reports", "told_planets", "omnidex_counts"] {
                 if packet[key] == nil { packet[key] = [Any]() }
             }
-            included.append("\(bondRows.count) Bond reports")
+            included.append(copy.coreCount("%1$lld Bond reports", bondRows.count))
         }
         if let older = plan.earlierDough, !older.isEmpty {
             packet["format"] = "petit-player-v34"
@@ -745,12 +746,13 @@ extension PlayGoalJournal {
                  "observed_at": PlanetReading.exportTimestamp(count.observedAt),
                  "source": count.origin == nil ? "player_report" : "screenshot"]
             }
-            included.append("\(older.count) earlier Dough counts")
+            included.append(copy.coreCount("%1$lld earlier Dough counts", older.count))
         }
-        included += ["\(book.count) recipe mark\(book.count == 1 ? "" : "s")",
-                     "\(ingredients.count) ingredient count\(ingredients.count == 1 ? "" : "s")",
-                     "\(collection.count) collection note\(collection.count == 1 ? "" : "s")",
-                     "\(visits.count) visit report\(visits.count == 1 ? "" : "s")", "\(donations.count) museum donation marks"]
+        included += [copy.coreCount("%1$lld recipe marks", book.count),
+                     copy.coreCount("%1$lld ingredient counts", ingredients.count),
+                     copy.coreCount("%1$lld collection notes", collection.count),
+                     copy.coreCount("%1$lld visit reports", visits.count),
+                     copy.coreCount("%1$lld museum donation marks", donations.count)]
         return PortablePlayerExport(data: try JSONSerialization.data(withJSONObject: packet, options: [.prettyPrinted, .sortedKeys]),
                                     included: included, omitted: omitted)
     }
@@ -943,6 +945,7 @@ private struct PortablePlayerPacket {
         let mapped = ["omnidex_counts", "recipe_book_entries", "ingredient_counts", "dough_history", "collection_entries", "neighbor_visits",
                       "museum_donations", "cooking_reports", "neighbor_gift_days", "neighbor_reports", "crop_field_reports"]
         var unmapped: [String] = []
+        let copy = AdviceLanguage.player
         var goals: [PlayGoal] = []
         var goalIDs: Set<String> = []
         var linkedIDs: Set<UUID> = []
@@ -1011,22 +1014,26 @@ private struct PortablePlayerPacket {
             if key == "journal_pages", let rows = value as? [Any] {
                 let remaining = rows.count - pages.count
                 if remaining > 0 {
-                    let label = remaining == 1 ? "1 page stays" : "\(remaining) pages stay"
-                    unmapped.append("Journal archive · \(label) in the source file with original pictures and metadata.")
+                    unmapped.append(copy.coreCount("Journal archive · %1$lld pages stay in the source file with original pictures and metadata.",
+                                                   remaining))
                 }
                 continue
             }
             if key == "told_planets", let rows = value as? [Any] {
                 let named = rows.filter { ($0 as? [String: Any])?["galaxy"] == nil || ($0 as? [String: Any])?["name"] is String }
                 if !named.isEmpty {
-                    let names = named.count == 1 ? "1 planet named in a conversation stays" : "\(named.count) planets named in a conversation stay"
-                    unmapped.append("Planet names · \(names) in the source file.")
+                    unmapped.append(copy.coreCount("Planet names · %1$lld planets named in a conversation stay in the source file.",
+                                                   named.count))
                 }
                 continue
             }
-            if let rows = value as? [Any] { if !rows.isEmpty { unmapped.append("\(key): \(rows.count) rows stay in the source file.") } }
-            else if let rows = value as? [String: Any] { if !rows.isEmpty { unmapped.append("\(key): \(rows.count) fields stay in the source file.") } }
-            else { unmapped.append("\(key): field stays in the source file.") }
+            if let rows = value as? [Any] {
+                if !rows.isEmpty { unmapped.append(copy.coreCount("%2$@: %1$lld rows stay in the source file.", rows.count, key)) }
+            } else if let fields = value as? [String: Any] {
+                if !fields.isEmpty { unmapped.append(copy.coreCount("%2$@: %1$lld fields stay in the source file.", fields.count, key)) }
+            } else {
+                unmapped.append("\(key): field stays in the source file.")
+            }
         }
         self.object = object.filter { key, _ in !mapped.contains(key) || arrays.contains(where: { $0.1 == key && $0.0 <= version }) }
         exportedAt = date

@@ -12,7 +12,7 @@ enum ArborLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func run(_ args: [String: Value], readings: [PlanetReading], role: PlanetReading.Role?,
-                    reader: CatalogueReader) async throws -> String {
+                    reader: CatalogueReader, showPlayer: Bool) async throws -> (text: String, display: String?) {
         guard args.keys.allSatisfy({ ["current_level", "node", "available_luca"].contains($0) }) else {
             throw MCPError.invalidParams("Supply a current_level, node or available_luca.")
         }
@@ -33,6 +33,9 @@ enum ArborLookup {
         let level = try integer("current_level", minimum: 1)
         let budget = try integer("available_luca", minimum: 0)
         let guide = try await ArborGuide.load(using: reader)
-        return guide.report(readings: readings, role: role, level: level, node: node, availableLuca: budget)
+        func report(_ copy: AdviceLanguage) -> String {
+            guide.report(readings: readings, role: role, level: level, node: node, availableLuca: budget, copy: copy)
+        }
+        return (report(.tool), showPlayer ? report(.player) : nil)
     }
 }

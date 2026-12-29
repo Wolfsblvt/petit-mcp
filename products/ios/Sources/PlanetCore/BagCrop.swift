@@ -52,40 +52,31 @@ extension PlayGoals {
 
     public var backpackReport: String { backpackReport(names: .init()) }
 
-    public func backpackReport(names: GameNames) -> String {
+    public func backpackReport(names: GameNames, copy: AdviceLanguage = .tool) -> String {
         let crops = cropBag.map { crop in
-            stackReport(crop, displayName: names.stack(crop))
+            cropReport(crop, names: names, copy: copy)
         }
-        var lines = [crops.isEmpty ? "No crop counts recorded for this planet." :
-                     (["Player-reported crop bag"] + crops).joined(separator: "\n")]
+        var lines = [crops.isEmpty ? copy.core("No crop counts recorded for this planet.") :
+                     ([copy.core("Player-reported crop bag")] + crops).joined(separator: "\n")]
         let ingredients = recordedIngredients
         if !ingredients.isEmpty {
-            lines.append("Recorded ingredients and gifts · catalogue IDs")
-            lines += ingredients.map { stackReport($0, ingredientID: $0.itemID, displayName: names.stack($0)) }
+            lines.append(copy.core(copy.isTool ? "Recorded ingredients and gifts · catalogue IDs" : "Recorded ingredients and gifts"))
+            lines += ingredients.map {
+                stackReport($0, ingredientID: $0.itemID, displayName: copy.isTool ? names.stack($0) : names.playerStack($0), copy: copy)
+            }
         }
         let named = namedStacks
         if !named.isEmpty {
-            lines.append("Other backpack items · personal labels only, no confirmed catalogue match")
-            lines += named.map { "\($0.label) × \($0.quantity) · \($0.observedAt.ISO8601Format()) · \($0.sourceLabel)" }
+            lines.append(copy.core(copy.isTool ? "Other backpack items · personal labels only, no confirmed catalogue match"
+                                   : "Other Bag items · Your own labels, with no confirmed catalogue match"))
+            lines += named.map { copy.core("%@ × %@ · %@ · %@", $0.label, copy.number($0.quantity),
+                                           copy.stamp($0.observedAt), $0.sourceLabel(copy: copy)) }
         }
         return lines.joined(separator: "\n")
     }
 
     /// Word a saved Bag read with the same dated counts and recount warnings as the tool.
-    public func playerBackpackReport(names: GameNames) -> String {
-        let copy = AdviceLanguage.player
-        var lines = [copy.core(cropBag.isEmpty ? "No crop counts recorded for this planet." : "Player-reported crop bag")]
-        lines += cropBag.map { cropReport($0, names: names, copy: copy) }
-        if !recordedIngredients.isEmpty {
-            lines.append(copy.core("Recorded ingredients and gifts"))
-            lines += recordedIngredients.map { stackReport($0, ingredientID: $0.itemID, displayName: names.playerStack($0), copy: copy) }
-        }
-        if !namedStacks.isEmpty {
-            lines.append(copy.core("Other Bag items · Your own labels, with no confirmed catalogue match"))
-            lines += namedStacks.map { stackReport($0, copy: copy) }
-        }
-        return lines.joined(separator: "\n")
-    }
+    public func playerBackpackReport(names: GameNames) -> String { backpackReport(names: names, copy: .player) }
 
     /// A completed activity may have spent a stack. Its completion alone cannot tell us how much.
     public func needsRecount(_ stack: BagCrop, ingredientID: String? = nil, ingredientName: String? = nil) -> Bool {
@@ -220,7 +211,7 @@ extension PlayGoals {
             notes.append(excluded)
             cautions.append(excluded)
             for goal in omitted {
-                let crops = cropBag.filter { goal.canUseCrop($0.itemID) }.map { "\(names.stack($0)) [\($0.itemID)]" }
+                let crops = cropBag.filter { goal.canUseCrop($0.itemID) }.map { language.isTool ? "\(names.stack($0)) [\($0.itemID)]" : names.playerStack($0) }
                 let options = crops.isEmpty ? "" : language.core(" · Can use ") + crops.joined(separator: ", ")
                 notes.append(language.core("Not packed · ") + names.goal(goal) + options)
             }

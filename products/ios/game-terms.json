@@ -327,6 +327,186 @@
           "match": "\\bWerkb(?:ank|änke)[^\\W\\d_]*\\b"
         }
       }
+    },
+    "Star Anchor": {
+      "english": "\\bStar Anchors?\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/quests?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Sternanker",
+          "match": "\\bSternanker(?:n|s)?\\b"
+        }
+      }
+    },
+    "Starboat": {
+      "english": "\\bStarboats?\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/quests?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Sternenboot",
+          "match": "\\bSternenboot(?:e|en|s|es)?\\b"
+        }
+      }
+    },
+    "Planet Station": {
+      "english": "\\bPlanet Station\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/quests?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Planetenhaltestelle",
+          "match": "\\b(?:Planetenhaltestellen?|Planetenstation(?:en)?)\\b"
+        }
+      }
+    },
+    "Footprints": {
+      "english": "\\b(?:Snowfall )?Footprints\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/season-of-snowfall?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Fußspur / Fußspuren",
+          "match": "\\b[^\\W\\d_]*Fußspur(?:en)?[^\\W\\d_]*\\b"
+        }
+      }
+    },
+    "Favor": {
+      "english": "(?<!nearby )\\bfavor\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/friendship?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Zuneigung / Zuneigungsstufe",
+          "match": "\\bZuneigung[^\\W\\d_]*\\b"
+        }
+      }
+    },
+    "Miracle Parade": {
+      "english": "\\bMiracle Parade\\b",
+      "source": "https://miracleparade.com (name of the website, never translated)",
+      "translations": {
+        "de": {
+          "word": "Miracle Parade",
+          "match": "\\bMiracle[- ]Parade\\b"
+        }
+      }
+    },
+    "Mattock": {
+      "english": "\\bmattocks?\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/quests?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Axt",
+          "match": "\\b(?:Axt|Äxte|Äxten)\\b"
+        }
+      }
+    },
+    "Fishing rod": {
+      "english": "\\bfishing rods?\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/quests?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Angelrute",
+          "match": "\\bAngelruten?\\b"
+        }
+      }
+    },
+    "Insect net": {
+      "english": "\\b(?:insect|bug) nets?\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/quests?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Insektennetz",
+          "match": "\\bInsektennetz(?:e|en|es)?\\b"
+        }
+      }
+    },
+    "Plump": {
+      "english": "\\bPlump\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/crop-grades?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Üppig",
+          "match": "\\bÜppig(?:e[rmns]?)?\\b"
+        }
+      }
+    },
+    "Strange crop": {
+      "english": "(?:^Strange$|\\b(?:ripe Strange|Strange (?:crop|plant|parent)s?)\\b)",
+      "source": "https://api.miracleparade.com/v1/datasets/crop-grades?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Seltsam",
+          "match": "\\bSeltsam(?:e[rmns]?)?\\b"
+        }
+      }
+    },
+    "Stunted": {
+      "english": "\\bStunted\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/crop-grades?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Verkümmert",
+          "match": "\\bVerkümmert(?:e[rmns]?|t)?\\b"
+        }
+      }
+    },
+    "Chef Level": {
+      "english": "\\bChef Levels?\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/cooking?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Kochstufe",
+          "match": "\\bKochstufen?\\b"
+        }
+      }
+    },
+    "Spellbubbles": {
+      "english": "\\bSpellbubbles?\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/hair-dye?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Zauberschaum",
+          "match": "\\bZauberschaum(?:s|es)?\\b"
+        }
+      }
+    },
+    "Spellbound Salon": {
+      "english": "\\bSpellbound Salon\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/hair-dye?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Magische Haarpracht",
+          "match": "\\bMagische Haarpracht\\b"
+        }
+      }
+    },
+    "BFF outfit": {
+      "english": "\\bBFF outfits?\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/bond-levels?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Freundschaftskleidung",
+          "match": "\\bFreundschaftskleidung\\b"
+        }
+      }
+    },
+    "Secret Recipe": {
+      "english": "\\bSecret Recipes?\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/bond-levels?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Geheimrezept",
+          "match": "\\bGeheimrezepte?n?\\b"
+        }
+      }
+    },
+    "PuffPost": {
+      "english": "\\bPuffPost(?: Box)?\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/quests?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Luftbrief",
+          "match": "\\b(?:Luftbrief[^\\W\\d_]*|Pustepost[^\\W\\d_]*)\\b"
+        }
+      }
     }
   },
   "exceptions": []

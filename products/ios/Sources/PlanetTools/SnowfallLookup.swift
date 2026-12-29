@@ -63,15 +63,24 @@ enum SnowfallLookup {
 
     static func run(_ name: String, _ args: [String: Value], reader: CatalogueReader,
                     journal: PlayGoalJournal, scope: PlayGoalScope, at now: Date = .now) async throws -> String {
+        try await answer(name, args, reader: reader, journal: journal, scope: scope, at: now).text
+    }
+
+    static func answer(_ name: String, _ args: [String: Value], reader: CatalogueReader,
+                       journal: PlayGoalJournal, scope: PlayGoalScope, at now: Date = .now,
+                       showPlayer: Bool = false) async throws -> (text: String, display: String?) {
         if journalTools.contains(where: { $0.name == name }) {
-            return try await journalReply(name, args, journal: journal, scope: scope, at: now).text
+            let report = try await journalReply(name, args, journal: journal, scope: scope, at: now)
+            return (report.text, report.display)
+        }
+        func source(_ copy: AdviceLanguage) -> String {
+            Snowfall.period(at: now, language: copy) + "\n" + Snowfall.notice.absoluteString
         }
         func count(_ key: String) throws -> Int? {
             guard let value = args[key] else { return nil }
             guard case .int(let n) = value, n >= 0 else { throw MCPError.invalidParams("Use a nonnegative integer for \(key).") }
             return n
         }
-        let source = Snowfall.period(at: now) + "\n" + Snowfall.notice.absoluteString
         let specifiedNeighbor = try Self.neighbor(args["neighbor"])
         var saved: SnowfallReport?
         if let value = args["saved_report_id"] {
@@ -88,14 +97,23 @@ enum SnowfallLookup {
             saved = report
         }
         let neighbor = saved?.neighbor ?? specifiedNeighbor
-        let reportEvidence = saved.map { "Saved report \($0.id.uuidString) · \($0.provenance)\n" + $0.evidence.joined(separator: " · ") }
+        func reportEvidence(_ copy: AdviceLanguage) -> String? {
+            saved.map { report in
+                let heading = copy == .tool
+                    ? "Saved report \(report.id.uuidString) · \(report.provenance)"
+                    : copy.tools("Saved report · %@", report.provenance(copy: copy))
+                return heading + "\n" + report.evidence(copy: copy).joined(separator: " · ")
+            }
+        }
         if name == invitation.name {
             guard let neighbor, args.keys.allSatisfy({ ["neighbor", "saved_report_id"].contains($0) || invitationFields[$0] != nil }) else {
                 throw MCPError.invalidParams("Name the Neighbor and include reported Starsea encounters, Bond and observation time if known.")
             }
             if saved != nil, saved?.instant == nil {
-                return ["Use a dated report or check the current counts for \(neighbor). The saved observation time is unknown.",
-                        reportEvidence ?? "", Snowfall.requirements, source].joined(separator: "\n")
+                return PlayerPassage.answer(showPlayer: showPlayer) { copy in
+                    [copy.tools("Use a dated report or check the current counts for %@. The saved observation time is unknown.", neighbor),
+                     reportEvidence(copy) ?? "", Snowfall.requirements(copy: copy), source(copy)].joined(separator: "\n")
+                }
             }
             var observedAt = saved?.instant
             if let value = args["observed_at"] {
@@ -104,11 +122,14 @@ enum SnowfallLookup {
                 }
                 observedAt = date
             }
-            let action = try Snowfall.invitation(neighbor, encounters: saved?.starseaEncounters ?? count("starsea_encounters"),
-                                                  bond: saved?.bondLevel ?? count("bond_level"),
-                                                  observedAt: observedAt, at: now)
-            let evidence = reportEvidence ?? observedAt.map { "Player report from \($0.ISO8601Format())." }
-            return [action, evidence, Snowfall.requirements, source].compactMap { $0 }.joined(separator: "\n")
+            let encounters = try saved?.starseaEncounters ?? count("starsea_encounters")
+            let bond = try saved?.bondLevel ?? count("bond_level")
+            return PlayerPassage.answer(showPlayer: showPlayer) { copy in
+                let action = Snowfall.invitation(neighbor, encounters: encounters, bond: bond,
+                                                 observedAt: observedAt, at: now, copy: copy)
+                let evidence = reportEvidence(copy) ?? observedAt.map { copy.tools("Player report from %@.", copy.stamp($0)) }
+                return [action, evidence, Snowfall.requirements(copy: copy), source(copy)].compactMap { $0 }.joined(separator: "\n")
+            }
         }
         let keys = ["neighbor", "reward", "open", "use_saved_checklist", "saved_report_id"]
         guard args.keys.allSatisfy({ keys.contains($0) || progressFields[$0] != nil }) else {
@@ -143,58 +164,71 @@ enum SnowfallLookup {
         let guide = try await SnowfallGuide.load(using: reader, language: GameLanguage.selected.rawValue)
         let matches = guide.search(query, neighbor: neighbor)
         var footprints: Snowfall.Footprints?
-        var evidence: [String] = []
+        var evidence: [(AdviceLanguage) -> String?] = []
         if useSaved && !matches.isEmpty {
             let plan = try await journal.read(scope)
             if let board = plan.checklist {
-                if let notice = board.offlineNotice { evidence.append(notice) }
+                evidence.append { board.offlineNotice(copy: $0) }
                 footprints = Snowfall.Footprints(board.currentOpen(at: now), savedAt: board.savedAt)
                 if board.entries.contains(where: { $0.archiboos != nil && board.needsRecheck($0, at: now) }) {
-                    evidence.append("Recheck older Footprints in game before counting their possible rewards.")
+                    evidence.append { $0.tools("Recheck older Footprints in game before counting their possible rewards.") }
                 }
                 if footprints == nil {
-                    evidence.append("No unchecked Archiboo rewards on the checklist saved \(board.savedAt.ISO8601Format()).")
+                    evidence.append { $0.tools("No unchecked Archiboo rewards on the checklist saved %@.", $0.stamp(board.savedAt)) }
                 }
             } else {
-                evidence.append("No saved checklist available in this chat.")
+                evidence.append { $0.tools("No saved checklist available in this chat.") }
             }
         } else if !tasks.isEmpty && !matches.isEmpty {
             let daily = try await DailyGuide.load(using: reader, language: GameLanguage.selected.rawValue)
             let selection = try DailyLookup.select(tasks, in: daily)
-            evidence = selection.questions
-            if let notice = daily.offlineNotice { evidence.append(notice) }
+            evidence = selection.unresolved.map { issue in
+                { copy in
+                    if issue.matches.isEmpty {
+                        return copy.tools("No match for %@ on %@.", issue.title, issue.board.label(copy: copy))
+                    }
+                    let prompt = issue.chooseSet ? copy.tools("Which set for %@?", issue.title)
+                        : copy.tools("Which objective for %@?", issue.title)
+                    return prompt + "\n" + issue.matches.map { "\($0.label(copy: copy)) · \($0.action)" }.joined(separator: "\n")
+                }
+            }
+            evidence.append { daily.offlineNotice(copy: $0) }
             footprints = Snowfall.Footprints(daily.activities(openIDs: selection.ids))
             if footprints == nil {
-                evidence.append("No confirmed Archiboo amounts for the selected tasks.")
+                evidence.append { $0.tools("No confirmed Archiboo amounts for the selected tasks.") }
             }
-            evidence.append("Miracle Parade · \(DailyGuide.source.absoluteString)")
+            evidence.append { $0.tools("Miracle Parade · %@", DailyGuide.source.absoluteString) }
         }
         let active = (Snowfall.start..<Snowfall.end).contains(now)
-        if let footprints {
-            if !active { evidence.append("Footprints amounts are reference only outside the redemption window.") }
-            evidence.append(footprints.summary + "\n" + footprints.details)
-        }
-        var lines = matches.map { reward in
-            var facts = [reward.title, reward.details, reward.access(hasTravelPass: hasTravelPass, at: now),
-                         guide.budget(for: reward, completed: stage, remaining: remaining, balance: balance,
-                                      footprints: footprints, at: now)]
-            if active, reward.track == "Travel Pass", hasTravelPass == false {
-                let free = guide.freeAlternatives(for: reward).map(\.title)
-                if !free.isEmpty { facts.append("Free rewards at this stage · " + free.joined(separator: ", ")) }
+        return PlayerPassage.answer(showPlayer: showPlayer) { copy in
+            var lines = matches.map { reward in
+                var facts = [reward.title, reward.details(copy: copy), reward.access(hasTravelPass: hasTravelPass, at: now, copy: copy),
+                             guide.budget(for: reward, completed: stage, remaining: remaining, balance: balance,
+                                          footprints: footprints, at: now, copy: copy)]
+                if active, reward.track == "Travel Pass", hasTravelPass == false {
+                    let free = guide.freeAlternatives(for: reward).map(\.title)
+                    if !free.isEmpty { facts.append(copy.tools("Free rewards at this stage · %@", free.joined(separator: ", "))) }
+                }
+                return facts.joined(separator: "\n")
             }
-            return facts.joined(separator: "\n")
+            lines += evidence.compactMap { $0(copy) }
+            if let footprints {
+                if !active { lines.append(copy.tools("Footprints amounts are reference only outside the redemption window.")) }
+                lines.append(footprints.summary(copy: copy) + "\n" + footprints.details)
+            }
+            if let report = reportEvidence(copy) {
+                lines.insert(report + "\n" + copy.tools("Check whether these reported figures still apply."), at: 0)
+            }
+            if let notice = guide.offlineNotice(copy: copy) { lines.insert(notice, at: 0) }
+            if matches.isEmpty { lines.append(copy.tools("No matching Keepsakes. Try a shorter English name.")) }
+            if matches.contains(where: { $0.track == "Travel Pass" }) {
+                lines.append([Snowfall.passRequirement(copy: copy), Snowfall.passSales(at: now, language: copy)].joined(separator: "\n"))
+            }
+            if active { lines.append(copy.tools("Confirm redemption in game.")) }
+            lines.append(copy.tools("Miracle Parade · %@", SnowfallGuide.source.absoluteString))
+            lines.append(source(copy))
+            return lines.joined(separator: "\n\n")
         }
-        lines += evidence
-        if let reportEvidence { lines.insert(reportEvidence + "\nCheck whether these reported figures still apply.", at: 0) }
-        if let notice = guide.offlineNotice { lines.insert(notice, at: 0) }
-        if matches.isEmpty { lines.append("No matching Keepsakes. Try a shorter English name.") }
-        if matches.contains(where: { $0.track == "Travel Pass" }) {
-            lines.append([Snowfall.passRequirement, Snowfall.passSales(at: now)].joined(separator: "\n"))
-        }
-        if active { lines.append("Confirm redemption in game.") }
-        lines.append("Miracle Parade · \(SnowfallGuide.source.absoluteString)")
-        lines.append(source)
-        return lines.joined(separator: "\n\n")
     }
 
     private static func neighbor(_ value: Value?) throws -> String? {

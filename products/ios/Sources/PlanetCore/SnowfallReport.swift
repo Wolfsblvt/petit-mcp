@@ -43,7 +43,12 @@ public struct SnowfallReport: Codable, Equatable, Identifiable, Sendable {
         completedStage != nil || remainingForNextStage != nil || availableArchiboos != nil || hasTravelPass != nil
     }
     public var hasInvitationFacts: Bool { starseaEncounters != nil || bondLevel != nil }
-    public var provenance: String { "\(source.title) · \(observedAt ?? "Observation time unknown")" }
+    public var provenance: String { provenance(copy: .tool) }
+
+    public func provenance(copy: AdviceLanguage) -> String {
+        let when = copy == .player ? instant.map { copy.stamp($0) } : observedAt
+        return "\(source.title(copy: copy)) · \(when ?? copy.core("Observation time unknown"))"
+    }
 
     public var evidence: [String] { evidence(copy: .tool) }
 

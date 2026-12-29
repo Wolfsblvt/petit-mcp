@@ -2816,7 +2816,7 @@ private struct PlanetTimeline: View {
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Dear sample planet,").font(.system(.title2, design: .serif, weight: .semibold))
-                            Text("Practice with synthetic readings. Your changes stay in this temporary visit.")
+                            Text("Practice with made-up readings. Your changes stay in this temporary visit.")
                                 .font(.subheadline).foregroundStyle(.secondary)
                         }
                     }
@@ -2832,6 +2832,9 @@ private struct PlanetTimeline: View {
                 .background(OrbitPalette.panel, in: RoundedRectangle(cornerRadius: 18))
                 .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.25)).allowsHitTesting(false) }
                 .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                NavigationLink {
+                    GoalShoppingView(journal: goals, scope: .init(journalID: journalID, role: role), sample: true) { self.plan = $0 }
+                } label: { GuideLinkLabel("Shopping list", symbol: "basket") }
             }
             if let plan, let agenda, let nextGoal = agenda.selected.first {
                 GuideSection("Your next goal") {
@@ -3521,7 +3524,7 @@ struct PlanetQuestions: View {
             if session == nil && failure == nil { ProgressView("Opening planet questions…") }
             if terms.isEmpty, let savedGoal, let list = choices.first(where: { $0.id == "list_play_goals" }) {
                 Section("From your play plan") {
-                    Button("Check “\(gameNames.goal(savedGoal))”") {
+                    Button("Check “\(gameNames.playerGoal(savedGoal))”") {
                         selected = Selection(question: list, harvest: nil, goalID: savedGoal.id)
                     }
                 }
@@ -3552,7 +3555,7 @@ struct PlanetQuestions: View {
                         .foregroundStyle(.secondary)
                 }
             } footer: {
-                Text("These questions use saved readings and plans. They work without Apple Intelligence or a network connection.")
+                Text("These questions work without Apple Intelligence. Catch windows, gift preferences and house prices use public tables when available.")
             }
             if let failure {
                 Text(failure).foregroundStyle(.secondary)
@@ -3596,6 +3599,7 @@ struct PlanetQuestions: View {
                 catch { failure = String(localized: "Couldn’t read the home shop. Other planet questions are available.") }
                 let opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals, homeShop: shop,
                                                                samplePrices: sample, checkIn: .device,
+                                                               historyMemories: .device,
                                                                shopJournal: sample ? nil : .appDisplay,
                                                                priceNoticeSettings: { await PriceWatchAlerts.settings() },
                                                                displayAdviceCards: true)
@@ -3649,8 +3653,10 @@ private struct JournalAnswer: View {
     @State private var observations: [LocalPlanetSession.ReadingEvidence] = []
     @State private var goalLink: LocalPlanetSession.GoalLink?
     @State private var matchingBag: LocalPlanetSession.BagLink?
+    @State private var journalPageLinks: [LocalPlanetSession.JournalPageLink] = []
     @State private var answerCards: [AnswerCard] = []
     private var isTimeline: Bool { question.id == "get_progress_timeline" }
+    private var isCatchAndGive: Bool { question.id == "plan_catch_and_give" }
 
     private var usesMarket: Bool {
         guard !sample, goalID == nil else { return false }
@@ -3735,6 +3741,7 @@ private struct JournalAnswer: View {
     }
 
     private func readAnswer() async throws -> LocalPlanetSession.Reply {
+        if question.id == "plan_goal_shopping" { return try await session.reply(question.id) }
         if let goalID { return try await session.reply("list_play_goals", goalID: goalID.uuidString) }
         if let marketID = options.marketID { return try await session.reply("list_play_goals", marketID: marketID) }
         if question.id == "find_shop_stock" { return try await session.findShopStock(query: options.stockQuery) }
@@ -3756,7 +3763,7 @@ private struct JournalAnswer: View {
             reserveGoalIDs: visit?.reserveGoalIDs,
             goalQuery: question.id == "list_play_goals" ? options.goalQuery : nil, travel: travel,
             lowestFavorFirst: question.id == "plan_play_session" && visit?.lowestFavorFirst == true ? true : nil,
-            reportOffset: question.id == "get_returning_player_brief" && options.reportOffset > 0 ? options.reportOffset : nil,
+            reportOffset: (question.id == "get_returning_player_brief" || isCatchAndGive) && options.reportOffset > 0 ? options.reportOffset : nil,
             prioritizeReward: question.id == "plan_play_session" ? visit?.prioritizeReward : nil)
     }
 
@@ -3837,11 +3844,13 @@ private struct JournalAnswer: View {
                     }
                     else { ProgressView("Reading…") }
                     if let nextOffset {
-                        Button(isTimeline ? String(localized: "Older comparisons") : String(localized: "Next reports")) { options.reportOffset = nextOffset }
+                        Button(isCatchAndGive ? String(localized: "More catches") : isTimeline ? String(localized: "Older comparisons") : String(localized: "Next reports")) {
+                            options.reportOffset = nextOffset
+                        }
                     }
                     if options.reportOffset > 0 {
-                        Button(isTimeline ? String(localized: "Newer comparisons") : String(localized: "Previous reports")) {
-                            let step = isTimeline ? LocalPlanetSession.timelinePageSize : LocalPlanetSession.collectionPageSize
+                        Button(isCatchAndGive ? String(localized: "Previous catches") : isTimeline ? String(localized: "Newer comparisons") : String(localized: "Previous reports")) {
+                            let step = isCatchAndGive ? CatchGuide.pageSize : isTimeline ? LocalPlanetSession.timelinePageSize : LocalPlanetSession.collectionPageSize
                             options.reportOffset = max(0, options.reportOffset - step)
                         }
                     }
@@ -3851,6 +3860,7 @@ private struct JournalAnswer: View {
                                    searches: question.id == "list_collection_entries" ? [options.search] : [],
                                    observations: observations, goalLinks: goalLink.map { [$0] } ?? [],
                                    matchingBags: matchingBag.map { [$0] } ?? [],
+                                   journalPageLinks: journalPageLinks,
                                    onCard: AnswerCards.offered(answerCards, scope: scope, sample: sample))
             }
             // Refresh on return from an edit while preserving this answer’s visit settings.
@@ -3874,6 +3884,7 @@ private struct JournalAnswer: View {
                 observations = []
                 goalLink = nil
                 matchingBag = nil
+                journalPageLinks = []
                 answerCards = []
                 guard validMinutes(options.minutes) else {
                     answer = String(localized: "Enter a whole number from 1 to 1440 minutes.")
@@ -3895,6 +3906,7 @@ private struct JournalAnswer: View {
                         observations = result.observations
                         goalLink = result.goal
                         matchingBag = result.matchingBag
+                        journalPageLinks = result.journalPageLinks
                         answerCards = result.displayCards
                         guard let change = result.nextPriceChange else { break }
                         try await Task.sleep(for: .seconds(max(0, change.timeIntervalSinceNow)))
@@ -3948,6 +3960,7 @@ struct JournalAnswerLinks: View {
     var observations: [LocalPlanetSession.ReadingEvidence] = []
     var goalLinks: [LocalPlanetSession.GoalLink] = []
     var matchingBags: [LocalPlanetSession.BagLink] = []
+    var journalPageLinks: [LocalPlanetSession.JournalPageLink] = []
     /// Destinations an answer card above already offers. They are not repeated as plain links.
     var onCard: [AnswerCard.Action] = []
 
@@ -3960,6 +3973,11 @@ struct JournalAnswerLinks: View {
 
     var body: some View {
         let used = Set(operations)
+        if !sample {
+            ForEach(journalPageLinks, id: \.self) { link in
+                RecalledPages(scope: link.scope, ids: [link.pageID], previewFirstPicture: link.previewFirstPicture)
+            }
+        }
         if let role = scope.role {
             ForEach(observations, id: \.self) { evidence in
                 if evidence.latest.role == role {
@@ -4073,6 +4091,11 @@ struct JournalAnswerLinks: View {
         if used.contains("plan_memo") {
             NavigationLink("Memos and unlocks") {
                 MemoGuideView(journal: goals, scope: scope, sample: sample)
+            }
+        }
+        if used.contains("plan_goal_shopping") {
+            NavigationLink("Shopping list") {
+                GoalShoppingView(journal: goals, scope: scope, sample: sample) { _ in }
             }
         }
         if used.contains("search_game_guides") {

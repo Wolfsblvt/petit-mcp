@@ -13,7 +13,8 @@ enum FoundThingLookup {
             "language": CatalogueLanguage.schema
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func run(_ args: [String: Value], plan: PlayGoals?, reader: CatalogueReader, sample: Bool) async throws -> String {
+    static func run(_ args: [String: Value], plan: PlayGoals?, reader: CatalogueReader, sample: Bool, showPlayer: Bool) async throws
+        -> (text: String, display: String?) {
         guard args.keys.allSatisfy(["looks", "kind", "habitat", "language"].contains),
               case .array(let values) = args["looks"], (1...16).contains(values.count) else {
             throw MCPError.invalidParams("Give 1 to 16 look words, and only looks, kind, habitat and language.")
@@ -39,7 +40,7 @@ enum FoundThingLookup {
             }
             habitat = known
         }
-        return try await FoundThing.answer(looks: looks, kind: kind, habitat: habitat, language: CatalogueLanguage.read(args["language"]),
-                                           plan: plan, using: reader, sample: sample)
+        return try await FoundThing.report(looks: looks, kind: kind, habitat: habitat, language: CatalogueLanguage.read(args["language"]),
+                                           plan: plan, using: reader, sample: sample, showPlayer: showPlayer)
     }
 }

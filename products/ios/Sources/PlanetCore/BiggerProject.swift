@@ -47,10 +47,11 @@ public struct BiggerProject: Sendable {
         }
     }
 
-    private struct House {
+    struct House {
         let name: String
         let rating, buildDays: Int
         let facts: String
+        let dough: Int?
     }
 
     /// A saved goal that fits one evening is no project, but it fits beside one.
@@ -62,7 +63,7 @@ public struct BiggerProject: Sendable {
     }
 
     /// The houses a player can order, smallest first. A house without a published Home Rating needs none.
-    private static func houses(_ table: CatalogueValue, language: String, copy: AdviceLanguage = .tool,
+    static func houses(_ table: CatalogueValue, language: String, copy: AdviceLanguage = .tool,
                                passage: PlayerPassage? = nil) -> [House] {
         let rows = table["sections"]?.array?.first { $0["id"]?.string == "my-house" }?["rows"]?.array ?? []
         return rows.compactMap { row -> House? in
@@ -70,7 +71,8 @@ public struct BiggerProject: Sendable {
             let unlock = row["unlock"]?.english ?? ""
             let gate = unlock.range(of: "Home Rating of [0-9,]+", options: .regularExpression)
                 .flatMap { Int(unlock[$0].filter(\.isNumber)) }
-            let cost = (row["cost"]?.array ?? []).compactMap { part -> String? in
+            let parts = row["cost"]?.array ?? []
+            let cost = parts.compactMap { part -> String? in
                 guard let quantity = part["qty"]?.whole, let item = part["name"]?.localized(language) else { return nil }
                 return "\(passage?.number(quantity) ?? copy.number(quantity)) \(item)"
             }
@@ -79,7 +81,8 @@ public struct BiggerProject: Sendable {
                 passage.map { $0.core("Storage %@", $0.number(amount)) } ?? copy.core("Storage %@", copy.number(amount))
             }]
                 .compactMap { $0 } + cost
-            return House(name: name, rating: gate ?? 0, buildDays: row["days"]?.whole ?? 0, facts: facts.joined(separator: " · "))
+            let dough = parts.count == 1 && parts[0]["name"]?.english == "Dough" ? parts[0]["qty"]?.whole : nil
+            return House(name: name, rating: gate ?? 0, buildDays: row["days"]?.whole ?? 0, facts: facts.joined(separator: " · "), dough: dough)
         }.sorted { $0.rating < $1.rating }
     }
 
@@ -209,8 +212,7 @@ public struct BiggerProject: Sendable {
             }
             let each = (minutes + question.days - 1) / question.days
             if let copy {
-                let needed = question.minutes.map { copy.core(" · %@ days at %@ min per day",
-                                                                copy.number((minutes + $0 - 1) / $0), copy.number($0)) } ?? ""
+                let needed = question.minutes.map { copy.coreCount(" · %1$lld days at %2$@ min per day", (minutes + $0 - 1) / $0, copy.number($0)) } ?? ""
                 large.append(copy.core("%@ · Your saved goal · %@ min · about %@ min a day",
                                        goal.title, copy.number(minutes), copy.number(each)) + needed)
                 continue
@@ -295,7 +297,7 @@ public struct BiggerProject: Sendable {
             projects += rest.filter { known[$0] == nil }.map(idea)
             projects += own.large.dropFirst()
 
-            var lines = [copy.map { $0.core("A plan for %@ days from %@", $0.number(question.days), question.label(0)) }
+            var lines = [copy.map { $0.coreCount("A plan for %1$lld days from %2$@", question.days, question.label(0)) }
                          ?? "Over \(question.days) days from \(question.label(0))"]
             lines += projects.prefix(3).enumerated().map { "\($0.offset + 1) · \($0.element)" }
             let beside = own.small + (omnidex?.small ?? [])

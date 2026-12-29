@@ -15,19 +15,19 @@ struct SeedRequest {
 
 extension HomeShopReading {
     /// Only a live period on the saved display can supply a stop. A historical shelf is still useful evidence.
-    func seedRoute(_ requests: [SeedRequest], at now: Date) -> [String] {
+    func seedRoute(_ requests: [SeedRequest], at now: Date, copy: AdviceLanguage = .tool) -> [String] {
         let shelf = shelves?.last { $0.section == .seeds }
         guard !requests.isEmpty, shelf != nil || seedBoard != nil else { return [] }
-        var lines = ["Saved Starmigo sightings · No planet ID. Check stock in game."]
+        var lines = [copy.core("Saved Starmigo sightings · No planet ID. Check stock in game.")]
         let current = shelf.map { $0.observedAt <= now && now < ($0.endsAt ?? .distantPast) } ?? false
         if let shelf {
-            let period = ShopShelfComparison.period(observedAt: shelf.observedAt, endsAt: shelf.endsAt, at: now)
-            lines.append("Home seeds · \(shelf.observedAt.ISO8601Format()) · \(period)")
+            let period = ShopShelfComparison.period(observedAt: shelf.observedAt, endsAt: shelf.endsAt, at: now, copy: copy)
+            lines.append(copy.core("Home seeds · %@ · %@", copy.stamp(shelf.observedAt), period))
         }
         if let board = seedBoard {
-            let period = board.inPeriod(at: now) ? "current period" : "refresh before travel"
-            lines.append("Seed board · \(board.observedAt.ISO8601Format()) · \(period)")
-            if let filter = board.filterItemID { lines.append("Board filtered to \(filter)") }
+            let period = board.inPeriod(at: now) ? copy.core("current period") : copy.core("refresh before travel")
+            lines.append(copy.core("Seed board · %@ · %@", copy.stamp(board.observedAt), period))
+            if let filter = board.filterItemID { lines.append(copy.core("Board filtered to %@", filter)) }
         }
         var home: [String] = []
         var remaining: [String] = []
@@ -36,10 +36,10 @@ extension HomeShopReading {
             let here = shelf?.items.filter { request.matches(id: $0.id, label: $0.name) } ?? []
             let there = seedBoard?.offers.filter { request.matches(id: $0.itemID, label: $0.name) } ?? []
             let ids = Set(here.compactMap(\.id) + there.map(\.itemID))
-            if !here.isEmpty { lines.append("Seen at home · " + request.name) }
-            if !there.isEmpty { lines.append("Seen on board · " + request.name) }
+            if !here.isEmpty { lines.append(copy.core("Seen at home · %@", request.name)) }
+            if !there.isEmpty { lines.append(copy.core("Seen on board · %@", request.name)) }
             if ids.count > 1 {
-                lines.append("Check the item ID for \(request.name) before buying.")
+                lines.append(copy.core("Check the item ID for %@ before buying.", request.name))
             } else if current && !here.isEmpty {
                 home.append(request.name)
                 continue
@@ -50,14 +50,14 @@ extension HomeShopReading {
             }
             remaining.append(request.name)
         }
-        if !home.isEmpty { lines.append("Check home first · " + home.joined(separator: ", ")) }
+        if !home.isEmpty { lines.append(copy.core("Check home first · %@", copy.names(home))) }
         while !remaining.isEmpty {
             let options = stops.map { code, names in (code, names.filter(remaining.contains)) }
             guard let best = options.min(by: { (-$0.1.count, $0.0) < (-$1.1.count, $1.0) }), !best.1.isEmpty else { break }
-            lines.append("Visit \(best.0) · " + best.1.joined(separator: ", "))
+            lines.append(copy.core("Visit %@ · %@", best.0, copy.names(best.1)))
             remaining.removeAll { best.1.contains($0) }
         }
-        if !remaining.isEmpty { lines.append("No confirmed stop · " + remaining.joined(separator: ", ")) }
+        if !remaining.isEmpty { lines.append(copy.core("No confirmed stop · %@", copy.names(remaining))) }
         return lines
     }
 }

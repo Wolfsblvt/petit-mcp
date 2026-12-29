@@ -60,6 +60,9 @@ struct PlayPlanView: View {
                 goalSection(String(localized: "Completed"), matches.filter(\.completed))
             } else if let plan {
                 let agenda = plan.agenda()
+                NavigationLink {
+                    GoalShoppingView(journal: journal, scope: scope, sample: sample) { self.plan = $0 }
+                } label: { GuideLinkLabel("Shopping list", symbol: "basket") }
                 if let recent = plan.latestOpenBookmark, let bookmark = recent.bookmark {
                     GuideSection("Where I left it") {
                         Button { editing = recent } label: {
@@ -230,6 +233,158 @@ struct PlayPlanView: View {
                     }
                 }
             }
+        }
+    }
+}
+
+struct GoalShoppingView: View {
+    @Environment(\.gameNames) private var gameNames
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let sample: Bool
+    let changed: (PlayGoals) -> Void
+    @State private var list: GoalShopping?
+    @State private var reading = false
+    @State private var showError = false
+    @State private var attempt = 0
+    @State private var preparingSample = false
+
+    private let guide = RecipeGuide.shared
+    private var locale: String { gameNames.code }
+
+    var body: some View {
+        GuidePage(.shopping, title: String(localized: "Shopping list")) {
+            if let list {
+                Section {
+                    GuideAnswer(list.heading(copy: .player)) {
+                        if list.hasOpenGoals { Text(list.note(copy: .player)).font(.footnote) }
+                    }
+                    if reading { ProgressView("Looking up prices and places…") }
+                    if list.partialReference {
+                        Text(list.referenceNote(copy: .player)).font(.footnote)
+                        Button("Try again") { attempt += 1 }
+                    }
+                    if sample, !list.hasMaterialGoals {
+                        Button("Try sample shopping goals", action: prepareSample)
+                            .buttonStyle(GuideMainButtonStyle())
+                            .disabled(preparingSample)
+                    }
+                }
+                ForEach(GoalShopping.Section.allCases, id: \.self) { section in
+                    let rows = list.rows.filter { $0.section == section }
+                    if !rows.isEmpty {
+                        GuideSection(section.title(copy: .player)) {
+                            ForEach(rows) { row in shoppingRow(row) }
+                        }
+                    }
+                }
+                if !list.totals.isEmpty {
+                    GuideSection("Totals by currency") {
+                        ForEach(list.totals) { total in Text(total.text(names: gameNames, copy: .player)) }
+                    }
+                }
+                if !list.withoutMaterials.isEmpty {
+                    GuideSection("Goals without saved materials") {
+                        ForEach(list.withoutMaterials) { goal in Text(gameNames.playerGoal(goal)) }
+                    }
+                }
+            } else if !showError {
+                ProgressView("Opening shopping list…")
+            }
+            if showError {
+                Section {
+                    Text("Couldn’t open the shopping list.")
+                    Button("Try again") { attempt += 1 }
+                }
+            }
+        }
+        .task(id: "\(locale)-\(attempt)") { await load() }
+    }
+
+    private func shoppingRow(_ row: GoalShopping.Row) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(row.title(names: gameNames, copy: .player)).font(.headline)
+            ForEach(Array(row.detail(names: gameNames, copy: .player).enumerated()), id: \.offset) { _, line in
+                Text(line).font(.footnote).foregroundStyle(.secondary)
+            }
+            if let goal = row.goals.first(where: { $0.recipe != nil && $0.giftVisit == nil }), scope.role != nil {
+                NavigationLink("Open recipe and bag") {
+                    RecipeBagView(goalID: goal.id, journal: journal, scope: scope, sample: sample, countsChanged: {
+                        changed($0)
+                        attempt += 1
+                    })
+                }
+            } else if let goal = row.goals.first {
+                NavigationLink("Open goal") {
+                    PlayPlanView(journal: journal, scope: scope, sample: sample, requestedGoalID: goal.id)
+                }
+            }
+            if !sample, row.shelfID != nil, let id = row.itemID {
+                NavigationLink("See shop offers") {
+                    ShopGuideView(journal: journal, scope: scope, initialItem: (id, gameNames.playerName(id, fallback: row.name)))
+                }
+            }
+            if !sample {
+                ForEach(row.recipes) { recipe in
+                    NavigationLink {
+                        CatalogueRecipeView(recipeID: recipe.id, slug: recipe.slug, journal: journal, scope: scope)
+                    } label: {
+                        Text(gameNames.playerRecipe(slug: recipe.slug, fallback: recipe.title))
+                    }
+                }
+            }
+        }
+        .buttonStyle(.borderless)
+    }
+
+    @MainActor private func load() async {
+        showError = false
+        reading = true
+        defer { if !Task.isCancelled { reading = false } }
+        do {
+            let plan = try await journal.read(scope)
+            try Task.checkCancellation()
+            if list == nil { list = guide.recordedGoalShopping(plan, sample: sample) }
+            let answer = try await guide.goalShopping(plan, sample: sample, language: locale)
+            try Task.checkCancellation()
+            list = answer
+        } catch {
+            if !Task.isCancelled { showError = true }
+        }
+    }
+
+    private func prepareSample() {
+        preparingSample = true
+        Task { @MainActor in
+            defer { preparingSample = false }
+            do {
+                let plan = try await journal.read(scope)
+                var firstRecipe: PlayGoal?
+                for recipe in try SavedRecipe.sampleRecipes() {
+                    var goal = try await journal.change(.save, title: recipe.defaultGoalTitle, recipe: recipe, in: scope)
+                    if !goal.isOpen {
+                        goal = try await journal.change(.reopen, title: goal.title, id: goal.id, in: scope)
+                    }
+                    if firstRecipe == nil { firstRecipe = goal }
+                }
+                if let firstRecipe, let wheat = firstRecipe.packingItems.first,
+                   plan.count(for: wheat, marketID: "sample-wheat") == nil {
+                    _ = try await journal.countIngredient(goalID: firstRecipe.id, itemID: wheat.id, quantity: 5, in: scope)
+                }
+                if plan.dough == nil { _ = try await journal.recordDough(15, replacing: nil, in: scope) }
+                let ribbon = try JSONDecoder().decode(ReferenceTable.ItemReference.self,
+                    from: Data(#"{"ref":"item.99001","name":{"eng":"Sample Ribbon","deu":"Übungsband"}}"#.utf8))
+                var setup = plan.goals.first { $0.setup?.items.contains(where: { $0.selectedID == ribbon.ref }) == true }
+                    ?? PlayGoal(title: "Dress the picnic table")
+                setup.completed = false
+                setup.isPutAway = false
+                setup.setup = SavedSetup(capturedAt: nil, items: [.init(reference: ribbon, quantity: 1)])
+                _ = try await journal.save(setup, in: scope)
+                _ = try await journal.change(.save, title: "Choose a picnic spot", in: scope)
+                let saved = try await journal.read(scope)
+                changed(saved)
+                attempt += 1
+            } catch { showError = true }
         }
     }
 }
@@ -1361,6 +1516,8 @@ private struct DoughHistoryView: View {
     @State private var counts: [BagCrop]?
     @State private var target = ""
     @State private var failure: String?
+    @State private var houses: HouseAffordability?
+    @Environment(\.gameNames) private var gameNames
 
     var body: some View {
         List {
@@ -1371,7 +1528,16 @@ private struct DoughHistoryView: View {
                         Text("Enter a whole Dough amount of zero or more.")
                     }
                     Text(DoughOutlook(counts: counts, target: Int(target).flatMap { $0 >= 0 ? $0 : nil },
-                                     dateLabel: { $0.formatted() }).report)
+                                     currency: GameMoney.name("Dough", language: gameNames.code),
+                                     dateLabel: AdviceLanguage.player.stamp, copy: .player).report)
+                }
+                Section("Larger houses") {
+                    if let houses {
+                        let lines = houses.lines(counts: counts, language: gameNames.code, at: .now, copy: .player)
+                        ForEach(lines.indices, id: \.self) { index in Text(lines[index]) }
+                    } else {
+                        ProgressView("Looking up house prices…")
+                    }
                 }
                 Section("Newest first") {
                     ForEach(counts, id: \.observedAt) { count in
@@ -1398,6 +1564,12 @@ private struct DoughHistoryView: View {
         }
         .navigationTitle("Dough history")
         .task { await load() }
+        .task(id: gameNames.code) {
+            houses = nil
+            if let result = try? await HouseAffordability.load(using: .shared, language: gameNames.code), !Task.isCancelled {
+                houses = result
+            }
+        }
     }
 
     private func countsChanged(_ plan: PlayGoals) {

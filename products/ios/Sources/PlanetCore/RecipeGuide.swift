@@ -271,8 +271,12 @@ public actor RecipeGuide {
 
     /// Fetch the public recipe index once and match exact output IDs on-device.
     public func craftingRecipes(for ids: Set<String>) async throws -> [CraftLead] {
-        let index = try await reader.read([CraftLead].self, path: "recipe", route: "recipe-list", params: [])
+        let index = try await craftingIndex()
         return index.filter { $0.outputID.map(ids.contains) == true }
+    }
+
+    func craftingIndex() async throws -> [CraftLead] {
+        try await reader.read([CraftLead].self, path: "recipe", route: "recipe-list", params: [])
     }
 
     public func search(_ query: String, language: String = "eng") async throws -> [Recipe] {

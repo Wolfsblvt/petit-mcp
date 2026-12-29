@@ -2304,11 +2304,12 @@ struct WriteMemoryPage: View {
     }
 }
 
-/// Use only links issued by journal search. A model's answer cannot supply a page ID.
+/// Use only links issued by a journal operation. A model's answer cannot supply a page ID.
 struct RecalledPages: View {
     let scope: PlayGoalScope
     let ids: [UUID]
     var savedAt: [UUID: Date] = [:]
+    var previewFirstPicture = false
     @State private var pages: [MemoryPage] = []
     @State private var selected: MemoryPage?
     @State private var addingTo: MemoryPage?
@@ -2327,6 +2328,10 @@ struct RecalledPages: View {
                              ?? String(localized: "\(page.pictures.count) pictures", locale: PlayerLanguage.locale)).lineLimit(1).font(.footnote)
                         if !page.allowsRecall { Text("Just for you").font(.footnote) }
                         if !page.pictures.isEmpty { Text("Pictures · \(page.pictures.count)").font(.footnote) }
+                        if previewFirstPicture, !page.pictures.isEmpty {
+                            JournalPicture(scope: scope, page: page, index: 0, thumbnail: true)
+                                .frame(maxHeight: 160, alignment: .leading)
+                        }
                     }
                 }
                 if savedAt[page.id] == page.recordedAt {
@@ -2352,7 +2357,13 @@ struct RecalledPages: View {
 
     private func load(open id: UUID? = nil) async {
         do {
-            let current = try await MemoryBook.device.pages(in: scope)
+            let current: [MemoryPage]
+            if ids.count == 1, let id = ids.first {
+                let page = try await MemoryBook.device.page(id, in: scope, forAssistant: savedAt[id] == nil)
+                current = page.map { [$0] } ?? []
+            } else {
+                current = try await MemoryBook.device.pages(in: scope)
+            }
             let matches = Set(ids)
             pages = current.filter { page in
                 guard matches.contains(page.id) else { return false }

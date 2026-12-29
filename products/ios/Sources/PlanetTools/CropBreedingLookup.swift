@@ -16,6 +16,14 @@ public struct CropBreedingAdvice: Sendable {
                                includeUnreportedTiles: Bool = true,
                                language: AdviceLanguage = .tool, gameLanguage: GameLanguage = .eng,
                                reader: CatalogueReader = .shared) async throws -> Self {
+        try await previews(crop: input, target: target, field: field, includeUnreportedTiles: includeUnreportedTiles,
+                           language: language, gameLanguage: gameLanguage, reader: reader, player: nil).original
+    }
+
+    static func previews(crop input: String, target: Target, field: CropFieldReport,
+                         includeUnreportedTiles: Bool = true, language: AdviceLanguage = .tool,
+                         gameLanguage: GameLanguage = .eng, reader: CatalogueReader, player: PlayerPassage?)
+        async throws -> (original: Self, display: String?) {
         let crop = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !crop.isEmpty else { throw MCPError.invalidParams("Choose an English base crop name.") }
         let layout = try field.plan(crop: crop, includeUnreportedTiles: includeUnreportedTiles)
@@ -24,16 +32,23 @@ public struct CropBreedingAdvice: Sendable {
         if let watered = field.wateredThisStage { care["watered_this_stage"] = .bool(watered) }
         if let pests = field.pestsPresent { care["pests_present"] = .bool(pests) }
         if gameLanguage != .eng { care["language"] = .string(gameLanguage.rawValue) }
-        let assessment: (skillStatus: FarmingGuide.SkillStatus, lines: [String])
+        let assessment: (skillStatus: FarmingGuide.SkillStatus, lines: [String], playerLines: [String]?)
         do {
-            assessment = try await FarmingLookup.assessment(care, reader: reader, prose: language)
+            assessment = try await FarmingLookup.assessment(care, reader: reader, prose: language, player: player)
         } catch {
             try Task.checkCancellation()
-            assessment = (.unknown, [language.tools("Crop and skill reference unavailable. Check the grade unlock and care conditions in GreenNote.")])
+            let unavailable = "Crop and skill reference unavailable. Check the grade unlock and care conditions in GreenNote."
+            assessment = (.unknown, [language.tools(unavailable)], player.map { [AdviceLanguage.passage($0).tools(unavailable)] })
         }
-        let heading = language.tools("%@ · %@", crop, target.title(language))
-        let lines = [heading] + field.report(layout, skillStatus: assessment.skillStatus, language: language) + assessment.lines
-        return CropBreedingAdvice(layout: layout, skillStatus: assessment.skillStatus, lines: lines)
+        func lines(_ copy: AdviceLanguage, care: [String]) -> [String] {
+            let heading = copy.tools("%@ · %@", crop, target.title(copy))
+            return [heading] + field.report(layout, skillStatus: assessment.skillStatus, language: copy) + care
+        }
+        let original = CropBreedingAdvice(layout: layout, skillStatus: assessment.skillStatus, lines: lines(language, care: assessment.lines))
+        let display = player.flatMap { passage in
+            assessment.playerLines.map { lines(.passage(passage), care: $0).joined(separator: "\n") }
+        }
+        return (original, display)
     }
 }
 
@@ -97,7 +112,7 @@ enum CropBreedingLookup {
                     journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
         do {
             if name == tool.name {
-                return try await plan(arguments, reader: reader, journal: journal, scope: scope)
+                return try await plan(arguments, reader: reader, journal: journal, scope: scope, player: nil).text
             }
             return try await journalReply(name, arguments, journal: journal, scope: scope).text
         } catch CropFieldReport.InvalidReport.future(let stamp) {
@@ -107,8 +122,25 @@ enum CropBreedingLookup {
         }
     }
 
+    static func advice(_ args: [String: Value], reader: CatalogueReader, journal: PlayGoalJournal,
+                       scope: PlayGoalScope, showPlayer: Bool) async throws -> (text: String, display: String?) {
+        let player = showPlayer ? PlayerPassage.begin() : nil
+        do {
+            let result = try await plan(args, reader: reader, journal: journal, scope: scope, player: player)
+            return (result.text, result.display.flatMap { player?.finish($0) })
+        } catch CropFieldReport.InvalidReport.future(let stamp) {
+            let original = CropFieldReport.InvalidReport.future(stamp).localizedDescription
+            return PlayerPassage.answer(showPlayer: showPlayer) { copy in
+                copy.isTool ? original : copy.tools("This field report is dated in the future: %@. Check the recorded time and try again.", stamp)
+            }
+        } catch let error as CropFieldReport.InvalidReport {
+            throw MCPError.invalidParams(error.localizedDescription)
+        }
+    }
+
     private static func plan(_ args: [String: Value], reader: CatalogueReader,
-                             journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
+                             journal: PlayGoalJournal, scope: PlayGoalScope, player: PlayerPassage?) async throws
+        -> (text: String, display: String?) {
         let target = try args["target_grade"].map { value in
             guard case .string(let text) = value, let grade = CropFieldReport.Target(rawValue: text) else {
                 throw MCPError.invalidParams("Choose Dreamcrown or Radiant Crown.")
@@ -123,36 +155,51 @@ enum CropBreedingLookup {
             guard let saved = try await journal.read(scope).cropFields.first(where: { $0.id == selectedID }) else {
                 throw MCPError.invalidParams("No field report with that ID on this planet.")
             }
-            let answer = try await CropBreedingAdvice.preview(crop: saved.crop, target: target ?? saved.target, field: saved.field, reader: reader)
-            return "Saved bed · \(saved.name) · \(saved.id.uuidString)\nCheck the current field, stock and crop care in game before acting.\n" + answer.text
+            let answer = try await CropBreedingAdvice.previews(crop: saved.crop, target: target ?? saved.target, field: saved.field,
+                                                              reader: reader, player: player)
+            let original = "Saved bed · \(saved.name) · \(saved.id.uuidString)\nCheck the current field, stock and crop care in game before acting.\n"
+            let display = player.flatMap { passage in
+                answer.display.map {
+                    let copy = AdviceLanguage.passage(passage)
+                    return copy.tools("Saved bed · %@", saved.name) + "\n"
+                        + copy.tools("Check the current field, stock and crop care in game before acting.") + "\n" + $0
+                }
+            }
+            return (original + answer.original.text, display)
         }
         if args["field"] == nil, args.keys.allSatisfy({ ["crop", "target_grade"].contains($0) }) {
-            return try await firstSteps(args, target: target ?? .dreamcrown, reader: reader)
+            return try await firstSteps(args, target: target ?? .dreamcrown, reader: reader, player: player)
         }
         guard args.keys.allSatisfy({ ["crop", "field", "target_grade"].contains($0) }), case .string(let crop) = args["crop"],
               case .object(let values) = args["field"], validField(values),
               let report = try? JSONDecoder().decode(CropFieldReport.self, from: JSONEncoder().encode(values)) else {
             throw MCPError.invalidParams("Give one base crop and a field report with confirmed positions, crop grades and any known counts.")
         }
-        return try await CropBreedingAdvice.preview(crop: crop, target: target ?? .dreamcrown, field: report, reader: reader).text
+        let answer = try await CropBreedingAdvice.previews(crop: crop, target: target ?? .dreamcrown, field: report, reader: reader,
+                                                          player: player)
+        return (answer.original.text, answer.display)
     }
 
     /// The whole route to a Crown crop, for a player who has not described any plots.
     private static func firstSteps(_ args: [String: Value], target: CropFieldReport.Target,
-                                   reader: CatalogueReader) async throws -> String {
+                                   reader: CatalogueReader, player: PlayerPassage?) async throws -> (text: String, display: String?) {
         var care: [String: Value] = ["target_grade": .string(target.rawValue)]
         if let crop = args["crop"] { care["crop"] = crop }
-        let reference = try await FarmingLookup.assessment(care, reader: reader).lines
+        let reference = try await FarmingLookup.assessment(care, reader: reader, player: player)
         let guide = try await FarmingGuide.load(using: reader)
-        let parents = [FarmingGuide.Grade.plump, .strange].map {
-            guide.plan(grade: $0, skill: nil, watered: nil, pests: nil).target.joined(separator: " · ")
+        func render(_ copy: AdviceLanguage, care: [String]) -> String {
+            let parents = [FarmingGuide.Grade.plump, .strange].map {
+                guide.plan(grade: $0, skill: nil, watered: nil, pests: nil, prose: copy).target.joined(separator: " · ")
+            }
+            return ([copy.tools("First grow both parents from the same crop.")] + parents + [
+                copy.tools("Then sow that crop’s seeds beside them. One 2×2 bed: ripe Plump, seed / seed, ripe Strange."),
+                copy.tools("Harvest Regular and Stunted crops when ripe. Leave one ripe Plump and one ripe Strange plant standing. Picked produce cannot be a parent, but a whole plant can be dug up and moved."),
+                copy.tools("This is general advice. For exact tiles, describe the plots around your ripe plants or share a field picture."),
+            ] + care).joined(separator: "\n")
         }
-        return (["First grow both parents from the same crop."] + parents + [
-            "Then sow that crop’s seeds beside them. One 2×2 bed: ripe Plump, seed / seed, ripe Strange.",
-            "Harvest Regular and Stunted crops when ripe. Leave one ripe Plump and one ripe Strange plant standing. "
-                + "Picked produce cannot be a parent, but a whole plant can be dug up and moved.",
-            "This is general advice. For exact tiles, describe the plots around your ripe plants or share a field picture.",
-        ] + reference).joined(separator: "\n")
+        return (render(.tool, care: reference.lines), player.flatMap { passage in
+            reference.playerLines.map { render(.passage(passage), care: $0) }
+        })
     }
 
     static func journalReply(_ name: String, _ args: [String: Value], journal: PlayGoalJournal,

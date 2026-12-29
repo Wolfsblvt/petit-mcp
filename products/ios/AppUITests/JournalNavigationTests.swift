@@ -7567,10 +7567,10 @@ final class JournalNavigationTests: XCTestCase {
         let ready = XCTNSPredicateExpectation(predicate: canSelect, object: nil)
         guard XCTWaiter.wait(for: [ready], timeout: 5) == .completed else { return XCTFail(app.debugDescription) }
         source.tap()
-        let chronicle = app.buttons["Synthetic Chronicle"]
+        let chronicle = app.buttons["Sample Chronicle"]
         guard chronicle.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         chronicle.tap()
-        let single = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Only one reading from Synthetic Chronicle")).firstMatch
+        let single = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Only one reading from Sample Chronicle")).firstMatch
         XCTAssertTrue(single.waitForExistence(timeout: 5))
         XCTAssertFalse(comparison.exists)
         changeSwitch(compare, to: "1")
@@ -7641,7 +7641,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(level.label.contains("Planet: Mooncake"))
         XCTAssertTrue(level.label.contains("Galaxy: Little Dipper"))
         app.buttons["Open this reading"].tap()
-        XCTAssertTrue(app.navigationBars["Synthetic Chronicle"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Sample Chronicle"].waitForExistence(timeout: 10))
         for name in ["Mooncake", "Little Dipper"] {
             let row = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value == %@", name, name))
             XCTAssertTrue(row.firstMatch.waitForExistence(timeout: 5))
@@ -7806,7 +7806,7 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Filter by day", in: app)
         guard app.datePickers.firstMatch.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         let rows = app.collectionViews.firstMatch.buttons
-        let cards = rows.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic Planet Card"))
+        let cards = rows.matching(NSPredicate(format: "label BEGINSWITH %@", "Sample Planet Card"))
         XCTAssertEqual(cards.count, 1)
         openJournalRow("Show all dates", in: app)
         guard app.datePickers.firstMatch.waitForNonExistence(timeout: 5),
@@ -7815,10 +7815,10 @@ final class JournalNavigationTests: XCTestCase {
         let source = rows.matching(NSPredicate(format: "label CONTAINS %@", "Reading source")).firstMatch
         guard source.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         source.tap()
-        let sameSource = app.buttons["Synthetic Planet Card"]
+        let sameSource = app.buttons["Sample Planet Card"]
         guard sameSource.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         sameSource.tap()
-        XCTAssertFalse(rows.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic Chronicle")).firstMatch.exists)
+        XCTAssertFalse(rows.matching(NSPredicate(format: "label BEGINSWITH %@", "Sample Chronicle")).firstMatch.exists)
         cards.firstMatch.tap()
         openJournalRow("Compare with another reading", in: app)
         guard app.navigationBars["Choose another reading"].waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
@@ -7828,7 +7828,7 @@ final class JournalNavigationTests: XCTestCase {
         guard app.navigationBars["Reading changes"].waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         let changes = app.descendants(matching: .any)
         XCTAssertTrue(changes.matching(NSPredicate(format: "label CONTAINS %@", "6 → 7")).firstMatch.exists)
-        XCTAssertFalse(changes.matching(NSPredicate(format: "label CONTAINS %@", "Synthetic Chronicle")).firstMatch.exists)
+        XCTAssertFalse(changes.matching(NSPredicate(format: "label CONTAINS %@", "Sample Chronicle")).firstMatch.exists)
     }
 
     func testOpenTheOlderRosterSourceFromReadingCoverage() {
@@ -7841,11 +7841,11 @@ final class JournalNavigationTests: XCTestCase {
                                                          "Omnidex categories", "Neighbor list")).firstMatch
         guard report.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         let roster = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
-                                                      "Open this reading", "Synthetic Planet Card")).firstMatch
+                                                      "Open this reading", "Sample Planet Card")).firstMatch
         if !roster.isHittable { report.swipeUp() }
         guard roster.waitForExistence(timeout: 5), roster.isHittable else { return XCTFail(app.debugDescription) }
         roster.tap()
-        XCTAssertTrue(app.navigationBars["Synthetic Planet Card"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.navigationBars["Sample Planet Card"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(app.staticTexts["Orchard Friend · Favor 0"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["1 entry had no name."].exists)
     }
@@ -8041,7 +8041,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Orchard Friend · Favor 0"].exists)
         XCTAssertTrue(app.buttons["Cove Friend"].exists)
         XCTAssertTrue(app.staticTexts["1 entry had no name."].exists)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic Planet Card")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Sample Planet Card")).firstMatch.exists)
         app.buttons["Cove Friend"].tap()
         XCTAssertTrue(app.navigationBars["Neighbor gift guide"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.textFields["Neighbor name"].value as? String, "Cove Friend")
@@ -8857,7 +8857,7 @@ final class JournalNavigationTests: XCTestCase {
         let sample = app.navigationBars["Sample planet"]
         guard sample.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
         let timeline = app.collectionViews.firstMatch
-        let entry = timeline.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic Chronicle")).firstMatch
+        let entry = timeline.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Sample Chronicle")).firstMatch
         for _ in 0..<4 where !entry.isHittable { timeline.swipeUp() }
         guard entry.isHittable else { return XCTFail("Could not reach the sample Chronicle reading. " + app.debugDescription) }
         let screenshot = XCTAttachment(screenshot: app.screenshot())
@@ -8865,10 +8865,10 @@ final class JournalNavigationTests: XCTestCase {
         screenshot.lifetime = .keepAlways
         add(screenshot)
         entry.tap()
-        XCTAssertTrue(app.navigationBars["Synthetic Chronicle"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Sample Chronicle"].waitForExistence(timeout: 5))
         goBack(in: app)
         guard sample.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
-        let earlier = timeline.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic Planet Card")).element(boundBy: 1)
+        let earlier = timeline.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Sample Planet Card")).element(boundBy: 1)
         for _ in 0..<4 where !earlier.isHittable { timeline.swipeUp() }
         guard earlier.isHittable else { return XCTFail("Could not reach the earlier sample Planet Card. " + app.debugDescription) }
         earlier.tap()
@@ -8886,7 +8886,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(delta.exists)
         XCTAssertFalse(app.buttons["Unfinished collections with the same count"].exists)
         goBack(in: app)
-        openJournalRow("Compare with latest from Synthetic Planet Card", in: app)
+        openJournalRow("Compare with latest from Sample Planet Card", in: app)
         openJournalRow("Unfinished collections with the same count", in: app)
         let plants = app.descendants(matching: .any).matching(NSPredicate(
             format: "label CONTAINS %@ OR value == %@", "3 of 8", "3 of 8")).firstMatch

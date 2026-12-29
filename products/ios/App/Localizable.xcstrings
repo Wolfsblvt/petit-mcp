@@ -1,6 +1,160 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Shopping list": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einkaufsliste"
+          }
+        }
+      }
+    },
+    "Looking up prices and places…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preise und Fundorte werden geladen …"
+          }
+        }
+      }
+    },
+    "Try sample shopping goals": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einkaufen auf dem Beispielplaneten"
+          }
+        }
+      }
+    },
+    "Totals by currency": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Summen nach Währung"
+          }
+        }
+      }
+    },
+    "Goals without saved materials": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorhaben ohne vorgemerkte Materialien"
+          }
+        }
+      }
+    },
+    "Opening shopping list…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einkaufsliste wird geöffnet …"
+          }
+        }
+      }
+    },
+    "Couldn’t open the shopping list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Einkaufsliste konnte nicht geöffnet werden."
+          }
+        }
+      }
+    },
+    "Open recipe and bag": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rezept und Rucksack öffnen"
+          }
+        }
+      }
+    },
+    "Open goal": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorhaben öffnen"
+          }
+        }
+      }
+    },
+    "See shop offers": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ladenangebote ansehen"
+          }
+        }
+      }
+    },
+    "Larger houses": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Größere Häuser"
+          }
+        }
+      }
+    },
+    "Looking up house prices…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hauspreise werden nachgeschlagen …"
+          }
+        }
+      }
+    },
+    "More catches": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weitere Fänge"
+          }
+        }
+      }
+    },
+    "Previous catches": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorherige Fänge"
+          }
+        }
+      }
+    },
     "\nThe published date moved from %@ to %@.": {
       "extractionState": "manual",
       "localizations": {
@@ -19260,7 +19414,7 @@
         }
       }
     },
-    "Live check-in is unavailable for this synthetic Card.": {
+    "Live check-in is unavailable for this sample Card.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -27213,7 +27367,7 @@
         }
       }
     },
-    "Practice with synthetic readings. Your changes stay in this temporary visit.": {
+    "Practice with made-up readings. Your changes stay in this temporary visit.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -31156,7 +31310,7 @@
         }
       }
     },
-    "Sample shop · synthetic bids": {
+    "Sample shop · made-up bids": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -35648,7 +35802,7 @@
         }
       }
     },
-    "Synthetic home bids.": {
+    "Made-up home bids.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -35659,7 +35813,7 @@
         }
       }
     },
-    "Synthetic prices at the time of the sample reading.": {
+    "Made-up prices at the time of the sample reading.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -36900,13 +37054,13 @@
         }
       }
     },
-    "These questions use saved readings and plans. They work without Apple Intelligence or a network connection.": {
+    "These questions work without Apple Intelligence. Catch windows, gift preferences and house prices use public tables when available.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Antworten nutzen gespeicherte Spieldaten und Pläne. Dafür brauchst du weder Apple Intelligence noch eine Internetverbindung."
+            "value": "Diese Fragen funktionieren ohne Apple Intelligence. Fangzeiten, Geschenkvorlieben und Hauspreise stammen aus öffentlichen Tabellen, soweit sie verfügbar sind."
           }
         }
       }
@@ -43237,6 +43391,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Apple Intelligence konnte diese Antwort nicht abschließen. Frag nach einem Teil davon."
+          }
+        }
+      }
+    },
+    "Saved board note: “%@”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeicherte Brettnotiz: „%@“"
+          }
+        }
+      }
+    },
+    "Saved board rewards: “%@”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeicherte Brettbelohnungen: „%@“"
           }
         }
       }

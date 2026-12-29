@@ -54,11 +54,16 @@ public struct SeedPlanting: Sendable, Equatable {
         return order
     }
 
-    public var lines: [String] {
+    public var lines: [String] { lines(copy: .tool) }
+
+    public func lines(copy: AdviceLanguage) -> [String] {
         rows.map { row in
-            let counted = row.counted.map { "counted \($0)" } ?? "not counted"
-            let buy = row.toBuy.map { $0 > 0 ? "buy \($0)" : "nothing to buy" } ?? "check before buying"
-            return "\(row.crop) · target \(row.target) · \(counted) · \(buy)"
+            let counted = row.counted.map { copy.core("counted %@", copy.number($0)) } ?? copy.core("not counted")
+            let buy = row.toBuy.map { $0 > 0 ? copy.core("buy %@", copy.number($0)) : copy.core("nothing to buy") }
+                ?? copy.core("check before buying")
+            return copy.core("%@ · target %@ · %@ · %@", row.crop, copy.number(row.target), counted, buy)
         }
     }
+
+    public static func coverage(copy: AdviceLanguage) -> String { copy.core(coverage) }
 }

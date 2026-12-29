@@ -50,7 +50,7 @@ extension AnswerCard {
         if let collection {
             let name = language == .player ? CollectionVisit.playerCategory(collection.category) : collection.category.capitalized
             add(language.tools("Open %@ in your Omnidex", name), value: language.tools("Time unknown"),
-                details: [language.tools("%@ of %@ discoveries", collection.collected, collection.total)])
+                details: [language.toolsCount("%2$@ of %1$lld discoveries", collection.total, collection.collected)])
         }
 
         // The picture states the balance beside its bar. Repeating it below would say "0 min left" of a plan that runs over.

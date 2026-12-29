@@ -13,7 +13,8 @@ enum CollectionTools {
             "observed_at": ["type": "string", "format": "date-time"], "uid": roleField, "server": roleField]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func compareRecipeBook(_ arguments: [String: Value], guide: DishGuide, scope: PlayGoalScope) throws -> String {
+    static func compareRecipeBook(_ arguments: [String: Value], guide: DishGuide, scope: PlayGoalScope, showPlayer: Bool) throws
+        -> (text: String, display: String?) {
         guard let role = scope.role, arguments.keys.allSatisfy(["marks", "observed_at", "uid", "server", "language"].contains),
               case .object(let marks) = arguments["marks"], !marks.isEmpty else {
             throw MCPError.invalidParams("Supply visible recipe labels and marks for the selected planet.")
@@ -29,12 +30,16 @@ enum CollectionTools {
                 throw MCPError.invalidParams("Use an offset-bearing observation date.")
             }
             if instant > Date.now.addingTimeInterval(120) {
-                return "Check your device clock. A reading cannot be more than two minutes in the future. No saveable marks."
+                return PlayerPassage.answer(showPlayer: showPlayer) {
+                    $0.tools("Check your device clock. A reading cannot be more than two minutes in the future. No saveable marks.")
+                }
             }
             date = stamp
         }
+        let player = showPlayer ? PlayerPassage.begin() : nil
         var entries: [RecipeBookEntry] = []
         var lines: [String] = []
+        var shown: [String] = []
         for label in marks.keys.sorted() {
             guard case .string(let raw) = marks[label], ["learned", "locked", "unknown"].contains(raw) else {
                 throw MCPError.invalidParams("Choose learned, locked or unknown for each label.")
@@ -43,16 +48,40 @@ enum CollectionTools {
                 let choices = guide.recipeCandidates(label).map { "\($0.name ?? $0.id) [\($0.id)]" }
                 lines.append(choices.isEmpty ? "\(label): no unique recipe match" :
                              "Which recipe is “\(label)”? " + choices.joined(separator: ", "))
+                if let player {
+                    let copy = AdviceLanguage.passage(player)
+                    shown.append(choices.isEmpty ? copy.tools("%@ · No unique recipe match", label)
+                        : copy.tools("Which recipe is “%@”? %@", label, copy.names(choices)))
+                }
                 continue
             }
             lines.append("\(name) [\(dish.id)] · \(raw) · \(dish.conditions)")
+            if let player {
+                let copy = AdviceLanguage.passage(player)
+                shown.append(name + " · " + bookMark(raw, copy: copy) + " · " + dish.conditions(copy: copy))
+            }
             if let date, let mark = RecipeBookEntry.Mark(rawValue: raw) {
                 let entry = RecipeBookEntry(uid: role.uid, server: role.server, recipeID: dish.id, name: name, mark: mark, observedAt: date)
                 if entry.valid(for: role) { entries.append(entry) }
             }
         }
         lines.append("recipe_book_entries: " + String(decoding: try JSONEncoder().encode(entries), as: UTF8.self))
-        return lines.joined(separator: "\n")
+        let display = player.flatMap { passage in
+            let copy = AdviceLanguage.passage(passage)
+            let status = date == nil
+                ? copy.tools("The observation time is missing. Add it before saving these marks.")
+                : copy.tools("Review these marks before saving them to your recipe book.")
+            return passage.finish((shown + [status]).joined(separator: "\n"))
+        }
+        return (lines.joined(separator: "\n"), display)
+    }
+
+    private static func bookMark(_ mark: String, copy: AdviceLanguage) -> String {
+        switch mark {
+        case "learned": copy.tools("Learned")
+        case "locked": copy.tools("Locked")
+        default: copy.tools("Unknown")
+        }
     }
     static let listBook = Tool(name: "list_recipe_book", title: "Read my recipe book",
         description: "Read dated learned or locked observations on the selected planet. Unlisted recipes are unknown. Collection notes remain separate.",
@@ -74,6 +103,37 @@ enum CollectionTools {
                       "properties": ["uid": roleField, "server": roleField, "recipe_id": roleField]],
         annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false))
 
+    static func bookReport(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope,
+                           names: GameNames, showPlayer: Bool) async throws -> (text: String, display: String?) {
+        guard let role = scope.role else { throw MCPError.invalidParams("Open the planet whose recipe book you want to use.") }
+        guard arguments.keys.allSatisfy(["uid", "server", "mark"].contains),
+              arguments["uid"] == .string(role.uid), arguments["server"] == .string(role.server) else {
+            throw MCPError.invalidParams("Use the selected planet UID and server, with an optional mark filter.")
+        }
+        var mark: RecipeBookEntry.Mark?
+        if let value = arguments["mark"] {
+            guard case .string(let raw) = value, let selected = RecipeBookEntry.Mark(rawValue: raw) else {
+                throw MCPError.invalidParams("Choose learned or locked.")
+            }
+            mark = selected
+        }
+        let rows = try await journal.read(scope).recipeBookEntries.filter { mark == nil || $0.mark == mark }.map {
+            RecipeBookEntry(uid: $0.uid, server: $0.server, recipeID: $0.recipeID,
+                            name: names.name($0.recipeID, fallback: $0.name), mark: $0.mark, observedAt: $0.observedAt)
+        }
+        let text = String(decoding: try JSONEncoder().encode(rows), as: UTF8.self)
+        let display = showPlayer ? PlayerPassage.render { passage in
+            let copy = AdviceLanguage.passage(passage)
+            if rows.isEmpty { return copy.tools("No saved recipes match this filter. Other recipes are unknown.") }
+            let lines = rows.map {
+                copy.tools("%@ · %@ · %@", names.playerName($0.recipeID, fallback: $0.name), bookMark($0.mark.rawValue, copy: copy),
+                           PlanetReading.instant($0.observedAt).map(copy.stamp) ?? $0.observedAt)
+            }
+            return (lines + [copy.tools("Other recipes are unknown.")]).joined(separator: "\n")
+        } : nil
+        return (text, display)
+    }
+
     static func recipeBook(_ operation: String, arguments: [String: Value], journal: PlayGoalJournal,
                            scope: PlayGoalScope, names: GameNames = .init()) async throws -> (text: String, display: String) {
         guard let role = scope.role else { throw MCPError.invalidParams("Open the planet whose recipe book you want to use.") }
@@ -84,24 +144,8 @@ enum CollectionTools {
                        PlanetReading.instant(row.observedAt).map(copy.stamp) ?? row.observedAt)
         }
         if operation == listBook.name {
-            guard arguments.keys.allSatisfy(["uid", "server", "mark"].contains),
-                  arguments["uid"] == .string(role.uid), arguments["server"] == .string(role.server) else {
-                throw MCPError.invalidParams("Use the selected planet UID and server, with an optional mark filter.")
-            }
-            var mark: RecipeBookEntry.Mark?
-            if let value = arguments["mark"] {
-                guard case .string(let raw) = value, let selected = RecipeBookEntry.Mark(rawValue: raw) else {
-                    throw MCPError.invalidParams("Choose learned or locked.")
-                }
-                mark = selected
-            }
-            let rows = try await journal.read(scope).recipeBookEntries.filter { mark == nil || $0.mark == mark }.map {
-                RecipeBookEntry(uid: $0.uid, server: $0.server, recipeID: $0.recipeID,
-                                name: names.name($0.recipeID, fallback: $0.name), mark: $0.mark, observedAt: $0.observedAt)
-            }
-            let display = rows.isEmpty ? copy.tools("No matching recipe marks are saved for this planet.")
-                : rows.map(displayRow).joined(separator: "\n")
-            return (String(decoding: try JSONEncoder().encode(rows), as: UTF8.self), display)
+            let report = try await bookReport(arguments, journal: journal, scope: scope, names: names, showPlayer: true)
+            return (report.text, report.display ?? report.text)
         }
         if operation == forgetBook.name {
             guard arguments.count == 3, arguments["uid"] == .string(role.uid), arguments["server"] == .string(role.server),
@@ -412,25 +456,33 @@ enum CollectionTools {
         return (search, since?.stamp, offset, limit)
     }
 
+    static func savedReports(_ selection: (search: CollectionSearch, stamp: String?, offset: Int, limit: Int),
+                             notes: [CollectionNote], names: GameNames,
+                             copy: AdviceLanguage) -> (text: String, nextOffset: Int?, outingQuery: String?) {
+        let (search, stamp, offset, limit) = selection
+        if notes.isEmpty { return (copy.tools("No collection notes on this planet. Name something you want to find."), nil, nil) }
+        let matches = search.matches(in: notes, names: names)
+        let timing = stamp.map { copy.tools(" After %@. Edits count as reports.", $0) } ?? ""
+        if matches.isEmpty { return (copy.tools("No matching reports on this planet.") + timing, nil, nil) }
+        guard offset < matches.count else { return (copy.tools("No further matches.") + timing, nil, nil) }
+        let end = offset + min(limit, matches.count - offset)
+        let page = matches[offset..<end]
+        let next = end < matches.count ? end : nil
+        let range = page.count == 1 ? copy.tools("Report %@", end) : copy.tools("Reports %@–%@", offset + 1, end)
+        var lines = [copy.tools("Your reports only. Unlisted entries are unknown.") + timing,
+                     copy.tools("%@ of %@", range, matches.count)]
+        lines += page.map { $0.description(names: names, copy: copy) }
+        let hasTarget = page.contains { $0.state == .wanted && $0.category == .creatures }
+        return (lines.joined(separator: "\n"), next, hasTarget ? search.query : nil)
+    }
+
     static func report(_ operation: String, arguments: [String: Value], journal: PlayGoalJournal,
                        scope: PlayGoalScope, names: GameNames = .init(), copy: AdviceLanguage = .tool) async throws -> (text: String, nextOffset: Int?, outingQuery: String?, display: String?) {
         if operation == list.name {
-            let (search, stamp, offset, limit) = try selection(arguments)
+            let options = try selection(arguments)
             let notes = try await journal.read(scope).collectionNotes
-            if notes.isEmpty { return (copy.tools("No collection notes on this planet. Name something you want to find."), nil, nil, nil) }
-            let matches = search.matches(in: notes, names: names)
-            let timing = stamp.map { copy.tools(" After %@. Edits count as reports.", $0) } ?? ""
-            if matches.isEmpty { return (copy.tools("No matching reports on this planet.") + timing, nil, nil, nil) }
-            guard offset < matches.count else { return (copy.tools("No further matches.") + timing, nil, nil, nil) }
-            let end = offset + min(limit, matches.count - offset)
-            let page = matches[offset..<end]
-            let next = end < matches.count ? end : nil
-            let range = page.count == 1 ? copy.tools("Report %@", end) : copy.tools("Reports %@–%@", offset + 1, end)
-            var lines = [copy.tools("Your reports only. Unlisted entries are unknown.") + timing,
-                         copy.tools("%@ of %@", range, matches.count)]
-            lines += page.map { $0.description(names: names, copy: copy) }
-            let hasTarget = page.contains { $0.state == .wanted && $0.category == .creatures }
-            return (lines.joined(separator: "\n"), next, hasTarget ? search.query : nil, nil)
+            let report = savedReports(options, notes: notes, names: names, copy: copy)
+            return (report.text, report.nextOffset, report.outingQuery, nil)
         }
         guard arguments.keys.allSatisfy(["name", "category", "state", "note"].contains),
               case .string(let name) = arguments["name"], !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,

@@ -5,17 +5,23 @@ struct GreenmarketSchedule: Sendable {
     typealias Week = CatalogueReader.GameCalendar.Window
     let allCrops: [[String: String]]
     let weeks: [Week]
-    let wallTime, basis: String
+    let wallTime: String
+    let server: BeforeResetGuide.Server?
     let savedAt: Date?
+
+    func basis(copy: AdviceLanguage) -> String {
+        server.map { copy.core("%@ game time", $0.displayName) }
+            ?? copy.core("Compared with UTC, so check the game clock near a changeover")
+    }
 
     struct Feature {
         let currentEnd: String?
         let next: Week?
 
-        var lines: [String] {
+        func lines(copy: AdviceLanguage) -> [String] {
             var result: [String] = []
-            if let currentEnd { result.append("Featured now · through \(currentEnd)") }
-            if let next { result.append("Next featured · \(next.start) to \(next.end)") }
+            if let currentEnd { result.append(copy.core("Featured now · through %@", copy.publishedTime(currentEnd))) }
+            if let next { result.append(copy.core("Next featured · %@ to %@", copy.publishedTime(next.start), copy.publishedTime(next.end))) }
             return result
         }
     }
@@ -47,46 +53,54 @@ extension CatalogueReader {
         let clock = BeforeResetGuide(now: now, server: server, localZone: zone, reportedReset: nil)
         let wallTime = String(clock.local(now).prefix(19)).replacingOccurrences(of: " ", with: "T")
         let weeks = try upcoming(calendar.market, starting: String(wallTime.prefix(10))).filter { $0.end >= wallTime }
-        let basis = server.map { "\($0.displayName) game time" } ?? "Compared with UTC, so check the game clock near a changeover"
-        return GreenmarketSchedule(allCrops: calendar.market.flatMap(\.crops), weeks: weeks, wallTime: wallTime, basis: basis, savedAt: savedAt)
+        return GreenmarketSchedule(allCrops: calendar.market.flatMap(\.crops), weeks: weeks, wallTime: wallTime, server: server, savedAt: savedAt)
     }
 
     /// Compare the full calendar to the game clock. A featured crop gives a reason to compare bids.
     public func greenmarketWeeks(for crops: [String], server: BeforeResetGuide.Server?, language: String = "eng", at now: Date = .now) async throws -> String {
+        try await greenmarketWeekReport(for: crops, server: server, language: language, at: now, showPlayer: false).text
+    }
+
+    public func greenmarketWeekReport(for crops: [String], server: BeforeResetGuide.Server?,
+                                      language: String, at now: Date = .now, showPlayer: Bool) async throws
+        -> (text: String, display: String?) {
         let schedule = try await marketSchedule(server: server, language: language, at: now)
-        var lines = ["Greenmarket · Featured weeks · \(schedule.basis)"]
         var grades: [CropGrade] = []
         if crops.contains(where: { $0.allSatisfy(\.isNumber) || $0.hasPrefix("crop.") || $0.hasPrefix("forage.") }) {
             grades = (try? await cropGrades()) ?? []
             try Task.checkCancellation()
         }
-        var seen = Set<String>()
-        for request in crops {
-            let crop = grades.first { $0.itemID == request || $0.id == request }?.name ?? request
-            guard seen.insert(RecipeGuide.catalogueNameKey(crop)).inserted else { continue }
-            let names = GreenmarketSchedule.keys(for: crop)
-            let matching = schedule.allCrops.filter { row in
-                [row[language], row["eng"]].compactMap { $0 }.contains { names.contains(RecipeGuide.catalogueNameKey($0)) }
+        return PlayerPassage.answer(showPlayer: showPlayer) { copy in
+            var lines = [copy.core("Greenmarket · Featured weeks · %@", schedule.basis(copy: copy))]
+            var seen = Set<String>()
+            for request in crops {
+                let crop = grades.first { $0.itemID == request || $0.id == request }?.name ?? request
+                guard seen.insert(RecipeGuide.catalogueNameKey(crop)).inserted else { continue }
+                let names = GreenmarketSchedule.keys(for: crop)
+                let matching = schedule.allCrops.filter { row in
+                    [row[language], row["eng"]].compactMap { $0 }.contains { names.contains(RecipeGuide.catalogueNameKey($0)) }
+                }
+                let identities = Set(matching.compactMap { $0["eng"] ?? $0[language] })
+                if identities.count > 1 {
+                    lines.append(copy.core("Which crop do you mean? %@", copy.names(identities.sorted())))
+                    continue
+                }
+                let display = matching.first?[language] ?? matching.first?["eng"] ?? crop
+                let feature = schedule.feature { row in
+                    identities.contains(row["eng"] ?? row[language] ?? "")
+                }
+                let featured = feature.lines(copy: copy)
+                guard !featured.isEmpty else {
+                    lines.append(copy.core("%@ · No current or upcoming featured week found. Check the crop name and calendar.", crop))
+                    continue
+                }
+                lines.append(display)
+                lines += featured
             }
-            let identities = Set(matching.compactMap { $0["eng"] ?? $0[language] })
-            if identities.count > 1 {
-                lines.append("Which crop do you mean? " + identities.sorted().joined(separator: ", "))
-                continue
-            }
-            let display = matching.first?[language] ?? matching.first?["eng"] ?? crop
-            let feature = schedule.feature { row in
-                identities.contains(row["eng"] ?? row[language] ?? "")
-            }
-            guard !feature.lines.isEmpty else {
-                lines.append("\(crop) · No current or upcoming featured week found. Check the crop name and calendar.")
-                continue
-            }
-            lines.append(display)
-            lines += feature.lines
+            lines.append(copy.core("A featured week is a good time to compare bids. Prices vary by planet and may be lower than normal. Check the board for your grade."))
+            lines.append(BeforeResetGuide.priceChanges(server: server, at: now, copy: copy))
+            lines.append(GreenmarketSchedule.source)
+            return lines.joined(separator: "\n")
         }
-        lines.append("A featured week is a good time to compare bids. Prices vary by planet and may be lower than normal. Check the board for your grade.")
-        lines.append(BeforeResetGuide.priceChanges(server: server, at: now))
-        lines.append(GreenmarketSchedule.source)
-        return lines.joined(separator: "\n")
     }
 }
