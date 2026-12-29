@@ -29,6 +29,7 @@ from starlette.routing import Route
 from . import achievements, arbor, bag_changes, bag_names, catching, checkin, crop_prices, daily_tasks, decorating, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, outfits, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet, week
 from . import galaxy as galaxies
 from . import creature_homes
+from . import goal_shopping
 from . import catch_log, catch_up, crafting, dough, finds, flower_breeding, friend_visit, hair_dye, move_in, my_week, neighbor_bonds, projects, shopping, spare, voyage
 from .collector_metadata import DOCUMENT_PATH, document
 from .connection_status import refresh_recovery_action
@@ -3350,6 +3351,18 @@ def application(settings: CommunitySettings, keys=None):
             await gathering.include_recipe_stops(plan, language)
         return plan
 
+    @app.tool(title="Shop for open goals", description=goal_shopping.DESCRIPTION, annotations=READ_SOURCE)
+    async def plan_goal_shopping(planet: PlanetRole | None = None, goal_ids: list[GoalId] | None = None,
+                                 language: Language = "eng") -> dict[str, Any]:
+        player = player_subject()
+        planet, choice = week.resolve_planet(planet, [] if planet else await journal.planning_roles(player))
+        if choice:
+            return choice
+        role = planet.model_dump() if planet else {}
+        records = await journal.ingredient_counts(player, **role) if planet else []
+        reports = await journal.gift_reports(player, **role) if planet else None
+        return await goal_shopping.plan(planet, await journal.list(player), records, reports, goal_ids, language)
+
     @app.tool(annotations=READ_LOCAL)
     async def get_workspace(include_data_summary: bool = False) -> dict:
         """Identify the authenticated workspace before sharing a planet or changing plans."""
@@ -4073,12 +4086,18 @@ def application(settings: CommunitySettings, keys=None):
         """Find the latest shared date and reported source per section, including separately shared Neighbor lists."""
         return await journal.coverage(player_subject(), uid, server)
 
-    @app.tool(annotations=READ_LOCAL)
+    @app.tool(description=week.THEN_AND_NOW, annotations=READ_LOCAL)
     @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
     async def get_progress_timeline(uid: PlanetUid | None = None, server: Region | None = None, since: AwareDatetime | None = None,
                                     limit: Annotated[int, Field(ge=1, le=50)] = 10, source: ReadingSource | None = None) -> dict[str, Any]:
-        """Walk from the first shared reading or a chosen time. Continue with next_since as since and the same source."""
-        return await journal.timeline(player_subject(), uid, server, since, limit, source)
+        player = player_subject()
+        timeline = await journal.timeline(player, uid, server, since, limit, source)
+        if timeline["baseline_at"]:
+            return timeline
+        async with journal.connect() as conn:
+            journals = [(name, await community_pages.records(conn, (journal.settings.issuer, player), name))
+                        for name in (pages.scope(PlanetRole(uid=uid, server=server)), "personal")]
+        return week.with_pages_from_then(timeline, journals, since)
 
     @app.tool(annotations=READ_LOCAL)
     async def get_saved_planet(uid: PlanetUid, server: Region) -> dict:

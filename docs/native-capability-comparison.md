@@ -16,7 +16,7 @@ The phone keeps everything on the device. Where the servers distinguish a privat
 
 ## Planner parity added with Sprout's planners
 
-The phone offers `plan_furniture`, `plan_decorating`, `plan_crafting_session`, `get_play_preferences` and `update_play_preferences`. The [native fixtures](../products/ios/Tests/PlanetCoreTests/NativeToolParityTests.swift) exercise shop currencies, temporary offers, owned pieces, Home Rating tiers and shared crafting counts.
+The phone offers `plan_furniture`, `plan_decorating`, `plan_crafting_session`, `get_play_preferences` and `update_play_preferences`. The [native fixtures](../products/ios/Tests/PlanetCoreTests/NativeToolParityTests.swift) exercise shop currencies, temporary offers, owned pieces, Home Rating tiers and shared crafting counts. `plan_goal_shopping`, one list for all open goals, is on both servers only for now.
 
 - **Furniture**. The phone matches exact names and IDs against the whole public furniture table. A shared name asks the player to choose. It uses currency-bearing shop rows and keeps temporary offers apart. The server in this checkout also returns a bare catalogue value.
 - **Decorating**. Sprout suggests sets and pieces from the player’s words and explains each match. Open a set or name pieces, tell Sprout what you have and ask for a budget in one currency or Home Rating. The Home Rating rules come with the houses they open and what each house costs. Sprout accepts game names and keeps this answer in the conversation.

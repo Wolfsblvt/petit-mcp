@@ -143,7 +143,8 @@ def _clues(row: dict, language: str, labels: tuple[str, ...]) -> dict:
     return {label: value for label in labels if (value := ingredient_groups.recipe_fact(row, label, language))}
 
 
-def _where(row: dict, language: str) -> dict:
+def acquisition_clues(row: dict, language: str) -> dict:
+    """Keep the published ways to find a material or other item."""
     clues = _clues(row, language, ("Obtained from", "How to get", "Found as", "Dropped when chopping", "Dropped by",
                                    "Picked from", "Grown from", "Grows on", "Distribution", "Habitat", "Islets"))
     if locations := row.get("locations"):
@@ -187,7 +188,7 @@ def _compare(recipe: dict, piece: dict, needs: dict, bag: dict, materials: dict,
         if possible := line.get("if_confirmed"):
             line["if_confirmed"] = {**possible, "crafts_from_this_stack": possible["quantity"] // amount}
         if missing != 0:
-            line["where_to_find"] = _where(materials[key], language)
+            line["where_to_find"] = acquisition_clues(materials[key], language)
         lines.append(line)
     maximum = min(capacities) if len(capacities) == len(lines) else None
     status = "short" if any(line["missing"] for line in lines) else "check_counts" if maximum is None else "covered"

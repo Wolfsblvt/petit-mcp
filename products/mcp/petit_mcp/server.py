@@ -22,6 +22,7 @@ from . import account, catalogue, catching, checkin, crop_breeding, crop_prices,
 from .journal import Journal
 from . import galaxy as galaxies
 from . import creature_homes
+from . import goal_shopping
 from . import starboat
 from . import catch_log, catch_up, dough, finds, flower_breeding, friend_visit, hair_dye, move_in, my_week, neighbor_bonds, projects, spare
 from . import achievements, arbor, bag_changes, bag_names, before_reset, book, cooking_progress, crafting, daily_tasks, dyeing, invitations, launch_rewards, memos, museum, neighbor_reports, outings, pages, places, popularity, recipe_book, redeem_codes, reference_tables, saved_tasks, seed_shopping, snowfall, starting, treasures, vignettes, voyage, wallet, week
@@ -758,12 +759,14 @@ def get_reading_coverage(uid: PlanetUid | None = None, server: Region | None = N
     return {**coverage, **refresh_warnings(book, planet_card=warning_date)}
 
 
-@mcp.tool(annotations=READ_LOCAL)
+@mcp.tool(description=week.THEN_AND_NOW, annotations=READ_LOCAL)
 @week.optional_planet_tool(lambda: journal().planning_roles())
 def get_progress_timeline(uid: PlanetUid | None = None, server: Region | None = None, since: AwareDatetime | None = None,
                           limit: Annotated[int, Field(ge=1, le=50)] = 10, source: ReadingSource | None = None) -> dict[str, Any]:
-    """Walk from the first saved reading or a chosen time. Continue with next_since as since and the same source."""
-    return journal().timeline(uid, server, since, limit, source)
+    book = journal()
+    planet = PlanetRole(uid=uid, server=server)
+    journals = [(pages.scope(planet), pages.recallable(book, planet)), ("personal", pages.recallable(book, None))]
+    return week.with_pages_from_then(book.timeline(uid, server, since, limit, source), journals, since)
 
 
 @mcp.tool(title="Find the in-game launch rewards", annotations=READ_LOCAL)
@@ -2306,6 +2309,18 @@ async def plan_crafting_session(uid: PlanetUid | None = None, server: Region | N
     if find_stops:
         await gathering.include_recipe_stops(plan, language)
     return plan
+
+
+@mcp.tool(title="Shop for open goals", description=goal_shopping.DESCRIPTION, annotations=READ_SOURCE)
+async def plan_goal_shopping(planet: PlanetRole | None = None, goal_ids: list[GoalId] | None = None,
+                             language: Language = "eng") -> dict[str, Any]:
+    book = journal()
+    planet, choice = week.resolve_planet(planet, [] if planet else book.planning_roles())
+    if choice:
+        return choice
+    role = planet.model_dump() if planet else None
+    return await goal_shopping.plan(planet, book.list_goals(), book.ingredient_counts(**role) if role else [],
+                                    book.gift_reports(**role) if role else None, goal_ids, language)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
