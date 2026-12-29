@@ -37,6 +37,7 @@ struct NeighborGuideView: View {
     @State private var loading = false
     @State private var notice: String?
     @State private var selection: GiftSelection?
+    @FocusState private var typing: Bool
 
     private struct GiftSelection {
         let neighbor: NeighborGuide.Neighbor
@@ -130,7 +131,7 @@ struct NeighborGuideView: View {
                 }
             }
             Section {
-                TextField("Neighbor name", text: $draft).submitLabel(.search).onSubmit(search)
+                TextField("Neighbor name", text: $draft).focused($typing).submitLabel(.search).onSubmit(search)
                 Button("Find Neighbor", action: search).disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             } footer: {
                 Text("Gift clues for covered names are on this device. Find Neighbor searches Miracle Parade for individual gifts and birthdays.")
@@ -184,6 +185,7 @@ struct NeighborGuideView: View {
     private func search() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
+        typing = false
         query = text
         matches = []
         notice = nil
