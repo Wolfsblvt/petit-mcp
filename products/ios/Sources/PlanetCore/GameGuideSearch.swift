@@ -11,7 +11,8 @@ public struct GameGuideSearch: Equatable, Sendable {
     }
 
     private struct Vocabulary: Decodable {
-        let examples: [String]
+        // English has no examples of its own: its list only adds everyday words to the ordinary search.
+        let examples: [String]?
         let topics: [Topic]
         // Some writing systems do not reliably put spaces between words.
         let unsegmented: Bool?

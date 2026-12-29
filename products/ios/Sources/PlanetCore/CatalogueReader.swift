@@ -155,12 +155,12 @@ public actor CatalogueReader {
     /// A passage returned by the public guide search, with its source page.
     public struct GuidePassage: Decodable, Sendable {
         public let title, text: String
-        private let path: String
+        fileprivate let path: String
         private let kind: String?
 
         public var sourceURL: URL? {
-            // A passage may point at a section of its page.
-            guard path.range(of: #"^/[a-zA-Z0-9_-][a-zA-Z0-9_/-]*(#[a-zA-Z0-9_-]+)?$"#, options: .regularExpression) != nil else { return nil }
+            // A passage may point at a section of its page or a gallery filter.
+            guard path.range(of: #"^/[a-zA-Z0-9_-][a-zA-Z0-9_/-]*(\?class=[a-z0-9-]+)?(#[a-zA-Z0-9_-]+)?$"#, options: .regularExpression) != nil else { return nil }
             return URL(string: "https://miracleparade.com" + path)
         }
 
@@ -202,6 +202,12 @@ public actor CatalogueReader {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...200).contains(text.count), (1...8).contains(limit) else { throw Failure.invalidQuery }
         let passages = try await guidePassages(text, limit: limit)
+        // Everyday words like "chop trees" don't occur in the title of the chapter that explains them.
+        if let topic = GameGuideSearch(text, language: .eng),
+           let chapter = try? await searchGuides(topic, limit: limit).passages, !chapter.isEmpty {
+            let others = passages.filter { row in !chapter.contains { $0.path == row.path && $0.title == row.title } }
+            return Array((chapter + others).prefix(limit))
+        }
         guard !passages.contains(where: \.isGuide) else { return passages }
         return Array((await howToChapters(text) + passages).prefix(limit))
     }

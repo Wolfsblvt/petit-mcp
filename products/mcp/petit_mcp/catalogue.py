@@ -194,10 +194,10 @@ def guide_passages(raw: Any) -> list[dict] | None:
     chunks = raw.get("chunks") if isinstance(raw, dict) else None
     if not isinstance(chunks, list):
         return None
-    # A passage may point at a section of its page. One unreadable row must not hide the readable passages.
+    # A passage may point at a section of its page or a gallery filter. One unreadable row must not hide the readable passages.
     passages = [{"title": row["title"], "url": SOURCE + row["path"], "excerpt": row["text"]} for row in chunks
                 if isinstance(row, dict) and all(isinstance(row.get(key), str) for key in ("title", "path", "text"))
-                and re.fullmatch(r"/[a-zA-Z0-9_-][a-zA-Z0-9_/-]*(#[a-zA-Z0-9_-]+)?", row["path"])]
+                and re.fullmatch(r"/[a-zA-Z0-9_-][a-zA-Z0-9_/-]*(\?class=[a-z0-9-]+)?(#[a-zA-Z0-9_-]+)?", row["path"])]
     return passages if passages or not chunks else None
 
 
@@ -228,7 +228,7 @@ async def how_to_chapters(query: str, limit: int) -> list[dict]:
 
 
 def guide_topic(question: str, language: str) -> dict | None:
-    """Pick the listed topic a question names, in the player's language or in English. The phone uses the same list."""
+    """Pick the listed topic a question names in the player's own words. The phone uses the same list."""
     vocabulary = shared_files.read("game-guide-topics.json").get(language)
     if vocabulary is None:
         return None
@@ -239,14 +239,18 @@ def guide_topic(question: str, language: str) -> dict | None:
         plain = "".join(letter for letter in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(letter))
         return gap + gap.join(re.findall(r"[^\W\d_]+", plain)) + gap
 
-    topics, asked, english = vocabulary["topics"], key(question), guide_words(question)
-    return next((topic for topic in topics if any(key(alias) in asked for alias in topic["aliases"])), None) \
-        or next((topic for topic in topics if topic.get("chapter") and names_the_same(english, topic["english"])), None)
+    asked = key(question)
+    return next((topic for topic in vocabulary["topics"] if any(key(alias) in asked for alias in topic["aliases"])), None)
 
 
-async def chapters_in(language: str, question: str, limit: int) -> list[dict]:
+def english_topic(question: str, language: str) -> dict | None:
+    """An assistant may ask in English for a player who reads another language."""
+    asked, topics = guide_words(question), shared_files.read("game-guide-topics.json").get(language, {}).get("topics", ())
+    return next((topic for topic in topics if topic.get("chapter") and names_the_same(asked, topic["english"])), None)
+
+
+async def chapters_on(topic: dict | None, language: str, limit: int) -> list[dict]:
     """Find the guide chapter on a listed topic in the player's language, or the English one marked as such."""
-    topic = guide_topic(question, language)
     for title, spoken in ((topic.get("query"), language), (topic["english"], "eng")) if topic else ():
         result = await fetch("/retrieve", q=title, limit=8, lang=spoken) if title else {"status": "empty"}
         found = guide_passages(result.get("data")) if result["status"] == "ok" else None
@@ -265,9 +269,13 @@ async def search_guides(query: str, limit: int, language: str) -> dict:
     passages = guide_passages(result.pop("data"))
     if passages is None:
         return {"status": "source_schema_changed", "source": SOURCE}
-    if not any(row["url"].startswith(GUIDE_PAGES) for row in passages):
-        chapters = await (how_to_chapters(query, limit) if language == "eng" else chapters_in(language, query, limit))
-        passages = chapters + [row for row in passages if row not in chapters]
+    topic, answered = guide_topic(query, language), any(row["url"].startswith(GUIDE_PAGES) for row in passages)
+    # A listed chapter answers the question. Other guides only share a word with it.
+    chapters = await chapters_on(topic, language, limit) if topic and (topic.get("chapter") or not answered) else []
+    if not chapters and not answered:
+        chapters = await (how_to_chapters(query, limit) if language == "eng"
+                          else chapters_on(english_topic(query, language), language, limit))
+    passages = chapters + [row for row in passages if row not in chapters]
     passages = passages[:limit]
     # These guides are the same for everyone, while a saved bag may already hold the Dough the player is after.
     own = {"for_this_player": "With a saved planet, answer from their bag before these tips: "
