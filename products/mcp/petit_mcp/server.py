@@ -2923,13 +2923,12 @@ async def plan_before_reset(clock: before_reset.ClockReport | None = None, minut
                             harvest: Harvest | None = None, home_only: bool = False,
                             language: Language = "eng", *, planet: PlanetRole | None = None, use_saved_plan: bool = True,
                             keep: BagCounts | None = None, gift_reserves: BagCounts | None = None) -> dict[str, Any]:
-    """Choose what to do before the next game-day reset. The player's only saved planet and its game server are used
-    unless you name another planet, or give the game server or a reported reset time with offset.
-    A planet supplies its saved board and crop bag unless the player gives a checklist or already-free harvest.
-    It also lists known Neighbors with no gift reported since the last reset. Pass the same clock to plan_neighbor_gift_round.
-    Before pricing saved stock, protect open recipe plans and confirmed gift_reserves by exact catalogue item ID. Use keep
-    for total minimums including those reservations. Check gift_reserve_checks for shortages or missing counts.
-    Use an IANA zone for local deadlines. Set use_saved_plan=false to use only reports in this call."""
+    """What will I miss at reset? Lead with seconds_until_reset, next_local and display_clock. Pass the player's known
+    IANA zone. minutes_available is the play budget. Give losses before later or unknown deadlines. Footprints marked
+    needs_recheck are earlier reports. The sole saved planet supplies server, board, bag and ungifted Neighbor candidates.
+    Override with planet, game server, reported reset with offset, checklist or already-free harvest. Use the same clock
+    for plan_neighbor_gift_round. Protect open recipe plans and confirmed gift_reserves by catalogue ID. keep sets total
+    minimums. Check gift_reserve_checks. Set use_saved_plan=false for this call's reports only."""
     choice = None
     if planet is None and use_saved_plan:
         planet, choice = week.resolve_planet(None, journal().planning_roles())

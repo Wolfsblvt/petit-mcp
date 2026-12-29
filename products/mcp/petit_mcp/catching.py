@@ -31,21 +31,20 @@ HOUR_WORDS = dict.fromkeys(("day", "daytime", "morning", "noon", "midday", "afte
 CREATURE_CHANGES = (6, 18)
 PAGE = 20
 DESCRIPTION = (
-    "List what you can catch: fish, insects and shore creatures. If the player also asks who would like the catch, "
-    "use plan_catch_and_give. "
+    "List fish, insects and shore creatures. For who likes a catch use plan_catch_and_give. "
     "Which missing fish share one spot tonight? Welche fehlenden Fische kann ich gleichzeitig am selben Ort fangen? "
     "Set same_spot=true, kind=fish, planet_hour=tonight and give the planet if known. Rank by needed kinds, "
-    "keep unknowns apart and name what leaves. Otherwise list fish, bugs or shore creatures by season, hour, weather, region "
-    "(hexia, tafa, starsea) or habitat (river, sea, lake...). For planet_hour, “tonight” is 22 and “by day” is 12. "
-    "“now” is the current hour on the planet's game server, or on game_server when no planet is known. "
-    "Say that server time and until when the list holds. Without an hour, rows with out_now=false are not out at the moment. "
-    "Use it for “What can I fish in winter, and where?”, "
-    "“Was kann ich nachts im Fluss angeln?” or “which bugs only come in spring”. Leave out what the player did not say. "
-    "Use galaxy for a one-question choice. Otherwise use the saved galaxy or latest reading. Explain galaxy_basis. "
-    "Season defaults to the current published one. Use year for all seasons. Give planet for saved marks. "
-    "Unmarked means unknown. Set skip_ones_i_have to hide discoveries and donations. "
-    "For “Which fish sell for the most?” set best_paid_first; sell_price is the listed price of a one-star catch. "
-    "To name something they describe, use identify_what_i_found. For a hint before names, use narrow_creature_sighting.")
+    "keep unknowns apart and name what leaves. Filter by season, hour, weather, region or habitat, e.g. ‘fish in winter’ "
+    "or ‘nachts im Fluss angeln’. "
+    "Use planet_hour=now for 'right now', even if it's evening for the player. This uses the planet or game_server clock. "
+    "Say that game time and when the list changes. Tonight previews 22:00 and by day means 12:00. Call again for a "
+    "different hour. Without an hour, out_now=false means outside the current game window. "
+    "Use galaxy for this query only. Otherwise use the saved or latest galaxy and explain galaxy_basis. "
+    "Season defaults to the published one. Use year for all seasons. Give planet for saved marks. "
+    "Unmarked is unknown. skip_ones_i_have hides discoveries and donations. "
+    "For best pay set best_paid_first. Lead with the highest comparable sell_price (normal one-star shop price in Dough) "
+    "and where to find it. Mention unknown prices and unconfirmed conditions. "
+    "To name a catch from looks use identify_what_i_found. For a hint use narrow_creature_sighting.")
 CATCH_AND_GIVE_DESCRIPTION = (
     "What should I catch now or tonight, and who would like it? Was fange ich heute Abend am besten und wem schenke "
     "ich es? In one answer show catch conditions and likely recipients for fish, insects and shore creatures. "
@@ -587,14 +586,20 @@ def from_table(rows: list, source: dict, asked: dict, language: str, *, limit: i
             result["listed_without_ones_you_have"] = len(found)
     elif skip_have:
         result["skip_ones_i_have"] = "Name a planet to hide what the player already has. Nothing was hidden."
-    # A price order sets aside only creatures whose listing could not be compared.
+    # Rank comparable prices before listings with unconfirmed conditions or an unknown price.
     found.sort(key=lambda row: ((row.get("fit") == "unconfirmed", -row.get("sell_price", -1)) if best_paid_first else (),
+                                not (not best_paid_first and row.get("fit") != "unconfirmed"
+                                     and row.get("you", {}).get("status") == "new_to_you"),
                                 FIT_ORDER[row["fit"]] if "fit" in row else 0,
                                 STATUS_ORDER[row["you"]["status"]] if "you" in row else 0,
                                 -sum(weight for name, weight in SPECIAL.items() if name in row), row["name"] or row["id"]))
     page = found[offset:offset + limit]
     end = offset + len(page)
     result.update(creatures=page, next_offset=end if end < len(found) else None)
+    if best_paid_first:
+        unpriced = [row["name"] or row["id"] for row in found if "sell_price" not in row]
+        result.update(ranked_by="normal_shop_price", price_basis="Listed normal shop price in Dough for a one-star catch.",
+                      unknown_prices={"count": len(unpriced), "examples": unpriced[:3]})
     result["coverage"] = (
         "Public catalogue listings of where and when each creature can appear. 'listed' means a listed window includes "
         "what you asked, 'open' means the catalogue lists no limit on it, 'unconfirmed' means the listing could not be "

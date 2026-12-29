@@ -41,6 +41,11 @@ class ClockReport(BaseModel):
     next_reset_at: AwareDatetime | None = None
     game_date: date | None = None
 
+    @property
+    def display_clock(self) -> str:
+        """Name the fallback clock when the player's time zone was omitted."""
+        return self.local_timezone if "local_timezone" in self.model_fields_set else "UTC (player time zone unknown)"
+
     @field_validator("local_timezone")
     @classmethod
     def known_timezone(cls, value: str) -> str:
@@ -95,6 +100,8 @@ class VisitClock:
         """Describe which reset set the game-day boundary."""
         return {"game_server": report.game_server, "basis": self.reset_basis, "reference": RESET_GUIDE,
                 "reference_checked_on": REFERENCE_CHECKED_ON, "next_local": self.local(self.reset),
+                "display_clock": report.display_clock,
+                "seconds_until_reset": int((self.reset - self.now).total_seconds()) if self.reset else None,
                 "game_day_started_local": self.local(self.day_start), "reported_next_reset_at": report.next_reset_at,
                 "reported_reset_used": self.reset_basis == "player_report" if report.next_reset_at else None,
                 "now_local": self.local(self.now), **({"in_words": words} if (words := self.game_day_in_words()) else {})}
@@ -260,6 +267,20 @@ async def footprints_opportunity(checklist: daily_tasks.Checklist, clock: VisitC
         answer["unresolved"] = [{**row, "choices": [without_snowfall_rewards(choice) for choice in row["choices"]]}
                                 for row in unresolved]
     return answer
+
+
+def footprints_at_stake(footprints: dict) -> list[dict]:
+    """Keep previously open counters useful as checks, without counting their rewards as available."""
+    known = [{"task": task["title"], "listed_rewards": task.get("listed_rewards", [])}
+             for group in footprints["activities"] for task in group["tasks"]]
+    stale = []
+    for row in footprints["unresolved"]:
+        if row["status"] != "needs_confirmation" or row.get("done") is not False:
+            continue
+        choices = row["choices"]
+        stale.append({"task": row["title"], "needs_recheck": True,
+                      "listed_rewards": choices[0].get("listed_rewards", []) if len(choices) == 1 else []})
+    return known + stale
 
 
 def market_travel(shop: dict, board: dict, *, home_only: bool) -> tuple[SaleTravel, str | None]:
@@ -448,13 +469,17 @@ async def plan(clock_report: ClockReport, minutes: int | None, snow: SnowReport 
         # An undated check never replaces the reminder that the day itself ends.
         actions.append(("reset", "Check unfinished Daily Footprints and unclaimed daily rewards before reset.", clock.reset, True))
     ordered = sorted(actions, key=lambda row: (row[2] is None, row[2] or clock.now, row[3]))
+    at_stake = footprints_at_stake(footprints) if footprints is not None else []
     answer["actions"] = [
         {"kind": kind, "action": action, "deadline_local": clock.local(deadline),
+         **({"footprints_at_stake": at_stake,
+             "board_observation": footprints["checklist_observation"]}
+            if kind == "footprints" and at_stake else {}),
          "deadline_within_visit": (deadline <= clock.now + timedelta(minutes=minutes)
                                    if deadline and minutes is not None else None)}
         for kind, action, deadline, _ in ordered
     ]
-    answer["coverage"] = ("Deadlines are displayed in the requested local time zone. Published rotation windows describe "
+    answer["coverage"] = (f"Deadlines use {clock_report.display_clock}. Published rotation windows describe "
                           "featured crops. They do not predict prices. Use the actual observed bid and expiry to trade. "
                           "Task durations and in-game completion are unconfirmed.")
     return answer

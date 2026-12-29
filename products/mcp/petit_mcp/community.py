@@ -3725,13 +3725,12 @@ def application(settings: CommunitySettings, keys=None):
                                 home_only: bool = False, language: Language = "eng", *, planet: PlanetRole | None = None,
                                 use_saved_plan: bool = True, keep: BagCounts | None = None,
                                 gift_reserves: BagCounts | None = None) -> dict[str, Any]:
-        """Rank actions before reset in the player's local time. The player's only saved planet, its game server, saved
-        Footprints and bag are used unless you name another planet or give the game server or a reported reset time.
-        A supplied checklist or harvest overrides that part.
-        It also lists known Neighbors with no gift reported since the last reset.
-        Use use_saved_plan=false for this request's reports only. Set a shop label for prices. Saved stock protects open
-        recipe goals and confirmed gift_reserves by catalogue ID. Use keep for total minimums including those reservations.
-        Check gift_reserve_checks for shortages or missing counts. Check current counters and bids before acting."""
+        """What will I miss at reset? Lead with seconds_until_reset, next_local and display_clock. Pass the player's
+        known IANA zone. minutes_available is the play budget. Give losses before later or unknown deadlines. Footprints
+        marked needs_recheck are earlier reports. The sole saved planet supplies server, board, bag and ungifted Neighbor
+        candidates. Override with planet, server, reported reset, checklist or harvest. Set use_saved_plan=false for this
+        call's reports only. Set a shop label for prices. Protect recipe goals and confirmed gift_reserves by catalogue ID.
+        keep sets total minimums. Check gift_reserve_checks, current counters and bids."""
         player, choice = player_subject(), None
         if planet is None and use_saved_plan:
             planet, choice = week.resolve_planet(None, await journal.planning_roles(player))

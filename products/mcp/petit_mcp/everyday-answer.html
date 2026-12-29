@@ -4,6 +4,8 @@
       .answer-group { border: 1px solid var(--rule); border-radius: .75rem; padding: .8rem 1rem; }
       .answer-group h2 { margin: 0 0 .45rem; color: var(--leaf); }
       .answer-group summary { color: var(--leaf); }
+      .answer-more { grid-column: 1 / -1; }
+      .answer-more > summary { cursor: pointer; min-height: 44px; align-content: center; font-weight: 650; }
       .answer-group ul, .answer-group ol { margin: 0; padding-inline-start: 1.25rem; }
       .answer-group li { padding-block: .4rem; }
       .answer-group li + li { border-top: 1px solid var(--rule); margin-block-start: .25rem; }
@@ -85,7 +87,8 @@
       const group = element(fold ? "details" : "section", "", "answer-group");
       const list = element(ordered ? "ol" : "ul");
       list.append(...rows);
-      group.append(element(fold ? "summary" : "h2", title), list);
+      if (title) group.append(element(fold ? "summary" : "h2", title));
+      group.append(list);
       // The headline counts what is in this first list, so the list starts open.
       if (fold) group.open = !byId("answer-groups").childElementCount;
       byId("answer-groups").append(group);
@@ -215,7 +218,9 @@
       controls(field("Game hour (0–23)", hour), field("Weather", weather),
         answerButton("Check these conditions", () => {
           if (!hour.reportValidity()) return;
-          recheck({planet_hour: hour.value ? hour.valueAsNumber : null, weather: weather.value || null,
+          const checkedHour = hour.value ? hour.valueAsNumber : null;
+          recheck({planet_hour: toolArguments.planet_hour === "now" && checkedHour === asked.planet_hour ? "now" : checkedHour,
+            weather: weather.value || null,
             ...(toolName === "find_what_to_catch" ? {offset: 0} : {})});
         }));
     }
@@ -247,9 +252,34 @@
       const asked = data.asked ?? {};
       const creatures = data.creatures ?? [];
       const spots = data.spots ?? [];
-      answerHeading("What can I catch?", data.status !== "ok" ? "Creature reference unavailable"
+      const byPrice = data.ranked_by === "normal_shop_price";
+      const laterPage = toolArguments?.offset > 0;
+      const comparable = byPrice ? creatures.filter(row =>
+        Number.isFinite(row.sell_price) && row.fit !== "unconfirmed") : [];
+      const clock = data.server_clock;
+      const gameTime = clock?.server_time?.slice(11, 16);
+      const change = clock?.holds_until?.slice(11, 16);
+      const currentWindow = gameTime && Number.isInteger(asked.planet_hour);
+      const serverName = clock && clock.game_server[0].toUpperCase() + clock.game_server.slice(1);
+      const clockNote = gameTime && (serverName + " game clock · " + gameTime
+        + (change && currentWindow ? " · Check again at " + change : ""));
+      answerHeading("What can I catch?", data.status === "needs_game_server" ? "Which game server are you on?"
+        : data.status !== "ok" ? "Creature reference unavailable"
+        : byPrice && laterPage ? "More catches by price"
+        : comparable.length ? "Highest known shop prices"
+        : byPrice && creatures.length ? "No comparable prices on this page"
         : spots.length ? "Catches at the same spot" : creatures.length ? "Catches for these conditions"
-        : "No catches on this page", conditionsText(asked));
+        : "No catches on this page", conditionsText(currentWindow ? {...asked, planet_hour: null} : asked));
+      if (clockNote) byId("answer-context").append(element("p", clockNote, "source"));
+      if (creatures.length) {
+        byId("answer-context").append(element("p",
+          data.price_basis ?? "Normal shop prices for one-star catches.", "source"));
+      }
+      if (data.unknown_prices?.count) {
+        const {count, examples} = data.unknown_prices;
+        const names = examples?.length ? " · " + examples.join(", ") + (count > examples.length ? ", and more" : "") : "";
+        byId("answer-context").append(element("p", "Price unknown for " + count + (count === 1 ? " catch" : " catches") + names, "source"));
+      }
       if (data.role) byId("answer-context").append(element("p", "Planet " + planetLabel(data.role), "source"));
       if (!data.you_have && !data.role) answerNote("Choose a planet in chat to check saved collection marks.");
       if (data.skip_ones_i_have) answerNote(data.skip_ones_i_have);
@@ -259,26 +289,63 @@
       if (data.unmatched_creature_notes) answerNote("Some saved creature notes could not be matched.");
       if (data.message || data.action) answerNote(data.message ?? data.action);
       const groups = {"Still needed": [], "No saved mark": [], "Already discovered or donated": []};
+      const rows = new Map();
       for (const creature of creatures) {
         const mark = creature.you?.status;
         const owned = ["donated", "discovered"].includes(mark);
         const needed = mark === "new_to_you";
-        const fit = {listed: "Matches a listed window", open: "No limit listed for these conditions",
+        const fit = {listed: "Matches checked conditions", open: "No limit listed for these conditions",
           unconfirmed: "Conditions unconfirmed"}[creature.fit];
         const evidence = creature.you?.evidence?.filter(entry => needed
           ? ["wanted", "not_donated"].includes(entry.kind) : entry.kind === mark) ?? [];
         const dates = evidence.map(entry => entry.observed_at).filter(stamp => Number.isFinite(Date.parse(stamp)));
         const latest = dates.sort((a, b) => Date.parse(b) - Date.parse(a))[0];
         const windows = windowsText(creature.windows);
-        const row = answerRow(creature.name ?? creature.id, {donated: "Donated", discovered: "Discovered"}[mark],
-          [creature.habitat, fit].filter(Boolean).join(" · "), windows && "Listed windows · " + windows,
-          latest && "Collection mark recorded " + seenAt(latest));
+        const uncheckedWeather = !asked.weather && creature.windows?.length
+          && creature.windows.every(window => window.weather?.length);
+        const currency = data.money_names?.Dough ?? "Dough";
+        const price = Number.isFinite(creature.sell_price) ? creature.sell_price.toLocaleString() + " " + currency : "Price unknown";
+        const collectionMark = {donated: "Donated", discovered: "Discovered", new_to_you: "Still needed"}[mark];
+        const row = answerRow(creature.name ?? creature.id, price,
+          [creature.habitat, fit, creature.out_now === false && "Outside the current game window"].filter(Boolean).join(" · "),
+          creature.clues?.islets && "Islets · " + creature.clues.islets,
+          windows && "Listed windows · " + windows,
+          uncheckedWeather && "Weather unconfirmed",
+          [collectionMark, latest && seenAt(latest)].filter(Boolean).join(" · "));
         if (!owned && canCall() && data.role && creature.name) {
           row.append(answerButton("Record " + creature.name + " as caught", button => saveCatch(button, creature, data.role)));
         }
+        rows.set(creature, row);
         groups[owned ? "Already discovered or donated" : needed ? "Still needed" : "No saved mark"].push(row);
       }
-      for (const [label, rows] of Object.entries(groups)) answerGroup(label, rows);
+      if (rows.size) {
+        const list = byId("answer-groups");
+        const more = element("details", "", "answer-group answer-more");
+        const all = element("ul");
+        if (byPrice) {
+          const picks = (laterPage ? [] : comparable.slice(0, 3)).map(creature => rows.get(creature));
+          answerGroup(null, picks, true);
+          all.append(...[...rows.values()].filter(row => !picks.includes(row)));
+        } else {
+          const remaining = [];
+          let places = 3;
+          for (const [label, marked] of Object.entries(groups)) {
+            const picks = marked.slice(0, places);
+            answerGroup(label, picks);
+            places -= picks.length;
+            remaining.push(...marked.slice(picks.length));
+          }
+          all.append(...remaining);
+        }
+        if (all.childElementCount || (canCall() && Number.isInteger(data.next_offset))) {
+          more.append(element("summary", "More catches"), all);
+          if (canCall() && Number.isInteger(data.next_offset)) {
+            more.append(answerButton("Next catch page", () => recheck({offset: data.next_offset})));
+          }
+          more.open = Boolean(laterPage || !list.childElementCount);
+          list.append(more);
+        }
+      }
       if (spots.length) {
         answerGroup("Shared spots", spots.map(spot => answerRow(spot.habitat + " · " + spot.regions.join(", "),
           spot.first_hour + ":00–" + spot.last_hour + ":00 in game",
@@ -291,7 +358,7 @@
       if (creatures.length || spots.length) answerNote("Listed windows show where a catch can appear. Check access and conditions in game.");
       conditionsControls(data);
       const offsets = spots.map(spot => spot.next_offset).filter(Number.isInteger);
-      nextPage(data.next_offset ?? (offsets.length ? Math.min(...offsets) : null), "Next catch page");
+      if (offsets.length) nextPage(Math.min(...offsets), "Next catch page");
     }
 
     function offerRow(offer) {
@@ -502,19 +569,63 @@
 
     function resetDate(stamp, zone) {
       return new Date(stamp).toLocaleString(undefined, {
-        dateStyle: "medium", timeStyle: "short", timeZone: zone || undefined,
+        dateStyle: "medium", timeStyle: "short", timeZone: zone,
       });
+    }
+
+    function resetCountdown(heading, next, now) {
+      const left = next - now;
+      if (left <= 0) {
+        heading.textContent = "Reset passed";
+        return Infinity;
+      }
+      const minutes = Math.floor(left / 60000);
+      const hours = Math.floor(minutes / 60);
+      const duration = [hours && hours + " hr", minutes % 60 && minutes % 60 + " min"].filter(Boolean).join(" ");
+      heading.textContent = (duration || "Less than 1 min") + " until reset";
+      // Tick at the next visible minute change and leave the controls and focus in place.
+      return minutes > 0 ? now + left % 60000 + 1 : next;
+    }
+
+    function resetStep(step, zone) {
+      const tasks = step.footprints_at_stake ?? [];
+      const observed = step.board_observation?.observed_at;
+      const row = answerRow(step.action, null,
+        Number.isFinite(Date.parse(observed)) && "Board seen " + resetDate(observed, zone));
+      const taskNotes = tasks.map(task => {
+        const rewards = task.listed_rewards.map(reward =>
+          [reward.qty, reward.name].filter(value => value != null).join(" ")).join(", ");
+        const line = element("p");
+        line.append(element("strong", task.task), element("span", [
+          task.needs_recheck && "Earlier report", rewards && "Listed reward: " + rewards,
+        ].filter(Boolean).map(note => " · " + note).join(""), "source"));
+        return line;
+      });
+      row.append(...taskNotes.slice(0, 3));
+      if (taskNotes.length > 3) {
+        const more = element("details", "", "answer-more");
+        more.append(element("summary", "More Footprints"), ...taskNotes.slice(3));
+        row.append(more);
+      }
+      const deadline = Date.parse(step.deadline_local);
+      const time = element("p", "Deadline unknown", "answer-value");
+      if (Number.isFinite(deadline)) {
+        const local = resetDate(step.deadline_local, zone);
+        answerExpiry(time, deadline, "By " + local, "Deadline passed · " + local);
+      }
+      row.append(time);
+      return row;
     }
 
     function renderReset(data) {
       const reset = data.reset;
       const next = Date.parse(reset?.next_local);
-      const zone = data.local_timezone;
+      const zone = data.local_timezone || "UTC";
+      const displayClock = reset?.display_clock ?? zone;
       const dated = Number.isFinite(next);
-      const title = dated ? "Reset · " + resetDate(reset.next_local, zone) : "Reset time unknown";
-      answerHeading("Before reset", title, [zone, data.minutes_available && data.minutes_available + " minutes to play"]
-        .filter(Boolean).join(" · "));
-      if (dated) answerExpiry(byId("answer-heading"), next, title, "Reset passed · " + resetDate(reset.next_local, zone));
+      answerHeading("Before reset", dated ? "" : "Reset time unknown",
+        dated ? resetDate(reset.next_local, zone) + " · " + displayClock : null);
+      visitClock = dated ? now => resetCountdown(byId("answer-heading"), next, now) : undefined;
       if (reset?.basis === "player_report") answerNote("Reset time from your report.");
       if (reset?.game_server) answerNote("Game server · " + reset.game_server);
       if (data.as_of_local) answerNote("Plan checked " + resetDate(data.as_of_local, zone) + (zone ? " · " + zone : ""));
@@ -524,27 +635,25 @@
       }
       answerNote(data.harvest_bid?.action);
       const steps = data.actions ?? [];
-      answerGroup("In deadline order", steps.map(step => {
-        const row = answerRow(step.action);
+      const deadlines = [[], [], []];
+      for (const step of steps) {
         const deadline = Date.parse(step.deadline_local);
-        const time = element("p", "Deadline unknown", "answer-value");
-        if (Number.isFinite(deadline)) {
-          const local = resetDate(step.deadline_local, zone);
-          answerExpiry(time, deadline, "By " + local, "Deadline passed · " + local);
-        }
-        row.append(time);
-        return row;
-      }), true);
+        const group = !Number.isFinite(deadline) ? 2 : dated && deadline > next ? 1 : 0;
+        deadlines[group].push(resetStep(step, zone));
+      }
+      answerGroup(dated ? "At risk before reset" : "Known deadlines", deadlines[0], true);
+      answerGroup("Later deadlines", deadlines[1], true);
+      answerGroup("Timing to check", deadlines[2]);
       if (steps.length) answerNote("Check task completion in game.");
       if (!steps.length) answerNote(data.action ?? "No steps returned for this plan.");
       if (canCall()) {
         planetChoices(data.planets);
         const minutes = numberField(data.minutes_available, 1, 1440);
-        controls(field("Minutes to play", minutes), answerButton("Update time", () => {
+        controls(field("Your play budget (minutes)", minutes), answerButton("Update budget", () => {
           const value = numberValue(minutes);
           if (value !== undefined) recheck({minutes: value});
         }), answerButton("Recheck deadlines", () => recheck({})));
-      }
+      } else if (data.minutes_available != null) answerNote("Your play budget: " + data.minutes_available + " min.");
     }
 
     document.addEventListener("visibilitychange", () => checkPrices());

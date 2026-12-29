@@ -258,6 +258,9 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
             board["facts"]["entries"][0]["unit_price"] = 4
             _, staying_home = await server.mcp.call_tool("plan_before_reset", request)
         self.assertEqual(answer["reset"]["next_local"], "2026-12-27T00:00:00-05:00")
+        self.assertEqual(answer["reset"]["display_clock"], "America/New_York")
+        self.assertEqual(answer["reset"]["seconds_until_reset"], int(
+            (datetime(2026, 12, 27, 5, tzinfo=UTC) - NOW).total_seconds()))
         window = answer["featured_crop_rotation"]
         self.assertEqual(window["current_rotation"]["featured_crops"], ["Potato"])
         self.assertEqual(window["next_rotation"]["featured_crops"], ["Rice"])
@@ -270,6 +273,9 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
         self.assertEqual({row["status"] for row in answer["snowfall_footprints"]["unresolved"]},
                          {"needs_confirmation", "completion_unknown"})
         self.assertEqual([row["kind"] for row in answer["actions"]], ["market", "snowmen", "footprints"])
+        current, stale = answer["actions"][-1]["footprints_at_stake"]
+        self.assertEqual((current["task"], current["listed_rewards"][0]["name"]), ("Open catch", "Snowspring Archiboo"))
+        self.assertEqual((stale["task"], stale["needs_recheck"]), ("Old gift", True))
         self.assertTrue(all(row["deadline_within_visit"] for row in answer["actions"]))
         home_bid = staying_home["harvest_bid"]
         self.assertEqual(home_bid["home"]["total_proceeds"], 15)

@@ -107,6 +107,7 @@ async def browser_specimen(preview: Path | None = None):
                 await request("find_what_to_catch", {**catch_args, "planet_hour": 20, "weather": "rain", "offset": 0},
                     {**catches, "asked": {"planet_hour": 20, "weather": "rain"}})
                 await expect(heading).to_be_focused()
+                await card.get_by_text("More catches", exact=True).press("Enter")
                 await card.get_by_role("button", name="Next catch page").click()
                 await request("find_what_to_catch", {**catch_args, "planet_hour": 20, "weather": "rain", "offset": 3})
                 await expect(card.get_by_role("status").filter(has_text="previous answer")).to_be_visible()
@@ -124,6 +125,41 @@ async def browser_specimen(preview: Path | None = None):
                 await expect(heading).to_have_text("No catches on this page")
                 await expect(card.get_by_text("Choose a planet in chat")).to_be_visible()
                 assert await card.get_by_role("button").count() == 0
+
+                await page.set_viewport_size({"width": 390, "height": 860})
+                paid_catches = {**catches, "ranked_by": "normal_shop_price",
+                    "asked": {"kind": "fish", "season": "winter", "planet_hour": 5},
+                    "server_clock": {"game_server": "europe", "server_time": "2026-12-29T05:40+01:00",
+                                     "holds_until": "2026-12-29T06:00+01:00"},
+                    "price_basis": "Listed normal shop price in Dough for a one-star catch.",
+                    "unknown_prices": {"count": 1, "examples": ["Pebble Darter"]},
+                    "creatures": [
+                        {**catches["creatures"][2], "sell_price": 220, "fit": "listed", "habitat": "Sea",
+                         "clues": {"islets": "Sample Islet"},
+                         "windows": [{"hours": [[18, 6]], "weather": ["snow"], "seasons": ["winter"]}]},
+                        {**catches["creatures"][0], "sell_price": 85, "habitat": "Inland river"},
+                        catches["creatures"][1],
+                        {"id": "critter.4", "name": "Glass Carp", "fit": "unconfirmed", "sell_price": 500},
+                    ]}
+                paid_args = {**catch_args, "best_paid_first": True, "planet_hour": "now", "limit": 4}
+                paid_catches["next_offset"] = 4
+                await show("find_what_to_catch", paid_catches, paid_args)
+                await expect(heading).to_have_text("Highest known shop prices")
+                await expect(card.get_by_role("listitem").filter(has_text="Copper Eel")).to_contain_text("220 Dough")
+                await expect(card.get_by_text("Sample Islet")).to_be_visible()
+                await expect(card.get_by_text("Weather unconfirmed")).to_be_visible()
+                await expect(card.get_by_text("05:40")).to_be_visible()
+                await expect(card.get_by_text("Price unknown for 1 catch")).to_be_visible()
+                await expect(card.get_by_text("Glass Carp", exact=True)).not_to_be_visible()
+                await picture("fishing-price-first-390")
+                await card.get_by_text("More catches", exact=True).press("Enter")
+                await expect(card.get_by_role("listitem").filter(has_text="Glass Carp")).to_contain_text("Conditions unconfirmed")
+                await expect(card.get_by_role("listitem").filter(has_text="Pebble Darter")).to_contain_text("Price unknown")
+                await card.get_by_role("button", name="Next catch page").click()
+                await request("find_what_to_catch", {**paid_args, "offset": 4},
+                    {**paid_catches, "creatures": [paid_catches["creatures"][2]], "next_offset": None})
+                await expect(heading).to_be_focused()
+                await expect(card.get_by_role("listitem").filter(has_text="Pebble Darter")).to_be_visible()
 
                 await show("browse_shops", {"status": "no_listed_match", "action": "Answer with its cost.", "houses": [
                     {"house": "Sample Cottage", "home_rating": 350, "cost": [{"name": "Dough", "quantity": 5000}],
@@ -193,23 +229,45 @@ async def browser_specimen(preview: Path | None = None):
                 await page.clock.set_fixed_time("2026-12-28T19:00:00Z")
                 await page.set_viewport_size({"width": 320, "height": 860})
                 await page.emulate_media(color_scheme="light")
-                reset = {"local_timezone": "Europe/Berlin", "minutes_available": 10,
-                    "reset": {"next_local": "2026-12-28T20:01:00+01:00", "basis": "player_report"},
-                    "actions": [{"action": "Recheck the sample crop bid.", "deadline_local": "2026-12-28T20:00:30+01:00"},
-                                {"action": "Check the sample garden.", "deadline_local": "2026-12-28T20:01:00+01:00"},
-                                {"action": "Look for unclaimed rewards."}]}
-                await show("plan_before_reset", reset, {"minutes": 10})
-                await expect(heading).to_contain_text("8:01 PM")
-                items = await card.locator("ol > li").all_inner_texts()
-                assert [line.splitlines()[0] for line in items] == [step["action"] for step in reset["actions"]]
+                reset = {"local_timezone": "Europe/Berlin", "minutes_available": 40,
+                    "reset": {"next_local": "2026-12-28T20:19:30+01:00", "basis": "player_report",
+                              "display_clock": "Europe/Berlin"},
+                    "actions": [
+                        {"kind": "footprints", "action": "Recheck the open Footprints and their rewards in game.",
+                         "deadline_local": "2026-12-28T20:19:30+01:00",
+                         "board_observation": {"observed_at": "2026-12-27T18:00:00+01:00"},
+                         "footprints_at_stake": [
+                            {"task": name, "listed_rewards": [{"qty": 1, "name": "Snowspring Archiboo"}], "needs_recheck": True}
+                            for name in ("Give a Neighbor a gift", "Cook a dish", "Spin the Magic Wheel")]},
+                        {"kind": "market", "action": "Use the sample crop bid.", "deadline_local": "2026-12-28T21:00:00+01:00"},
+                        {"action": "Refresh the sample shop."}]}
+                await show("plan_before_reset", reset, {"minutes": 40})
+                await expect(heading).to_have_text("19 min until reset")
+                await expect(card.get_by_text("8:19 PM · Europe/Berlin")).to_be_visible()
+                await expect(card.get_by_text("Listed reward: 1 Snowspring Archiboo")).to_have_count(3)
+                await expect(card.get_by_text("Earlier report", exact=False)).to_have_count(3)
+                assert await card.locator(".answer-group h2").all_text_contents() == [
+                    "At risk before reset", "Later deadlines", "Timing to check"]
+                await expect(card.get_by_role("spinbutton", name="Your play budget")).to_have_value("40")
                 await expect(card.get_by_text("Deadline unknown")).to_be_visible()
-                assert "listitem:" in await card.get_by_role("list").aria_snapshot()
-                await picture("reset-deadline-order-light-320")
-                await page.clock.set_fixed_time("2026-12-28T19:02:00Z")
+                await picture("reset-countdown-first-320")
+                await card.get_by_role("spinbutton", name="Your play budget").fill("5")
+                await card.get_by_role("button", name="Update budget").click()
+                await request("plan_before_reset", {"minutes": 5}, {**reset, "minutes_available": 5})
+                await expect(heading).to_have_text("19 min until reset")
+                budget = card.get_by_role("spinbutton", name="Your play budget")
+                await budget.focus()
+                await page.clock.set_fixed_time("2026-12-28T19:01:00Z")
+                await page.clock.run_for(31000)
+                await expect(heading).to_have_text("18 min until reset")
+                await expect(budget).to_be_focused()
+                await page.clock.set_fixed_time("2026-12-28T19:20:00Z")
                 await iframe.evaluate("f => f.contentDocument.dispatchEvent(new Event('visibilitychange'))")
                 await expect(heading).to_contain_text("Reset passed")
-                await expect(card.get_by_text("Deadline passed")).to_have_count(2)
-                await picture("reset-deadlines-passed-light-320")
+                await expect(card.get_by_text("Deadline passed")).to_have_count(1)
+                utc_reset = {**reset["reset"], "display_clock": "UTC (player time zone unknown)"}
+                await show("plan_before_reset", {**reset, "local_timezone": "UTC", "reset": utc_reset}, calls=False)
+                await expect(card.get_by_text("UTC (player time zone unknown)")).to_be_visible()
                 await show("plan_before_reset", {"actions": reset["actions"][-1:]}, calls=False)
                 await expect(heading).to_have_text("Reset time unknown")
 
