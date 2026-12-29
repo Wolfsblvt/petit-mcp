@@ -1786,11 +1786,14 @@ def session_hint(query: str) -> bool:
 def show_sighting(query: str | None, lookup: dict, hint: dict) -> bool:
     """Present anonymous traits first, then page through names only when requested."""
     print(f"Fits your clues: {hint['matching']} | Unconfirmed: {hint['unconfirmed']}")
+    if season := hint.get("season_assumed"):
+        print(f"Season: {season}, from the public calendar. Add another season to your clues to change it.")
     labels = {"spawn_conditions": "spawn conditions", "shadow_size": "shadow size"}
+    names = {**labels, **hunting.REGION_NAMES}
     for field, title in (("shadow_sizes", "Shadow"), ("catch_difficulties", "Catch difficulty"),
                          ("listed_regions", "Listed in"), ("unconfirmed_clues", "Uncertain")):
         if hint[field]:
-            traits = [f"{labels.get(key, key.removeprefix('planetoid.'))} ({n})" for key, n in hint[field].items()]
+            traits = [f"{names.get(key.removeprefix('planetoid.'), key)} ({n})" for key, n in hint[field].items()]
             print(title + ": " + ", ".join(traits))
     print("Catalogue possibilities only. Counts include uncertain entries and can overlap.")
     offset = 0

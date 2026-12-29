@@ -151,6 +151,7 @@ def weather_matches(listed: object, weather: Weather) -> bool | None:
 
 
 def listed_window(rule: dict, biome: str | None, season: Season | None, hour: int | None, weather: Weather | None):
+    """A season, hour or weather the rule leaves out has no limit. One it lists but we can't read stays uncertain."""
     results = []
     raw_biomes = rule.get("biomes")
     biomes = [row.get("id") if isinstance(row, dict) else None for row in raw_biomes] if isinstance(raw_biomes, list) else []
@@ -161,21 +162,20 @@ def listed_window(rule: dict, biome: str | None, season: Season | None, hour: in
             results.append(True)
         else:
             results.append(False if biomes and all(isinstance(item, str) for item in biomes) else None)
-    if season is not None:
+    if season is not None and "seasons" in rule:
         labels = ["autumn" if s.casefold() == "fall" else s.casefold() for s in seasons]
         if season in labels:
             results.append(True)
         else:
             results.append(False if labels and len(labels) == len(raw_seasons) else None)
-    if hour is not None:
-        results.append(hour_matches(rule.get("hours"), hour))
-    if weather is not None:
-        results.append(weather_matches(rule.get("weather"), weather))
+    if hour is not None and "hours" in rule:
+        results.append(hour_matches(rule["hours"], hour))
+    if weather is not None and "weather" in rule:
+        results.append(weather_matches(rule["weather"], weather))
     if False in results:
         return "outside"
-    if None in results or not results:
-        return "unconfirmed"
-    return "matches"
+    asked = any(value is not None for value in (biome, season, hour, weather))
+    return "matches" if asked and None not in results else "unconfirmed"
 
 
 def only_in(rules: list, biome: str) -> bool:
@@ -242,7 +242,10 @@ async def sighting(habitat: Habitat, shadow_size: Shadow | None, biome: Biome | 
     if not isinstance(rows, list):
         return {**source, "status": "source_schema_changed"}
 
-    check_window = any(value is not None for value in (biome, season, hour, weather))
+    # Someone describing a sighting means the season they are in, unless they name another.
+    assumed = None if season else await catalogue.current_season()
+    in_season = season or (assumed if assumed in get_args(Season) else None)
+    check_window = any(value is not None for value in (biome, in_season, hour, weather))
     candidates = []
     uncertain = Counter()
     sizes, difficulty, regions = Counter(), Counter(), Counter()
@@ -255,7 +258,7 @@ async def sighting(habitat: Habitat, shadow_size: Shadow | None, biome: Biome | 
         rules = row["spawn"] if isinstance(row.get("spawn"), list) else []
         unknown = []
         if check_window:
-            fit = condition_fit(rules, biome, season, hour, weather)
+            fit = condition_fit(rules, biome, in_season, hour, weather)
             if fit == "outside":
                 continue
             if fit == "unconfirmed":
@@ -263,6 +266,8 @@ async def sighting(habitat: Habitat, shadow_size: Shadow | None, biome: Biome | 
         clues = catch_clues(row, "eng")
         size = clues.get("shadow_size")
         if shadow_size is not None:
+            if row.get("category") == "bug":  # Only what swims shows a shadow.
+                continue
             if size not in get_args(Shadow):
                 unknown.append("shadow_size")
             elif size != shadow_size:
@@ -281,13 +286,13 @@ async def sighting(habitat: Habitat, shadow_size: Shadow | None, biome: Biome | 
         uncertain.update(unknown)
 
     matching = sum(not unknown for unknown, _ in candidates)
-    result = {**source, "matching": matching, "unconfirmed": len(candidates) - matching,
+    result = {**source, **({"season_assumed": in_season} if in_season and not season else {}), "matching": matching, "unconfirmed": len(candidates) - matching,
               "unconfirmed_clues": dict(uncertain),
               "shadow_sizes": dict(sizes), "catch_difficulties": dict(difficulty),
               "listed_regions": dict(regions),
               "coverage": "Possible catalogue entries, not an identification. Trait counts include uncertain entries "
                           "and omit missing traits. Regions and unconfirmed clues can overlap. Regions are shown before filtering by biome. "
-                          "Missing rules and changeover hours stay unconfirmed."}
+                          "A season, hour or weather that a creature does not list has no limit. Changeover hours stay unconfirmed."}
     if reveal_names:
         # A visible shadow is stronger evidence than a missing size when neither window is certain.
         candidates.sort(key=lambda pair: (len(pair[0]), "shadow_size" in pair[0], pair[1]["id"]))
