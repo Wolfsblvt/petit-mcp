@@ -92,7 +92,7 @@ To keep the look, pass `look_draft` as `look` to `save_goal`. Later, `plan_decor
 
 ## Keep up with what I just did
 
-Say “My friend gave me 3 pumpkins, add that to my stuff” or “I picked 12 wheat and used two eggs.” `change_bag_by_name` takes every item in the sentence by the names players use, changes each saved count and says what each stack is now, so the assistant never does the sum. A plural such as “pumpkins” is read as “Pumpkin”. Any other name must match one item exactly; otherwise it comes back as a question and nothing is saved for it.
+Say “My friend gave me 3 strawberries, add that to my stuff” or “I picked 12 wheat and used two eggs.” `change_bag_by_name` takes every item in the sentence by the names players use, changes each saved count and says what each stack is now, so the assistant never does the sum. A plural such as “pumpkins” is read as “Pumpkin”. Any other name must match one item exactly; otherwise it comes back as a question and nothing is saved for it.
 
 A stack with no saved count stays unknown, because there is nothing to add to. The answer says a count is needed, and the assistant asks how many the player has. A use larger than the saved count is not saved, and the answer says what the count is. If a Neighbor gift was reported after that count, the answer flags the stack for a recount. Adding more keeps the earlier count's date, so later plans still ask for that recount until the gift is taken out or the stack is counted. Each change carries the assistant's `change_id`: repeating the same call returns the first answer and leaves the bag alone, and a reused ID with different items is refused.
 

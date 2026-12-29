@@ -396,7 +396,7 @@ class FindingThem(unittest.IsolatedAsyncioTestCase):
                 self.assertIn(name, opening)
                 self.assertIn(name, tools)
         self.assertTrue(tools["what_did_i_do"].annotations.readOnlyHint)
-        for cue in ("3 pumpkins", "two eggs", "Eier verbraucht"):
+        for cue in ("3 strawberries", "two eggs", "Eier verbraucht"):
             self.assertIn(cue, tools["change_bag_by_name"].description)
         for cue in ("last week", "diese Woche"):
             self.assertIn(cue, tools["what_did_i_do"].description)

@@ -122,7 +122,7 @@ price when known. Confirm both bids in game.
 
 To compare a harvest, enter these lines at the main prompt:
 
-  harvest Wheat 2, Turnip 8
+  harvest Wheat 2, Potato 8
   raise 50
 
 The first line prices the whole harvest at home and with one buyer visit.
@@ -242,7 +242,7 @@ For reading dates alone, replace UID and SERVER with your planet's values:
 
 After connecting your shop and crop board, compare several stacks for one trip:
 
-  Runtime\python.exe companion.py plan --sell Wheat 2 --sell Turnip 8
+  Runtime\python.exe companion.py plan --sell Wheat 2 --sell Potato 8
 
 Use the listed item ID when several grades have the same name.
 

@@ -2371,7 +2371,7 @@ def session_harvest(args: argparse.Namespace, query: str) -> bool:
     try:
         args.harvest = parse_harvest(crop_quantities(query))
     except ValueError:
-        print("Try 'harvest Wheat 2, Turnip 8' with positive whole quantities for up to 100 stacks.")
+        print("Try 'harvest Wheat 2, Potato 8' with positive whole quantities for up to 100 stacks.")
         return False
     return True
 
@@ -2862,7 +2862,7 @@ def session_help() -> None:
     print("Use 'resume' to try the suggested bookmark first. Enter a visit-only time if asked.")
     print("Use 'pause' to put an idea away until 'unpause'. Add words to search, e.g. 'pause corner'.")
     print("Use 'focus finish' for the closest category, 'focus explore' for least explored or 'focus off' to reset.")
-    print("Use 'harvest Wheat 2, Turnip 8' to set or replace stacks, 'harvest off' to clear the sale.")
+    print("Use 'harvest Wheat 2, Potato 8' to set or replace stacks, 'harvest off' to clear the sale.")
     print("Type 'stay home', 'skip buyer CODE' or 'buyers' to compare all buyers again. Only for this visit.")
     print("With a harvest or bag sale, use 'raise 50' for the fewest units or 'raise off' for all priced stacks.")
     print("Type 'tasks shared' to compare boards, 'tasks shared wheel' to narrow the list or 'tasks wheel' to search all tasks.")
@@ -3104,7 +3104,7 @@ def session_choice(args, first, remaining, reopen, plan: dict) -> str:
                 if amount == "off":
                     args.target_dough = None
                 elif not (args.harvest or pricing_bag(args)):
-                    print("Start a sale with 'harvest Wheat 2, Turnip 8' or 'sell' in the kitchen.")
+                    print("Start a sale with 'harvest Wheat 2, Potato 8' or 'sell' in the kitchen.")
                     continue
                 elif amount.isdecimal() and int(amount) > 0:
                     args.target_dough = int(amount)
