@@ -876,7 +876,7 @@ struct ResidentBirthdayView: View {
                 }
                 if !week.gaps.isEmpty {
                     GuideSection("Couldn’t confirm") {
-                        ForEach(week.gaps, id: \.self) { Text($0) }
+                        ForEach(week.gaps(copy: .player), id: \.self) { Text($0) }
                     }
                 }
             } else { ProgressView("Opening birthdays…") }
@@ -937,14 +937,14 @@ struct NeighborGiftView: View {
                     Section {
                         if let bagPlan, let choices = visit.giftOptions(in: bagPlan, favorites: favorites) {
                             Button("Variety-first · \(choices.variety.gift.title)") { selectedGift = choices.variety.id }
-                            Text(choices.variety.detail(localTime: true)).font(.footnote)
+                            Text(choices.variety.detail(localTime: true, copy: .player)).font(.footnote)
                             Button("Surplus-first · \(choices.surplus.gift.title)") { selectedGift = choices.surplus.id }
-                            Text("Possible repeat · \(choices.surplus.detail(localTime: true))").font(.footnote)
+                            Text("Possible repeat · \(choices.surplus.detail(localTime: true, copy: .player))").font(.footnote)
                         } else if let choice = favorites.first(where: \.canSuggest) {
                             Button("Choose \(choice.gift.title) · \(choice.gift.reaction.reviewTitle)") {
                                 selectedGift = choice.id
                             }
-                            Text(choice.detail(localTime: true)).font(.footnote)
+                            Text(choice.detail(localTime: true, copy: .player)).font(.footnote)
                         } else if bagUnavailable {
                             Text("Couldn’t read this planet’s bag. Check your counts in game.").font(.footnote)
                         } else if !favorites.isEmpty {
@@ -1005,13 +1005,13 @@ struct NeighborGiftView: View {
                         ForEach(pastimes.entries) { entry in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(entry.activity)
-                                Text(entry.detail).font(.footnote).foregroundStyle(.secondary)
+                                Text(entry.displayDetail).font(.footnote).foregroundStyle(.secondary)
                             }.accessibilityElement(children: .combine)
                         }
                         Link(pastimes.more > 0 ? String(localized: "\(pastimes.more) more on Miracle Parade", locale: PlayerLanguage.locale)
                              : String(localized: "View on Miracle Parade"),
                              destination: NeighborGuide.Pastimes.source)
-                    } header: { GuideHeading("What they do all day") } footer: { Text(NeighborGuide.Pastimes.note) }
+                    } header: { GuideHeading("What they do all day") } footer: { Text(NeighborGuide.Pastimes.note(copy: .player)) }
                 }
                 ForEach(NeighborGuide.Reaction.allCases.filter { $0 != .loved }, id: \.self) { reaction in
                     giftSection(reaction, visit: visit)
@@ -1087,14 +1087,14 @@ struct NeighborGiftView: View {
                                 if let source = visit.giftSources[gift.id] {
                                     Text("Listed source: \(source)").font(.footnote).foregroundStyle(.secondary)
                                 }
-                                Text(choice.detail(localTime: true)).font(.footnote).foregroundStyle(.secondary)
+                                Text(choice.detail(localTime: true, copy: .player)).font(.footnote).foregroundStyle(.secondary)
                             }
                         }
                         .accessibilityIdentifier("favorite-" + gift.id)
                     } else {
                         ListedGiftLabel(gift: gift, visit: visit)
                         if let choice = favorites.first(where: { $0.id == gift.id }) {
-                            Text(choice.detail()).font(.footnote).foregroundStyle(.secondary)
+                            Text(choice.detail(localTime: true, copy: .player)).font(.footnote).foregroundStyle(.secondary)
                         }
                     }
                 }

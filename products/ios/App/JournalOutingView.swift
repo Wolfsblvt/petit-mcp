@@ -66,7 +66,7 @@ struct JournalOutingView: View {
         case hint, reveal, reroll, start, keep
     }
 
-    private var name: String { fixedName ?? planet?.title ?? "My journal" }
+    private var name: String { fixedName ?? planet?.title ?? String(localized: "My journal") }
     /// Today keeps its night sky here, also on a phone in light mode.
     private var underTheSky: Bool { fixedScope != nil }
 

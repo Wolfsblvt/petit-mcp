@@ -2223,7 +2223,7 @@ private struct VisitTextButtonStyle: ButtonStyle {
     }
 }
 
-private extension PersonalVisitStep.Repeat {
+extension PersonalVisitStep.Repeat {
     var playerLabel: String {
         switch self {
         case .today: String(localized: "Just today")

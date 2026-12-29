@@ -7,13 +7,15 @@ extension NeighborGuide {
             public let id: Int
             public let activity: String
             public let detail: String
-            let displayDetail: String
+            /// The hours and likings in the player's language.
+            public let displayDetail: String
             let timed: Bool
         }
 
         public let entries: [Pastime]
         public let more: Int
         public static let note = "Tendencies in game time, not a timetable. The guide doesn’t say where on the planet it happens."
+        public static func note(copy: AdviceLanguage) -> String { copy.core(note) }
         public static let source = URL(string: "https://miracleparade.com/data/neighbor-routines")!
 
         public var report: String {
@@ -28,7 +30,7 @@ extension NeighborGuide {
             guard !entries.isEmpty else { return copy.core("What they do all day: not published. Shopkeepers have no listed pastimes.") }
             let rest = more > 0 ? [copy.core("%@ more in the guide.", copy.number(more))] : []
             return ([copy.core("What they do all day:")] + entries.map { "\($0.activity) · \($0.displayDetail)" } + rest
-                    + [copy.core(Self.note), copy.core("Source: %@", Self.source.absoluteString)]).joined(separator: "\n")
+                    + [Self.note(copy: copy), copy.core("Source: %@", Self.source.absoluteString)]).joined(separator: "\n")
         }
 
         init(_ table: CatalogueValue, neighborID: String, language: String) throws {

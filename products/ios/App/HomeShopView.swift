@@ -581,7 +581,7 @@ private struct HomeBidAssessmentView: View {
             do {
                 let table = try await CropTable.load(language: gameNames.code)
                 try Task.checkCancellation()
-                references = table.homeBidReferences(for: reading)
+                references = table.homeBidReferences(for: reading, copy: .player)
             } catch {
                 if !Task.isCancelled { loadFailed = true }
             }

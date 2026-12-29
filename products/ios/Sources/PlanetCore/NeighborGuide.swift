@@ -567,11 +567,12 @@ public struct NeighborGuide: Sendable {
             /// A reported visit does not establish gift delivery. Pack open gifts in calendar order.
             public var giftGoalIDs: [UUID] { occasions.compactMap { $0.giftGoal?.id } }
 
-            public func gaps(in passage: PlayerPassage) -> [String] { issues.map { $0.line(in: passage) } }
+            public func gaps(in passage: PlayerPassage) -> [String] { gaps(copy: .passage(passage)) }
+            public func gaps(copy: AdviceLanguage) -> [String] { issues.map { copy.isTool ? $0.original : $0.line(copy: copy) } }
         }
 
         fileprivate enum Issue: Sendable {
-            case noMatch(String), severalMatches(String), missingBirthday(String), multipleGifts(String), coverage(String)
+            case noMatch(String), severalMatches(String), missingBirthday(String), multipleGifts(String), coverage(ResidentRoster)
 
             var original: String {
                 switch self {
@@ -579,17 +580,17 @@ public struct NeighborGuide: Sendable {
                 case .severalMatches(let name): name + " · several matches"
                 case .missingBirthday(let name): name + " · birthday unknown"
                 case .multipleGifts(let name): name + " · several open gift plans. Choose one before packing."
-                case .coverage(let text): text
+                case .coverage(let roster): roster.coverage
                 }
             }
 
-            func line(in passage: PlayerPassage) -> String {
+            func line(copy: AdviceLanguage) -> String {
                 switch self {
-                case .noMatch(let name): passage.core("No catalogue match for %@.", name)
-                case .severalMatches(let name): passage.core("Several residents match %@.", name)
-                case .missingBirthday(let name): passage.core("Birthday unknown for %@.", name)
-                case .multipleGifts(let name): passage.core("Several gift plans for %@ are open. Choose one before packing.", name)
-                case .coverage(let text): passage.core("Source note (original wording): %@", text)
+                case .noMatch(let name): copy.core("No catalogue match for %@.", name)
+                case .severalMatches(let name): copy.core("Several residents match %@.", name)
+                case .missingBirthday(let name): copy.core("Birthday unknown for %@.", name)
+                case .multipleGifts(let name): copy.core("Several gift plans for %@ are open. Choose one before packing.", name)
+                case .coverage(let roster): roster.coverage(copy: copy)
                 }
             }
         }
@@ -646,7 +647,7 @@ public struct NeighborGuide: Sendable {
                                             visit: calendar.isDate(date, inSameDayAs: start) ? stop : nil))
                 }
             }
-            if !roster.coverage.isEmpty { gaps.append(.coverage(roster.coverage)) }
+            if !roster.coverage.isEmpty { gaps.append(.coverage(roster)) }
             occasions.sort { ($0.date, $0.neighbor.title) < ($1.date, $1.neighbor.title) }
             return Week(occasions: occasions, issues: gaps)
         }
