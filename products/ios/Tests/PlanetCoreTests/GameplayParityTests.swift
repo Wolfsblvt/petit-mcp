@@ -13,6 +13,8 @@ private final class SetupCatalogue: URLProtocol, @unchecked Sendable {
         switch request.url?.path {
         case "/v1/datasets/vignettes":
             body = #"{"sections":[{"id":"eco","columns":[{"key":"name"},{"key":"number"},{"key":"items"}],"rows":[{"name":{"eng":"Sample Garden","deu":"Muster-Garten"},"number":9001,"items":[{"name":{"eng":"Bench","deu":"Bank"},"ref":"furniture.1","qty":2}]}]}]}"#
+        case "/v1/datasets":
+            body = #"[{"key":"vignettes","title":{"eng":"Vignettes","deu":"Vignetten"},"intro":{"eng":"Small scenes to build.","deu":"Kleine Szenen zum Bauen."}},{"key":"icons","title":{"eng":"Icons"}}]"#
         case "/v1/entities" where request.url?.query == "ids=furniture.1&langs=eng":
             body = #"[{"id":"furniture.1","name":{"eng":"Bench"}}]"#
         default:
@@ -27,6 +29,25 @@ private final class SetupCatalogue: URLProtocol, @unchecked Sendable {
 }
 
 final class GameplayParityTests: XCTestCase {
+    func testReferenceTablesReadInThePlayersLanguageWithoutCatalogueIDs() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [SetupCatalogue.self]
+        let reader = CatalogueReader(session: URLSession(configuration: config))
+        let listings = try await reader.referenceTables(language: "deu")
+        XCTAssertEqual(listings.map { $0.name(language: "deu") }, ["Vignetten", "Icons"])
+        XCTAssertEqual(listings.first?.detail(language: "deu"), "Kleine Szenen zum Bauen.")
+        XCTAssertEqual(ReferenceTable.filter(listings, query: "szenen").map(\.key), ["vignettes"])
+        XCTAssertEqual(ReferenceTable.filter(listings, query: "scenes").map(\.key), ["vignettes"])
+
+        let table = try await reader.referenceTable("vignettes", language: "deu")
+        let row = try XCTUnwrap(table.matches(query: "muster").first)
+        XCTAssertEqual(row.fields.first?.value, "Sample Garden")
+        let shown = row.displayFields.map { $0.displayValue(copy: .player) }
+        XCTAssertEqual(shown.first, "Muster-Garten")
+        XCTAssertTrue(shown.last?.hasSuffix("× Bank") == true, shown.joined(separator: " · "))
+        XCTAssertFalse(shown.joined().contains("furniture.1"))
+    }
+
     func testNamedGiftAfterImportRequiresASetupRecount() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [SetupCatalogue.self]

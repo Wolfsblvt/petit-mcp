@@ -665,6 +665,7 @@ struct RedeemCodesView: View {
 }
 
 struct ReferenceTablesView: View {
+    @Environment(\.gameNames) private var gameNames
     @State private var listings: [ReferenceTable.Listing]?
     @State private var query = ""
     @State private var failure: String?
@@ -695,8 +696,9 @@ struct ReferenceTablesView: View {
                         ReferenceRowsView(listing: listing, journal: journal, scope: scope, sample: sample)
                     } label: {
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(listing.name).font(.headline)
-                            if !listing.detail.isEmpty { Text(listing.detail).font(.subheadline).foregroundStyle(.secondary) }
+                            Text(listing.name(language: gameNames.code)).font(.headline)
+                            let detail = listing.detail(language: gameNames.code)
+                            if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
                         }
                         .padding(.vertical, 5)
                     }
@@ -707,9 +709,9 @@ struct ReferenceTablesView: View {
             } else { ProgressView("Opening public reference tables…") }
         }
         .searchable(text: $query, prompt: Text("Find a table"))
-        .task(id: attempt) {
+        .task(id: [String(attempt), gameNames.code]) {
             failure = nil
-            do { listings = try await CatalogueReader.shared.referenceTables() }
+            do { listings = try await CatalogueReader.shared.referenceTables(language: gameNames.code) }
             catch { if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.") } }
         }
     }
@@ -740,14 +742,14 @@ private struct ReferenceRowsView: View {
     @State private var compareBag = true
 
     var body: some View {
-        GuideReadingPage(.reference, title: listing.name) {
+        GuideReadingPage(.reference, title: listing.name(language: gameNames.code)) {
             LazyVStack(alignment: .leading, spacing: 18) {
                 if let table {
-                    if !table.detail.isEmpty { Text(table.detail).foregroundStyle(.secondary) }
+                    if !table.displayDetail.isEmpty { Text(table.displayDetail).foregroundStyle(.secondary) }
                     if table.sectionIDs.count > 1 {
                         Picker("Table section", selection: $section) {
                             Text("All sections").tag(nil as String?)
-                            ForEach(table.sectionIDs, id: \.self) { id in Text(id.replacingOccurrences(of: "-", with: " ").capitalized).tag(Optional(id)) }
+                            ForEach(table.sectionIDs, id: \.self) { id in Text(table.displaySection(id)).tag(Optional(id)) }
                         }
                     }
                     if listing.key == "vignettes" {
@@ -761,16 +763,17 @@ private struct ReferenceRowsView: View {
                     Text("\(matches.count) matching entries").font(.footnote).foregroundStyle(.secondary)
                     ForEach(matches.prefix(visible)) { match in
                         GuidePaper {
-                            Text(match.sectionTitle).font(.caption).foregroundStyle(.secondary)
+                            Text(match.displaySection).font(.caption).foregroundStyle(.secondary)
                             if let candidate = candidates?.first(where: { $0.id == match.id }) {
                                 Text(candidate.summary(copy: .player)).font(.headline)
                                 ForEach(candidate.playerEvidence, id: \.self) { Text($0).font(.footnote).foregroundStyle(.secondary) }
                             }
-                            ForEach(match.fields) { field in
-                                if field.id == match.fields.first?.id {
-                                    Text(field.value).font(.headline)
+                            ForEach(match.displayFields) { field in
+                                let value = field.displayValue(copy: .player)
+                                if field.id == match.displayFields.first?.id {
+                                    Text(value).font(.headline)
                                 } else {
-                                    Text("\(field.label): \(field.value)").font(.subheadline)
+                                    Text("\(field.displayLabel): \(value)").font(.subheadline)
                                 }
                             }
                             if listing.key == "vignettes", !sample, let readAt,
@@ -797,7 +800,7 @@ private struct ReferenceRowsView: View {
                 } else if let failure {
                     Text(failure).foregroundStyle(.secondary)
                     Button("Try again") { attempt += 1 }
-                } else { ProgressView("Reading \(listing.name)…") }
+                } else { ProgressView("Reading \(listing.name(language: gameNames.code))…") }
             }
             .frame(maxWidth: 720, alignment: .leading)
             .padding()
