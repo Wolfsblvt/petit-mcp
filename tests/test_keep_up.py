@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
+import test_journal_pages
 from petit_mcp import bag_changes, cooking_progress, museum, pages, recipe_book, server, visits
 from petit_mcp.collection import CollectionEntry
 from petit_mcp.ingredients import PlanetRole
@@ -292,6 +293,27 @@ class MyWeek(Fixture):
         self.assertEqual((undated["when_is"], undated["when"]), ("when it was only written down", saved.isoformat()))
         self.assertNotIn("saved_at", undated)
 
+    async def test_a_year_ago_is_told_from_pages_when_no_reading_reaches_back(self):
+        self.book.remember({"role": PLANET, "source": "HoYoLAB Planet Card", "observed_at": "2026-12-27T10:00:00Z",
+                            "facts": {"profile": {"level": 9}}})
+        for number in range(1, 8):
+            self.keep(f"Page {number}", "The bench was bare.", datetime(2025, 12, number, tzinfo=UTC), planet=number % 2 == 0)
+        self.keep("Pictured", "Look at it.", datetime(2025, 10, 1, tzinfo=UTC), image=test_journal_pages.PNG)
+        self.keep("Secret", "TOP SECRET WORDS", datetime(2025, 12, 4, tzinfo=UTC), private=True)
+        self.keep("After the reading", "Later.", datetime(2026, 12, 28, tzinfo=UTC))
+        ago = {**PLANET, "since": "2025-12-06T00:00:00Z"}
+        told = (await self.call("get_progress_timeline", ago))["pages_from_then"]
+        self.assertEqual([page["title"] for page in told["pages"]], ["Pictured", "Page 5", "Page 6", "Page 7"])
+        self.assertEqual(told["pages_before_first_reading"], 8)
+        self.assertEqual({page["journal"] for page in told["pages"]}, {"personal", "fixture/200"})
+        self.assertNotIn("SECRET", json.dumps(told))
+        start = (await self.call("get_progress_timeline", {**PLANET}))["pages_from_then"]
+        self.assertEqual([page["title"] for page in start["pages"]], ["Pictured", "Page 1", "Page 2", "Page 3"])
+        # Once a reading reaches back that far, the readings answer on their own.
+        self.book.remember({"role": PLANET, "source": "HoYoLAB Planet Card", "observed_at": "2025-12-05T10:00:00Z",
+                            "facts": {"profile": {"level": 2}}})
+        self.assertNotIn("pages_from_then", await self.call("get_progress_timeline", ago))
+
     async def test_private_pages_stay_out_even_from_the_counts(self):
         self.keep("Open", "Fine to tell.", datetime(2026, 12, 22, tzinfo=UTC))
         self.keep("Secret", "TOP SECRET WORDS", datetime(2026, 12, 23, tzinfo=UTC), private=True, place="Hidden hollow")
@@ -514,6 +536,13 @@ class HostedKeepUp(unittest.IsolatedAsyncioTestCase):
             for at, level in (("2026-12-20T10:00:00Z", 8), ("2026-12-27T10:00:00Z", 9)):
                 await journal.share(self.player, SubmittedCard.model_validate(
                     {"role": PLANET, "source": "HoYoLAB Planet Card", "observed_at": at, "facts": {"profile": {"level": level}}}))
+
+            earlier = await self.answer("remember_journal_page", {"entry_id": str(uuid4()), "title": "Bare field", "player_text": "Only grass.",
+                                        "happened_at": "2025-12-20T10:00:00Z", "planet": PLANET})
+            ago = await self.answer("get_progress_timeline", {**PLANET, "since": "2025-12-27T00:00:00Z"}, access=self.reader)
+            self.assertEqual([page["entry_id"] for page in ago["pages_from_then"]["pages"]], [earlier["entry_id"]])
+            since_reading = await self.answer("get_progress_timeline", {**PLANET, "since": "2026-12-21T00:00:00Z"}, access=self.reader)
+            self.assertNotIn("pages_from_then", since_reading)
 
             now = datetime.now(UTC)
             today = await self.answer("what_did_i_do", {"since": (now - timedelta(minutes=5)).isoformat()}, access=self.reader)
