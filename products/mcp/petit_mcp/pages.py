@@ -29,35 +29,43 @@ KEPT_PAGE_VIEW = "ui://petit-planet/kept-page-v1.html"
 KEPT_PAGE_META = {"ui": {"resourceUri": KEPT_PAGE_VIEW}}
 APP_ACTION_META = {"ui": {"visibility": ["app"]}}
 MAX_PAGE_PICTURES = 32
+PAGE_REMOVED = "I removed the page and its pictures from this journal."
 
 PICTURE_EDIT_FILE_META = {"openai/fileParams": ["replacement_picture"]}
 CORRECT_PAGE_DESCRIPTION = (
-    "Keep the same journal page. Pass player_correction for the player's exact new correction, or picture_edit to "
-    "Remove picture or replace one. Find the page and exact picture via search_journal_pages and open_journal_picture. "
-    "Use its picture number and sha256. For replacement pass the player's actual PNG/JPEG as replacement_picture "
-    "(attached file) or replacement_base64 inside picture_edit. First call without confirmation. "
-    "Show or describe that picture and name its page by title, place and date, what will change, what copies stay and that this cannot be undone. "
-    "Only after a clear yes to that exact change repeat it with confirmed=true and the returned reviewed_revision. "
-    "If the page changed, start a new review. Never use forget_journal_page to take off a picture."
+    "Add, remove or replace a picture on a saved journal page, or record the player's exact correction. "
+    "Find the page with search_journal_pages. On request, add with picture_edit.action=add. For add or swap, supply "
+    "the actual PNG/JPEG as replacement_picture (attached file) or picture_edit.replacement_base64. "
+    "For remove or swap, open the exact picture and pass its number and sha256. Review first. Show or describe it "
+    "and name the page by title, place and date. Explain what will change, what copies stay, and that there's no undo. "
+    "Only after a clear yes repeat with confirmed=true and reviewed_revision. If the page changed, review again. "
+    "Relay the message in the player's language. Use player_correction for words alone."
 )
 PICTURE_COPIES = ("Other pages, the phone journal, earlier conversations, backups and already saved files keep "
-                  "their copies. Waiting books, postcards and links for this page will be withdrawn.")
+                  "their copies.")
 PictureDigest = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 Original = tuple[bytes, str, str]
 
 
 class PictureEdit(BaseModel):
-    """Review or confirm a change to one specific numbered original."""
+    """Append an original, or review and confirm an edit to a numbered original."""
 
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
-    picture_number: Annotated[int, Field(ge=1, le=MAX_PAGE_PICTURES, strict=True)]
-    picture_sha256: PictureDigest
+    action: Literal["add"] | None = None
+    picture_number: Annotated[int, Field(ge=1, le=MAX_PAGE_PICTURES, strict=True)] | None = None
+    picture_sha256: PictureDigest | None = None
     replacement_base64: str | None = None
     reviewed_revision: PictureDigest | None = None
     confirmed: StrictBool = False
 
     @model_validator(mode="after")
-    def confirmation_has_review(self):
+    def check_selection(self):
+        if self.action == "add":
+            if self.picture_number is not None or self.picture_sha256 is not None or self.confirmed or self.reviewed_revision:
+                raise ValueError("To add a picture, supply only the new picture. To change one, choose it first.")
+            return self
+        if self.picture_number is None or self.picture_sha256 is None:
+            raise ValueError("Choose the exact picture to take off or replace.")
         if self.confirmed != (self.reviewed_revision is not None):
             raise ValueError("Confirm only with the reviewed revision after the player says yes.")
         return self
@@ -68,13 +76,17 @@ class PictureEdit(BaseModel):
         encoded = read_attachment(attachment) if attachment is not None else self.replacement_base64
         originals = original_pictures(None, [encoded] if encoded is not None else [], bounded=True)
         if not originals:
+            if self.action == "add":
+                raise ValueError("Send the original picture you want to add.")
             return None
-        # The picture it takes the place of is gone afterwards, so its header alone isn't enough here.
+        # A complete-looking header and footer can still enclose an unreadable picture.
         try:
             with OpenedImage.open(BytesIO(originals[0][0])) as replacement:
                 replacement.load()
         except (OSError, ValueError, SyntaxError, OpenedImage.DecompressionBombError):
-            raise ValueError("That picture can't be opened, so the one on the page stays. Choose another file.") from None
+            message = ("That picture can't be opened. Choose another file." if self.action == "add" else
+                       "That picture can't be opened, so the one on the page stays. Choose another file.")
+            raise ValueError(message) from None
         return originals[0]
 
 
@@ -90,9 +102,25 @@ def prepare_picture_edit(row, extras, identity: tuple[str, ...], edit: PictureEd
     scope_name, entry_id = identity[-2:]
     receipt = {"scope": scope_name, "entry_id": entry_id}
     if row is None:
-        return receipt | {"status": "not_found", "message": "No such picture is available in this journal."}, None
+        return receipt | {"status": "not_found", "message": "I couldn't find that page in this journal."}, None
     originals = [(bytes(item["image"]), item["image_format"], item["image_sha256"])
                  for item in (row, *extras) if item["image"] is not None]
+    title = row["title"] or "Untitled page"
+    if edit.action == "add":
+        if replacement is None:
+            raise ValueError("Send the original picture you want to add.")
+        for number, original in enumerate(originals, 1):
+            if replacement[2] == original[2]:
+                return receipt | {"status": "already_added", "picture_number": number, "picture_count": len(originals),
+                                  "message": f"That picture is already on “{title}”."}, None
+        if len(originals) >= MAX_PAGE_PICTURES or sum(len(item[0]) for item in originals) + len(replacement[0]) > MAX_ATTACHMENT_BYTES:
+            return receipt | {"status": "page_full",
+                              "message": f"There’s no room for this picture on “{title}”. The page has room for up to "
+                                         f"{MAX_PAGE_PICTURES} pictures and 20 MiB in total."}, None
+        number = len(originals) + 1
+        return receipt | {"status": "added", "picture_number": number, "picture_count": number,
+                          "message": f"I added the picture to “{title}”."}, [*originals, replacement]
+
     number = edit.picture_number
     if number > len(originals) or originals[number - 1][2] != edit.picture_sha256:
         return receipt | {"status": "not_current", "message": "Find the page and choose the picture again."}, None
@@ -110,7 +138,6 @@ def prepare_picture_edit(row, extras, identity: tuple[str, ...], edit: PictureEd
                                   [item[2] for item in originals], number,
                                   replacement[2] if replacement else None),
                                  sort_keys=True, default=str).encode()).hexdigest()
-    title = row["title"] or "Untitled page"
     action = "Replace picture" if replacement else "Remove picture"
     saved_at = datetime.fromisoformat(str(row["recorded_at"])).isoformat()
     receipt |= {"action": action, "title": title, "recorded_at": saved_at,
@@ -131,7 +158,7 @@ def prepare_picture_edit(row, extras, identity: tuple[str, ...], edit: PictureEd
     outcome = "replaced" if replacement else "removed"
     return receipt | {"status": outcome, "picture_count": len(retained),
                       "message": f"Picture {number} was {outcome} on “{title}”. It’s the same page, with its words and "
-                                 "save date. Waiting books, postcards and links for this page were withdrawn."}, retained
+                                 "save date."}, retained
 
 
 def page_details(row, scope_name: str) -> str:
@@ -141,7 +168,7 @@ def page_details(row, scope_name: str) -> str:
     words = " ".join((row["player_text"] or row["agent_note"] or "").split())
     return ", ".join(filter(None, [
         happened and f"about {happened:%Y-%m-%d}", f"saved {saved:%Y-%m-%d %H:%M}", row["place"] and f"at {row['place']}",
-        scope_name != "personal" and f"journal {scope_name}",
+        scope_name != "personal" and "in that planet’s journal",
         words and f"beginning “{words[:80]}{'…' if len(words) > 80 else ''}”"]))
 
 
@@ -496,17 +523,10 @@ def naming(rows, planet: PlanetRole, name: str) -> dict:
                               **({"action": "Read a whole page with search_journal_pages and its entry_id."} if found else {})}}
 
 
-def book_rows(book: Journal, planet: PlanetRole | None, *, include_private: bool = False) -> list[dict]:
-    """Pages for a keepsake, with each picture's stored size but no picture. Only the local player may include withheld pages."""
-    with book.open() as db:
-        return [dict(row) for row in db.execute("""
-            SELECT scope,id AS entry_id,title,place,recorded_at,happened_at,player_text,agent_note,correction,
-                   length(image) AS image_size,image_format,image_sha256,recall
-            FROM journal_pages WHERE scope=? AND (recall=1 OR ?) AND page_kind IS NULL""", (scope(planet), include_private))]
-
-
-def combined_book_rows(book: Journal) -> list[dict]:
-    """Read recallable memories and size metadata across this local journal, without loading originals."""
+def book_rows(book: Journal, planet: PlanetRole | None, *, all_journals: bool = False,
+              include_private: bool = False) -> list[dict]:
+    """Read memories and picture size metadata, without loading originals."""
+    scope_name = None if all_journals else scope(planet)
     with book.open() as db:
         rows = [dict(row) for row in db.execute("""
             SELECT scope,id AS entry_id,title,place,recorded_at,happened_at,player_text,agent_note,correction,
@@ -517,37 +537,24 @@ def combined_book_rows(book: Journal) -> list[dict]:
                           FROM journal_page_pictures AS pictures
                           WHERE pictures.scope=page.scope AND pictures.entry_id=page.id ORDER BY position)) AS extras
             FROM journal_pages AS page LEFT JOIN told_planets AS planet ON scope=planet.server || '/' || planet.uid
-            WHERE recall=1 AND page_kind IS NULL""")]
+            WHERE (? IS NULL OR scope=?) AND (recall=1 OR ?) AND page_kind IS NULL""",
+            (scope_name, scope_name, include_private))]
     for row in rows:
         row["book_extra_pictures"] = json.loads(row.pop("extras"))
     return rows
 
 
-def combined_book_picture(db, picture: dict) -> bytes | None:
-    """Read one original by its full journal coordinates, checking current recall again."""
+def book_picture(db, picture: dict, *, include_private: bool = False) -> bytes | None:
+    """Read one original by its full journal coordinates, rechecking recall for assistants."""
     key = picture["scope"], picture["entry_id"]
     if "position" in picture:
         row = db.execute("""SELECT extra.image FROM journal_page_pictures AS extra
             JOIN journal_pages AS page ON page.scope=extra.scope AND page.id=extra.entry_id
-            WHERE page.scope=? AND page.id=? AND page.recall=1 AND extra.position=?""",
-                         (*key, picture["position"])).fetchone()
+            WHERE page.scope=? AND page.id=? AND (page.recall=1 OR ?) AND extra.position=?""",
+                         (*key, include_private, picture["position"])).fetchone()
     else:
-        row = db.execute("SELECT image FROM journal_pages WHERE scope=? AND id=? AND recall=1", key).fetchone()
-    return row["image"] if row is not None else None
-
-
-def book_pictures(book: Journal, planet: PlanetRole | None, entry_ids: list[str], *,
-                  include_private: bool = False) -> dict[str, bytes]:
-    """The originals of the chosen pages only, keyed by lower-case page ID."""
-    with book.open() as db:
-        return {entry_id.lower(): data for entry_id in entry_ids
-                if (data := book_picture(db, planet, entry_id, include_private=include_private)) is not None}
-
-
-def book_picture(db, planet: PlanetRole | None, entry_id: str, *, include_private: bool = False) -> bytes | None:
-    """Read one selected original without retaining the other pictures."""
-    row = db.execute("SELECT image FROM journal_pages WHERE scope=? AND id=? AND (recall=1 OR ?) AND image IS NOT NULL",
-                     (scope(planet), entry_id, include_private)).fetchone()
+        row = db.execute("SELECT image FROM journal_pages WHERE scope=? AND id=? AND (recall=1 OR ?)",
+                         (*key, include_private)).fetchone()
     return row["image"] if row is not None else None
 
 
@@ -595,7 +602,7 @@ def edit_picture(book: Journal, planet: PlanetRole | None, entry_id: UUID, edit:
     """Keep the original page row and swap the ordered pictures in one SQLite transaction."""
     key = scope(planet), str(entry_id)
     with book.open() as db:
-        db.execute("BEGIN IMMEDIATE" if edit.confirmed else "BEGIN")
+        db.execute("BEGIN IMMEDIATE" if edit.confirmed or edit.action == "add" else "BEGIN")
         row = db.execute("SELECT * FROM journal_pages WHERE scope=? AND id=? AND recall=1", key).fetchone()
         extras = db.execute("""SELECT image,image_format,image_sha256 FROM journal_page_pictures
             WHERE scope=? AND entry_id=? ORDER BY position""", key).fetchall() if row is not None else []
@@ -618,7 +625,8 @@ def forget(book: Journal, planet: PlanetRole | None, entry_id: UUID, *, local_pl
                              (*key, local_player)).fetchone()
         if changed and not changed["recall"]:
             db.execute("INSERT INTO journal_taken_back(scope,id) VALUES (?,?)", key)
-    return {"status": "removed" if changed else "not_found", "entry_id": key[1], "scope": key[0]}
+    return {"status": "removed" if changed else "not_found", "entry_id": key[1], "scope": key[0],
+            "message": PAGE_REMOVED if changed else "I couldn't find that page in this journal."}
 
 
 def undo_save(book: Journal, planet: PlanetRole | None, entry_id: UUID, undo_id: UUID,

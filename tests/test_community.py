@@ -71,6 +71,9 @@ class WatchEvidence(unittest.TestCase):
 class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_hosted_picture_edit_is_exact_and_withdraws_only_the_editing_players_waiting_files(self):
+        self.enable_owner_recovery()
+        keys = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=self.signing.public_key()))
+        self.app = application(self.settings, keys)
         await CommunityJournal(self.settings).prepare()
         player = str(uuid4())
         writer = self.token(player, f"{READ} {WRITE}")
@@ -85,7 +88,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         async def answer(token, name, args):
             result = await self.call(token, name, args)
             self.assertFalse(result["isError"], result["content"])
-            return result["structuredContent"]
+            return result.get("structuredContent") or json.loads(result["content"][0]["text"])
 
         async with self.running():
             saved = await answer(writer, "remember_journal_page", page)
@@ -97,6 +100,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             with patch("petit_mcp.pages.read_attachment", return_value=GREEN_PAGE_PNG):
                 review = await answer(writer, "correct_journal_page", preview)
                 self.assertEqual((review["status"], review["action"]), ("review_required", "Replace picture"))
+                self.assertNotIn("waiting", review["message"])
                 confirmed = {**preview, "picture_edit": {**selection, "confirmed": True,
                              "reviewed_revision": review["reviewed_revision"]}}
                 self.assertEqual((await answer(other, "correct_journal_page", confirmed))["status"], "not_current")
@@ -115,6 +119,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             with patch("petit_mcp.pages.read_attachment", return_value=GREEN_PAGE_PNG):
                 results = await asyncio.gather(*(answer(writer, "correct_journal_page", confirmed) for _ in range(2)))
             self.assertCountEqual([item["status"] for item in results], ["replaced", "not_current"])
+            replaced = next(result for result in results if result["status"] == "replaced")
+            self.assertIn("postcard “", replaced["message"])
+            self.assertIn("1 download link", replaced["message"])
             after, = (await answer(reader, "search_journal_pages", key))["pages"]
             self.assertEqual(after["pictures"], [review["replacement"]])
             self.assertEqual({field: after[field] for field in ("entry_id", "title", "recorded_at", "place",
@@ -126,6 +133,43 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             await answer(other, "get_journal_book_file", {"book_id": other_waiting["_meta"]["book_id"]})
             opened = await self.call(reader, "open_journal_picture", key)
             self.assertEqual(opened["content"][0]["data"], GREEN_PAGE_PNG)
+
+            add = {**key, "picture_edit": {"action": "add"}, "replacement_picture": file}
+            with patch("petit_mcp.pages.read_attachment", return_value=PAGE_PNG):
+                attempts = await asyncio.gather(*(answer(writer, "correct_journal_page", add) for _ in range(2)))
+                self.assertCountEqual([result["status"] for result in attempts], ["added", "already_added"])
+                self.assertTrue((await self.call(reader, "correct_journal_page", add))["isError"])
+            shown = await answer(reader, "show_journal_page", {**key, "expected_saved_at": saved["recorded_at"]})
+            self.assertEqual(len(shown["pictures"]), 2)
+            self.assertEqual(shown["pictures"][1]["sha256"], saved["pictures"][0]["sha256"])
+            opened = await self.call(reader, "open_journal_picture", {**key, "picture_number": 2})
+            self.assertEqual(opened["content"][0]["data"], PAGE_PNG)
+            exported = await answer(reader, "export_workspace_data", {})
+            self.assertEqual(exported["records"]["journal_pages"][0]["pictures"], shown["pictures"])
+            made = await self.call(writer, "make_journal_book", {"title": "River pages", "planet": key["planet"]})
+            self.assertFalse(made["isError"], made["content"])
+            self.assertEqual(made["structuredContent"]["picture_count"], 2)
+            fresh = await answer(writer, "get_journal_book_file", {"book_id": made["_meta"]["book_id"]})
+            self.assertIn(PAGE_PNG, fresh["text"])
+            postcard["picture_pages"] = [{"entry_id": key["entry_id"], "picture_number": 2}]
+            selected = await self.call(writer, "make_journal_postcard", postcard)
+            self.assertFalse(selected["isError"], selected["content"])
+            self.assertEqual(selected["structuredContent"]["picture_count"], 1)
+
+            private_key = {**key, "entry_id": str(uuid4())}
+            kept = await answer(writer, "remember_journal_page",
+                                {**private_key, "player_text": "Just for me", "keep_private": True})
+            self.assertEqual(kept["status"], "private")
+            hidden = {**private_key, "picture_edit": {"action": "add", "replacement_base64": PAGE_PNG}}
+            refused = await answer(writer, "correct_journal_page", hidden)
+            missing = await answer(writer, "correct_journal_page", {**hidden, "entry_id": str(uuid4())})
+            self.assertEqual((refused["status"], refused["message"]), (missing["status"], missing["message"]))
+            self.assertEqual(refused["status"], "not_found")
+
+            deleted = await answer(writer, "forget_journal_page", key)
+            self.assertIn("book “River pages.html”", deleted["message"])
+            self.assertIn("postcard “", deleted["message"])
+            self.assertNotIn("waiting", (await answer(writer, "forget_journal_page", key))["message"])
 
     async def test_read_only_planet_preview_shows_counts_and_requires_reconnection(self):
         player = str(uuid4())
@@ -234,10 +278,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             whole = await answer(writer, "preview_forget_planet", args)
             self.assertEqual(whole["will_delete"]["Original pictures on journal pages"], 1)
             self.assertEqual(whole["stays"]["Page take-back markers"], 2)
+            self.assertIn("book “Both journals.html” (1 download link)", whole["message"])
+            self.assertNotIn("Forest.html", whole["message"])
             deleted = await answer(writer, "forget_planet", {**args, "confirmed": True,
                                                            "reviewed_revision": whole["reviewed_revision"]})
             self.assertEqual(deleted["deleted"], whole["will_delete"])
             self.assertEqual(deleted["stays"]["Page take-back markers"], 2)
+            self.assertIn("book “Both journals.html” (1 download link)", deleted["message"])
             self.assertEqual((await self.http.get(waiting_link["url"])).status_code, 404)
             self.assertTrue((await self.call(writer, "get_journal_book_file", {
                 "book_id": combined["_meta"]["book_id"]}))["isError"])
@@ -1162,7 +1209,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                   "record_cooking_report", "record_named_bag_counts", "record_neighbor_visit", "remember_journal_page",
                   "suggest_journal_outing", "plan_crafting_session", "plan_decorating", "browse_shops", "plan_outfit",
                   "plan_starsea_voyage", "plan_friend_visit", "find_what_is_special", "plan_bigger_project",
-                  "identify_what_i_found"}
+                  "identify_what_i_found", "correct_journal_page"}
         async with self.running():
             self.http.headers["Authorization"] = "Bearer " + self.token(str(uuid4()), f"{READ} {WRITE}")
             async with streamable_http_client("https://community.example.test/mcp", http_client=self.http) as (read, write, _):

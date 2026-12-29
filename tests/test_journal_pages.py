@@ -19,7 +19,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from PIL import Image
 
-from petit_mcp import daily_tasks, pages, saved_tasks, transfer
+from petit_mcp import book as journal_book, daily_tasks, pages, saved_tasks, transfer
 from petit_mcp.gathering import SavedSetup
 from petit_mcp.journal import Journal
 from petit_mcp.ingredients import PlanetRole
@@ -69,6 +69,7 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
                                  ("review_required", "Remove picture", "River bench"))
                 self.assertIn("cannot be undone", review["message"])
                 self.assertIn("backups", review["message"])
+                self.assertNotIn("waiting", review["message"])
                 self.assertEqual(await call("search_journal_pages", **key), previous)
                 confirmed = selection | {"confirmed": True, "reviewed_revision": review["reviewed_revision"]}
                 await call("correct_journal_page", **key, player_correction="The bench faces east.")
@@ -82,8 +83,15 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
                                                   {"picture_pages": [key["entry_id"]], "planet": key["planet"]})
                 for made in (book, postcard):
                     self.assertFalse(made.isError, made.content)
+                waiting = await call("correct_journal_page", **key, picture_edit=selection)
+                self.assertEqual(waiting["reviewed_revision"], confirmed["reviewed_revision"])
+                self.assertIn("book “The river.html”", waiting["message"])
+                self.assertIn("postcard “", waiting["message"])
                 result = await call("correct_journal_page", **key, picture_edit=confirmed)
                 self.assertEqual((result["status"], result["picture_count"]), ("removed", 2))
+                self.assertIn("book “The river.html”", result["message"])
+                self.assertIn("postcard “", result["message"])
+                self.assertNotIn("download link", result["message"])
                 for made in (book, postcard):
                     self.assertTrue((await client.call_tool("get_journal_book_file",
                                                             {"book_id": made.meta["book_id"]})).isError)
@@ -120,6 +128,27 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
                 memory, = place["memories"]
                 self.assertEqual(memory["player_words"], "The greenhouse moved here.")
                 self.assertFalse(memory["has_picture"])
+                self.assertNotIn("waiting", (await call("forget_journal_page", **other))["message"])
+
+                edit = {"action": "add", "replacement_base64": PNG}
+                added = await call("correct_journal_page", **key, picture_edit=edit)
+                self.assertEqual((added["status"], added["picture_number"]), ("added", 3))
+                retry = await call("correct_journal_page", **key, picture_edit=edit)
+                self.assertEqual((retry["status"], retry["picture_count"]), ("already_added", 3))
+                shown = await call("show_journal_page", **key, expected_saved_at=saved["recorded_at"])
+                self.assertEqual(shown["pictures"][:2], remaining["pictures"])
+                self.assertEqual(shown["pictures"][2]["sha256"], saved["pictures"][0]["sha256"])
+                self.assertEqual(shown["player_text"], remaining["player_text"])
+                self.assertIn(key["entry_id"], json.dumps(await call("list_goals", goal_id="bench")))
+                scoped = await client.call_tool("make_journal_book", {"title": "River pages", "planet": key["planet"]})
+                self.assertFalse(scoped.isError, scoped.content)
+                self.assertEqual(scoped.structuredContent["picture_count"], 3)
+                self.assertIn(PNG, Path(scoped.structuredContent["saved_to"]).read_text())
+                postcard = await client.call_tool("make_journal_postcard", {"planet": key["planet"], "picture_pages": [
+                    {"entry_id": key["entry_id"], "picture_number": 3}]})
+                self.assertFalse(postcard.isError, postcard.content)
+                expected_copy = journal_book.prepared_copy(base64.b64decode(PNG))
+                self.assertEqual(postcard.meta["postcard_preview"]["pictures"], [base64.b64encode(expected_copy).decode()])
 
             packet = Path(state) / "player.json"
             transfer.export_player(Path(state), packet)
@@ -128,6 +157,31 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
             copy = Journal(restored / "companion.sqlite3")
             self.assertEqual(pages.open_picture(copy, PlanetRole(**key["planet"]), UUID(key["entry_id"])).data,
                              base64.b64decode(GREEN_PNG))
+            self.assertEqual(pages.open_picture(copy, PlanetRole(**key["planet"]), UUID(key["entry_id"]),
+                                                picture_number=3).data, base64.b64decode(PNG))
+
+    def test_append_is_safe_for_empty_full_and_private_pages(self):
+        with TemporaryDirectory() as state:
+            journal = Journal(Path(state) / "companion.sqlite3")
+            entry = uuid4()
+            saved = pages.save(journal, None, entry, "River", "Bench", "", None, None)
+            add = pages.PictureEdit(action="add", replacement_base64=PNG)
+            original = add.replacement(None)
+            self.assertEqual(pages.edit_picture(journal, None, entry, add, original)["picture_number"], 1)
+            self.assertEqual(pages.open_picture(journal, None, entry).data, base64.b64decode(PNG))
+            before = pages.search(journal, None, "", "all", entry, 1, 0)
+            second = pages.PictureEdit(action="add", replacement_base64=GREEN_PNG)
+            new_original = second.replacement(None)
+            for limit, value in (("MAX_PAGE_PICTURES", 1), ("MAX_ATTACHMENT_BYTES", len(original[0]))):
+                with patch.object(pages, limit, value):
+                    self.assertEqual(pages.edit_picture(journal, None, entry, second, new_original)["status"], "page_full")
+                    self.assertEqual(pages.edit_picture(journal, None, entry, add, original)["status"], "already_added")
+            self.assertEqual(pages.search(journal, None, "", "all", entry, 1, 0), before)
+            self.assertEqual(before["pages"][0]["recorded_at"], saved["recorded_at"])
+            pages.set_recall(journal, None, entry, False)
+            private = pages.edit_picture(journal, None, entry, second, new_original)
+            missing = pages.edit_picture(journal, None, uuid4(), second, new_original)
+            self.assertEqual((private["status"], private["message"]), (missing["status"], missing["message"]))
 
     def test_picture_edit_refuses_private_and_empty_pages_and_rolls_back_a_failed_write(self):
         with TemporaryDirectory() as state:
@@ -162,7 +216,8 @@ class JournalPages(unittest.IsolatedAsyncioTestCase):
                 kept = pages.save(book, planet, twin, "Evening", words, "", None, PNG, place=place)
                 asked.append(pages.edit_picture(book, planet, twin, pages.PictureEdit(
                     picture_number=1, picture_sha256=kept["pictures"][0]["sha256"]), None)["message"])
-            self.assertIn("at River, journal fixture/42, beginning “The bench by the water.”", asked[1])
+            self.assertIn("at River, in that planet’s journal, beginning “The bench by the water.”", asked[1])
+            self.assertNotIn("fixture/42", asked[1])
             self.assertIn("at Orchard", asked[0])
 
             second = uuid4()

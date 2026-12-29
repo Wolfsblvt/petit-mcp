@@ -26,8 +26,6 @@ DELETE_TOOL = (
 )
 COPIES = ("Files, books and postcards you already saved, backups, the phone journal, and copies already shared "
           "with other services or conversations stay where they are.")
-WAITING_COPIES = ("The companion withdraws waiting books, postcards and links that contain a page it deletes, "
-                  "including books made from several journals.")
 PAGE_MARKERS = "Page take-back markers"
 MARKER_NOTE = ("Small markers keep only the page ID and its journal, with no words or pictures. Retrying an old save cannot "
                "bring back a page you took back or kept just for you.")
@@ -223,14 +221,13 @@ class Review:
         if self.planet_name:
             planet["name"] = self.planet_name
         context = {"workspace": self.workspace} if self.workspace else {}
-        copies = f"{WAITING_COPIES} {COPIES}" if self.delete_pages else COPIES
         return {"status": status, "planet": planet, "delete_pages": self.delete_pages, **context,
                 **({"reviewed_revision": self.digest.hexdigest()} if status == "review_required" else {}),
                 "will_delete" if status == "review_required" else "deleted": self.remove,
                 "stays": {**self.keep, PAGE_MARKERS: len(self.page_markers)},
                 **({"page_marker_note": MARKER_NOTE} if self.page_markers else {}),
                 "other_saved_data": "Other planets and your personal journal pages stay.",
-                "other_copies": copies, "new_readings": self.readings, "message": action}
+                "other_copies": COPIES, "new_readings": self.readings, "message": action}
 
     def matches(self, revision: str) -> bool:
         return revision == self.digest.hexdigest()

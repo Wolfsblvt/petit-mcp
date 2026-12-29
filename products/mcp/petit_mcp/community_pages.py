@@ -108,29 +108,8 @@ async def records(conn, owner: tuple[str, str], scope: str | None = None, entry_
     return rows
 
 
-async def book_rows(conn, owner: tuple[str, str], scope: str) -> list[dict]:
-    """Recallable pages for a keepsake, with each picture's stored size but no picture."""
-    result = await conn.execute(f"""SELECT {COLUMNS},octet_length(image) AS image_size FROM petit_journal_pages AS page
-        WHERE issuer=%s AND player=%s AND scope=%s AND recall""", (*owner, scope))
-    rows = await result.fetchall()
-    for row in rows:
-        row["recall"] = bool(row["recall"])
-        for field in ("recorded_at", "happened_at", "corrected_at"):
-            if row[field]:
-                row[field] = row[field].astimezone(UTC).isoformat()
-    return rows
-
-
-async def book_pictures(conn, owner: tuple[str, str], scope: str, entry_ids: list[str]) -> dict[str, bytes]:
-    """The originals of the chosen pages only, keyed by lower-case page ID."""
-    result = await conn.execute("""SELECT entry_id,image FROM petit_journal_pages
-        WHERE issuer=%s AND player=%s AND scope=%s AND recall AND image IS NOT NULL AND entry_id = ANY(%s)""",
-        (*owner, scope, list(entry_ids)))
-    return {row["entry_id"].lower(): bytes(row["image"]) for row in await result.fetchall()}
-
-
-async def combined_book_rows(conn, owner: tuple[str, str]) -> list[dict]:
-    """Read only this authenticated player's recallable pages and picture sizes across journals."""
+async def book_rows(conn, owner: tuple[str, str], scope: str | None) -> list[dict]:
+    """Read only this authenticated player's recallable pages and picture sizes."""
     result = await conn.execute("""
         SELECT scope,entry_id,recorded_at,happened_at,title,place,player_text,agent_note,correction,recall,
                image_format,image_sha256,octet_length(image) AS image_size,planet.name AS planet_name,
@@ -141,7 +120,8 @@ async def combined_book_rows(conn, owner: tuple[str, str]) -> list[dict]:
                          (page.issuer,page.player,page.scope,page.entry_id)), '[]'::jsonb) AS book_extra_pictures
         FROM petit_journal_pages AS page LEFT JOIN petit_told_planets AS planet
           ON (planet.issuer,planet.player)=(page.issuer,page.player) AND page.scope=planet.server || '/' || planet.uid
-        WHERE page.issuer=%s AND page.player=%s AND page.recall""", owner)
+        WHERE page.issuer=%s AND page.player=%s AND page.recall AND (%s::text IS NULL OR page.scope=%s)""",
+        (*owner, scope, scope))
     rows = await result.fetchall()
     for row in rows:
         for field in ("recorded_at", "happened_at"):
@@ -150,7 +130,7 @@ async def combined_book_rows(conn, owner: tuple[str, str]) -> list[dict]:
     return rows
 
 
-async def combined_book_picture(conn, owner: tuple[str, str], picture: dict) -> bytes | None:
+async def book_picture(conn, owner: tuple[str, str], picture: dict) -> bytes | None:
     """Recheck recall with the issuer, player, journal and page on every original read."""
     key = (*owner, picture["scope"], picture["entry_id"])
     if "position" in picture:
@@ -428,7 +408,9 @@ def register(app: FastMCP, journal, player_subject, write_allowed) -> book.Shelf
                     receipt = await edit_picture(conn, key, picture_edit, replacement)
                     if receipt["status"] in {"removed", "replaced"}:
                         await conn.commit()
-                        shelf.drop(key[:2], [key[2:]])
+                        return book.describe_withdrawal(receipt, shelf.drop(key[:2], [key[2:]]))
+            if receipt["status"] == "review_required":
+                return book.describe_withdrawal(receipt, shelf.waiting(key[:2], [key[2:]]), preview=True)
             return receipt
         if not player_correction.strip():
             raise ValueError("Supply the player's correction.")
@@ -445,15 +427,19 @@ def register(app: FastMCP, journal, player_subject, write_allowed) -> book.Shelf
 
     @app.tool(annotations=edit)
     async def forget_journal_page(entry_id: UUID, planet: PlanetRole | None = None) -> dict[str, Any]:
-        """On explicit request remove one page and all its pictures from this workspace. Other copies remain separate."""
+        """On explicit request remove one page and all its pictures from this workspace.
+        Relay the outcome, including any waiting copies named in the message."""
         key = (*owner(write=True), pages.scope(planet), str(entry_id))
-        async with journal.connect() as conn:
-            await lock_journal(conn, key[:2])
-            result = await conn.execute("""DELETE FROM petit_journal_pages
-                WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s AND recall""", key)
-        if result.rowcount:
-            shelf.drop(key[:2], [key[2:]])
-        return {"status": "removed" if result.rowcount else "not_found", "entry_id": str(entry_id), "scope": pages.scope(planet)}
+        with CancelScope(shield=True):
+            async with journal.connect() as conn:
+                await lock_journal(conn, key[:2])
+                result = await conn.execute("""DELETE FROM petit_journal_pages
+                    WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s AND recall""", key)
+            receipt = {"entry_id": key[3], "scope": key[2]}
+            if result.rowcount:
+                return book.describe_withdrawal(receipt | {"status": "removed", "message": pages.PAGE_REMOVED},
+                                                shelf.drop(key[:2], [key[2:]]))
+        return receipt | {"status": "not_found", "message": "I couldn't find that page in this journal."}
 
     @app.tool(annotations=edit)
     async def undo_journal_save(entry_id: UUID, undo_id: UUID, expected_saved_at: AwareDatetime,
@@ -470,9 +456,11 @@ def register(app: FastMCP, journal, player_subject, write_allowed) -> book.Shelf
             if result.rowcount:
                 await conn.execute("""INSERT INTO petit_journal_taken_back(issuer,player,scope,entry_id)
                     VALUES (%s,%s,%s,%s)""", key)
+        receipt = {"entry_id": key[3], "scope": key[2]}
         if result.rowcount:
-            shelf.drop(key[:2], [key[2:]])
-        return {"status": "removed" if result.rowcount else "not_undoable", "entry_id": str(entry_id), "scope": pages.scope(planet)}
+            return book.describe_withdrawal(receipt | {"status": "removed", "message": pages.PAGE_REMOVED},
+                                            shelf.drop(key[:2], [key[2:]]))
+        return receipt | {"status": "not_undoable"}
 
     view = {"ui": {"resourceUri": "ui://petit-planet/journal-book-v1.html"}}
     made = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=False, openWorldHint=False)
@@ -492,8 +480,9 @@ def register(app: FastMCP, journal, player_subject, write_allowed) -> book.Shelf
         async with making.turn():
             began = shelf.begin()
             async with journal.connect() as conn:
-                rows = (book.combined_rows(await combined_book_rows(conn, player), language) if all_journals
-                        else await book_rows(conn, player, scope))
+                rows = await book_rows(conn, player, None if all_journals else scope)
+                if all_journals:
+                    rows = book.combined_rows(rows, language)
                 selection = book.select_book(rows, voice, since=since, before=before,
                                              order=pages_in_order, leave_out=leave_out,
                                              first_page=first_page, last_page=last_page, time_zone_name=time_zone)
@@ -504,34 +493,22 @@ def register(app: FastMCP, journal, player_subject, write_allowed) -> book.Shelf
                 mode = await making.run(draft.picture_mode)
                 if mode == "volumes":
                     return await making.run(draft.volumes, shelf, player, began)
-                if all_journals:
-                    pictures = {}
-                    for picture in selection.pictures():
-                        data = await combined_book_picture(conn, player, picture)
-                        if mode == "originals":
-                            pictures[book.picture_key(picture)] = await making.run(book.original, picture, data)
-                        elif not await making.run(draft.add_copy, picture, data):
-                            return await making.run(draft.volumes, shelf, player, began)
-                        del data
-                    if mode == "copies":
-                        pictures = draft.copies
-                elif mode == "originals":
-                    pictures = await book_pictures(conn, player, scope, selection.picture_ids)
-                else:
-                    for page in selection.pages:
-                        if page.get("image_size"):
-                            entry = page["entry_id"]
-                            original = await book_pictures(conn, player, scope, [entry])
-                            if not await making.run(draft.add_copy, page, original.get(entry.lower())):
-                                return await making.run(draft.volumes, shelf, player, began)
-                            del original
+                pictures = {}
+                for picture in selection.pictures():
+                    data = await book_picture(conn, player, picture)
+                    if mode == "originals":
+                        pictures[book.picture_key(picture)] = await making.run(book.original, picture, data)
+                    elif not await making.run(draft.add_copy, picture, data):
+                        return await making.run(draft.volumes, shelf, player, began)
+                    del data
+                if mode == "copies":
                     pictures = draft.copies
             made = await making.run(book.make_book, selection, pictures, shelf, player, title=title, voice=voice,
                                     since=began, print_copies=mode == "copies", **draft.render_options)
         return shelf.result(player, made | also_in)
 
     @app.tool(title="Make a postcard or greeting card", meta=view, annotations=made, description=book.POSTCARD_DESCRIPTION)
-    async def make_journal_postcard(picture_pages: Annotated[list[UUID], Field(max_length=2)] | None = None,
+    async def make_journal_postcard(picture_pages: Annotated[list[UUID | book.PostcardPicture], Field(max_length=2)] | None = None,
                                     caption: book.Caption = "", reply_caption: book.Caption = "",
                                     planet: PlanetRole | None = None, language: book.BookLanguage = "en") -> CallToolResult:
         player, scope = owner(), pages.scope(planet)
@@ -539,7 +516,8 @@ def register(app: FastMCP, journal, player_subject, write_allowed) -> book.Shelf
             began = shelf.begin()
             async with journal.connect() as conn:
                 selection = book.select_postcard(await book_rows(conn, player, scope), picture_pages or [])
-                originals = await book_pictures(conn, player, scope, selection.picture_ids)
+                originals = {book.picture_key(picture): await book_picture(conn, player, picture)
+                             for picture in selection.pictures()}
             made = await making.run(book.make_postcard, selection, originals, shelf, player, caption=caption,
                                     reply_caption=reply_caption, since=began, language=language)
         return shelf.result(player, made)

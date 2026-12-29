@@ -24,13 +24,17 @@ Ask “Show me my old bench page with its picture.” In a compatible MCP App, t
 
 Ask “Save this just for me” to save with assistant recall off from the start, or “Hide that page from yourself” for a page you already kept. **Keep just for me** on the card also turns recall off. Your page stays on the connected private server. This chat may still contain words and pictures it already received. Read the page, copy its original or allow recall again through the [local journal commands](DEVELOPMENT.md#recall-a-picture-in-a-fresh-conversation) on the server's state directory. A native journal kept on the phone stays on that device unless you separately share it. The inline card has been exercised in a compatible-client fixture. Actual ChatGPT rendering, permission prompts and picture delivery still need a live client test.
 
+### Add a picture to a page
+
+Attach a PNG or JPEG and say “Add this picture to my River bench page.” The picture goes after any already there. Your words, the date and any goals linked to the page stay with it. If the page is full, the assistant tells you. Opening the page or making a new book shows the new picture. You can also choose it by number for a postcard.
+
 ### Take a picture off one page
 
-Ask “Take the second picture off my River bench page” or attach a PNG or JPEG and say “Use this instead.” The assistant uses **Remove picture** or **Replace picture** through `correct_journal_page`. Check the page and the picture it names, then say yes to that exact change. If the page changed while you were deciding, review it again.
+Ask “Take the second picture off my River bench page” or attach a PNG or JPEG and say “Use this instead of the second picture on my River bench page.” Check the page and the picture the assistant names, then say yes to that exact change. If the page changed while you were deciding, review it again.
 
 Both voices, any correction, and the save date stay on the same page. Other pictures stay in order. If removing the picture would leave an empty page, keep it or supply a replacement. Pages kept just for you stay out of reach from chat.
 
-You can't undo this from the companion. Waiting books and postcards made from the page lose their download links. Make them again to get the current pictures. Copies in other pages, earlier conversations, on your phone, in backups or in files you already saved stay where they are.
+You can't undo this from the companion. If books or postcards that used the page are still waiting, the assistant names the files and any download links it withdraws. Make another book or postcard to get the current pictures. Copies in other pages, earlier conversations, on your phone, in backups or in files you already saved stay where they are.
 
 ## Remember why you made a goal
 
