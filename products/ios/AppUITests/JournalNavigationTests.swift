@@ -5114,6 +5114,9 @@ final class JournalNavigationTests: XCTestCase {
         name.typeText("Heyu")
         XCTAssertTrue(clue.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(app.buttons["Find Neighbor"].isEnabled)
+        // The answer appears where the keyboard was.
+        app.buttons["Find Neighbor"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), app.debugDescription)
     }
 
     func testSaveAMoveInWishAndReopenItsBondReport() {
