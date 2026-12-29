@@ -296,6 +296,9 @@ class CommunityJournal:
                 ADD COLUMN IF NOT EXISTS crafts jsonb, ADD COLUMN IF NOT EXISTS paused boolean NOT NULL DEFAULT false,
                 ADD COLUMN IF NOT EXISTS story_entries jsonb, ADD COLUMN IF NOT EXISTS setup jsonb,
                 ADD COLUMN IF NOT EXISTS look jsonb""")
+            # Goals from before this column have no time. They come first, ordered by ID as before.
+            await conn.execute("""ALTER TABLE petit_goals ADD COLUMN IF NOT EXISTS added_at timestamptz,
+                ALTER COLUMN added_at SET DEFAULT clock_timestamp()""")
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_submitted_cards (
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 observed_at timestamptz NOT NULL, reported_source text NOT NULL, facts jsonb NOT NULL,
@@ -1689,7 +1692,7 @@ class CommunityJournal:
         async with self.connect() as conn:
             await conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
             result = await conn.execute("""SELECT id,title,priority,minutes,done,paused,note,bookmark,bookmarked_at,crafts,story_entries,setup,look FROM petit_goals
-                WHERE issuer=%s AND player=%s ORDER BY done, priority DESC, id""", owner)
+                WHERE issuer=%s AND player=%s ORDER BY done, priority DESC, added_at NULLS FIRST, id""", owner)
             goals = await self._goal_rows(result)
             await self._attach_pages(conn, owner, goals, recall=recall)
             return goals
@@ -1859,7 +1862,7 @@ class CommunityJournal:
                 await community_pages.lock_journal(conn, owner, for_clear=True)
             await conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
             goals = await conn.execute("""SELECT id,title,priority,minutes,done,paused,note,bookmark,bookmarked_at,crafts,story_entries,setup,look,finished_at FROM petit_goals
-                WHERE issuer=%s AND player=%s ORDER BY id""", owner)
+                WHERE issuer=%s AND player=%s ORDER BY added_at NULLS FIRST, id""", owner)
             items = await conn.execute("""SELECT uid,server,item_id,quantity,observed_at,source FROM petit_ingredient_counts
                 WHERE issuer=%s AND player=%s ORDER BY uid,server,item_id""", owner)
             cards = await conn.execute("""SELECT uid,server,observed_at,reported_source,facts,first_received_at,last_reported_failure FROM petit_submitted_cards

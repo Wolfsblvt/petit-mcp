@@ -129,7 +129,9 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
                 donations = museum.rows_for_transfer(db.execute("SELECT * FROM museum_donations ORDER BY uid,server,creature_id"))
                 preferences = Journal.read_preferences(db)
                 omnidex_counts = [dict(row) for row in db.execute("SELECT * FROM omnidex_counts ORDER BY uid,server,track")]
-                goals = Journal.read_goals(db)
+                # Restoring adds them one by one, so the file keeps the order they were added in, not today's ranking.
+                added = {row["id"]: row["rowid"] for row in db.execute("SELECT rowid AS rowid, id FROM goals")}
+                goals = sorted(Journal.read_goals(db), key=lambda goal: added[goal["id"]])
                 finished = dict(db.execute("SELECT id, finished_at FROM goal_finished"))
                 for goal in goals:
                     if goal["done"] and goal["id"] in finished:

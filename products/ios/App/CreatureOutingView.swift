@@ -388,6 +388,7 @@ struct CreatureSightingView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.gameNames) private var gameNames
     @State private var directory: CreatureGuide.Directory?
+    @State private var renaming = false
     @State private var sighting: CreatureGuide.Sighting
     @State private var revealed: CreatureGuide.Sighting?
     @State private var draft: PlayGoal?
@@ -517,8 +518,14 @@ struct CreatureSightingView: View {
             saved = nil
         }
         .onChange(of: sighting.habitat) { _ in sighting.shadow = nil }
+        // Keep the names on screen until the other language has loaded.
+        .onChange(of: gameNames.code) { _ in
+            guard !sample else { return }
+            renaming = true
+            attempt += 1
+        }
         .task(id: attempt) {
-            guard directory == nil else { return }
+            guard directory == nil || renaming else { return }
             failure = nil
             do {
                 #if targetEnvironment(simulator)
@@ -529,7 +536,10 @@ struct CreatureSightingView: View {
                 if sample { directory = try CreatureGuide.sample().directory }
                 else {
                     let language = AdviceLanguage.player.usesLocalizedProse ? gameNames.code : "eng"
-                    directory = try await CreatureGuide.loadDirectory(language: language, copy: .player)
+                    let result = try await CreatureGuide.loadDirectory(language: language, copy: .player)
+                    try Task.checkCancellation()
+                    directory = result
+                    renaming = false
                 }
             } catch {
                 if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.") }

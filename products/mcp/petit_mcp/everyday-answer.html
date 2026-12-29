@@ -198,9 +198,15 @@
         Number.isInteger(asked.planet_hour) && asked.planet_hour + ":00 in game", asked.weather].filter(Boolean).join(" · ");
     }
 
+    /** Different places can have different times. Then each time has to say its place. */
+    function placesDiffer(windows) {
+      return new Set((windows ?? []).map(window => [...(window.regions ?? ["Anywhere"])].sort().join())).size > 1;
+    }
+
     /** A season the player asked for is already in the heading. Repeat only the others. */
     function windowsText(windows, withPlaces = true, askedSeason = null) {
-      return (windows ?? []).slice(0, 2).map(window => [withPlaces && window.regions?.join(", "),
+      return (windows ?? []).slice(0, 2).map(window => [
+        withPlaces && (window.regions?.join(", ") ?? (placesDiffer(windows) && "Anywhere")),
         window.seasons?.join(", ") !== askedSeason && window.seasons?.join(", "),
         window.hours?.map(hours => Array.isArray(hours) ? hours.map(hour => hour + ":00").join("–") : hours).join(", "),
         window.weather?.join(", ")].filter(Boolean).join(" · ")).filter(Boolean).join(" / ");
@@ -275,6 +281,7 @@
       const gameTime = clock?.server_time?.slice(11, 16);
       const change = clock?.holds_until?.slice(11, 16);
       const currentWindow = gameTime && Number.isInteger(asked.planet_hour);
+      const leaving = !byPrice && !spots.length && creatures.length > 0 && data.gone_next_season?.after;
       const serverName = clock && clock.game_server[0].toUpperCase() + clock.game_server.slice(1);
       const clockNote = gameTime && (serverName + " game clock · " + gameTime
         + (change && currentWindow ? " · Check again at " + change : ""));
@@ -284,9 +291,9 @@
         : comparable.length ? "Highest known shop prices"
         : byPrice && creatures.length ? "No comparable prices on this page"
         : spots.length ? "Catches at the same spot"
-        : creatures.length && data.gone_next_season?.after ? "Gone when " + data.gone_next_season.after + " ends" : creatures.length ? "Catches for these conditions"
+        : leaving ? "Gone when " + leaving + " ends" : creatures.length ? "Catches for these conditions"
         : "No catches on this page", conditionsText({...asked, planet_hour: currentWindow ? null : asked.planet_hour,
-          season: data.gone_next_season?.after ? null : asked.season}));
+          season: leaving ? null : asked.season}));
       if (clockNote) byId("answer-context").append(element("p", clockNote, "source"));
       if (creatures.length) {
         byId("answer-context").append(element("p",
@@ -315,13 +322,14 @@
           ? ["wanted", "not_donated"].includes(entry.kind) : entry.kind === mark) ?? [];
         const dates = evidence.map(entry => entry.observed_at).filter(stamp => Number.isFinite(Date.parse(stamp)));
         const latest = dates.sort((a, b) => Date.parse(b) - Date.parse(a))[0];
-        const windows = windowsText(creature.windows, false, asked.season);
-        const uncheckedWeather = !asked.weather && creature.windows?.length
-          && creature.windows.every(window => window.weather?.length);
+        const windows = windowsText(creature.windows, placesDiffer(creature.windows), asked.season);
+        const needs = (creature.also_needs ?? []).map(name => name === "hour" ? "time" : name);
+        const open = !(creature.windows ?? []).some(window => window.seasons?.length || window.hours?.length);
         // The windows below already say when. A match is worth its own words only for an hour or weather the player asked.
         const checked = Number.isInteger(asked.planet_hour) || asked.weather;
-        const fit = {listed: checked && (currentWindow ? "Out now" : "Out under these conditions") + (uncheckedWeather ? " if the weather fits" : ""),
-          open: "Any season and time, as far as listed", unconfirmed: "Conditions unconfirmed"}[creature.fit];
+        const fit = {listed: checked && (currentWindow ? "Out now" : "Out under these conditions")
+            + (needs.length ? " if the " + new Intl.ListFormat("en").format(needs) + (needs.length > 1 ? " fit" : " fits") : ""),
+          open: open && "Any season and time, as far as listed", unconfirmed: "Conditions unconfirmed"}[creature.fit];
         const currency = data.money_names?.Dough ?? "Dough";
         const price = Number.isFinite(creature.sell_price) ? creature.sell_price.toLocaleString() + " " + currency : "Price unknown";
         const collectionMark = {donated: "Donated", discovered: "Discovered", new_to_you: "Still needed"}[mark];
@@ -345,13 +353,13 @@
           answerGroup(null, picks, true);
           all.append(...[...rows.values()].filter(row => !picks.includes(row)));
         } else {
-          const remaining = [];
-          let places = 3;
-          for (const [label, marked] of Object.entries(groups)) {
-            const picks = marked.slice(0, places);
-            answerGroup(data.you_have || data.role ? label : null, picks);
-            places -= picks.length;
-            remaining.push(...marked.slice(picks.length));
+          // A catch that is known to be out comes before one that only might be, whatever its collection mark.
+          const unsure = new Set(creatures.filter(row => row.fit === "unconfirmed").map(row => rows.get(row)));
+          const marked = Object.values(groups).flat();
+          const first = new Set([...marked.filter(row => !unsure.has(row)), ...marked.filter(row => unsure.has(row))].slice(0, 3));
+          const remaining = marked.filter(row => !first.has(row));
+          for (const [label, group] of Object.entries(groups)) {
+            answerGroup(data.you_have || data.role ? label : null, group.filter(row => first.has(row)));
           }
           all.append(...remaining);
         }

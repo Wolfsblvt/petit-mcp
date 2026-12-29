@@ -39,6 +39,34 @@ class PlayerTransfer(unittest.TestCase):
             after, _ = player_packet(root, readings_only=False)
             self.assertEqual(after["goals"], before["goals"])
 
+    def test_goals_keep_the_order_they_were_added_in(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            book = Journal(root / "source" / "companion.sqlite3")
+            for key, priority in (("first", 1), ("second", 2), ("last", 1)):
+                book.save_goal(key, key.title(), priority, None, False)
+
+            def order(journal):
+                return [goal["id"] for goal in journal.list_goals()]
+
+            # The last goal's place is free again after its deletion, and a new goal takes it before the undo.
+            last = book.delete_goal("last")["undo_id"]
+            book.save_goal("new", "New", 1, None, False)
+            first = book.delete_goal("first")["undo_id"]
+            self.assertEqual(book.undo_goal_deletion("first", first)["status"], "restored")
+            self.assertEqual(book.undo_goal_deletion("last", last)["status"], "restored")
+            self.assertEqual(order(book), ["second", "first", "last", "new"])
+
+            file = root / "player.json"
+            export_player(book.path.parent, file)
+            target = root / "target"
+            restore_player(file, target)
+            restored = Journal(target / "companion.sqlite3")
+            self.assertEqual(order(restored), order(book))
+            for journal in (book, restored):
+                journal.save_goal("second", "Second", 1, None, False)
+                self.assertEqual(order(journal), ["first", "second", "last", "new"])
+
     def test_finish_date_survives_restore_for_the_original_week(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

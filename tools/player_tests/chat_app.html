@@ -89,8 +89,11 @@
       "ui/open-link": params => { window.open(params.url, "_blank"); return {}; },
       "ui/update-model-context": params => { chosen = params.structuredContent ?? params.content; return {}; },
       "ui/message": params => { say(params.content.map(part => part.text ?? "").join("\n")); return {}; },
-      "ui/download-file": (params, card) => {
-        const name = decodeURIComponent(params.contents[0].resource?.uri ?? params.contents[0].uri).split("/").pop();
+      "ui/download-file": async (params, card) => {
+        const file = params.contents[0].resource;
+        if (!file) throw new Error("Only a file inside the card can be saved here");
+        const name = decodeURIComponent(file.uri).split("/").pop();
+        await post("/save", {name, ...(file.blob === undefined ? {text: file.text} : {blob: file.blob})});
         const note = document.createElement("p");
         note.className = "saved";
         note.textContent = `Saved to Files: ${name}`;

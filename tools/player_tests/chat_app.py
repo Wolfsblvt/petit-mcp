@@ -5,6 +5,7 @@ server with the same invented planet, as they would for a player.
 """
 
 import asyncio
+import base64
 from collections.abc import Callable
 import contextlib
 import json
@@ -35,8 +36,9 @@ def card_page(html: str, meta: dict) -> str:
 
 
 class ChatApp:
-    def __init__(self, server: str, answer: Callable[[str], list[dict]]):
-        self.server, self.answer = server, answer
+    def __init__(self, server: str, answer: Callable[[str], list[dict]], files: Path):
+        self.server, self.answer, self.files = server, answer, files
+        self.failure: Exception | None = None
         self.history: list[dict] = []
         self.views: dict[str, str] = {}
         self.started = threading.Event()
@@ -48,6 +50,7 @@ class ChatApp:
             Route("/history", lambda _: JSONResponse(self.history)),
             Route("/say", self.say, methods=["POST"]),
             Route("/call", self.call, methods=["POST"]),
+            Route("/save", self.save, methods=["POST"]),
         ])
         self.web = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
         self.thread = threading.Thread(target=lambda: self.web.run(sockets=[self.listener]), daemon=True)
@@ -91,13 +94,26 @@ class ChatApp:
         self.history.append({"me": words["text"]})
         noted = f"(Chosen in the card above: {json.dumps(words['chosen'], ensure_ascii=False)})\n\n" if words.get("chosen") else ""
         parts = []
-        for part in await asyncio.to_thread(self.answer, noted + words["text"]):
-            if "text" in part:
-                parts.append({"html": self.markdown.render(part["text"])})
-            elif card := await self.card(part):
-                parts.append({"card": card})
+        try:
+            for part in await asyncio.to_thread(self.answer, noted + words["text"]):
+                if "text" in part:
+                    parts.append({"html": self.markdown.render(part["text"])})
+                elif card := await self.card(part):
+                    parts.append({"card": card})
+        except Exception as error:
+            # The visit has to end as a broken test. The person must not take it for the product's fault.
+            self.failure = error
+            raise
         self.history.append({"parts": parts})
         return JSONResponse(self.history[-1])
+
+    async def save(self, request: Request) -> JSONResponse:
+        """Keep a file the person saved from a card, so that it can be opened after the visit."""
+        file = await request.json()
+        self.files.mkdir(exist_ok=True)
+        content = base64.b64decode(file["blob"]) if "blob" in file else file["text"].encode()
+        (self.files / Path(file["name"]).name).write_bytes(content)
+        return JSONResponse({})
 
     async def call(self, request: Request) -> JSONResponse:
         asked = await request.json()

@@ -132,6 +132,25 @@ async def browser_specimen(preview: Path | None = None):
                 await expect(card.get_by_role("heading", name="No saved mark")).to_have_count(0)
                 await card.get_by_text("31 more catches", exact=True).press("Enter")
                 await picture("catches-leaving-390")
+                # Ranked by price, the heading no longer names the season, so the line below it does.
+                await show("find_what_to_catch", {"status": "ok", "asked": {"season": "winter"}, "matching": 8, "next_offset": None,
+                                                  "ranked_by": "normal_shop_price", "gone_next_season": {"after": "winter"},
+                                                  "creatures": leaving}, {"limit": 8})
+                await expect(heading).to_have_text("Highest known shop prices")
+                await expect(card.locator("#answer-context")).to_contain_text("winter")
+                uncertain = [{"id": f"critter.{n}", "name": f"Maybe Fish {n}", "fit": "unconfirmed",
+                              "you": {"status": "new_to_you"}} for n in range(3)]
+                there = [{"id": "critter.8", "name": "Night Fish", "fit": "open", "you": {"status": "unknown"},
+                          "windows": [{"regions": ["Hexia"], "hours": [[18, 6]]}, {"regions": ["Starsea"], "hours": [[6, 18]]}]},
+                         {"id": "critter.9", "name": "Season Fish", "fit": "listed", "also_needs": ["season", "weather"],
+                          "you": {"status": "unknown"}, "windows": [{"seasons": ["summer"], "hours": [[18, 6]], "weather": ["rain"]}]}]
+                await show("find_what_to_catch", {**catches, "matching": 5, "next_offset": None, "creatures": uncertain + there}, catch_args)
+                night = card.get_by_role("listitem").filter(has_text="Night Fish")
+                await expect(night).to_contain_text("Hexia · 18:00–6:00 / Starsea · 6:00–18:00")
+                await expect(night).not_to_contain_text("Any season")
+                await expect(card.get_by_role("listitem").filter(has_text="Season Fish")).to_contain_text("if the season and weather fit")
+                await expect(card.get_by_text("Maybe Fish 0", exact=True)).to_be_visible()
+                await expect(card.get_by_text("Maybe Fish 1", exact=True)).not_to_be_visible()
                 await show("find_what_to_catch", {"status": "ok", "creatures": []}, calls=False)
                 await expect(heading).to_have_text("No catches on this page")
                 await expect(card.get_by_text("Choose a planet in chat")).to_be_visible()
@@ -145,7 +164,7 @@ async def browser_specimen(preview: Path | None = None):
                     "price_basis": "Listed normal shop price in Dough for a one-star catch.",
                     "unknown_prices": {"count": 1, "examples": ["Pebble Darter"]},
                     "creatures": [
-                        {**catches["creatures"][2], "sell_price": 220, "fit": "listed", "habitat": "Sea",
+                        {**catches["creatures"][2], "sell_price": 220, "fit": "listed", "habitat": "Sea", "also_needs": ["weather"],
                          "clues": {"islets": "Sample Islet"},
                          "windows": [{"regions": ["Starsea"], "hours": [[18, 6]], "weather": ["snow"], "seasons": ["winter"]}]},
                         {**catches["creatures"][0], "sell_price": 85, "habitat": "Inland river", "fit": "open",
