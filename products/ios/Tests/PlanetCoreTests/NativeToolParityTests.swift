@@ -796,6 +796,20 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertEqual(ItemKind.pieces("decor", in: pieces), ["furniture.1", "furniture.2"])
     }
 
+    func testTheGiftariumIsRecognisedInEveryGameLanguage() throws {
+        let rows = try JSONDecoder().decode([CatalogueValue].self, from: Data(#"""
+        [{"id":"furniture.1","name":{"eng":"Sample Arch"},"extra":[{"label":{"eng":"Obtained from"},
+          "value":{"eng":"Redeemed at Giftarium","deu":"Im Geschenkepavillon eingetauscht"}}]},
+         {"id":"furniture.2","name":{"eng":"Sample Bench"},"extra":[{"label":{"eng":"How to get"},
+          "value":{"eng":"Memo reward","deu":"Memo-Belohnung"}}]}]
+        """#.utf8))
+        for language in ["eng", "deu"] {
+            let pieces = rows.compactMap { FurniturePiece($0, prices: [:], language: language) }
+            XCTAssertEqual(pieces.map(\.giftarium), [true, false], language)
+        }
+        XCTAssertEqual(FurniturePiece(rows[0], prices: [:], language: "deu")?.sources, ["Im Geschenkepavillon eingetauscht"])
+    }
+
     func testShopQuestionsStayLocalAndUseOnlyTheOpenPlanetBalance() async throws {
         let journal = PlayGoalJournal()
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "one"))
