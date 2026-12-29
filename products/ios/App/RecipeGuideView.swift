@@ -562,7 +562,10 @@ private struct RecipeDetailView: View {
         let planName = scope.role == nil ? String(localized: "My play plan") : String(localized: "This planet’s plan")
         GuidePage(.cooking, title: gameNames.playerName(recipe.id, fallback: recipe.title)) {
             Section {
-                if let station = recipe.station { LabeledContent("Cooked in", value: station) }
+                if let station = recipe.station {
+                    LabeledContent("Cooked in", value: station)
+                    Text(SavedRecipe.cookingPlace(copy: .player)).font(.footnote).foregroundStyle(.secondary)
+                }
                 if let quality = recipe.quality { LabeledContent("Quality", value: quality) }
                 if let teacher = recipe.neighborTeacher {
                     LabeledContent("Recipe teacher", value: teacher)
