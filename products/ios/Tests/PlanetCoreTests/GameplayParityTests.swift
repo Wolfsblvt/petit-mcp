@@ -178,6 +178,9 @@ final class GameplayParityTests: XCTestCase {
         XCTAssertEqual(alternatives.map(\.id), ["recipe.1", "recipe.3"])
         XCTAssertEqual(alternatives.last?.avoidClues, ["dishes containing fish"])
         XCTAssertTrue(alternatives.first?.report.contains("Individual reaction unknown") == true)
+        let shown = try XCTUnwrap(alternatives.last?.playerReport)
+        XCTAssertTrue(shown.contains("May dislike · "))
+        XCTAssertFalse(shown.contains("recipe.3"), "The dish list names the dish without its catalogue ID.")
         XCTAssertTrue(visit.cookingAlternatives(in: book, plan: plan, learnedOnly: true).isEmpty)
     }
 }

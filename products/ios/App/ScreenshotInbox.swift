@@ -119,7 +119,7 @@ struct PlanetInbox: View {
             else {
                 VStack(spacing: 0) {
                     if inBook {
-                        ScreenshotBookHeader(title: "Add screenshots", identifier: "close-screenshot-import", close: close)
+                        ScreenshotBookHeader(title: String(localized: "Add screenshots"), identifier: "close-screenshot-import", close: close)
                     }
                     Group {
                         if failed { Text("Couldn’t open this planet. Close and try again.") }
@@ -143,7 +143,7 @@ struct ScreenshotBookHeader: View {
     @Environment(\.dynamicTypeSize) private var textSize
     let title: String
     let identifier: String
-    var actionTitle = "Close"
+    var actionTitle = String(localized: "Close")
     var closeDisabled = false
     let close: () -> Void
 
@@ -1688,7 +1688,7 @@ private struct CookingBookProgressReview: View {
                 Text("Check the screenshot and fill in the figures you can read. Leave the other fields blank.")
                     .font(.footnote).foregroundStyle(.secondary)
                 ForEach(Counter.allCases, id: \.self) { counter in
-                    TextField(counter.rawValue, text: Binding(get: { counters[counter, default: ""] }, set: { counters[counter] = $0 }))
+                    TextField(LocalizedStringKey(counter.rawValue), text: Binding(get: { counters[counter, default: ""] }, set: { counters[counter] = $0 }))
                         .keyboardType(.numberPad)
                 }
                 if counters[.xp]?.isEmpty == false {
@@ -1704,7 +1704,7 @@ private struct CookingBookProgressReview: View {
                 ForEach(dishes) { dish in
                     DisclosureGroup(gameNames.playerName(dish.id, fallback: dish.name ?? dish.id)) {
                         ForEach(DishCounter.allCases, id: \.self) { counter in
-                            TextField(counter.rawValue, text: Binding(
+                            TextField(LocalizedStringKey(counter.rawValue), text: Binding(
                                 get: { dishCounters[dish.id]?[counter] ?? "" },
                                 set: { dishCounters[dish.id, default: [:]][counter] = $0 }))
                                 .keyboardType(.numberPad)

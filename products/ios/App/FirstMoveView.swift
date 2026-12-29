@@ -603,7 +603,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 draft.notFarming = true
             }
             ForEach(JournalOuting.Mood.allCases, id: \.self) { mood in
-                Button(mood.title) {
+                Button(mood.title(copy: .player)) {
                     draft.outingMood = mood
                     draft.notFarming = false
                     draft.farmingSkipped = []
@@ -612,7 +612,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         } label: {
             HStack {
                 Text(draft.notFarming ? String(localized: "and I am") : String(localized: "and I feel like")).font(.system(.headline, design: .rounded))
-                Text(draft.outingMood?.title ?? (draft.notFarming ? String(localized: "not farming") : String(localized: "making a plan")))
+                Text(draft.outingMood?.title(copy: .player) ?? (draft.notFarming ? String(localized: "not farming") : String(localized: "making a plan")))
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(OrbitPalette.honeyInk)
                     .padding(.horizontal, 12).frame(minHeight: 44)
@@ -621,7 +621,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Visit mood")
-        .accessibilityValue(draft.outingMood?.title ?? (draft.notFarming ? String(localized: "Not farming") : String(localized: "Making a plan")))
+        .accessibilityValue(draft.outingMood?.title(copy: .player) ?? (draft.notFarming ? String(localized: "Not farming") : String(localized: "Making a plan")))
         .disabled(saved == nil)
     }
 

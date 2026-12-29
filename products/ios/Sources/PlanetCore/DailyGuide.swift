@@ -89,10 +89,18 @@ public struct DailyGuide: Decodable, Sendable {
         public let action: String
         public let tasks: [Entry]
 
-        public func goal(sample: Bool, reference: String? = nil) -> PlayGoal {
-            var goal = PlayGoal(title: action)
-            let source = sample ? "Sample board" : "Miracle Parade · Check each counter in game."
-            goal.setNote((tasks.map(\.details) + [source, reference].compactMap { $0 }).joined(separator: "\n"))
+        /// The guide supplies the objective in the player's game language.
+        public func goal(sample: Bool, guide: DailyGuide? = nil, gameLanguage: GameLanguage = .eng) -> PlayGoal {
+            let copy = AdviceLanguage.player
+            var goal = PlayGoal(title: tasks.first.flatMap { guide?.playerAction($0, gameLanguage: gameLanguage) } ?? action)
+            let source = copy.core(sample ? "Sample board" : "Miracle Parade · Check each counter in game.")
+            let details = tasks.map { task in
+                let translated = copy.usesLocalizedProse ? guide : nil
+                let title = translated?.playerTitle(task, gameLanguage: gameLanguage)
+                return [task.label(copy: copy, title: title), translated?.playerNote(task) ?? task.note, task.prizes]
+                    .filter { !$0.isEmpty }.joined(separator: "\n")
+            }
+            goal.setNote((details + [source, guide?.offlineNotice(copy: copy)].compactMap { $0 }).joined(separator: "\n"))
             return goal
         }
     }

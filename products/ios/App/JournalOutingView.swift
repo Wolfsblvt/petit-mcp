@@ -113,7 +113,7 @@ struct JournalOutingView: View {
                         Button {
                             mood = choice
                         } label: {
-                            Text(choice.title).frame(maxWidth: .infinity, minHeight: 34)
+                            Text(choice.title(copy: .player)).frame(maxWidth: .infinity, minHeight: 34)
                         }
                         .buttonStyle(.bordered)
                         .tint(mood == choice ? (underTheSky ? OrbitPalette.honey : .accentColor) : underTheSky ? .white : .secondary)
@@ -244,9 +244,8 @@ struct JournalOutingView: View {
                 if !sample {
                     NavigationLink("Make a traveling invitation") {
                         let general = outing.pageID == nil && outing.sighting == nil
-                        let source = suggestion(context, copy: .tool)
-                        TravelingInvitationView(scope: context.scope, seedTitle: "\(mood.title) · \(minutes) min",
-                                                 seedPrompt: general ? [source.opening, source.optionalStep].compactMap { $0 }.joined(separator: "\n") : "")
+                        TravelingInvitationView(scope: context.scope, seedTitle: mood.title(copy: .player) + String(localized: " · \(minutes) min", locale: PlayerLanguage.locale),
+                                                 seedPrompt: general ? [outing.opening, outing.optionalStep].compactMap { $0 }.joined(separator: "\n") : "")
                     }
                 }
             } else {

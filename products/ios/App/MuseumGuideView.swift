@@ -186,7 +186,7 @@ private struct MuseumCatchTripView: View {
                     }
                 }
                 if let later = outing.later { Text(later.suggestion(copy: .player)) }
-                if let offline = guide.directory.offlineNotice { Text(offline).font(.footnote) }
+                if let offline = guide.directory.notice(copy: .player) { Text(offline).font(.footnote) }
                 if let offline = guide.isletNotice { Text(offline).font(.footnote) }
                 Text("Check current bag, access and catch conditions in game. Donation requires a separate confirmation.").font(.footnote)
             } header: {

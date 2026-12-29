@@ -30,13 +30,13 @@ public struct MemoGuide: Decodable, Sendable {
             return MemoGuide.key(String(title))
         }
 
-        func clues(in language: String) -> [String] {
+        func clues(in language: String, copy: AdviceLanguage = .tool) -> [String] {
             var lines: [String] = []
             let people = (neighbor ?? []).compactMap { $0.name?.gameName(language) ?? $0.ref }
-            if !people.isEmpty { lines.append("Neighbors: " + people.joined(separator: ", ")) }
-            if let condition = unlock?.gameName(language) { lines.append("Requirement: " + condition) }
-            if let story = description?.gameName(language) { lines.append("Story clues: " + story) }
-            if description?.gameName(language) == nil && unlock?.gameName(language) == nil { lines.append("Check the objective in your in-game Memo.") }
+            if !people.isEmpty { lines.append(copy.core("Neighbors: %@", people.joined(separator: ", "))) }
+            if let condition = unlock?.gameName(language) { lines.append(copy.core("Requirement: %@", condition)) }
+            if let story = description?.gameName(language) { lines.append(copy.core("Story clues: %@", story)) }
+            if description?.gameName(language) == nil && unlock?.gameName(language) == nil { lines.append(copy.core("Check the objective in your in-game Memo.")) }
             return lines
         }
     }
@@ -50,13 +50,17 @@ public struct MemoGuide: Decodable, Sendable {
         public let id: String
         public let title: String
         public let category: String
+        /// Labels and source wording in the language of the search.
         public let details: String
         public let neighborNames: [String]
         let recipeClues: [String]
 
+        public func category(copy: AdviceLanguage) -> String { copy.core(category) }
+
         public func goal(sample: Bool) -> PlayGoal {
-            var goal = PlayGoal(title: category == "Feature" ? "Unlock " + title : "Memo · " + title)
-            let source = sample ? "Sample story" : "Miracle Parade reference · Check your current stage in game."
+            let copy = AdviceLanguage.player
+            var goal = PlayGoal(title: copy.core(category == "Feature" ? "Unlock %@" : "Memo · %@", title))
+            let source = copy.core(sample ? "Sample story" : "Miracle Parade reference · Check your current stage in game.")
             goal.setNote(details + "\n" + source)
             return goal
         }
@@ -199,7 +203,7 @@ public struct MemoGuide: Decodable, Sendable {
     }
 
     /// Show features by default. Keep every possible Memo when titles coincide.
-    public func search(_ query: String = "", neighbor: String = "") -> [Entry] {
+    public func search(_ query: String = "", neighbor: String = "", copy: AdviceLanguage = .tool) -> [Entry] {
         let key = Self.key(query)
         let appliances = Self.appliances(in: query, language: GameLanguage(rawValue: language) ?? .eng)
         let wanted = appliances.isEmpty ? [key] : appliances.map { Self.key($0.memo) }
@@ -222,12 +226,12 @@ public struct MemoGuide: Decodable, Sendable {
         if person.isEmpty {
             for (index, row) in features.enumerated() where !row.title.isEmpty {
                 guard matches(row) else { continue }
-                var details = row.clues(in: language)
+                var details = row.clues(in: language, copy: copy)
                 var requiredMemos: [Row] = []
                 if let required = row.requiredMemo {
                     requiredMemos = memos.flatMap(\.rows).filter { Self.key($0.title) == required }
-                    if requiredMemos.count > 1 { details.append("Several Memos share this title. Check which one is active.") }
-                    for candidate in requiredMemos { details += [candidate.title(in: language)] + candidate.clues(in: language) }
+                    if requiredMemos.count > 1 { details.append(copy.core("Several Memos share this title. Check which one is active.")) }
+                    for candidate in requiredMemos { details += [candidate.title(in: language)] + candidate.clues(in: language, copy: copy) }
                 }
                 append(row, "feature-\(index)", "Feature", details, recipeClues: requiredMemos.flatMap(\.recipeClues))
             }
@@ -240,8 +244,8 @@ public struct MemoGuide: Decodable, Sendable {
                     let people = (row.neighbor ?? []).flatMap { [$0.ref, $0.name?["eng"], $0.name?[language]] }.compactMap { $0 }
                     guard person.isEmpty || people.contains(where: { Self.key($0) == person }) else { continue }
                     let unlocks = features.filter { $0.requiredMemo == title }.map { $0.title(in: language) }
-                    var details = row.clues(in: language)
-                    if !unlocks.isEmpty { details.append("Unlocks: " + unlocks.joined(separator: ", ")) }
+                    var details = row.clues(in: language, copy: copy)
+                    if !unlocks.isEmpty { details.append(copy.core("Unlocks: %@", unlocks.joined(separator: ", "))) }
                     append(row, "\(section.id)-\(index)", section.id == "planet-memos" ? "Planet Memo" : "Neighbor Memo",
                            details, recipeClues: row.recipeClues)
                 }

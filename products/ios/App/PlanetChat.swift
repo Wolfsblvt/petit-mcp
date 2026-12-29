@@ -152,10 +152,10 @@ struct PlanetChat: View {
                 CloudConversation(scope: scope, cards: currentCards.map(\.withoutProfileNames), goals: goals,
                                   sample: sample, alternateEntry: $alternateEntry)
             } else {
-                unavailable("Private Cloud Compute needs iOS 27 or later.")
+                unavailable(String(localized: "Private Cloud Compute needs iOS 27 or later."))
             }
             #else
-            unavailable("Private Cloud Compute is unavailable in this build.")
+            unavailable(String(localized: "Private Cloud Compute is unavailable in this build."))
             #endif
         }
     }

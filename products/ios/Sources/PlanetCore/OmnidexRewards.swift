@@ -75,9 +75,11 @@ public struct OmnidexRewards: Decodable, Sendable {
         }
 
         public func goal(sample: Bool, reference: String? = nil) -> PlayGoal {
-            var goal = PlayGoal(title: "Check \(id.capitalized) in the Omnidex")
-            let table = sample ? "Sample rewards" : "Miracle Parade"
-            goal.setNote([summary, prizes, source, table, reference ?? "", "Check discoveries and claims in game."]
+            let copy = AdviceLanguage.player
+            var goal = PlayGoal(title: copy.core("Check %@ in the Omnidex", CollectionVisit.playerCategory(id, copy: copy)))
+            let table = sample ? copy.core("Sample rewards") : "Miracle Parade"
+            goal.setNote([summary(copy: copy), prizes, displaySource, table, reference ?? "",
+                          copy.core("Check discoveries and claims in game.")]
                 .filter { !$0.isEmpty }.joined(separator: "\n"))
             return goal
         }

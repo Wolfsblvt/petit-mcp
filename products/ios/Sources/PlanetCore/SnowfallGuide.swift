@@ -18,21 +18,28 @@ public enum Snowfall {
         public let potential: Int
         public let details: String
         private let savedAt: Date?
+        private let rows: [(entry: DailyGuide.Entry, amount: Int)]
 
         public init?(_ activities: [DailyGuide.Activity], savedAt: Date? = nil) {
             var total = 0
-            var lines: [String] = []
+            var rows: [(entry: DailyGuide.Entry, amount: Int)] = []
             var counted = Set<Int>()
             for entry in activities.flatMap(\.tasks) {
                 guard let amount = entry.archiboos, amount > 0, counted.insert(entry.id).inserted else { continue }
                 guard total <= Int.max - amount else { return nil }
                 total += amount
-                lines.append("\(entry.label) · \(entry.action) · \(amount)")
+                rows.append((entry, amount))
             }
             guard total > 0 else { return nil }
             potential = total
             self.savedAt = savedAt
-            details = lines.joined(separator: "\n")
+            self.rows = rows
+            details = rows.map { "\($0.entry.label) · \($0.entry.action) · \($0.amount)" }.joined(separator: "\n")
+        }
+
+        /// The board and set in the player's language. The objective keeps the guide's wording.
+        public func details(copy: AdviceLanguage) -> String {
+            rows.map { $0.entry.label(copy: copy) + " · \($0.entry.action) · \($0.amount)" }.joined(separator: "\n")
         }
 
         public var summary: String { summary(copy: .tool) }

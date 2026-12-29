@@ -31,7 +31,7 @@ struct JournalSearchRoute: Codable, Hashable, Sendable {
     static func pageTitle(_ page: MemoryPage) -> String {
         let text = page.correction ?? page.playerText
         let words = text.split(whereSeparator: \.isNewline).first.map { String($0.prefix(90)) }
-        let title = page.title.isEmpty ? words : page.title
+        let title = page.title.isEmpty ? words : page.playerTitle
         if let label = page.ideaLabel { return [label, title].compactMap { $0 }.joined(separator: " · ") }
         return title ?? String(localized: "Journal page")
     }

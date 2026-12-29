@@ -459,7 +459,7 @@ struct DatedPages: View {
                             Section {
                                 PageContent(scope: scope, page: page, voice: voice)
                                 Button("Open page") { openPage(page) }
-                                    .accessibilityLabel(page.title.isEmpty ? String(localized: "Open journal page") : String(localized: "Open page \(page.title)", locale: PlayerLanguage.locale))
+                                    .accessibilityLabel(page.title.isEmpty ? String(localized: "Open journal page") : String(localized: "Open page \(page.playerTitle)", locale: PlayerLanguage.locale))
                                     .accessibilityValue(page.date.formatted())
                                     .accessibilityIdentifier("Open page")
                             }
@@ -493,7 +493,7 @@ struct DatedPages: View {
 
     private func pageSummary(_ page: MemoryPage) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(page.title.isEmpty ? String(localized: "Journal page") : page.title).font(.headline)
+            Text(page.title.isEmpty ? String(localized: "Journal page") : page.playerTitle).font(.headline)
             if isTablet && page.title.isEmpty && voice != .agent && !page.playerText.isEmpty {
                 Text(page.playerText).lineLimit(textSize.isAccessibilitySize ? nil : 2)
             }
@@ -726,7 +726,7 @@ private struct PictureTextSearch: View {
                         JournalPicture(scope: scope, page: hit.page, index: hit.index, thumbnail: true)
                             .frame(maxHeight: 180)
                         Text(hit.page.date.formatted()).font(.caption)
-                        if !hit.page.title.isEmpty { Text(hit.page.title) }
+                        if !hit.page.title.isEmpty { Text(hit.page.playerTitle) }
                         if !hit.page.allowsRecall { Text("Just for you").font(.caption) }
                     }
                 }
@@ -780,14 +780,14 @@ private struct PictureGallery: View {
                         }
                         .accessibilityHint("Look again or compare pictures")
                         if !page.title.isEmpty {
-                            Text(page.title).font(.system(.headline, design: .serif))
+                            Text(page.playerTitle).font(.system(.headline, design: .serif))
                         }
                         Text(page.date.formatted(date: .abbreviated, time: .omitted)).font(.caption)
                         if let place = page.place { Text(place).font(.caption) }
                         if !page.allowsRecall { Text("Just for you").font(.caption.weight(.semibold)) }
                         Button("Open page") { editing = page }
                             .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
-                            .accessibilityLabel("Open page \(page.title) from \(page.date.formatted())")
+                            .accessibilityLabel("Open page \(page.playerTitle) from \(page.date.formatted())")
                     }
                     .foregroundStyle(OrbitPalette.honeyInk)
                     .padding(9)
@@ -874,10 +874,10 @@ private struct PictureGallery: View {
                     Text("\(preview.duplicates) already here · \(preview.conflicts.count) different versions skipped")
                     Text("\(preview.additions.filter { !$0.allowsRecall }.count) new pages will stay private. Other new pages are available to on-device chat.")
                     ForEach(preview.conflicts) { page in
-                        Text("Keeping local version · \(page.title) · \(page.date.formatted())")
+                        Text("Keeping local version · \(page.playerTitle) · \(page.date.formatted())")
                     }
                     ForEach(preview.additions) { page in
-                        Text("\(page.date.formatted()) · \(page.title.isEmpty ? String(page.playerText.prefix(60)) : page.title)")
+                        Text("\(page.date.formatted()) · \(page.title.isEmpty ? String(page.playerText.prefix(60)) : page.playerTitle)")
                     }
                     Button("Add new pages to this book") { restore(preview) }.disabled(preview.additions.isEmpty)
                     if incoming == nil { Button("Cancel preview") { self.preview = nil } }
@@ -902,7 +902,7 @@ private struct PictureGallery: View {
             JournalExportPicker(file: file) { result in
                 exportFile = nil
                 switch result {
-                case .saved(let url): message = String(localized: "Saved \(url.lastPathComponent)")
+                case .saved(let url): message = String(localized: "Saved as \(url.lastPathComponent)")
                 case .failed: message = String(localized: "Couldn’t save the file.")
                 case .cancelled: break
                 }
@@ -1000,7 +1000,7 @@ private struct IdeaPageLabel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(page.title.isEmpty ? String(localized: "Untitled idea") : page.title).font(.headline)
+            Text(page.title.isEmpty ? String(localized: "Untitled idea") : page.playerTitle).font(.headline)
             if let label = page.ideaLabel { Text(label).font(.subheadline) }
             if let place = page.place { Text(place).font(.footnote) }
             if !page.allowsRecall { Text("Just for you").font(.footnote) }
@@ -1021,7 +1021,7 @@ private struct PageContent: View {
             Text(page.isIdea ? String(localized: "Saved \(page.recordedAt.formatted(Date.FormatStyle(date: .long, time: .shortened).locale(PlayerLanguage.locale)))")
                              : page.date.formatted(Date.FormatStyle(date: .long, time: .shortened).locale(PlayerLanguage.locale)))
                 .font(.subheadline).foregroundStyle(.secondary)
-            if !page.title.isEmpty { Text(page.title).font(.title2.bold()) }
+            if !page.title.isEmpty { Text(page.playerTitle).font(.title2.bold()) }
             if let place = page.place, removals == nil { Text(place).font(.subheadline.weight(.semibold)) }
             ForEach(page.pictures.indices, id: \.self) { index in
                 JournalPicture(scope: scope, page: page, index: index)
@@ -1089,7 +1089,7 @@ struct JournalSearchDestination: View {
             if enabled, let page {
                 ReviewMemoryPage(scope: page.scope, page: page.page)
             } else if enabled, let place {
-                DatedPages(scope: route.scope, name: "My journal", startingAt: place)
+                DatedPages(scope: route.scope, name: String(localized: "My journal"), startingAt: place)
                     .navigationTitle(place)
             } else if !enabled || loaded {
                 Text("This journal result is no longer available.").padding()
@@ -1129,7 +1129,7 @@ struct WidgetLandmarkDestination: View {
     var body: some View {
         Group {
             if let found, let place = found.page.place {
-                DatedPages(scope: found.scope, name: "My journal", startingAt: place)
+                DatedPages(scope: found.scope, name: String(localized: "My journal"), startingAt: place)
                     .navigationTitle(place)
             } else if loaded {
                 MemoryBookView(files: files, cards: cards, planets: planets)
@@ -1602,7 +1602,7 @@ private struct KeepsakeEditor: View {
                 JournalExportPicker(file: file) { result in
                     presentation = nil
                     switch result {
-                    case .saved(let url): message = String(localized: "Saved \(url.lastPathComponent)")
+                    case .saved(let url): message = String(localized: "Saved as \(url.lastPathComponent)")
                     case .failed: message = String(localized: "Couldn’t save the file. Try another location.")
                     case .cancelled: break
                     }
@@ -1612,7 +1612,7 @@ private struct KeepsakeEditor: View {
     }
 
     private func heading(_ page: MemoryPage) -> String {
-        [page.title, page.place ?? "", page.date.formatted(date: .abbreviated, time: .omitted)]
+        [page.playerTitle, page.place ?? "", page.date.formatted(date: .abbreviated, time: .omitted)]
             .first { !$0.isEmpty } ?? String(localized: "Journal page")
     }
 
@@ -1835,7 +1835,7 @@ private struct KeepsakeEditor: View {
                 let title = name.isEmpty ? "Dear Little Planet" : name
                 let heading = part.map { String(localized: "\(title) · Part \($0)") } ?? title
                 let filename = part.map { String(localized: "Dear Little Planet keepsake · Part \($0).html") }
-                    ?? "Dear Little Planet keepsake.html"
+                    ?? String(localized: "Dear Little Planet keepsake") + ".html"
                 let file = try StagedJournalExport(filename: filename)
                 try await MemoryBook.device.writeKeepsake(to: file.url, in: selectedScope, name: heading,
                     openingWords: edits.openingWords ?? "", matching: reviewed, order: selection, sourceLabels: labels,
@@ -2097,7 +2097,7 @@ private struct JournalPicture: View {
         VStack {
             if let image {
                 Image(uiImage: image).resizable().scaledToFit()
-                    .accessibilityLabel("Picture \(index + 1) of \(page.pictures.count) · \(page.title)")
+                    .accessibilityLabel("Picture \(index + 1) of \(page.pictures.count) · \(page.playerTitle)")
             } else if failed { Text("Couldn’t open the saved picture.") }
             else if let shape {
                 Color.clear.aspectRatio(shape, contentMode: .fit)
@@ -2502,7 +2502,7 @@ struct RecalledPages: View {
                     VStack(alignment: .leading) {
                         Text((page.ideaLabel.map { String(localized: "Open \($0)") } ?? String(localized: "Open journal page")) + " · "
                              + page.date.formatted(date: .abbreviated, time: .shortened))
-                        Text([page.title, page.playerText, page.agentNote].first { !$0.isEmpty }
+                        Text([page.playerTitle, page.playerText, page.agentNote].first { !$0.isEmpty }
                              ?? String(localized: "\(page.pictures.count) pictures", locale: PlayerLanguage.locale)).lineLimit(1).font(.footnote)
                         if !page.allowsRecall { Text("Just for you").font(.footnote) }
                         if !page.pictures.isEmpty { Text("Pictures · \(page.pictures.count)").font(.footnote) }
@@ -2572,7 +2572,7 @@ private struct AddPagePictures: View {
         NavigationStack {
             Form {
                 Section {
-                    Text([page.title, page.playerText, page.agentNote].first { !$0.isEmpty } ?? String(localized: "Journal page"))
+                    Text([page.playerTitle, page.playerText, page.agentNote].first { !$0.isEmpty } ?? String(localized: "Journal page"))
                     Text(page.date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(PlayerLanguage.locale))).foregroundStyle(.secondary)
                     if !page.allowsRecall { Text("Just for you") }
                     if !page.pictures.isEmpty { Text("Already on this page · \(page.pictures.count)") }
@@ -2948,7 +2948,7 @@ struct ReviewMemoryPage: View {
             } else {
                 // The title is a first caption to change or clear. The words of the page stay in the journal.
                 JournalPostcard(scope: scope, pictures: [(page, page.referencePictureIndex ?? 0)],
-                                startingCaption: page.allowsRecall ? page.title : "")
+                                startingCaption: page.allowsRecall ? page.playerTitle : "")
             }
         }
         .sheet(isPresented: $recordingOutcome) {
@@ -2958,10 +2958,10 @@ struct ReviewMemoryPage: View {
             }
         }
         .fileExporter(isPresented: $exporting, document: exportDocument, contentType: SharedFileFormat.journal.contentType,
-                      defaultFilename: "Dear Little Planet page") { result in
+                      defaultFilename: String(localized: "Dear Little Planet page")) { result in
             exportDocument = nil
             switch result {
-            case .success(let url): exportMessage = "Saved " + url.lastPathComponent
+            case .success(let url): exportMessage = String(localized: "Saved as \(url.lastPathComponent)")
             case .failure(let error):
                 if (error as NSError).code != NSUserCancelledError { exportMessage = "Couldn’t save the file." }
             }
@@ -3176,7 +3176,7 @@ private struct SendJournalPage: View {
                     Text("Send only to a companion you use to keep this inspiration. Credit any pictures from other players.")
                         .font(.footnote)
                 }
-                if !page.title.isEmpty { Text(page.title).font(.headline) }
+                if !page.title.isEmpty { Text(page.playerTitle).font(.headline) }
                 if let date = page.happenedAt { LabeledContent("When", value: date.formatted()) }
                 if !page.playerText.isEmpty { LabeledContent("My words") { Text(page.playerText) } }
                 if !page.agentNote.isEmpty {
@@ -3817,7 +3817,7 @@ private struct PictureReunion: View {
         overlay = false
         blend = 0.5
         answer = nil
-        question = "What changed between these two views?"
+        question = String(localized: "What changed between these two views?")
     }
 
     private func viewOf(_ item: MemoryPage, _ index: Int) -> some View {

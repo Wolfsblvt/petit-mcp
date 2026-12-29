@@ -192,7 +192,7 @@ struct RewardVisit: View {
         }
         .goalMomentOffer($goalMoment, in: scope)
         .sheet(item: $draft) { track in
-            PlayGoalEditor(goal: track.goal(sample: sample, reference: guide?.offlineNotice),
+            PlayGoalEditor(goal: track.goal(sample: sample, reference: guide?.offlineNotice(copy: .player)),
                            existing: false, journal: journal, scope: scope, sample: sample,
                            onFinish: { goalMoment = $0 },
                            save: { edited in

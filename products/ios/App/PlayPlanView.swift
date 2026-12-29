@@ -580,7 +580,7 @@ struct PlayPlanFiles: View {
                     Text("The desktop companion can restore this file into an empty player folder. It holds part of your planet’s records. The lines below stay here or need your attention.")
                     ForEach(Array(portableExport.omitted.enumerated()), id: \.offset) { _, item in Text(item) }
                     Button("Export listed player records") {
-                        showExporter(portableExport.data, name: "Petit Planet player records", date: .now)
+                        showExporter(portableExport.data, name: String(localized: "Petit Planet player records"), date: .now)
                         self.portableExport = nil
                     }
                     Button("Cancel export") { self.portableExport = nil }
@@ -621,7 +621,7 @@ struct PlayPlanFiles: View {
                     if !preview.incoming.giftReports.isEmpty || !preview.current.giftReports.isEmpty {
                         DisclosureGroup("Gift reports in file (\(preview.incoming.giftReports.count))") {
                             ForEach(Array(preview.incoming.giftReports.enumerated()), id: \.offset) { row in
-                                Text(row.element.report).font(.footnote)
+                                Text(row.element.report(copy: .player)).font(.footnote)
                             }
                         }
                         Text("Restoring replaces this planet’s \(preview.current.giftReports.count) saved gift reports.")
@@ -690,7 +690,7 @@ struct PlayPlanFiles: View {
                             do {
                                 let date = Date()
                                 let data = try await journal.exportPlan(in: scope, at: date)
-                                showExporter(data, name: "Petit Planet play plan", date: date, type: .plan)
+                                showExporter(data, name: String(localized: "Petit Planet play plan"), date: date, type: .plan)
                             } catch { message = String(localized: "Couldn’t open this plan for export.") }
                         }
                     }
@@ -745,7 +745,7 @@ struct PlayPlanFiles: View {
                         Button("Export this planet’s readings to Files") {
                             do {
                                 let data = try PlanetReading.exportProgress(for: role, in: readings)
-                                showExporter(data, name: "Petit Planet readings", date: .now, type: .readings)
+                                showExporter(data, name: String(localized: "Petit Planet readings"), date: .now, type: .readings)
                             } catch { message = String(localized: "Couldn’t export the saved planet readings.") }
                         }
                     } header: { GuideHeading("Moving to a new device?") } footer: {
@@ -1363,7 +1363,7 @@ private struct GoalEvidenceLabel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             let words = (page.correction ?? page.playerText).split(whereSeparator: \.isNewline).first
-            Text(page.title.isEmpty ? words.map { String($0) } ?? page.place ?? String(localized: "Journal page") : page.title)
+            Text(page.title.isEmpty ? words.map { String($0) } ?? page.place ?? String(localized: "Journal page") : page.playerTitle)
                 .lineLimit(2)
             Text(page.date.formatted(date: .abbreviated, time: .shortened))
                 .font(.footnote).foregroundStyle(.secondary)

@@ -191,7 +191,8 @@ public struct NeighborGuide: Sendable {
                 ].compactMap { $0 }
                 return CookingAlternative(id: dish.id, title: name, slug: slug, clues: matched.sorted(),
                                           avoidClues: traits.intersection(avoids).sorted(), knowledge: knowledge,
-                                          observation: mark, legacy: legacy, conditions: dish.conditions, sources: sourceLabels)
+                                          observation: mark, legacy: legacy, conditions: dish.conditions,
+                                          playerConditions: dish.conditions(copy: .player), sources: sourceLabels)
             }.sorted { a, b in
                 if a.avoidClues.isEmpty != b.avoidClues.isEmpty { return a.avoidClues.isEmpty }
                 if (a.knowledge == .learned) != (b.knowledge == .learned) { return a.knowledge == .learned }
@@ -313,7 +314,19 @@ public struct NeighborGuide: Sendable {
         public let observation: RecipeBookEntry?
         public let legacy: CollectionNote?
         public let conditions: String
+        let playerConditions: String
         public let sources: [String]
+
+        /// The clues and recipe-book status for the dish list. The page explains where the clues come from.
+        public var playerReport: String {
+            let copy = AdviceLanguage.player
+            var lines = [copy.core("May like · %@", copy.names(clues.map { copy.core($0) }))]
+            if !avoidClues.isEmpty { lines.append(copy.core("May dislike · %@", copy.names(avoidClues.map { copy.core($0) }))) }
+            lines.append(playerConditions)
+            lines.append(copy.core("Recipe book: %@", knowledge.label(copy: copy)))
+            return lines.filter { !$0.isEmpty }.joined(separator: "\n")
+        }
+
         public var report: String {
             var lines = ["\(title) [\(id)] · Individual reaction unknown", "May like: " + clues.joined(separator: ", ")]
             if !avoidClues.isEmpty { lines.append("May dislike: " + avoidClues.joined(separator: ", ")) }
