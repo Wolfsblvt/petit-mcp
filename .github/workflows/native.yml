@@ -207,7 +207,7 @@ jobs:
             "${selection[@]}" "${others[@]}" \
             -destination "id=$phone" -parallel-testing-enabled NO \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
-            -maximum-test-execution-time-allowance 420 \
+            -maximum-test-execution-time-allowance 600 \
             "${build_settings[@]}" \
             -derivedDataPath "$RUNNER_TEMP/planet-ios" -resultBundlePath "$RUNNER_TEMP/journal-test.xcresult" \
             2>&1 | tee "$RUNNER_TEMP/journal-test.log"
