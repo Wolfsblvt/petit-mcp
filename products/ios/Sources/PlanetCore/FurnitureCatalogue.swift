@@ -132,6 +132,8 @@ struct FurniturePiece: Sendable {
     let size: DecoratingGuide.Size?
     let leafType: String?
     let craftable: Bool
+    /// The Giftarium has another name in most game languages, so read it from the English source.
+    let giftarium: Bool
     let prices: [FurniturePrice]
 
     private static let roomKinds: Set<String> = ["Beds", "Cabinets", "Racks & Shelves", "Storage Containers", "Rugs",
@@ -168,13 +170,17 @@ struct FurniturePiece: Sendable {
         } else {
             size = nil
         }
-        var clues = (row.field("sources")?.array ?? []).compactMap { $0["label"]?.localized(language) }
+        let shown = (row.field("sources")?.array ?? []).compactMap { $0["label"] }
+        var clues = shown.compactMap { $0.localized(language) }
+        var published = shown.compactMap(\.label)
         for fact in row["extra"]?.array ?? [] {
             guard let label = fact["label"]?.label, ["How to get", "Obtained from"].contains(label),
-                  let value = fact["value"]?.localized(language), !clues.contains(value) else { continue }
-            clues.append(value)
+                  let value = fact["value"]?.localized(language) else { continue }
+            if let source = fact["value"]?.label { published.append(source) }
+            if !clues.contains(value) { clues.append(value) }
         }
         sources = clues
+        giftarium = published.contains { $0.localizedCaseInsensitiveContains("giftarium") }
     }
 
     func standingPrice(in currency: String? = nil) -> FurniturePrice? {

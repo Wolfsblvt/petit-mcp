@@ -373,7 +373,7 @@ extension RecipeGuide {
 
         var unread: [String] = table.pricesAvailable ? [] : ["the shop table"]
         var giftarium: ReferenceTable.FurnitureOffer?
-        if entity.sources.contains(where: { $0.localizedCaseInsensitiveContains("giftarium") }) {
+        if entity.giftarium {
             do {
                 giftarium = try await reader.referenceTable("neighbor-services").furnitureOffers(at: .giftarium, ids: [key])[key]
             } catch {

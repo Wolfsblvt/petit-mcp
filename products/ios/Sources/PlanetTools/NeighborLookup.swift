@@ -124,7 +124,7 @@ enum NeighborLookup {
             if let warning = playerPlan.recipeTimeWarning(at: now) { lines.append(warning) }
             let book = try await recipes.dishGuide(language: GameLanguage.selected.rawValue)
             func effects(_ dish: DishGuide.Dish) -> [DishGuide.MealEffect] {
-                dish.mealEffects.filter { $0.whenGifted && (effect.isEmpty || $0.name.localizedCaseInsensitiveContains(effect)) }
+                dish.mealEffects.filter { $0.whenGifted && (effect.isEmpty || $0.matches(effect)) }
             }
             let named = namedDishes(favorites, in: book, plan: playerPlan, at: now).filter {
                 (effect.isEmpty || !effects($0.dish).isEmpty) && (!learnedOnly || $0.knowledge == .learned)

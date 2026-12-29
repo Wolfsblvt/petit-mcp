@@ -204,7 +204,7 @@ public struct DishGuide: Sendable {
         var englishDescription: String?
 
         /// A named effect may be a gift. An activity asks what the player can eat.
-        func matches(_ query: String) -> Bool {
+        public func matches(_ query: String) -> Bool {
             if GameNames.finds(query, in: [name], aliases: [englishName]) {
                 return true
             }
