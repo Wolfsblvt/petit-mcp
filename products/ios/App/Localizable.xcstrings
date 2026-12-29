@@ -22760,7 +22760,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keine passenden Stellen. Versuch es mit einem anderen Begriff aus dem Spiel."
+            "value": "Keine passenden Abschnitte gefunden. Versuch es mit einem anderen Begriff aus dem Spiel."
           }
         }
       }
@@ -37472,6 +37472,17 @@
         }
       }
     },
+    "These passages are in English.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Abschnitte sind auf Englisch."
+          }
+        }
+      }
+    },
     "These prices have ended": {
       "extractionState": "manual",
       "localizations": {
@@ -42743,6 +42754,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Probier ein Spielthema auf Englisch, etwa „bond“, „cooking“ oder „events“."
+          }
+        }
+      }
+    },
+    "Try a gameplay topic like fishing, cooking, or gifts.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frag zum Beispiel nach Angeln, Kochen oder Geschenken."
           }
         }
       }

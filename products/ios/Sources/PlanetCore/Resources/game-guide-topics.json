@@ -1,0 +1,241 @@
+{
+  "deu": {
+    "examples": ["Wie angle ich?", "Insekten fangen", "Wie koche ich?"],
+    "topics": [
+      {
+        "aliases": ["tageslicht", "tageslichtwechsel", "tageslichtänderung", "sommerzeit", "winterzeit"],
+        "english": "Life Guide: How do I check when daylight changes take effect and what they affect?",
+        "chapter": true
+      },
+      {
+        "aliases": ["umziehen", "einziehen", "einzug", "neue nachbarn", "neuen nachbarn", "nachbarn einladen", "bewohner einladen", "neuer nachbar", "neue nachbarin", "noch ein nachbar", "nachbarn bekommen"],
+        "query": "So lädst du Nachbarn ein, auf deinem Planeten zu wohnen (und bittest sie zu gehen): So läuft die Einladung ab",
+        "english": "How to Invite Neighbors to Live on Your Planet (and Ask Them to Leave): How the invitation works",
+        "chapter": true
+      },
+      {
+        "aliases": ["besuch", "besuche", "besuchen", "sternencode", "sternencodes", "mehrspieler", "freunde besuchen", "freundin besuchen", "star code", "star codes", "besucht"],
+        "query": "Kann man in Petit Planet handeln? Handelsregale, Geschenke und Gegenstände mit Freunden teilen: Besuche per Sternencode",
+        "english": "Can You Trade in Petit Planet? Trading Racks, Gifting and Sharing Items with Friends: Visiting by Star Code",
+        "chapter": true
+      },
+      {
+        "aliases": ["jahreszeit", "jahreszeiten", "saison", "saisons", "frühling", "sommer", "herbst", "winter", "wetter", "regen", "tiere fangen", "fange ich tiere", "tiere"],
+        "query": "Lebensguide: Wie man Lebewesen zu verschiedenen Jahreszeiten und bei unterschiedlichen Wetterbedingungen fängt",
+        "english": "Life Guide: How do I catch creatures in different seasons and weather conditions?",
+        "chapter": true
+      },
+      {
+        "aliases": ["preise vergleichen", "preis", "preise", "bauernmarkt", "bauernmärkte", "marktpreise", "verkaufen", "ankaufspreise", "verkaufe", "verkauft", "verkauf", "markt", "markttafel"],
+        "query": "Lebensguide: Wie man Preise vergleicht",
+        "english": "Life Guide: How do I compare prices?",
+        "chapter": true
+      },
+      {
+        "aliases": ["freie modus", "freier modus", "freien modus", "rezepte entdecken", "gerichte entdecken"],
+        "query": "Lebensguide: Wie man Gerichte im Freien Modus zubereitet",
+        "english": "Life Guide: How do I cook using Freestyle Mode?",
+        "chapter": true
+      },
+      {
+        "aliases": ["moneten", "geld verdienen", "geld", "reich werden"],
+        "query": "Lebensguide: Wie man Moneten verdient",
+        "english": "Life Guide: How do I earn Dough?",
+        "chapter": true
+      },
+      {
+        "aliases": ["angeln", "angle", "angel", "angele", "angelrute", "fischen", "fisch", "fische", "fischfang", "angelt", "fischt", "fische fangen"],
+        "query": "Lebensguide: Wie man angelt",
+        "english": "Life Guide: How do I fish?",
+        "chapter": true
+      },
+      {
+        "aliases": ["insekt", "insekten", "käfer", "schmetterling", "insektennetz", "insekten fangen"],
+        "query": "Lebensguide: Wie man Insekten fängt",
+        "english": "Life Guide: How do I catch insects?",
+        "chapter": true
+      },
+      {
+        "aliases": ["kochen", "koch", "koche", "kocht", "küche", "kochstation", "gericht", "gerichte", "rezept", "rezepte", "zutaten", "küchenutensilien", "backen", "backe", "backt", "kochtheke", "küchentheke"],
+        "query": "Lebensguide: Wie man Gerichte zubereitet",
+        "english": "Life Guide: How do I cook?",
+        "chapter": true
+      },
+      {
+        "aliases": ["muschel", "muscheln", "muschelzange", "strandgut", "küstenlebewesen"],
+        "query": "Lebensguide: Wie man Strandgut sammelt",
+        "english": "Life Guide: How do I go beachcombing?",
+        "chapter": true
+      },
+      {
+        "aliases": ["baum pflanzen", "bäume pflanzen", "bäume wachsen", "setzling", "setzlinge", "baumabstand"],
+        "query": "Lebensguide: Wie man Bäumen Platz zum Wachsen lässt",
+        "english": "Life Guide: How do I leave enough room for trees to grow?",
+        "chapter": true
+      },
+      {
+        "aliases": ["axt", "erz abbauen", "bergbau", "holz", "holz hacken", "bäume fällen", "baum fällen", "stein", "steine", "erz", "erze", "äste"],
+        "query": "Lebensguide: Wie man die Axt benutzt",
+        "english": "Life Guide: How do I use the Mattock?",
+        "chapter": true
+      },
+      {
+        "aliases": ["schenken", "geschenk", "geschenke", "geschenktipps", "lieblingsgeschenk", "geschenkepavillon", "geburtstag", "geburtstage", "schenke", "schenkt", "was mag", "was mögen"],
+        "query": "Nachbarn Geschenke",
+        "english": "neighbor gifts birthdays"
+      },
+      {
+        "aliases": ["vertrautheit", "vertrautheitsstufe", "vertrautheitsstufen", "verbundenheit", "bond", "bindung", "beste freunde"],
+        "query": "Nachbarn Vertrautheit Geschenke",
+        "english": "Raise Neighbor Bond"
+      },
+      {
+        "aliases": ["nachbar", "nachbarn", "nachbarin", "nachbarinnen", "bewohner", "bewohnerin", "andenken"],
+        "query": "Nachbarn Geschenke",
+        "english": "neighbors"
+      },
+      {
+        "aliases": ["freund", "freunde", "freundin", "freundinnen", "freundschaft", "sternenkontakte"],
+        "query": "Freunde finden im Sternenmeer",
+        "english": "making friends in the starsea"
+      },
+      {
+        "aliases": ["dünger", "düngen", "dünge", "kompost", "komposter"],
+        "query": "Anbau: So züchtest du üppige, seltsame und traumhafte Pflanzen und schillernde Königsfrüchte: Dünger und der Komposter",
+        "english": "Farming: How to Grow Plump, Strange, Dreamcrown and Radiant Crown Crops: Fertilizers and the Composter",
+        "chapter": true
+      },
+      {
+        "aliases": ["kleidung", "kleider", "anziehen", "outfit", "outfits", "frisur", "frisuren", "haare", "haarfarbe", "augenfarbe", "aussehen"],
+        "query": "Petit Planet: Kleidung, Frisur, Augen und Haarfarbe ändern",
+        "english": "How to Change Clothes, Hair, Eyes and Hair Color in Petit Planet",
+        "chapter": true
+      },
+      {
+        "aliases": ["code einlösen", "codes einlösen", "einlösecode", "einlösecodes", "gutschein", "gutscheine", "gutscheincode", "code", "codes"],
+        "query": "Einlösecodes",
+        "english": "Redeem Codes",
+        "chapter": true
+      },
+      {
+        "aliases": ["tageswechsel", "reset", "neuer tag", "tag neu", "zurückgesetzt", "wetteruhr"],
+        "query": "Petit Planet: Uhrzeit des Tageswechsels (Daily Reset) und was zurückgesetzt wird",
+        "english": "Petit Planet Daily Reset Time and What Resets",
+        "chapter": true
+      },
+      {
+        "aliases": ["anfänger", "anfängerin", "anfangen", "erste schritte", "erster tag", "neu hier", "tägliche aufgaben", "täglich", "jeden tag", "tipps"],
+        "query": "Petit Planet Anfänger-Guide: Checkliste für Tag 1 und Tipps für die erste Woche",
+        "english": "Petit Planet Beginner Guide: Day 1 Checklist and First Week Tips",
+        "chapter": true
+      },
+      {
+        "aliases": ["kraft", "ausdauer", "energie", "müde", "erschöpft", "kraftbalken"],
+        "query": "Lebensguide: Über Kraft",
+        "english": "stamina food"
+      },
+      {
+        "aliases": ["springen", "springe", "klettern", "klettere", "klippe", "klippen", "über den fluss", "fluss überqueren", "schwimmen"],
+        "query": "Lebensguide: Wie man Gelände überwindet",
+        "english": "Life Guide: How do I traverse different terrain?",
+        "chapter": true
+      },
+      {
+        "aliases": ["luca", "luca baum", "lucabaum"],
+        "query": "Luca-Baum",
+        "english": "How does the Luca Arbor work?"
+      },
+      {
+        "aliases": ["szene", "szenen", "szenenkatalog", "kulisse", "kulissen", "vignette", "vignetten"],
+        "query": "Szenen",
+        "english": "Unlock Vignettes"
+      },
+      {
+        "aliases": ["möbel färben", "möbel umfärben", "färben", "umfärben"],
+        "query": "Lebensguide: Wie man Möbel färbt",
+        "english": "Life Guide: How do I dye furniture?",
+        "chapter": true
+      },
+      {
+        "aliases": ["ideenkarte", "ideenkarten", "werkbank", "basteln", "herstellen"],
+        "query": "Lebensguide: Wie man die Ideenkarten verwendet",
+        "english": "Life Guide: How do I use an Inspo Card?",
+        "chapter": true
+      },
+      {
+        "aliases": ["möbel", "einrichten", "dekoration", "dekorieren", "hauswertung", "dekoriere", "einrichtung"],
+        "query": "Dekoration Möbel Hauswertung",
+        "english": "furniture home rating decorating"
+      },
+      {
+        "aliases": ["memo", "memos", "aufträge verfolgen"],
+        "query": "Lebensguide: Wie man das Memo benutzt",
+        "english": "Life Guide: How do I use Memo?",
+        "chapter": true
+      },
+      {
+        "aliases": ["foto", "fotos", "fotografieren", "kamera", "album", "foto machen", "selfie"],
+        "query": "Lebensguide: Wie man Fotos macht",
+        "english": "Life Guide: How do I take photos?",
+        "chapter": true
+      },
+      {
+        "aliases": ["schneemann", "schneeball", "schneebälle"],
+        "query": "Lebensguide: Wie man einen Schneemann baut",
+        "english": "Life Guide: How do I build a snowman?",
+        "chapter": true
+      },
+      {
+        "aliases": ["sternanker", "sternenanker"],
+        "query": "Lebensguide: Über Sternanker",
+        "english": "Life Guide: About Star Anchors",
+        "chapter": true
+      },
+      {
+        "aliases": ["sternenreise", "sternenreisen", "sterneninsel", "sterneninseln", "sternenmeer", "sternensee", "reise", "reisen"],
+        "query": "Sternenreisen Sterneninseln",
+        "english": "Starsea Voyages"
+      },
+      {
+        "aliases": ["terra formen", "terraforming", "fluss bauen", "wasserfall", "gelände verändern"],
+        "query": "Terraforming",
+        "english": "terraforming"
+      },
+      {
+        "aliases": ["saatgut", "samen", "gießen", "pflanzen", "anbauen", "anbau", "ernten", "ernte", "erntegut", "beet", "feldfrüchte", "säen", "säe", "pflanze", "pflanzt", "baue an", "ernte ich"],
+        "query": "Anbau Saatgut Ernte",
+        "english": "farming crops growing"
+      },
+      {
+        "aliases": ["blumen kreuzen", "blumen züchten", "blumenzucht", "blumenfarben", "blaue blume", "blaue blumen", "blumen"],
+        "query": "Blumenzucht",
+        "english": "Flower breeding"
+      },
+      {
+        "aliases": ["haus", "hausausbau", "haus erweitern", "häuschen", "räume", "zimmer", "größeres haus", "umbauen", "hausgröße"],
+        "query": "Haus ausbauen",
+        "english": "house upgrades"
+      },
+      {
+        "aliases": ["event", "events", "ereignisse", "veranstaltung", "veranstaltungen", "termin", "termine", "belohnungen"],
+        "query": "Veranstaltungen Belohnungen",
+        "english": "events rewards"
+      },
+      {
+        "aliases": ["omnidex", "omni galerie", "museum", "spenden", "sammlung", "lebewesen", "spende", "mors"],
+        "query": "Omni-Galerie Lebewesen",
+        "english": "Omnidex creature donations"
+      },
+      {
+        "aliases": ["laden", "läden", "einkaufen", "kaufen", "shop", "glenns", "loomix", "kaufe", "kauft", "glenn", "glenns laden"],
+        "query": "Läden Einkaufen",
+        "english": "shops buying"
+      },
+      {
+        "aliases": ["starmigo", "starmigos", "begleiter", "begleiterin"],
+        "query": "Begleiter Fähigkeiten",
+        "english": "Starmigo skills"
+      }
+    ]
+  }
+}
