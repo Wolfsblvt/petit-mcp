@@ -83,7 +83,7 @@ def report_view(reports: list[dict], game_day: str | None, clock: VisitClock | N
             # A future-only appliance reading needs a check before a dish can use it.
             for field in ("cookware", "locked_cookware"):
                 for appliance in report.get(field) or ():
-                    cookware.setdefault(catalogue.name_key(appliance), {**stamp, "value": "pending"})
+                    cookware.setdefault(recipes.cookware_key(appliance), {**stamp, "value": "pending"})
             continue
         for field in ("chef_level", "chef_xp", "chef_xp_target", "chef_xp_basis", "learned_total", "cooked_total", "proficient_total",
                       "cookware", "locked_cookware", "milestone_notes"):
@@ -92,7 +92,7 @@ def report_view(reports: list[dict], game_day: str | None, clock: VisitClock | N
         # A partial report only updates the appliances it explicitly names.
         for field, status in (("cookware", "available"), ("locked_cookware", "locked")):
             for appliance in report.get(field) or ():
-                _observe(cookware, catalogue.name_key(appliance), status, stamp)
+                _observe(cookware, recipes.cookware_key(appliance), status, stamp)
         daily_stamp = {**stamp, "game_day": report.get("game_day")}
         if clock is not None:
             today = day_start is not None and day_start <= observed
@@ -206,7 +206,7 @@ async def footprint_dish(role: dict, states: dict, cooking_reports: list[dict], 
         if page["status"] != "ok":
             return {"status": page["status"], "action": "The recipe list could not be read. Cook any dish you know in game."}
         candidates = [row for row in page["dishes"]
-                      if cookware_check(row.get("cookware"), view["cookware"].get(catalogue.name_key(row.get("cookware")))) is None]
+                      if cookware_check(row.get("cookware"), view["cookware"].get(recipes.cookware_key(row.get("cookware")))) is None]
         if not candidates:
             continue
         ranked = await recipes.compare_dishes(candidates, records, role["uid"], role["server"], language, first_covered=True,
@@ -527,7 +527,7 @@ async def progression(uid: str, server: str, reports: list[dict], states: dict, 
                                         or candidate["journal_state"] in {"locked", "conflicting", "pending"})
         detail = await recipes.plan_dish_card(key, candidate.get("slug"), language, listed=listed)
         station = detail.get("station") or candidate.get("cookware")
-        cookware = view["cookware"].get(catalogue.name_key(station))
+        cookware = view["cookware"].get(recipes.cookware_key(station))
         blocked = cookware is not None and cookware["value"] != "available"
         requirements = detail.get("requirements", [])
         action = "discover" if not known else "raise_proficiency" if key not in qualified else "cook_for_other_goals"
@@ -714,7 +714,7 @@ async def quest_dish(dish_clue: str, memo_query: str | None, uid: str, server: s
         if detail.get("status") == "ok":
             detail = plan_from_records(detail, uid, server, records, set_aside=set_aside, reports=gift_reports)
             station = detail.get("station")
-            cookware_evidence = (cookware or {}).get(catalogue.name_key(station))
+            cookware_evidence = (cookware or {}).get(recipes.cookware_key(station))
             if cookware_evidence is not None:
                 detail["cookware_evidence"] = cookware_evidence
             check = cookware_check(station, cookware_evidence)

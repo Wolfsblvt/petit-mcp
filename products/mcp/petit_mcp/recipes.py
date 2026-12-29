@@ -51,6 +51,9 @@ COOKWARE_MEMOS = {
 }
 # What each appliance is called in the game, so a question in the player's language finds it.
 COOKWARE_NAMES = {
+    "cooking pot": {"eng": "Cooking Pot", "deu": "Kochtopf", "fra": "Casserole", "spa": "Olla", "por": "Panela", "ita": "Pentola",
+                    "rus": "Кастрюля", "tur": "Pişirme Tenceresi", "vie": "Nồi", "tha": "หม้อปรุงอาหาร", "jpn": "鍋",
+                    "kor": "냄비", "chs": "煮锅", "cht": "煮鍋"},
     "oven": {"eng": "Oven", "deu": "Ofen", "fra": "Four", "spa": "Horno", "por": "Forno", "ita": "Forno",
              "rus": "Духовая печь", "tur": "Fırın", "vie": "Lò Nướng", "tha": "เตาอบ", "jpn": "オーブン",
              "kor": "오븐", "chs": "烤箱", "cht": "烤箱"},
@@ -60,6 +63,7 @@ COOKWARE_NAMES = {
 }
 # Everyday words for the same appliance. The German game, for one, calls its blender a juicer.
 COOKWARE_WORDS = {"oven": ("backofen",), "blender": ("mixer", "juicer")}
+COOKWARE_KEYS = {catalogue.name_key(name): appliance for appliance, names in COOKWARE_NAMES.items() for name in names.values()}
 WITHOUT_SPACES = {"tha", "jpn", "kor", "chs", "cht"}
 
 
@@ -70,6 +74,13 @@ HOW_TO_COOK = ("Go to a Cooking Counter, tap Cook, add the ingredients and choos
 COUNTER_NAMES = {"deu": "Küchentheke", "fra": "Comptoir de cuisine", "spa": "Encimera de cocina",
                  "por": "Estação de Culinária", "ita": "Piano cottura", "rus": "Кухонная стойка", "tur": "Yemek Tezgahı",
                  "vie": "Bếp", "tha": "เคาน์เตอร์ทำอาหาร", "jpn": "調理台", "kor": "요리 작업대", "chs": "烹饪台", "cht": "流理臺"}
+
+
+def cookware_key(name: str | None) -> str:
+    """Name an appliance the same way whether a report or a recipe calls it Oven or Ofen."""
+    # The Vietnamese catalogue writes a line break inside its blender's name.
+    key = catalogue.name_key((name or "").replace("\\n", " "))
+    return COOKWARE_KEYS.get(key, key)
 
 
 def how_to_cook(language: str) -> str:
@@ -445,7 +456,7 @@ async def reward_dish(states: PlanningStates, language: str, records: list[dict]
     candidates, blocked = [], []
     for row in options["dishes"]:
         station = row.get("cookware")
-        appliance = (cookware or {}).get(catalogue.name_key(station))
+        appliance = (cookware or {}).get(cookware_key(station))
         if row["journal_state"] in {"locked", "conflicting", "pending"}:
             blocked.append(f"Check the recipe book for {row['name'] or row['recipe_id']}.")
         elif appliance is not None and appliance["value"] != "available":
