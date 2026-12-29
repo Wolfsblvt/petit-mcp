@@ -215,7 +215,7 @@ class TravelingInvitations(unittest.TestCase):
         made = server.make_traveling_invitation("decorating", " Café corner ",
                                                 "Make a corner you’d want to read in.\nUse only things you already own.")
         self.assertEqual(made["file_json"], (FIXTURES / "traveling-invitation-from-server.json").read_text())
-        self.assertEqual(made["file_name"], "Traveling invitation.json")
+        self.assertEqual(made["file_name"], "Traveling invitation.petitinvitation")
         self.assertEqual(invitations.parse(made["file_json"]), made["card"])
         self.assertEqual(made["readable_card"],
                          "Café corner\nDecorating prompt\n\nMake a corner you’d want to read in.\nUse only things you already own.")
