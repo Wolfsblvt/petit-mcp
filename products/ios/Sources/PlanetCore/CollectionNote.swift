@@ -4,6 +4,17 @@ import Foundation
 public struct CollectionNote: Codable, Equatable, Identifiable, Sendable {
     public enum Category: String, Codable, CaseIterable, Sendable {
         case creatures, plants, dishes, furniture, clothing, miscellaneous
+
+        func label(copy: AdviceLanguage) -> String {
+            switch self {
+            case .creatures: copy.core("Creatures")
+            case .plants: copy.core("Plants")
+            case .dishes: copy.core("Dishes")
+            case .furniture: copy.core("Furniture")
+            case .clothing: copy.core("Clothing")
+            case .miscellaneous: copy.core("Miscellaneous")
+            }
+        }
     }
     public enum State: String, Codable, CaseIterable, Sendable { case wanted, discovered }
 
@@ -54,17 +65,7 @@ public struct CollectionNote: Codable, Equatable, Identifiable, Sendable {
         let capture = screenshotCapturedAt.map { copy.core(" · Screenshot captured %@", copy.stamp($0)) } ?? ""
         let identity = catalogueID.map { " [\($0)]" } ?? ""
         let title = copy.usesLocalizedProse && linkedID != nil ? names.playerName(linkedID, fallback: name) : names.note(self)
-        let group: String
-        if copy.usesLocalizedProse {
-            group = switch category {
-            case .creatures: copy.core("Creatures")
-            case .plants: copy.core("Plants")
-            case .dishes: copy.core("Dishes")
-            case .furniture: copy.core("Furniture")
-            case .clothing: copy.core("Clothing")
-            case .miscellaneous: copy.core("Miscellaneous")
-            }
-        } else { group = category.rawValue.capitalized }
+        let group = copy.usesLocalizedProse ? category.label(copy: copy) : category.rawValue.capitalized
         let status = state == .wanted ? copy.core("wanted") : copy.core("discovered")
         return "\(title) · \(group) · \(status) · \(copy.stamp(reportedAt))" + identity + capture + detail
     }
@@ -102,7 +103,9 @@ public struct CollectionSearch: Hashable, Sendable {
         let phrase = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return notes.reported(after: after).filter {
             (state == nil || state == $0.state) && (category == nil || category == $0.category)
-                && ($0.matches(phrase) || names.matches($0.catalogueID, query: phrase))
+                && ($0.matches(phrase) || names.matches($0.catalogueID, query: phrase)
+                    // The category as the player reads it.
+                    || $0.category.label(copy: .player).localizedStandardContains(phrase))
         }
     }
 }
