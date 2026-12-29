@@ -10,7 +10,7 @@ The tester gets a person to be, a situation and one thing they want. Then they g
 
 - **The app** runs on an iPhone simulator, freshly installed. The tester sees the screen and can tap, hold, swipe, type and go to the Home Screen.
 - **A chat** is an ordinary assistant with the private server connected and an invented planet.
-- **The website** opens in a phone-sized browser.
+- **The website** opens in a phone-sized browser. Visitors can follow links to other sites and read there, but nothing they fill in is ever sent.
 
 Nobody explains the product. The tester doesn't see documentation, code, earlier visits or the reason for the test. If the app needs an introduction, it has to give one itself. People may give up, and that is a result.
 

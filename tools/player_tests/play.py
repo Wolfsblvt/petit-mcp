@@ -10,6 +10,7 @@ no earlier visits. docs/player-tests.md says how to read the results.
 
 import argparse
 import base64
+from datetime import datetime
 import http.client
 import io
 import json
@@ -209,10 +210,17 @@ class WebPage:
         self.browser = self.driver.chromium.launch(channel="chrome", headless=True)
 
     def start(self) -> bytes:
-        context = self.browser.new_context(viewport={"width": 402, "height": 874}, device_scale_factor=3, is_mobile=True, has_touch=True)
+        context = self.browser.new_context(viewport={"width": 402, "height": 874}, device_scale_factor=3, is_mobile=True, has_touch=True, service_workers="block")
+        # Visitors follow links to real pages. They may read there, but a made-up person never sends a real form.
+        context.route("**/*", lambda route: route.continue_() if route.request.method in ("GET", "HEAD") else route.abort())
+        context.on("page", self.show)
         self.page = context.new_page()
         self.page.goto(self.address)
         return self.picture()
+
+    def show(self, page) -> None:
+        """A link may open its own tab, which a phone brings to the front."""
+        self.page = page
 
     def picture(self) -> bytes:
         self.page.wait_for_timeout(700)
@@ -259,7 +267,9 @@ class Visit:
         place = ("You're at your computer, in a chat app where an AI assistant answers what you write." if chat
                  else "You're holding your iPhone. You see its screen, and you use it with your fingers.")
         # Who and what, as a person would know it. Nothing about the product may be added here.
-        self.person = PEOPLE[model](f"{BE}\n\n{scenario['who']}\n\n{place} You don't have any passwords with you, so you don't sign in anywhere.",
+        # Without a date, a model may believe that the player's pages come from the future.
+        today = f"Today is {datetime.now().astimezone():%A, %-d %B %Y}."
+        self.person = PEOPLE[model](f"{BE}\n\n{scenario['who']}\n\n{today} {place} You don't have any passwords with you, so you don't sign in anywhere.",
                                     CHAT if chat else HANDS, effort)
 
     def ask(self, text: str, picture: bytes | None = None, act: bool = True) -> tuple[str, list[dict]]:
