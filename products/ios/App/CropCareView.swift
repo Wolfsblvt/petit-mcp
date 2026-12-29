@@ -43,7 +43,15 @@ struct CropCareView: View {
                     if let table {
                         Picker("Crop", selection: $crop) {
                             Text("Any crop").tag("")
-                            ForEach(table.names, id: \.self) { Text(table.cropName($0)).tag($0) }
+                            ForEach(table.namesAsShown, id: \.self) { Text(table.cropName($0)).tag($0) }
+                        }
+                        if grade != .stunted, !crop.isEmpty, let stages = table.growthStages(of: crop) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("\(table.cropName(crop)) · growth stages: \(stages)").bold()
+                                Text("Water it in every growth stage.")
+                            }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("crop-watering")
                         }
                     }
                     Picker("Target grade", selection: $grade) {
@@ -239,7 +247,7 @@ struct SeedShoppingView: View {
                 }
             }
             GuideSection("Seeds to buy") {
-                ForEach(table.names, id: \.self) { name in
+                ForEach(table.namesAsShown, id: \.self) { name in
                     HStack {
                         Text(table.cropName(name))
                         Spacer()

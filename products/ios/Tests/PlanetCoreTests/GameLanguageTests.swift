@@ -143,6 +143,19 @@ final class GameLanguageTests: XCTestCase {
         XCTAssertEqual(names.neighbor(named: "Someone new"), "Someone new")
     }
 
+    func testCropsStandInTheOrderOfTheNamesOnScreen() throws {
+        var table = try JSONDecoder().decode(CropTable.self, from: Data(#"""
+            {"sections":[{"id":"crops","rows":[
+              {"crop":{"eng":"Blueberry","deu":"Heidelbeere"},"stages":4},{"crop":{"eng":"Potato","deu":"Kartoffel"},"stages":2},
+              {"crop":{"eng":"Eggplant","deu":"Aubergine"}}]}]}
+            """#.utf8))
+        XCTAssertEqual(table.namesAsShown, ["Blueberry", "Eggplant", "Potato"])
+        table.language = "deu"
+        XCTAssertEqual(table.namesAsShown, ["Eggplant", "Blueberry", "Potato"])
+        XCTAssertEqual(table.growthStages(of: "Potato"), 2)
+        XCTAssertNil(table.growthStages(of: "Eggplant"))
+    }
+
     func testSuggestedSeedAmountsUseTheChosenLanguage() throws {
         var table = try JSONDecoder().decode(CropTable.self, from: Data(#"""
         {"sections":[{"id":"crops","rows":[
