@@ -112,6 +112,23 @@ public actor RecipeGuide {
                 }
             }
 
+            /// One line to read. A card repeats an ingredient the dish needs twice.
+            public struct IngredientRow: Equatable, Sendable {
+                public fileprivate(set) var quantity: Int?
+                public let title: String
+                public let examples: [String]
+            }
+
+            public var ingredientRows: [IngredientRow] {
+                (slots ?? []).reduce(into: []) { rows, slot in
+                    let row = IngredientRow(quantity: slot.qty, title: slot.title, examples: slot.examples)
+                    guard let quantity = slot.qty, let match = rows.firstIndex(where: {
+                        $0.quantity != nil && $0.title == row.title && $0.examples == row.examples
+                    }), let earlier = rows[match].quantity else { return rows.append(row) }
+                    rows[match].quantity = earlier + quantity
+                }
+            }
+
             public struct Slot: Decodable, Sendable {
                 private let label: LocalText
                 fileprivate var language = "eng"

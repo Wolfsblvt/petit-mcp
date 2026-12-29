@@ -44,6 +44,20 @@ public struct SavedRecipe: Codable, Equatable, Sendable {
         }
     }
 
+    /// A card lists an ingredient the dish needs twice as two equal lines. Say “2 ×” once instead.
+    public static func combining(_ lines: [String]) -> [String] {
+        var counts: [String: Int] = [:]
+        var order: [(line: String, item: String?)] = []
+        for line in lines {
+            let parts = line.components(separatedBy: " × ")
+            guard parts.count > 1, let quantity = Int(parts[0]) else { order.append((line, nil)); continue }
+            let item = parts.dropFirst().joined(separator: " × ")
+            if counts[item] == nil { order.append((line, item)) }
+            counts[item, default: 0] += quantity
+        }
+        return order.map { entry in entry.item.map { "\(counts[$0] ?? 0) × \($0)" } ?? entry.line }
+    }
+
     public var instructions: [String] { instructions(copy: .tool) }
 
     /// Render a recipe with its reference and catalogue-labelled requirements.
@@ -55,7 +69,7 @@ public struct SavedRecipe: Codable, Equatable, Sendable {
             if source != nil { lines += MemoGuide.applianceClues(in: station, language: names.language, copy: copy) }
         }
         if let quality { lines.append(copy.core("Quality: %@", quality)) }
-        lines += displayedIngredients.isEmpty ? [copy.core("No ingredient list was supplied.")] : displayedIngredients
+        lines += displayedIngredients.isEmpty ? [copy.core("No ingredient list was supplied.")] : Self.combining(displayedIngredients)
         lines.append(source.map { copy.core("Community recipe reference: %@", $0.absoluteString) } ?? copy.core("Made-up recipe for the sample planet."))
         return lines
     }
