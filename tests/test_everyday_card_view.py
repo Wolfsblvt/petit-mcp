@@ -107,7 +107,7 @@ async def browser_specimen(preview: Path | None = None):
                 await request("find_what_to_catch", {**catch_args, "planet_hour": 20, "weather": "rain", "offset": 0},
                     {**catches, "asked": {"planet_hour": 20, "weather": "rain"}})
                 await expect(heading).to_be_focused()
-                await card.get_by_text("More catches", exact=True).press("Enter")
+                await card.get_by_text("1 more catch", exact=True).press("Enter")
                 await card.get_by_role("button", name="Next catch page").click()
                 await request("find_what_to_catch", {**catch_args, "planet_hour": 20, "weather": "rain", "offset": 3})
                 await expect(card.get_by_role("status").filter(has_text="previous answer")).to_be_visible()
@@ -123,6 +123,15 @@ async def browser_specimen(preview: Path | None = None):
                 await expect(card.get_by_role("button", name="Update collection marks")).to_be_visible()
                 await show("find_what_to_catch", {**catches, "gone_next_season": {"after": "winter"}}, catch_args)
                 await expect(heading).to_have_text("Gone when winter ends")
+                leaving = [{"id": f"critter.{n}", "name": f"Snow Fish {n}", "fit": "listed", "sell_price": 40 + n, "habitat": "Sea",
+                            "windows": [{"regions": ["Hexia", "Taffeh", "Starsea"], "seasons": ["winter"], "hours": [[18, 6]],
+                                         "weather": ["snow"]}]} for n in range(8)]
+                await show("find_what_to_catch", {"status": "ok", "asked": {"season": "winter"}, "matching": 34, "next_offset": 8,
+                                                  "gone_next_season": {"after": "winter"}, "creatures": leaving}, {"limit": 8})
+                await expect(card.get_by_role("listitem").first).to_have_text("Snow Fish 040 DoughSea · 18:00–6:00 · snow")
+                await expect(card.get_by_role("heading", name="No saved mark")).to_have_count(0)
+                await card.get_by_text("31 more catches", exact=True).press("Enter")
+                await picture("catches-leaving-390")
                 await show("find_what_to_catch", {"status": "ok", "creatures": []}, calls=False)
                 await expect(heading).to_have_text("No catches on this page")
                 await expect(card.get_by_text("Choose a planet in chat")).to_be_visible()
@@ -145,7 +154,7 @@ async def browser_specimen(preview: Path | None = None):
                         {"id": "critter.4", "name": "Glass Carp", "fit": "unconfirmed", "sell_price": 500},
                     ]}
                 paid_args = {**catch_args, "best_paid_first": True, "planet_hour": "now", "limit": 4}
-                paid_catches["next_offset"] = 4
+                paid_catches.update(matching=5, next_offset=4)
                 await show("find_what_to_catch", paid_catches, paid_args)
                 await expect(heading).to_have_text("Highest known shop prices")
                 await expect(card.get_by_role("listitem").filter(has_text="Copper Eel")).to_contain_text("220 Dough")
@@ -157,7 +166,7 @@ async def browser_specimen(preview: Path | None = None):
                 await expect(card.get_by_text("Price unknown for 1 catch")).to_be_visible()
                 await expect(card.get_by_text("Glass Carp", exact=True)).not_to_be_visible()
                 await picture("fishing-price-first-390")
-                await card.get_by_text("More catches", exact=True).press("Enter")
+                await card.get_by_text("3 more catches", exact=True).press("Enter")
                 await expect(card.get_by_role("listitem").filter(has_text="Glass Carp")).to_contain_text("Conditions unconfirmed")
                 await expect(card.get_by_role("listitem").filter(has_text="Pebble Darter")).to_contain_text("Price unknown")
                 await card.get_by_role("button", name="Next catch page").click()
