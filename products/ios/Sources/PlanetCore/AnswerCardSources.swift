@@ -157,7 +157,7 @@ extension AnswerCard {
             // A check that could not run says why. The list above it is still the recipe.
             if let packing { cautions.append(packing.nextAction) }
             var card = AnswerCard(kind: .recipe, eyebrow: recipe.isMaterialCraft ? copy.core("Crafting recipe") : copy.core("Recipe"), headline: copy == .player ? names.playerRecipe(recipe) : recipe.title,
-                              summary: summary, sections: [Section(copy.core("Ingredients"), rows: (copy == .player ? names.playerIngredients(recipe, copy: copy) : recipe.ingredients).map { Row($0) })],
+                              summary: summary, sections: [Section(copy.core("Ingredients"), rows: SavedRecipe.combining(copy == .player ? names.playerIngredients(recipe, copy: copy) : recipe.ingredients).map { Row($0) })],
                               cautions: cautions, evidence: evidence, actions: actions)
             card.recipeName = dish
             return card
