@@ -318,7 +318,8 @@ public struct DecoratingGuide: Sendable {
     }
 
     private func row(_ piece: FurniturePiece, copy: AdviceLanguage) -> Piece {
-        var facts = [piece.name + " [\(piece.id)]"]
+        let label = copy == .player ? GameNames().playerName(piece.id, fallback: piece.name) : "\(piece.name) [\(piece.id)]"
+        var facts = [label]
         if let theme = (copy.usesLocalizedProse ? piece.displayTheme : nil) ?? piece.theme { facts.append(theme) }
         if !piece.kind.isEmpty { facts.append(copy.core(piece.kind)) }
         facts.append(copy.core(piece.place))

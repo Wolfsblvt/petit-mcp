@@ -74,7 +74,7 @@ extension RecipeGuide {
         let exactNames = unique.filter(\.exact)
         let memoNames = unique.filter(\.memo)
         if exactNames.count > 1 {
-            let labels = copy.names(exactNames.map { "\(title($0)) [\($0.id)]" })
+            let labels = copy.names(exactNames.map { copy == .player ? title($0) : "\(title($0)) [\($0.id)]" })
             lines.append(copy.core("Which recipe do you mean? %@", labels))
         }
         if !exactNames.isEmpty, !memoNames.isEmpty, Set(exactNames.map(\.id)).isDisjoint(with: memoNames.map(\.id)) {
@@ -132,7 +132,8 @@ extension RecipeGuide {
             let match = takesAll.contains(row.id) ? copy.core("takes the named ingredients") : (row.exact ? copy.core("exact catalogue name") : copy.core("possible name match"))
             let evidence = [match, row.memo ? copy.core("named in a matching Memo") : nil]
                 .compactMap { $0 }.joined(separator: ", ")
-            lines.append("\n\(title(row)) [\(row.id)] · \(evidence)")
+            let label = copy == .player ? title(row) : "\(title(row)) [\(row.id)]"
+            lines.append("\n\(label) · \(evidence)")
             guard let detail = card else {
                 lines.append(copy.core("Exact cooking card unavailable."))
                 continue

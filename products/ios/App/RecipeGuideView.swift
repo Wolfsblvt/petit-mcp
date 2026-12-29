@@ -510,7 +510,7 @@ struct PantryReserveOptions: View {
             if !countedItems.isEmpty {
                 Menu("Choose from counted items") {
                     ForEach(countedItems) { item in
-                        Button(gameNames.name(item.id, fallback: item.name) + " · " + item.id) { add(id: item.id, name: item.name) }
+                        Button(gameNames.playerName(item.id, fallback: item.name)) { add(id: item.id, name: item.name) }
                             .disabled(reserves.contains { $0.id == item.id })
                     }
                 }
@@ -926,8 +926,7 @@ private struct CookingIngredientPicker: View {
                         dismiss()
                     } label: {
                         VStack(alignment: .leading) {
-                            Text(gameNames.name(item.id, fallback: item.name))
-                            Text(item.id).font(.footnote).foregroundStyle(.secondary)
+                            Text(gameNames.playerName(item.id, fallback: item.name))
                         }
                     }
                     .accessibilityIdentifier("cooking-ingredient-" + item.id)
@@ -1076,7 +1075,7 @@ struct DishDiscoveryView: View {
                 Text(idea.title).font(.headline)
                 Text(idea.status(copy: .player) + " · " + idea.dish.conditions(copy: .player)).font(.subheadline).foregroundStyle(.secondary)
                 if let lead = idea.ingredientLead { Text(lead).font(.footnote) }
-                if idea.ambiguous { Text(idea.id).font(.footnote) }
+                if idea.ambiguous { Text("Several recipes share this name. Check the conditions in game.").font(.footnote) }
             }
         }
         .disabled(saving)

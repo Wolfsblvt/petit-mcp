@@ -53,14 +53,14 @@ struct CropBagView: View {
                                 if plan.needsRecount(crop) {
                                     Text("Counted before a recipe or gift was finished. Tap to check the quantity.").font(.footnote)
                                 }
-                                Text("\(crop.itemID) · \(crop.sourceLabel(copy: .player)) · \(crop.observedAt.formatted())").font(.caption).foregroundStyle(.secondary)
+                                Text("\(crop.sourceLabel(copy: .player)) · \(crop.observedAt.formatted())").font(.caption).foregroundStyle(.secondary)
                             }
                         }
                         .accessibilityIdentifier("bag-crop-\(crop.itemID)")
                         .swipeActions(allowsFullSwipe: false) { forgetIconAction(crop) }
                         if scope.role != nil, let first = uses.first {
-                            let label = uses.count == 1 ? String(localized: "Check \(gameNames.stack(crop)) for \(gameNames.goal(first))", locale: PlayerLanguage.locale)
-                                : String(localized: "Check \(gameNames.stack(crop)) for \(uses.count) goals", locale: PlayerLanguage.locale)
+                            let label = uses.count == 1 ? String(localized: "Check \(gameNames.playerStack(crop)) for \(gameNames.goal(first))", locale: PlayerLanguage.locale)
+                                : String(localized: "Check \(gameNames.playerStack(crop)) for \(uses.count) goals", locale: PlayerLanguage.locale)
                             NavigationLink(label) {
                                 RecipeBagView(goalID: first.id, journal: journal, scope: scope, sample: sample,
                                               countsChanged: { self.plan = $0 }, include: uses.dropFirst().map(\.id),
@@ -158,7 +158,7 @@ struct CropBagView: View {
             if plan.needsRecount(stack, ingredientID: stack.itemID) {
                 Text("Counted before a recipe or gift was finished. Check how much is left.").font(.footnote)
             }
-            Text("\(stack.itemID) · \(stack.sourceLabel(copy: .player)) · \(stack.observedAt.formatted())")
+            Text("\(stack.sourceLabel(copy: .player)) · \(stack.observedAt.formatted())")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -226,7 +226,7 @@ private struct ItemUsesView: View {
                 Button("Try again") { attempt += 1 }
             } else { ProgressView("Looking up uses…") }
         }
-        .navigationTitle(gameNames.stack(stack))
+        .navigationTitle(gameNames.playerStack(stack))
         .task(id: attempt) {
             failure = nil
             do {
@@ -356,12 +356,12 @@ private struct CropEditor: View {
                             draft.name = grade.name
                         }
                     }
+                    if !shopGrades.isEmpty {
+                        Button("Choose from shop") { choosingShopGrade = true }
+                    }
+                    TextField("Market item ID", text: $draft.itemID)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
                 }
-                if draft.existing == nil, !shopGrades.isEmpty {
-                    Button("Choose from shop") { choosingShopGrade = true }
-                }
-                TextField("Market item ID", text: $draft.itemID).disabled(draft.existing != nil)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
                 TextField("Crop name (optional)", text: $draft.name)
                 BagCountFields(sample: sample, units: $draft.units, screenshotTakenAt: $draft.screenshotTakenAt, error: $error)
                 if let existing = draft.existing {
@@ -378,7 +378,7 @@ private struct CropEditor: View {
             .disabled(saving)
             .navigationDestination(isPresented: $choosingShopGrade) {
                 List(Array(shopGrades.enumerated()), id: \.offset) { _, bid in
-                    Button("\(gameNames.bid(bid)) [\(bid.itemID ?? "")]") {
+                    Button(gameNames.playerBid(bid)) {
                         draft.itemID = bid.itemID ?? ""
                         draft.name = bid.name ?? ""
                         choosingShopGrade = false
@@ -437,6 +437,7 @@ struct BagCountFields: View {
 
 /// Keep the photo and recognized text here. Only reviewed values leave this screen.
 struct ScreenshotReview: View {
+    @Environment(\.gameNames) private var gameNames
     struct CountRow: Identifiable {
         let id: String
         let name: String
@@ -596,15 +597,16 @@ struct ScreenshotReview: View {
             Text("Check the capture time. Enter only the stacks you see. Leave a field blank to keep its saved count.")
         }
         ForEach(items) { item in
+            let name = item.record.map(gameNames.playerStack) ?? gameNames.playerName(item.id, fallback: item.name)
             Section {
                 if let record = item.record {
                     Text("Saved \(record.quantity) · \(record.observedAt.formatted())").font(.footnote)
                 }
-                TextField("Units of \(item.name)", text: Binding(get: { amounts[item.id] ?? "" },
+                TextField("Units of \(name)", text: Binding(get: { amounts[item.id] ?? "" },
                                                                 set: { amounts[item.id] = $0 }))
                     .keyboardType(.numberPad)
                 if !candidates.isEmpty {
-                    Menu("Choose a line for \(item.name)") {
+                    Menu("Choose a line for \(name)") {
                         ForEach(Array(candidates.enumerated()), id: \.offset) { _, candidate in
                             Button(candidate.line) { amounts[item.id] = String(candidate.quantity) }
                                 .accessibilityIdentifier("packing-quantity-\(candidate.quantity)")
@@ -618,7 +620,7 @@ struct ScreenshotReview: View {
                         saveError = nil
                     }
                 }
-            } header: { GuideHeading(item.name) } footer: { Text(item.id) }
+            } header: { GuideHeading(name) }
         }
         let filled = amounts.filter { !$0.value.isEmpty }
         let counts = filled.compactMapValues { Int($0) }
@@ -751,7 +753,7 @@ private struct ScreenshotGradePicker: View {
                 }
                 Section("Your bag and shop") {
                     ForEach(rows) { row in
-                        Button("\(gameNames.market(row.id, fallback: row.name)) [\(row.id)]") { choose(row) }
+                        Button(gameNames.playerMarket(row.id, fallback: row.name)) { choose(row) }
                             .accessibilityIdentifier("review-grade-\(row.id)")
                             .disabled(selected.contains(row.id))
                     }
@@ -839,8 +841,8 @@ struct BagSaleView: View {
                 ForEach(plan.cropBag) { crop in
                     HStack {
                         VStack(alignment: .leading) {
-                            Text(gameNames.stack(crop))
-                            Text("\(crop.itemID) · \(crop.quantity) counted").font(.caption)
+                            Text(gameNames.playerStack(crop))
+                            Text("\(crop.quantity) counted").font(.caption)
                             if plan.needsRecount(crop) {
                                 Text("Counted before a recipe or gift was finished.").font(.footnote)
                             }
@@ -850,13 +852,13 @@ struct BagSaleView: View {
                                 recount = crop
                             }
                             .buttonStyle(.borderless)
-                            .accessibilityLabel("Recount \(gameNames.stack(crop)) [\(crop.itemID)]")
+                            .accessibilityLabel("Recount \(gameNames.playerStack(crop))")
                             .disabled(saving)
                         }
                         TextField("0", text: Binding(get: { reserves[crop.itemID] ?? "" }, set: { reserves[crop.itemID] = $0 }))
                             .multilineTextAlignment(.trailing).keyboardType(.numberPad)
                             .focused($editing, equals: .crop(crop.itemID))
-                            .accessibilityLabel("Keep \(gameNames.stack(crop))")
+                            .accessibilityLabel("Keep \(gameNames.playerStack(crop))")
                     }
                 }
             } header: { GuideHeading("Units to keep") } footer: {
@@ -915,7 +917,7 @@ struct BagSaleView: View {
             .disabled((Int(quantity) ?? -1) < 0)
             Button("Cancel", role: .cancel) {}
         } message: { crop in
-            Text("\(gameNames.stack(crop)) [\(crop.itemID)] · Last count: \(crop.quantity). Enter the total you see now, including any units to keep.")
+            Text("\(gameNames.playerStack(crop)) · Last count: \(crop.quantity). Enter the total you see now, including any units to keep.")
         }
         .alert("Couldn’t save the count", isPresented: $failed) {
             Button("OK") {}

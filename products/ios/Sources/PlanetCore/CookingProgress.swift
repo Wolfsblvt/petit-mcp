@@ -340,7 +340,8 @@ extension RecipeGuide {
             let candidate = CookingCandidate(recipe: saved, known: known, next: next, remaining: known ? remaining : nil,
                                              covered: packing.covered)
             candidates.append(candidate)
-            lines.append("\(name) [\(dish.id)] · \(candidate.label(copy: copy)) · \(dish.conditions(copy: copy))" +
+            let label = copy == .player ? name : "\(name) [\(dish.id)]"
+            lines.append("\(label) · \(candidate.label(copy: copy)) · \(dish.conditions(copy: copy))" +
                          (packing.covered ? copy.core(" · recorded stock covers one after reserves") : copy.core(" · check pantry or ingredient requirements")))
             if let station, let evidence = cookware[station.lowercased()] {
                 lines.append("  " + evidence.line(copy.core("Cookware · %@", station), copy: copy))

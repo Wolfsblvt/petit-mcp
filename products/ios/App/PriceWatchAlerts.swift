@@ -3,16 +3,6 @@ import SwiftUI
 import UIKit
 import UserNotifications
 
-extension GameNames {
-    /// Keep the watch's tool prose separate from the label displayed in the app.
-    func playerWatch(_ watch: PriceWatch) -> String {
-        guard PlayerLanguage.locale.language.languageCode?.identifier != "en" else { return self.watch(watch) }
-        let name = playerMarket(watch.itemID, fallback: watch.name)
-        let amount = watch.minimum.formatted(.number.locale(PlayerLanguage.locale))
-        return String(localized: "\(name) [\(watch.itemID)] · target \(amount) Dough per unit")
-    }
-}
-
 /// Only a successful shop check calls this. Opening a saved display never replays old prices.
 @MainActor
 enum PriceWatchAlerts {
@@ -70,7 +60,7 @@ enum PriceWatchAlerts {
             do {
                 let content = UNMutableNotificationContent()
                 let crop = reading.watchableCrops.first { $0.itemID == notice.itemID }
-                let fallback = crop?.label ?? String(localized: "Crop \(notice.itemID)")
+                let fallback = crop?.name
                 content.title = names.playerMarket(notice.itemID, fallback: fallback)
                 let price = notice.price.formatted(.number.locale(PlayerLanguage.locale))
                 content.body = String(localized: "Your price was met · \(price) Dough per unit")
@@ -111,7 +101,7 @@ struct PriceNoticeView: View {
     var body: some View {
         GuideRoom {
             GuideSection("Price found") {
-                Text(crop + " [\(notice.itemID)]").font(.headline)
+                Text(crop).font(.headline)
                 Text("\(notice.price) Dough per unit").font(.title3.weight(.semibold))
                 Text("Observed \(notice.observedAt.formatted(.dateTime.locale(PlayerLanguage.locale)))")
                 TimelineView(.explicit([Date.now, notice.endsAt].sorted())) { context in

@@ -4484,11 +4484,11 @@ final class JournalNavigationTests: XCTestCase {
         for _ in 0..<4 where !picker.isHittable { app.swipeDown() }
         guard picker.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         picker.tap()
-        let grade = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "sample-wheat")).firstMatch
+        let grade = app.buttons["Wheat"]
         guard grade.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         grade.tap()
         let exact = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
-                                                         "[sample-wheat] · 10 counted", "One bag for 2 matching goals")).firstMatch
+                                                         "Wheat · 10 counted", "One bag for 2 matching goals")).firstMatch
         XCTAssertTrue(exact.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertFalse(query.exists)
         picker.tap()
@@ -4765,7 +4765,7 @@ final class JournalNavigationTests: XCTestCase {
         if !skip.isHittable { app.swipeUp() }
         skip.tap()
         XCTAssertTrue(home.waitForExistence(timeout: 5), app.debugDescription)
-        let recount = app.buttons["Recount Wheat [sample-wheat]"]
+        let recount = app.buttons["Recount Wheat"]
         // A row under the clear navigation bar counts as hittable, but the bar takes the tap.
         let bar = app.navigationBars["Bag surplus"]
         for _ in 0..<3 where !recount.isHittable || recount.frame.minY < bar.frame.maxY { app.swipeDown() }
@@ -4788,7 +4788,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(reset.waitForExistence(timeout: 10), app.debugDescription)
         goBack(in: app)
         let updated = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
-            "7 units", "sample-wheat")).firstMatch
+            "7 units", "Wheat")).firstMatch
         XCTAssertTrue(updated.waitForExistence(timeout: 10), app.debugDescription)
     }
 
@@ -5606,7 +5606,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchEnvironment["JOURNAL_TEST_PRICE_CROP"] = "Wheat"
         app.launch()
         XCTAssertTrue(app.navigationBars["Price watch"].waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(app.staticTexts["Wheat [fixture-wheat]"].exists)
+        XCTAssertTrue(app.staticTexts["Wheat"].exists)
         XCTAssertTrue(app.staticTexts["21 Dough per unit"].exists)
         XCTAssertTrue(app.staticTexts["19 Dough per unit"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Bid ended")).firstMatch.exists)

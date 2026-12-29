@@ -34,8 +34,8 @@ public struct SavedSetup: Codable, Equatable, Sendable {
         /// Keep the recorded requirement and the confirmed item distinguishable.
         public func label(copy: AdviceLanguage, names: GameNames = .init()) -> String {
             let identity = selectedID.map { id in
-                let item = copy == .player ? names.playerName(id, fallback: selectedName ?? id) : selectedName ?? id
-                return " · \(item) [\(id)]"
+                if copy == .player { return " · " + names.playerName(id, fallback: selectedName ?? id) }
+                return " · \(selectedName ?? id) [\(id)]"
             } ?? copy.core(" · exact item unconfirmed")
             return copy.core("%@ × %@ required", name, quantity) + identity
         }

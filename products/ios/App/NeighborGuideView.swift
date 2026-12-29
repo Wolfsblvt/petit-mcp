@@ -779,7 +779,7 @@ struct ResidentBirthdayView: View {
                         if !sample, let occasion = guide.reminderOccasion(id: day.id, from: now) {
                             NavigationLink("Remind me") { PublicBirthdaysView(focusedReminder: occasion) }
                         }
-                        if let gift = day.gift { Text(AdviceLanguage.player.usesLocalizedProse ? gameNames.playerPackingNote(gift) : gameNames.packingNote(gift)).foregroundStyle(.secondary) }
+                        if let gift = day.gift { Text(gameNames.playerPackingNote(gift)).foregroundStyle(.secondary) }
                         if let stop = day.visit {
                             if stop.visitedToday { Text("Visited today").foregroundStyle(.secondary) }
                             NeighborVisitButton(stop: stop, journal: journal, scope: scope, saving: $saving) { updated in

@@ -129,7 +129,6 @@ extension PlayGoals {
     }
 
     private func stackReport(_ stack: BagCrop, ingredientID: String? = nil, displayName: String? = nil, copy: AdviceLanguage = .tool) -> String {
-        let reference = stack.catalogueItemID.map { copy.core(" · catalogue %@", $0) } ?? ""
         let item = ingredientID ?? stack.catalogueItemID
         let check: String
         if stack.quantity > 0, let gift = possibleGiftUse(of: stack, ingredientID: item) {
@@ -138,6 +137,11 @@ extension PlayGoals {
             check = needsRecount(stack, ingredientID: item)
                 ? copy.core(" · Recount after finishing a recipe or gift. The remaining quantity is unknown.") : ""
         }
+        if copy == .player {
+            return copy.core("%@ · %@ counted · %@ · %@%@", displayName ?? stack.label, stack.quantity,
+                             copy.stamp(stack.observedAt), stack.sourceLabel(copy: copy), check)
+        }
+        let reference = stack.catalogueItemID.map { " · catalogue \($0)" } ?? ""
         return copy.core("%@ [%@] · %@ counted · %@ · %@%@%@", displayName ?? stack.label, stack.itemID, stack.quantity, copy.stamp(stack.observedAt), stack.sourceLabel(copy: copy), reference, check)
     }
 
@@ -259,6 +263,7 @@ extension PlayGoals {
         var counts: [String: MarketAdvice.CountedStack] = [:]
         for crop in bag {
             let label = language == .player ? names.playerStack(crop) : names.stack(crop)
+            let countedLabel = language == .player ? label : "\(label) [\(crop.itemID)]"
             // A confirmed grade link lets a later desktop import supersede the market count without losing its grade ID.
             let observation = crop.catalogueItemID.flatMap { id in
                 count(for: RecipeIngredient(id: id, name: crop.label), marketID: crop.itemID)
@@ -273,7 +278,7 @@ extension PlayGoals {
             let later = observation.observedAt > (stockDate ?? max(now, .now))
             if later || (stockDate != nil && recount) {
                 let reason = later ? language.core("the count is newer than the comparison") : language.core("a later recipe or gift may have used this stack")
-                lines.append(language.core("%@ [%@] · %@ counted · %@ · recheck because %@.", label, crop.itemID, observation.quantity, observation.observedAt.ISO8601Format(), reason)
+                lines.append(language.core("%@ · %@ counted · %@ · recheck because %@.", countedLabel, observation.quantity, observation.observedAt.ISO8601Format(), reason)
                              + (reserve > 0 ? language.core(" You set aside %@ from this count.", reserve) : ""))
                 cautions.append(language.core("%@ is left out. Recheck it because %@.", label, reason))
                 continue
@@ -284,7 +289,7 @@ extension PlayGoals {
                                             needsRecount: recount)
                 if recount { recheck.append(label) }
             }
-            lines.append(language.core("%@ [%@] · %@ counted · keep %@ · %@ available · %@", label, crop.itemID, observation.quantity, reserve, surplus, observation.observedAt.ISO8601Format()))
+            lines.append(language.core("%@ · %@ counted · keep %@ · %@ available · %@", countedLabel, observation.quantity, reserve, surplus, observation.observedAt.ISO8601Format()))
             var reasons = Self.packingReasons(uses)
             if recount && surplus == 0 { reasons.append(language.core("Recount before relying on this reserve")) }
             if minimum > observation.quantity {

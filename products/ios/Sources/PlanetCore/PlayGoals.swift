@@ -244,6 +244,10 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
             return copy.core("Setup · %@ requirements", setup.items.count)
         }
         if let gift = giftVisit {
+            if copy == .player {
+                return copy.core("Gift for %@ · %@", names.neighbor(gift),
+                                 names.playerName(gift.giftID, fallback: gift.giftName))
+            }
             let name = names.name(gift.giftID, fallback: gift.giftName)
             let item = name == gift.giftID ? gift.giftID : "\(name) [\(gift.giftID)]"
             return "Gift for \(names.neighbor(gift)) · " + item
@@ -270,7 +274,7 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
             let items = slot.choices.filter(matches)
             guard let first = items.first else { return nil }
             let name = copy == .player ? names.playerName(first.id, fallback: first.name) : names.name(first.id, fallback: first.name)
-            let label = name == first.id ? first.id : "\(name) [\(first.id)]"
+            let label = copy == .player || name == first.id ? name : "\(name) [\(first.id)]"
             let quantity = slot.quantity.map { "\($0) × " } ?? copy.core("Check quantity · ")
             let requirement = quantity + names.requirement(slot)
             let check = slot.requiresGradeCheck == true ? copy.core(" · Check grade") : ""

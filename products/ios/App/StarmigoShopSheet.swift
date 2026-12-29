@@ -488,7 +488,7 @@ struct BuyerListings: View {
         ForEach(Array(board.offers.enumerated()), id: \.offset) { _, offer in
             VStack(alignment: .leading, spacing: 4) {
                 Text(offer.code).font(.headline).textSelection(.enabled)
-                Text(gameNames.market(offer.itemID, fallback: offer.name ?? String(localized: "Item")) + " · " + offer.itemID)
+                Text(gameNames.playerMarket(offer.itemID, fallback: offer.name))
                     .font(.subheadline)
                 Text(offer.unitPrice.map { String(localized: "\($0) Dough per unit") } ?? String(localized: "Price unknown"))
                     .foregroundStyle(.secondary)
@@ -606,7 +606,7 @@ struct StarmigoShopSheet: View {
                         Section("Crop bids") {
                             if reviewed.bids.isEmpty { Text("No crops were listed in this display.") }
                             ForEach(Array(reviewed.bids.enumerated()), id: \.offset) { _, bid in
-                                LabeledContent(gameNames.bid(bid), value: reviewed.price(for: bid, language: .player))
+                                LabeledContent(gameNames.playerBid(bid), value: reviewed.price(for: bid, language: .player))
                                 if let comparison = reviewed.boardAdvice(for: bid, units: nil, at: .now, language: .player) {
                                     Text(comparison.text).font(.footnote)
                                 }

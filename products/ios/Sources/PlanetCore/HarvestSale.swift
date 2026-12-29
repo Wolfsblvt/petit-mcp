@@ -272,8 +272,13 @@ extension HomeShopReading {
             let buyers = groups.compactMapValues { confirmed($0.map(\.unitPrice)) }
             uncertain = uncertain || buyers.count < groups.count || (home.count > 1 && price == nil)
             let fallback = home.compactMap(\.name).first ?? offers.compactMap(\.name).first ?? query
-            let name = language == .player ? names.playerMarket(id, fallback: fallback) : names.market(id, fallback: fallback)
-            let label = id.map { "\(name) [\($0)]" } ?? name
+            let label: String
+            if language == .player {
+                label = names.playerMarket(id, fallback: fallback)
+            } else {
+                let name = names.market(id, fallback: fallback)
+                label = id.map { "\(name) [\($0)]" } ?? name
+            }
             if let id, market?.leavesAwayBidsUnchecked(for: id) == true { outsideFilter.append(label) }
             stacks.append(PricedStack(id: id, label: label, units: stack.quantity, home: price, buyers: buyers))
         }

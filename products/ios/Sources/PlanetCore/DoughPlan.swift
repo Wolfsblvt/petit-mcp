@@ -59,6 +59,12 @@ struct DoughOuting {
 }
 
 extension BagReview {
+    private func earningItemName(_ id: String, fallback: String, earning: Earnings) -> String {
+        guard earning.presentation == .player else { return name(id) ?? fallback }
+        if let grade = earning.grades.first(where: { $0.id == id }) { return grade.name }
+        return GameNames().playerName(id, fallback: name(id) ?? fallback)
+    }
+
     func unitPrice(_ key: String) -> Double? {
         let price = items[key]?["sellPrice"] ?? items[key]?["sell_price"]
         return price?.listedPrice ?? price?["game"]?.listedPrice
@@ -224,7 +230,9 @@ extension BagReview {
             let gain = raw.flatMap { price in estimate.map { $0.lowerBound - price } } ?? -Double.infinity
             let upside = raw.flatMap { price in estimate.map { $0.upperBound - price } } ?? -Double.infinity
             let better = gain > 0
-            let ingredients = used.keys.sorted().map { "\(used[$0] ?? 0) × \(name($0) ?? $0)" }.joined(separator: ", ")
+            let ingredients = used.keys.sorted().map { id in
+                "\(used[id] ?? 0) × \(earningItemName(id, fallback: id, earning: earning))"
+            }.joined(separator: ", ")
             let check = !dish.exact || dish.slots.contains { $0.partial || $0.requiresGradeCheck == true }
             let rank = (dish.learned ? 0 : 2) + (check ? 1 : 0)
             let unlock = dish.learned ? copy.core("learned") : copy.core("check unlock")
@@ -292,7 +300,7 @@ extension BagReview {
             } else {
                 source = id.hasPrefix("critter.") ? copy.core("normal, one star · check marks") : copy.core("normal")
             }
-            let label = name(id) ?? row.label
+            let label = earningItemName(id, fallback: row.label, earning: earning)
             let date = row.origin == .thisCheck ? copy.core("said now, unsaved") : copy.stamp(row.observedAt)
             lines.append(copy.core("Sell %@ spare %@ · %@ %@ each · %@ · %@", spare[id] ?? 0, label, price.formatted(), currency, source, date))
             if sellOption == nil {
@@ -317,11 +325,11 @@ extension BagReview {
             guard let held = reasons[id] else { continue }
             let why = held.keys.sorted().map { copy.core("%@ for %@", held[$0] ?? 0, $0) }.joined(separator: ", ")
             let date = latest[id].map { copy.stamp($0.observedAt) } ?? copy.core("check count")
-            lines.append(copy.core("Keep %@ · %@ · %@", name(id) ?? id, why, date))
+            lines.append(copy.core("Keep %@ · %@ · %@", earningItemName(id, fallback: id, earning: earning), why, date))
         }
         let holds = lines
         let recounts = recount.keys.sorted().map { id in
-            "\(name(id) ?? id) · \(recount[id] ?? "Recount")"
+            "\(earningItemName(id, fallback: id, earning: earning)) · \(recount[id] ?? "Recount")"
         }
         lines = []
         if question.region != .starsea { lines.append(question.home.note) }

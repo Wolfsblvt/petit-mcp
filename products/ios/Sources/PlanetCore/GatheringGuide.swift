@@ -271,7 +271,7 @@ extension RecipeGuide {
             let count = counts[id]
             let name = item?.name?.eng ?? names[id] ?? count?.name ?? id
             let title = copy == .player ? gameNames.playerName(id, fallback: name) : name
-            let label = title == id ? id : "\(title) [\(id)]"
+            let label = copy == .player || title == id ? title : "\(title) [\(id)]"
             var shortage: Int?
             if let count {
                 let evidence = copy.core("%@ counted · %@ · %@", count.quantity, count.sourceLabel(copy: copy), copy.stamp(count.observedAt))

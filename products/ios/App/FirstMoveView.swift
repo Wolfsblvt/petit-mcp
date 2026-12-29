@@ -758,7 +758,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     Text(shop.period(at: now, language: .player)).font(.footnote).foregroundStyle(.secondary)
                     ForEach(Array(shop.bids.prefix(2).enumerated()), id: \.offset) { _, bid in
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(gameNames.bid(bid)).font(.subheadline.weight(.semibold))
+                            Text(gameNames.playerBid(bid)).font(.subheadline.weight(.semibold))
                             Text(shop.price(for: bid, language: .player)).font(.caption)
                         }
                     }
@@ -1905,7 +1905,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 } else {
                     ForEach(Array(counts.prefix(3).enumerated()), id: \.offset) { _, count in
                         VStack(alignment: .leading, spacing: 3) {
-                            LabeledContent(gameNames.stack(count), value: "\(count.quantity)")
+                            LabeledContent(gameNames.playerStack(count), value: "\(count.quantity)")
                             Text("\(count.sourceLabel(copy: .player)) · \(count.observedAt.formatted(date: .abbreviated, time: .shortened))")
                                 .font(.caption).foregroundStyle(.secondary)
                         }

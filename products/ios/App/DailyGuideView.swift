@@ -835,11 +835,11 @@ struct BeforeResetView: View {
             if !bag.isEmpty {
                 DisclosureGroup("Keep crops from my bag") {
                     ForEach(bag) { stack in
-                        LabeledContent("\(gameNames.stack(stack)) [\(stack.itemID)]") {
+                        LabeledContent(gameNames.playerStack(stack)) {
                             TextField("Quantity to keep", text: Binding(get: { keep[stack.itemID, default: ""] },
                                                                          set: { keep[stack.itemID] = $0 }))
                                 .keyboardType(.numberPad).multilineTextAlignment(.trailing)
-                                .accessibilityLabel("Quantity of \(gameNames.stack(stack)) to keep")
+                                .accessibilityLabel("Quantity of \(gameNames.playerStack(stack)) to keep")
                         }
                     }
                     Text("Set a minimum to keep. The plan also protects open recipe and gift goals.")
