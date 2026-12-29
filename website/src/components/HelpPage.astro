@@ -1,42 +1,50 @@
 ---
 import BrandHomeLink from "./BrandHomeLink.astro";
 import SiteIcons from "./SiteIcons.astro";
+import { pageWords } from "../guide/chapters.js";
+import { languagesOf } from "../guide/content.js";
 import "../styles/home.css";
 import "../styles/guide.css";
 
-const { title, description, section } = Astro.props;
+const { title, description, section, language = "en" } = Astro.props;
+const words = pageWords[language];
+const versions = languagesOf(section);
+const others = versions.filter((version) => version.language !== language);
+const pageHref = (slug) => languagesOf(slug).find((version) => version.language === language)?.href ?? `/${slug}/`;
 ---
 <!doctype html>
-<html lang="en">
+<html lang={language}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
     <meta name="theme-color" content="#f6f1e4" />
     <meta name="robots" content={section === "privacy" ? "noindex, nosnippet" : "noindex"} />
+    {others.length > 0 && versions.map((version) => <link rel="alternate" hreflang={version.language} href={version.href} />)}
     <SiteIcons />
     <title>{title} · Dear Little Planet</title>
   </head>
   <body>
-    <a class="skip" href="#main">Skip to content</a>
+    <a class="skip" href="#main">{words.skip}</a>
     <header class="masthead frame">
       <BrandHomeLink />
-      <nav aria-label="Main">
-        <a href="/guide/" aria-current={section === "guide-index" ? "page" : undefined}>Player guide</a>
-        <a href="/support/" aria-current={section === "support" ? "page" : undefined}>Support</a>
-        <a href="/privacy/" aria-current={section === "privacy" ? "page" : undefined}>Privacy and data</a>
+      <nav aria-label={words.main}>
+        <a href="/guide/" aria-current={section === "guide-index" ? "page" : undefined}>{words.guide}</a>
+        <a href={pageHref("support")} aria-current={section === "support" ? "page" : undefined}>{words.support}</a>
+        <a href={pageHref("privacy")} aria-current={section === "privacy" ? "page" : undefined}>{words.privacy}</a>
+        {others.map((other) => <a href={other.href} lang={other.language} hreflang={other.language}>{pageWords[other.language].language}</a>)}
       </nav>
     </header>
     <main id="main" class="frame help-page" tabindex="-1">
       <slot />
     </main>
     <footer class="footer frame">
-      <p>An independent fan project by <a href="https://wolfsblvt.works/">Wolfsblvt Works</a>. Not affiliated with HoYoverse.</p>
-      <nav aria-label="Project">
-        <a href="/guide/">Player guide</a>
-        <a href="/support/">Support</a>
-        <a href="/privacy/">Privacy and data</a>
-        <a href="https://github.com/Wolfsblvt/petit-mcp">Source on GitHub</a>
+      <p>{words.by} <a href="https://wolfsblvt.works/">Wolfsblvt Works</a>. {words.independent}</p>
+      <nav aria-label={words.project}>
+        <a href="/guide/">{words.guide}</a>
+        <a href={pageHref("support")}>{words.support}</a>
+        <a href={pageHref("privacy")}>{words.privacy}</a>
+        <a href="https://github.com/Wolfsblvt/petit-mcp">{words.source}</a>
       </nav>
     </footer>
   </body>

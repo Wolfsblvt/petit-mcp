@@ -9,3 +9,7 @@ Run `npm ci` in this directory, then `npm run dev` for a local preview. Run `npm
 ## Edit the player guide
 
 Edit the [player Markdown files](../docs/planet-journal/) for both GitHub and the website. Keep their published paths and heading IDs because the app and MCP servers link to them. [Chapters](src/guide/chapters.js) maps the start of each website chapter to a heading and orders the topics in the index. The build renders the rest of the text up to the next chapter and resolves guide links to the chapter that contains the target heading.
+
+## Show a page in another language
+
+Privacy and support also exist in German, at `/de/privacy/` and `/de/support/`. Their text comes from `docs/planet-journal/de/`, the same files the app opens. To add a language, put its pages in a folder named after it, add the folder to `translations` and its labels to `pageWords` in [Chapters](src/guide/chapters.js), and add one small file per page under `src/pages/<language>/`. The header then links the versions to each other.

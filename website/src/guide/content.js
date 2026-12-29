@@ -1,9 +1,11 @@
-import { chapters } from "./chapters.js";
+import { chapters, translations } from "./chapters.js";
 import firstVisitImage from "../../../docs/images/iphone-first-visit.png";
 import samplePlanetImage from "../../../docs/images/iphone-sample-planet.png";
 
-const sources = import.meta.glob("../../../docs/planet-journal/*.md", { eager: true });
+const sources = import.meta.glob("../../../docs/planet-journal/**/*.md", { eager: true });
 const repositoryDocs = "https://github.com/Wolfsblvt/petit-mcp/blob/main/docs/";
+const docsRoot = "https://docs.invalid/";
+const guideRoot = `${docsRoot}planet-journal/`;
 const images = {
   "../images/iphone-first-visit.png": firstVisitImage.src,
   "../images/iphone-sample-planet.png": samplePlanetImage.src,
@@ -34,21 +36,33 @@ const pages = Object.entries(chapters).flatMap(([file, entries]) => {
     const href = routeFor(slug);
     if (first) locations.set(file, href);
     for (const section of sections) locations.set(`${file}#${section.slug}`, `${href}#${section.slug}`);
-    return { file, slug, title, href, source, sections, end: headings[starts[index + 1]] };
+    return { file, slug, title, href, source, sections, language: "en", end: headings[starts[index + 1]] };
   });
 });
+
+for (const [language, { pages: translated }] of Object.entries(translations)) {
+  for (const [name, [slug, title]] of Object.entries(translated)) {
+    const file = `${language}/${name}`;
+    const source = sources[`../../../docs/planet-journal/${file}`];
+    const sections = source.getHeadings().slice(1);
+    const href = `/${language}${routeFor(slug)}`;
+    locations.set(file, href);
+    for (const section of sections) locations.set(`${file}#${section.slug}`, `${href}#${section.slug}`);
+    pages.push({ file, slug, title, href, source, sections, language });
+  }
+}
 
 export const guidePages = pages.filter(({ href }) => href.startsWith("/guide/"));
 
 function siteLink(file, url) {
   if (images[url]) return images[url];
-  if (url.startsWith("../")) return repositoryDocs + url.slice(3);
-  const target = url.startsWith("#") ? file + url : url;
-  if (locations.has(target)) return locations.get(target);
-  if (url.startsWith("#") || /^[\w-]+\.md(?:#|$)/.test(url)) {
-    throw new Error(`Unresolved guide link in ${file}: ${url}`);
-  }
-  return url;
+  // Links are relative to their own file, and a translation lives one folder deeper.
+  const full = new URL(url, guideRoot + file).href;
+  if (!full.startsWith(docsRoot)) return url;
+  if (!full.startsWith(guideRoot)) return repositoryDocs + full.slice(docsRoot.length);
+  const target = decodeURI(full.slice(guideRoot.length));
+  if (!locations.has(target)) throw new Error(`Unresolved guide link in ${file}: ${url}`);
+  return locations.get(target);
 }
 
 function headingPosition(html, { depth, slug }) {
@@ -64,7 +78,10 @@ export async function renderChapter(page) {
   const titleId = firstHeading.text === page.title ? firstHeading.slug : "chapter-title";
   let hasParent = false;
   const headings = [];
-  const html = page.sections.map((section, index) => {
+  // A translation opens with its introduction right under the title.
+  const opening = firstHeading === page.sections[0] && page.language !== "en"
+    ? `<div class="chapter-intro">${compiled.slice(compiled.indexOf("</h1>") + 5, headingPosition(compiled, firstHeading))}</div>` : "";
+  const body = opening + page.sections.map((section, index) => {
     const next = page.sections[index + 1];
     const block = compiled.slice(headingPosition(compiled, section), next ? headingPosition(compiled, next) : end);
     if (section.slug === "meaning") {
@@ -79,13 +96,19 @@ export async function renderChapter(page) {
     const level = section.depth === 3 && hasParent ? 3 : 2;
     headings.push(section);
     return block.replace(/^<h[23]\b/, `<h${level}`).replace(/<\/h[23]>/, `</h${level}>`);
-  }).join("").replace(/\b(href|src)="([^"]*)"/g, (_, attribute, url) => `${attribute}="${siteLink(page.file, url)}"`);
+  }).join("");
+  const html = body.replace(/\b(href|src)="([^"]*)"/g, (_, attribute, url) => `${attribute}="${siteLink(page.file, url)}"`);
 
   return { html, headings, titleId };
 }
 
-export function getChapter(slug) {
-  const page = pages.find((candidate) => candidate.slug === slug);
-  if (!page) throw new Error(`Unknown guide page: ${slug}`);
+export function getChapter(slug, language = "en") {
+  const page = pages.find((candidate) => candidate.slug === slug && candidate.language === language);
+  if (!page) throw new Error(`Unknown guide page: ${language} ${slug}`);
   return page;
+}
+
+/** The same page in every language it exists in, English first. */
+export function languagesOf(slug) {
+  return pages.filter((page) => page.slug === slug).map(({ language, href }) => ({ language, href }));
 }
