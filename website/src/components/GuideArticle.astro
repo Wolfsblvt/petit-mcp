@@ -1,19 +1,22 @@
 ---
 import HelpPage from "./HelpPage.astro";
+import { pageWords, translations } from "../guide/chapters.js";
 import { getChapter, renderChapter } from "../guide/content.js";
 
-const { slug } = Astro.props;
-const page = getChapter(slug);
+const { slug, language = "en" } = Astro.props;
+const page = getChapter(slug, language);
+const words = pageWords[language];
+const description = translations[language]?.description(page.title) ?? `${page.title} in Dear Little Planet for iPhone and iPad.`;
 const { html, headings, titleId } = await renderChapter(page);
 const isGuide = page.href.startsWith("/guide/");
 ---
-<HelpPage title={page.title} description={`${page.title} in Dear Little Planet for iPhone and iPad.`} section={slug}>
+<HelpPage title={page.title} description={description} section={slug} language={language}>
   {isGuide && <nav class="guide-back" aria-label="Guide"><a href="/guide/">← All guide topics</a></nav>}
   <h1 id={titleId}>{page.title}</h1>
   <div class="guide-reading">
     {headings.length > 1 && (
-      <nav class="guide-contents" aria-label="On this page">
-        <p>On this page</p>
+      <nav class="guide-contents" aria-label={words.onThisPage}>
+        <p>{words.onThisPage}</p>
         <ul>{headings.map(({ slug, text }) => <li><a href={`#${slug}`}>{text}</a></li>)}</ul>
       </nav>
     )}

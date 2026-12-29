@@ -6,7 +6,7 @@ import { getChapter } from "../../guide/content.js";
 const groups = guideGroups.map(([title, slugs]) => ({
   title,
   id: slugs[0] + "-topics",
-  pages: slugs.map(getChapter),
+  pages: slugs.map((slug) => getChapter(slug)),
 }));
 ---
 <HelpPage title="Player guide" description="Find help with your first visit, screenshots, cooking, crop bids and more in Dear Little Planet." section="guide-index">

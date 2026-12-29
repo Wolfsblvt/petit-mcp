@@ -68,6 +68,29 @@ export const chapters = {
   "support.md": [["is-this-official-and-is-my-game-account-safe", "support", "Support"]],
 };
 
+// Help pages that exist in another language, under docs/planet-journal/<language>/.
+// Every page there keeps the English page's path on the website, after /<language>/.
+export const translations = {
+  de: {
+    pages: { "privacy.md": ["privacy", "Datenschutz und Daten"], "support.md": ["support", "Hilfe"] },
+    description: (title) => `${title} für Dear Little Planet auf iPhone und iPad.`,
+  },
+};
+
+// Words around the page text.
+export const pageWords = {
+  en: {
+    skip: "Skip to content", main: "Main", project: "Project", onThisPage: "On this page",
+    guide: "Player guide", support: "Support", privacy: "Privacy and data", source: "Source on GitHub",
+    by: "An independent fan project by", independent: "Not affiliated with HoYoverse.", language: "English",
+  },
+  de: {
+    skip: "Zum Inhalt", main: "Hauptmenü", project: "Projekt", onThisPage: "Auf dieser Seite",
+    guide: "Anleitung (Englisch)", support: "Hilfe", privacy: "Datenschutz und Daten", source: "Quellcode auf GitHub",
+    by: "Ein unabhängiges Fanprojekt von", independent: "Gehört nicht zu HoYoverse.", language: "Deutsch",
+  },
+};
+
 // Task order in the website index can differ from the order of the source.
 export const guideGroups = [
   ["Start your first visit", ["sample-planet", "first-visit", "connect-a-planet", "compare-readings"]],
