@@ -3,6 +3,7 @@
       .answer-groups:not(:empty) { margin-block: 1rem; }
       .answer-group { border: 1px solid var(--rule); border-radius: .75rem; padding: .8rem 1rem; }
       .answer-group h2 { margin: 0 0 .45rem; color: var(--leaf); }
+      .answer-group summary { color: var(--leaf); }
       .answer-group ul, .answer-group ol { margin: 0; padding-inline-start: 1.25rem; }
       .answer-group li { padding-block: .4rem; }
       .answer-group li + li { border-top: 1px solid var(--rule); margin-block-start: .25rem; }
@@ -67,7 +68,10 @@
 
     function answerHeading(label, title, context) {
       byId("answer-label").textContent = label;
-      byId("answer-heading").textContent = title;
+      const heading = byId("answer-heading");
+      delete heading.dataset.seedEnd;
+      delete heading.dataset.seedExpiredText;
+      heading.textContent = title;
       if (context) byId("answer-context").append(element("p", context));
     }
 
@@ -77,10 +81,13 @@
 
     function answerGroup(title, rows, ordered = false) {
       if (!rows.length) return;
-      const group = element("section", "", "answer-group");
+      const fold = toolName === "plan_earn_dough";
+      const group = element(fold ? "details" : "section", "", "answer-group");
       const list = element(ordered ? "ol" : "ul");
       list.append(...rows);
-      group.append(element("h2", title), list);
+      group.append(element(fold ? "summary" : "h2", title), list);
+      // The headline counts what is in this first list, so the list starts open.
+      if (fold) group.open = !byId("answer-groups").childElementCount;
       byId("answer-groups").append(group);
     }
 
@@ -383,17 +390,51 @@
       answerExpiry(node, deadline, text + " · Bid ends " + seenAt(new Date(deadline)), "Bid expired · Was " + text);
     }
 
+    function doughSaleHeadline(data) {
+      let normal = 0;
+      let quoted = 0;
+      const deadline = unixDeadline(data.market?.period_ends_unix);
+      for (const stack of data.sell ?? []) {
+        if (!Number.isFinite(stack.unit_dough) || !Number.isFinite(stack.quantity)) continue;
+        const subtotal = stack.unit_dough * stack.quantity;
+        if (stack.price === "normal") normal += subtotal;
+        else if (Number.isFinite(deadline)) quoted += subtotal;
+      }
+      const label = amount => amount.toLocaleString() + " Dough from the spare stacks shown";
+      if (quoted) {
+        const title = "About " + label(normal + quoted);
+        const expired = normal ? "About " + label(normal) + " at normal prices" : "The sale bids expired";
+        answerExpiry(byId("answer-heading"), deadline, title, expired);
+        return "Uses bids valid until " + seenAt(new Date(deadline)) + ". Recheck in game before selling.";
+      }
+      if (normal) byId("answer-heading").textContent = "About " + label(normal) + " at normal prices";
+      return "";
+    }
+
     function renderDough(data) {
       const choosePlanet = data.status === "choose_planet";
       const groups = [data.sell, data.catch, data.gather, data.cook_instead, data.cooking_comparisons];
+      const codes = data.codes;
       answerHeading("Dough tonight", choosePlanet ? "Choose a planet"
-        : groups.some(rows => rows?.length) ? "Ways to earn Dough"
+        : codes?.up_to_dough > 0 ? "Up to " + codes.up_to_dough.toLocaleString() + " Dough from listed codes"
+        : groups.some(rows => rows?.length) ? "No confirmed sale total"
         : data.incomplete || data.status ? "Dough choices unavailable" : "No priced choices in this plan",
         [data.minutes && data.minutes + " minutes", conditionsText(data.conditions ?? {})].filter(Boolean).join(" · "));
       if (choosePlanet) {
         planetChoices(data.planets);
         answerNote("Choose which planet’s saved bag and collection to use.");
         return;
+      }
+      const quoteTiming = doughSaleHeadline(data);
+      if (quoteTiming) {
+        const timing = element("p", "");
+        answerExpiry(timing, unixDeadline(data.market.period_ends_unix), quoteTiming,
+          "The earlier bids were left out. Check for new prices in game.");
+        byId("answer-context").append(timing);
+      }
+      if (groups.some(rows => rows?.length)) {
+        byId("answer-context").append(element("p",
+          "Catches and gathering have prices per item. How many you’ll get is unknown. Cooking may use the same ingredients."));
       }
       if (!data.role) answerNote("No planet selected. Saved bag and collection marks are unavailable.");
       if (data.incomplete) answerNote(data.incomplete + " Unavailable: " + data.unavailable.join(", ") + ".");
@@ -431,17 +472,18 @@
         row.append(raw);
         return row;
       }));
-      const codes = data.codes;
       if (codes?.status === "ok") {
+        if (codes.up_to_dough > 0) byId("answer-context").append(element("p",
+          "Listed codes offer up to " + codes.up_to_dough.toLocaleString() + " Dough if accepted."));
         answerGroup("Codes to check", codes.codes.map(code => {
           const row = answerRow(code.code, code.dough + " Dough if accepted",
-            code.last_checked_on && "Last reported · " + code.last_checked_on);
+            code.last_checked_on && "Last reported · " + publishedDate(code.last_checked_on));
           const timing = element("p", "Code expiry unconfirmed", "source");
           answerExpiry(timing, Date.parse(code.expires_at), "Listed expiry · " + seenAt(code.expires_at), "Listed expiry passed");
           row.append(timing);
           return row;
         }));
-        answerNote(codes.codes.length && codes.coverage);
+        if (codes.codes.length) answerNote("Codes can run out or already be used. Ask in chat for codes with other rewards.");
       } else if (codes) {
         answerNote("The Dough code list couldn’t be read.");
       }

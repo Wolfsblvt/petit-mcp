@@ -299,7 +299,8 @@ async def discoveries(states: PlanningStates, chef_level: int | None, cookware: 
                       meal_effect: Name | None = None, gifted_effects_only: bool = False,
                       recipe_priority: dict[str, int] | None = None, minimum_chef_level: int | None = None,
                       prefer_low_cost: bool = False, best_paid_first: bool = False, saved_level: int | None = None,
-                      bag_values: dict | None = None, dish_reports: dict | None = None) -> dict:
+                      bag_values: dict | None = None, dish_reports: dict | None = None,
+                      include_ingredient_lines: bool = False) -> dict:
     """Choose dishes from the public discovery table using the player's stated conditions and journal.
 
     Best paid first puts the dearest dishes first among those equally far from ready. Dishes above the saved Chef Level follow."""
@@ -323,8 +324,9 @@ async def discoveries(states: PlanningStates, chef_level: int | None, cookware: 
                           "If none fits, say the catalogue lists no such effect."}
     teachers = secret_recipe_teachers(data, language)
     links = None
+    ingredient_lines = {"include_recipe_ingredients": True} if include_ingredient_lines else {}
     if ingredient_id is not None:
-        cooking = await catalogue.cooking_uses(ingredient_id, language)
+        cooking = await catalogue.cooking_uses(ingredient_id, language, **ingredient_lines)
         if cooking["status"] != "ok":
             return cooking
         links = cooking.pop("recipes")
@@ -336,7 +338,7 @@ async def discoveries(states: PlanningStates, chef_level: int | None, cookware: 
                        and isinstance(row.get("dish"), list) for ref in row["dish"]
                        if isinstance(ref, dict) and isinstance(ref.get("ref"), str)
                        and re.fullmatch(r"recipe\.[0-9]+", ref["ref"])]
-        names = await catalogue.describe_items(public_refs, language)
+        names = await catalogue.describe_items(public_refs, language, **ingredient_lines)
     choices = []
     skipped = 0
     for row in table["rows"]:
@@ -420,6 +422,8 @@ async def discoveries(states: PlanningStates, chef_level: int | None, cookware: 
             choice["ingredient_match"] = detail["match"]
         choice["slug"] = detail["slug"]
         choice["name"] = choice["name"] or detail["name"]
+        if include_ingredient_lines and (line := detail.get("listed_ingredients") or detail.get("ingredients")):
+            choice["listed_ingredients"] = line
     await name_memos(page, language)
     return {**result, "dishes": page, "matching_or_unconfirmed": len(choices), "unreadable_entries": skipped,
             "next_offset": offset + limit if offset + limit < len(choices) else None,
@@ -785,7 +789,8 @@ async def dish_page(states: PlanningStates, records: list[dict] | None, uid: str
         page = await discoveries(states, chef_level, cookware, language, limit, offset, ingredient_id=ingredient_id,
                                  category=category, dish_type=dish_type, meal_effect=meal_effect,
                                  best_paid_first=best_paid_first, saved_level=saved_level, known_items=group_recipes,
-                                 recipe_ids=set(group_recipes) if group_recipes is not None else None)
+                                 recipe_ids=set(group_recipes) if group_recipes is not None else None,
+                                 include_ingredient_lines=True)
     else:
         records, future_counts = bag_counts_at(records, datetime.now(UTC))
         records, names = await bag_names.labelled(records, language)
