@@ -496,7 +496,7 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
     @app.tool(title="Make a postcard or greeting card", meta=view, annotations=made, description=book.POSTCARD_DESCRIPTION)
     async def make_journal_postcard(picture_pages: Annotated[list[UUID], Field(max_length=2)] | None = None,
                                     caption: book.Caption = "", reply_caption: book.Caption = "",
-                                    planet: PlanetRole | None = None) -> CallToolResult:
+                                    planet: PlanetRole | None = None, language: book.BookLanguage = "en") -> CallToolResult:
         player, scope = owner(), pages.scope(planet)
         async with making.turn():
             began = shelf.begin()
@@ -504,7 +504,7 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
                 selection = book.select_postcard(await book_rows(conn, player, scope), picture_pages or [])
                 originals = await book_pictures(conn, player, scope, selection.picture_ids)
             made = await making.run(book.make_postcard, selection, originals, shelf, player, caption=caption,
-                                    reply_caption=reply_caption, since=began)
+                                    reply_caption=reply_caption, since=began, language=language)
         return shelf.result(player, made)
 
     @app.tool(meta=pages.APP_ACTION_META, annotations=read, description=book.FILE_TOOL_DOC)
