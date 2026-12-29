@@ -8,6 +8,9 @@ struct CatchGuideView: View {
     let scope: PlayGoalScope
     let sample: Bool
     @State private var question: CatchGuide.Question
+    /// The season this page filled in itself, and whether it is still looking that up.
+    @State private var calendarSeason: CreatureGuide.Season?
+    @State private var readingSeason: Bool
     @State private var hourChoice: HourChoice?
     @State private var server: BeforeResetGuide.Server?
     @State private var answered: Asked?
@@ -57,6 +60,7 @@ struct CatchGuideView: View {
         self.scope = scope
         self.sample = sample
         _question = State(initialValue: question)
+        _readingSeason = State(initialValue: !sample && question.season == nil)
         _hourChoice = State(initialValue: question.hour.map(HourChoice.hour) ?? (sample || question.season != nil ? nil : .now))
         _server = State(initialValue: sample ? nil : GameServerChoice.saved(for: scope))
     }
@@ -107,7 +111,13 @@ struct CatchGuideView: View {
             } header: {
                 GuideHeading(sample ? String(localized: "Sample conditions") : String(localized: "Catch conditions"))
             } footer: {
-                Text("Leave a choice on Any when you are not sure. Your choices are compared on this device.")
+                VStack(alignment: .leading, spacing: 4) {
+                    if let calendarSeason, question.season == calendarSeason {
+                        Text("The season comes from the public calendar. Change it if your game shows another.")
+                            .accessibilityIdentifier("catch-calendar-season")
+                    }
+                    Text("Leave a choice on Any when you are not sure. Your choices are compared on this device.")
+                }
             }
             if needsServer {
                 Text("Choose your game server to see what’s listed for now.")
@@ -130,8 +140,10 @@ struct CatchGuideView: View {
                             let time = "\(hour):00"
                             Text("\(time) in game").accessibilityIdentifier("catch-clock-hour")
                         }
-                        if !sample, head.question.season == nil || head.question.weather == nil {
+                        if !sample, head.question.season == nil {
                             Text("Choose your season and weather to narrow this down.")
+                        } else if !sample, head.question.weather == nil {
+                            Text("Choose your weather to narrow this down.")
                         }
                         if let planet = planetCounts(head) { Text(planet) }
                     }
@@ -209,8 +221,19 @@ struct CatchGuideView: View {
                 ProgressView("Reading the creature list…")
             }
         }
-        .task(id: asked) {
-            guard !needsServer else { return }
+        // What’s out now depends on the season too. Fill it in where the player can see and change it.
+        .task {
+            guard readingSeason else { return }
+            let current = await CatchGuide.Question().resolvingSeason(using: .shared).season
+            guard !Task.isCancelled else { return }
+            if question.season == nil, let current {
+                calendarSeason = current
+                question.season = current
+            }
+            readingSeason = false
+        }
+        .task(id: readingSeason ? nil : asked) {
+            guard !needsServer, !readingSeason else { return }
             failure = nil
             do {
                 let answer = try await read(asked, offset: 0)

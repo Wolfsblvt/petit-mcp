@@ -45308,6 +45308,28 @@
           }
         }
       }
+    },
+    "Choose your weather to narrow this down.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle das Wetter, um die Liste einzugrenzen."
+          }
+        }
+      }
+    },
+    "The season comes from the public calendar. Change it if your game shows another.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Jahreszeit stammt aus dem öffentlichen Kalender. Ändere sie, wenn dein Spiel eine andere zeigt."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
