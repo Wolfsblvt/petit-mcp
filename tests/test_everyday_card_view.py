@@ -14,7 +14,7 @@ from petit_mcp import server
 
 HOST = """
 <style>body{margin:0}iframe{display:block;width:100%;height:100vh;border:0}</style>
-<iframe title="Petit Planet answer"></iframe>
+<iframe title="Petit Planet answer" sandbox="allow-scripts allow-same-origin"></iframe>
 <script>
 let ready = false;
 let calls = [];

@@ -100,7 +100,7 @@ async def browser_specimen(recipe_preview: Path | None = None):
                           jsonrpc:'2.0',id:m.id,result:{hostCapabilities:capabilities}},'*');
                           else if(m.method==='ui/notifications/initialized')window.ready=true;
                           else if(['tools/call','ui/update-model-context','ui/message','ui/open-link'].includes(m.method))requests.push(m)}
-                        </script><iframe></iframe>""")
+                        </script><iframe sandbox="allow-scripts allow-same-origin"></iframe>""")
                     iframe = page.locator("iframe")
                     async def deliver(**message):
                         await iframe.evaluate("(f,m)=>f.contentWindow.postMessage(m,'*')", {"jsonrpc": "2.0", **message})
@@ -5531,7 +5531,7 @@ async def setup_browser_specimen(preview: Path | None = None):
                         else if(m.method==='tools/call')window.calls.push(m);
                         else if(m.method==='ui/update-model-context')window.updates.push(m);
                         else if(m.method==='ui/message')window.messages.push(m);
-                        else if(m.method==='ui/notifications/size-changed')document.querySelector('iframe').style.height=m.params.height+'px';}</script><iframe></iframe>""")
+                        else if(m.method==='ui/notifications/size-changed')document.querySelector('iframe').style.height=m.params.height+'px';}</script><iframe sandbox="allow-scripts allow-same-origin"></iframe>""")
                     iframe = page.locator("iframe")
                     await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
                     await page.wait_for_function("window.ready")
@@ -5792,7 +5792,7 @@ async def gift_browser_specimen(preview: Path | None = None):
                         else if(m.method==='ui/notifications/initialized')window.ready=true;
                         else if(m.method==='tools/call')calls.push(m);
                         else if(m.method==='ui/message')messages.push(m);
-                        else if(m.method==='ui/update-model-context')updates.push(m)}</script><iframe></iframe>""")
+                        else if(m.method==='ui/update-model-context')updates.push(m)}</script><iframe sandbox="allow-scripts allow-same-origin"></iframe>""")
                     iframe = page.locator("iframe")
                     await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
                     await page.wait_for_function("window.ready")
@@ -5998,7 +5998,7 @@ async def calendar_browser_specimen(preview: Path | None = None):
                         else if(m.method==='ui/notifications/initialized')window.ready=true;
                         else if(m.method==='tools/call')calls.push(m);
                         else if(m.method==='ui/open-link')links.push(m);
-                        else if(m.method==='ui/update-model-context')updates.push(m)}</script><iframe></iframe>""")
+                        else if(m.method==='ui/update-model-context')updates.push(m)}</script><iframe sandbox="allow-scripts allow-same-origin"></iframe>""")
                     iframe = page.locator("iframe")
                     await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
                     await page.wait_for_function("window.ready")
@@ -6165,7 +6165,7 @@ async def connection_browser_specimen(preview: Path | None = None):
                       else if(m.method==='ui/notifications/initialized')window.ready=true;
                       else if(m.method==='tools/call')calls.push(m);else if(m.method==='ui/update-model-context')updates.push(m);
                       else if(m.method==='ui/notifications/size-changed')document.querySelector('iframe').style.height=m.params.height+'px';}
-                      </script><iframe></iframe>""")
+                      </script><iframe sandbox="allow-scripts allow-same-origin"></iframe>""")
                     iframe = page.locator("iframe")
                     await iframe.evaluate("(f,html)=>f.srcdoc=html", html)
                     await page.wait_for_function("window.ready")
@@ -6344,7 +6344,7 @@ async def kept_page_browser_specimen(preview: Path | None = None):
                           if(m.method==='ui/initialize')e.source.postMessage({jsonrpc:'2.0',id:m.id,
                             result:{hostCapabilities:{serverTools:{},message:{text:{}}}}},'*');
                           else if(m.method==='ui/notifications/initialized')window.ready=true;
-                          else if(m.method==='tools/call')requests.push(m)};</script><iframe></iframe>""")
+                          else if(m.method==='tools/call')requests.push(m)};</script><iframe sandbox="allow-scripts allow-same-origin"></iframe>""")
                     iframe = page.locator("iframe")
                     await iframe.evaluate("(f,html)=>f.srcdoc=html", source.text)
                     await page.wait_for_function("window.ready")
