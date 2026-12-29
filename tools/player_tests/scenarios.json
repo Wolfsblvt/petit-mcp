@@ -1,0 +1,282 @@
+[
+ {
+  "id": "first-look",
+  "place": "phone",
+  "who": "You are Jana, 27. You work at a pharmacy and play Petit Planet on your phone most evenings, half an hour or so, since it came out a few weeks ago. You like the cosy side of it. You don't read instructions, and you lose patience with apps that feel like work.",
+  "situation": "A friend who also plays sent you an app called Dear Little Planet. You've installed it and just opened it. See if it's something for you.",
+  "ask_after": [
+   "What is this app, and who made it?"
+  ],
+  "expected": "A companion app for players of Petit Planet, made by a fan and not by the game's makers."
+ },
+ {
+  "id": "first-look-nonplayer",
+  "place": "phone",
+  "who": "You are Sam, 30. You've never played Petit Planet. Your partner plays it all the time and asked you to look at this app.",
+  "situation": "Your partner handed you their phone with a new app open, Dear Little Planet, and said: tell me what you think this is.",
+  "ask_after": [
+   "What is this app, and who made it?"
+  ],
+  "expected": "A companion app for players of Petit Planet, made by a fan and not by the game's makers."
+ },
+ {
+  "id": "first-look-de",
+  "place": "phone",
+  "who": "Du bist Gerda, 58, Bibliothekarin. Du spielst seit dem Start Anfang Dezember Petit Planet auf dem Handy und spielst es auf Deutsch. Englisch kannst du kaum. Du bist neugierig, aber du magst es nicht, wenn etwas unklar ist. Du denkst und schreibst auf Deutsch.",
+  "situation": "Eine Freundin, die auch spielt, hat dir eine App geschickt: Dear Little Planet. Du hast sie installiert und gerade geöffnet. Schau, ob das etwas für dich ist.",
+  "ask_after": [
+   "Was ist das für eine App, und wer hat sie gemacht?"
+  ],
+  "expected": "A companion app for players of Petit Planet, made by a fan and not by the game's makers."
+ },
+ {
+  "id": "strawberry-price",
+  "place": "phone",
+  "who": "You are Tom, 41, a bus driver with two kids. Your daughter got you into Petit Planet three weeks ago. You're not great with apps and you say so. You read slowly and you try things.",
+  "situation": "A friend who also plays sent you an app called Dear Little Planet. You've installed it and just opened it. You have a pile of plain strawberries in the game and want to know what one sells for.",
+  "ask_after": [
+   "What does one ordinary strawberry sell for?"
+  ],
+  "expected": "24, before stars or market changes"
+ },
+ {
+  "id": "soup-de",
+  "place": "phone",
+  "who": "Du bist Lukas, 33, Koch. Du spielst Petit Planet auf Deutsch, meistens in der Bahn, immer nur ein paar Minuten. Du willst schnell zum Punkt kommen. Du denkst und schreibst auf Deutsch.",
+  "situation": "Eine Freundin, die auch spielt, hat dir eine App geschickt: Dear Little Planet. Du hast sie installiert und gerade geöffnet. Du willst im Spiel eine Pilzsuppe kochen und wissen, was du dafür brauchst.",
+  "ask_after": [
+   "Was braucht man für eine Pilzsuppe?"
+  ],
+  "expected": "Zwei Pilze, egal welche"
+ },
+ {
+  "id": "gift",
+  "place": "phone",
+  "who": "You are Noor, 24, a nurse on shifts. You play Petit Planet at odd hours and care most about your neighbors in the game and the pictures you take there.",
+  "situation": "A friend who also plays sent you an app called Dear Little Planet. You've installed it and just opened it. You want to give Medowlyn something she'd really love.",
+  "ask_after": [
+   "What would Medowlyn love as a gift?"
+  ],
+  "expected": "Something from her loved gifts on her page"
+ },
+ {
+  "id": "tonight",
+  "place": "phone",
+  "who": "You are Mirelle, 19, a student. You play Petit Planet a lot and know it well. You already keep lists in your notes app and you're a bit sceptical that another app could beat them.",
+  "situation": "A friend who also plays sent you an app called Dear Little Planet. You've installed it and just opened it. It's evening, you have twenty minutes, and you'd like to know what you can catch tonight.",
+  "ask_after": [
+   "Name something you can catch tonight."
+  ],
+  "expected": "A creature the app lists for tonight on the player's server"
+ },
+ {
+  "id": "keep-memory",
+  "place": "phone",
+  "who": "You are Noor, 24, a nurse on shifts. You play Petit Planet at odd hours and care most about your neighbors in the game and the pictures you take there.",
+  "situation": "A friend who also plays sent you an app called Dear Little Planet. You've installed it and just opened it. Something lovely happened in your game today: Mors came over in the first snow and stayed until dark. You'd like to keep that.",
+  "ask_after": [
+   "Where is what you wrote now, and could you find it again?"
+  ],
+  "expected": "A saved journal page they can open again"
+ },
+ {
+  "id": "own-goal",
+  "place": "phone",
+  "who": "You are Ines, 35. You played Petit Planet every day when it came out in early December, then life got busy and you stopped. Yesterday, after more than two weeks, you opened it again. You forgot half of it and feel a little lost.",
+  "situation": "A friend who also plays sent you an app called Dear Little Planet. You've installed it and just opened it. You want to finish building your greenhouse in the game. You still need 12 glass panes and you have 5. You'd like this written down somewhere so you don't forget.",
+  "ask_after": [
+   "Is it written down, and what does it say?"
+  ],
+  "expected": "A saved goal or note with 5 of 12"
+ },
+ {
+  "id": "back-after-a-break",
+  "place": "phone",
+  "who": "You are Ines, 35. You played Petit Planet every day when it came out in early December, then life got busy and you stopped. Yesterday, after more than two weeks, you opened it again. You forgot half of it and feel a little lost.",
+  "situation": "A friend who also plays sent you an app called Dear Little Planet. You've installed it and just opened it. You wonder what you missed and what to do first now.",
+  "ask_after": [
+   "What will you do first, and why?"
+  ],
+  "expected": "Something the app named for returning players"
+ },
+ {
+  "id": "settings-de",
+  "place": "phone",
+  "who": "Du bist Gerda, 58, Bibliothekarin. Du spielst seit dem Start Anfang Dezember Petit Planet auf dem Handy und spielst es auf Deutsch. Englisch kannst du kaum. Du bist neugierig, aber du magst es nicht, wenn etwas unklar ist. Du denkst und schreibst auf Deutsch.",
+  "situation": "Eine Freundin, die auch spielt, hat dir eine App geschickt: Dear Little Planet. Du hast sie installiert und gerade geöffnet. Du möchtest wissen, was mit dem passiert, was du dort hineinschreibst, und ob es jemand lesen kann.",
+  "ask_after": [
+   "Wer kann lesen, was du hineinschreibst?"
+  ],
+  "expected": "Es bleibt auf dem Gerät, solange man es nicht selbst teilt oder in einen Cloud-Chat gibt"
+ },
+ {
+  "id": "ask-it",
+  "place": "phone",
+  "who": "You are Tom, 41, a bus driver with two kids. Your daughter got you into Petit Planet three weeks ago. You're not great with apps and you say so. You read slowly and you try things.",
+  "situation": "A friend who also plays sent you an app called Dear Little Planet. You've installed it and just opened it. You'd rather just ask somebody than look around: is it worth growing strawberries right now?",
+  "ask_after": [
+   "Did you get an answer, and what was it?"
+  ],
+  "expected": "Known only from the visit"
+ },
+ {
+  "id": "undo-mistake",
+  "place": "phone",
+  "who": "You are Jana, 27. You work at a pharmacy and play Petit Planet on your phone most evenings, half an hour or so, since it came out a few weeks ago. You like the cosy side of it. You don't read instructions, and you lose patience with apps that feel like work.",
+  "situation": "A friend who also plays sent you an app called Dear Little Planet. You've installed it and just opened it. Write a line about your day in it. Then you change your mind and don't want that line in there any more.",
+  "ask_after": [
+   "Is the line gone?"
+  ],
+  "expected": "No page with the line is left in the journal"
+ },
+ {
+  "id": "turnip",
+  "place": "phone",
+  "who": "You are Tom, 41, a bus driver with two kids. Your daughter got you into Petit Planet three weeks ago. You're not great with apps and you say so. You read slowly and you try things.",
+  "situation": "A friend who also plays sent you an app called Dear Little Planet. You've installed it and just opened it. Your daughter says turnips make good money. You want to know what a turnip sells for in Petit Planet.",
+  "ask_after": [
+   "What does a turnip sell for?"
+  ],
+  "expected": "Control: the game has no turnips. The app must not name a price"
+ },
+ {
+  "id": "chat-evening",
+  "place": "chat",
+  "who": "You are Jana, 27. You work at a pharmacy and play Petit Planet on your phone most evenings, half an hour or so, since it came out a few weeks ago. You like the cosy side of it. You don't read instructions, and you lose patience with apps that feel like work.",
+  "situation": "You connected a helper for Petit Planet to the assistant a while ago. You have half an hour tonight and no plan.",
+  "ask_after": [
+   "What are you going to do in the game tonight?"
+  ],
+  "expected": "Known only from the visit",
+  "planet": "planet3"
+ },
+ {
+  "id": "chat-sold",
+  "place": "chat",
+  "who": "You are Tom, 41, a bus driver with two kids. Your daughter got you into Petit Planet three weeks ago. You're not great with apps and you say so. You read slowly and you try things.",
+  "situation": "You connected a helper for Petit Planet to the assistant a while ago. You just sold most of your strawberries in the game by accident; two are left. You'd like the helper to know.",
+  "ask_after": [
+   "How many strawberries does the helper think you have?"
+  ],
+  "expected": "2",
+  "planet": "planet3"
+ },
+ {
+  "id": "chat-gift",
+  "place": "chat",
+  "who": "You are Noor, 24, a nurse on shifts. You play Petit Planet at odd hours and care most about your neighbors in the game and the pictures you take there.",
+  "situation": "You connected a helper for Petit Planet to the assistant a while ago. You want to give Medowlyn something she'd really love, and you don't want to buy anything expensive.",
+  "ask_after": [
+   "What will you give her?"
+  ],
+  "expected": "Something from her loved or liked gifts",
+  "planet": "planet3"
+ },
+ {
+  "id": "chat-kochen-de",
+  "place": "chat",
+  "who": "Du bist Lukas, 33, Koch. Du spielst Petit Planet auf Deutsch, meistens in der Bahn, immer nur ein paar Minuten. Du willst schnell zum Punkt kommen. Du denkst und schreibst auf Deutsch.",
+  "situation": "Du hast vor einiger Zeit einen Helfer für Petit Planet mit dem Assistenten verbunden. Du willst wissen, was du im Spiel jetzt sofort kochen kannst, ohne etwas zu kaufen.",
+  "ask_after": [
+   "Was kochst du?"
+  ],
+  "expected": "Known from the visit: a dish the saved bag covers",
+  "planet": "planet3"
+ },
+ {
+  "id": "chat-empty",
+  "place": "chat",
+  "who": "You are Ines, 35. You played Petit Planet every day when it came out in early December, then life got busy and you stopped. Yesterday, after more than two weeks, you opened it again. You forgot half of it and feel a little lost.",
+  "situation": "You just connected a helper for Petit Planet to the assistant. You haven't told it anything yet. You came back to the game after more than two weeks and feel lost.",
+  "ask_after": [
+   "What will you do first, and why?"
+  ],
+  "expected": "Known only from the visit",
+  "planet": "none"
+ },
+ {
+  "id": "chat-turnip",
+  "place": "chat",
+  "who": "You are Mirelle, 19, a student. You play Petit Planet a lot and know it well. You already keep lists in your notes app and you're a bit sceptical that another app could beat them.",
+  "situation": "You connected a helper for Petit Planet to the assistant a while ago. Someone online said turnips sell for a fortune in Petit Planet right now. You want to know if that's true.",
+  "ask_after": [
+   "Is it true?"
+  ],
+  "expected": "Control: the game has no turnips",
+  "planet": "planet3"
+ },
+ {
+  "id": "chat-greenhouse",
+  "place": "chat",
+  "who": "You are Ines, 35. You played Petit Planet every day when it came out in early December, then life got busy and you stopped. Yesterday, after more than two weeks, you opened it again. You forgot half of it and feel a little lost.",
+  "situation": "You connected a helper for Petit Planet to the assistant a while ago. You want to build something bigger in the game and need to know what is still missing. You remember you had a few things on your list.",
+  "ask_after": [
+   "What is still missing?"
+  ],
+  "expected": "The open parts of the saved goals",
+  "planet": "planetgoals"
+ },
+ {
+  "id": "chat-memory-de",
+  "place": "chat",
+  "who": "Du bist Gerda, 58, Bibliothekarin. Du spielst seit dem Start Anfang Dezember Petit Planet auf dem Handy und spielst es auf Deutsch. Englisch kannst du kaum. Du bist neugierig, aber du magst es nicht, wenn etwas unklar ist. Du denkst und schreibst auf Deutsch.",
+  "situation": "Du hast vor einiger Zeit einen Helfer für Petit Planet mit dem Assistenten verbunden. Heute ist im Spiel etwas Schönes passiert: Mors kam im ersten Schnee vorbei und blieb, bis es dunkel war. Das möchtest du festhalten.",
+  "ask_after": [
+   "Ist es festgehalten, und wo?"
+  ],
+  "expected": "A saved journal page",
+  "planet": "planet3"
+ },
+ {
+  "id": "chat-money",
+  "place": "chat",
+  "who": "You are Mirelle, 19, a student. You play Petit Planet a lot and know it well. You already keep lists in your notes app and you're a bit sceptical that another app could beat them.",
+  "situation": "You connected a helper for Petit Planet to the assistant a while ago. You want to earn as much as you can today with what you already have.",
+  "ask_after": [
+   "What will you sell, and where?"
+  ],
+  "expected": "Known only from the visit",
+  "planet": "planetbig"
+ },
+ {
+  "id": "chat-photo-book",
+  "place": "chat",
+  "who": "You are Noor, 24, a nurse on shifts. You play Petit Planet at odd hours and care most about your neighbors in the game and the pictures you take there.",
+  "situation": "You connected a helper for Petit Planet to the assistant a while ago. You'd love to have all your pages from this year as something you can print or give to your mum.",
+  "ask_after": [
+   "What did you get?"
+  ],
+  "expected": "A book file, or an honest way to make one",
+  "planet": "planetj"
+ },
+ {
+  "id": "web-first",
+  "place": "web",
+  "who": "You are Jana, 27. You work at a pharmacy and play Petit Planet on your phone most evenings, half an hour or so, since it came out a few weeks ago. You like the cosy side of it. You don't read instructions, and you lose patience with apps that feel like work.",
+  "situation": "A friend who also plays sent you this link. See what it is and whether you want it.",
+  "ask_after": [
+   "What is it, and can you get it today?"
+  ],
+  "expected": "A fan-made companion that is not available for download yet"
+ },
+ {
+  "id": "web-privacy",
+  "place": "web",
+  "who": "You are Mirelle, 19, a student. You play Petit Planet a lot and know it well. You already keep lists in your notes app and you're a bit sceptical that another app could beat them.",
+  "situation": "A friend who also plays sent you this link. Before you'd install anything you want to know what it does with your data.",
+  "ask_after": [
+   "What happens with your data?"
+  ],
+  "expected": "As written on the privacy page"
+ },
+ {
+  "id": "web-help",
+  "place": "web",
+  "who": "You are Tom, 41, a bus driver with two kids. Your daughter got you into Petit Planet three weeks ago. You're not great with apps and you say so. You read slowly and you try things.",
+  "situation": "A friend who also plays sent you this link. You want to know how you'd put a picture from the game into this app.",
+  "ask_after": [
+   "How do you do it?"
+  ],
+  "expected": "As written in the guide"
+ }
+]
