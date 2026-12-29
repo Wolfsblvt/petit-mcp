@@ -22,7 +22,10 @@ struct SproutSignpostTests {
         ("where can i get seeds", .eng, .page(.shop)),
         ("Was schwimmt denn spätabends so herum?", .deu, .page(.evening)),
         ("can i put in any codes for prizes", .eng, .page(.codes)),
-        ("wann fängt der neue spieltag an", .deu, .page(.reset))
+        ("wann fängt der neue spieltag an", .deu, .page(.reset)),
+        ("done my watering and fishing, give me one small thing", .eng, .firstMove(minutes: nil)),
+        ("no fishing. surprise me", .eng, .firstMove(minutes: nil)),
+        ("Kein Angeln. Gib mir irgendwas Kleines", .deu, .firstMove(minutes: nil))
     ])
     func directAnswers(question: String, language: GameLanguage, expected: SproutSignpost) {
         #expect(SproutSignpost(question, language: language) == expected)
@@ -34,6 +37,7 @@ struct SproutSignpostTests {
         ("Wie komme ich an die Bäume? Ich brauche Holz.", .deu, "Axt"),
         ("Meine Figur ist plötzlich voll langsam und kann nicht mehr rennen. Was ist los und was hilft?", .deu, "keine Kraft"),
         ("wie besuche ich den planeten von meiner cousine??", .deu, "Sternencode"),
+        ("wie komm ich auf den planeten von meinem bruder?", .deu, "Sternencode"),
         ("how do i walk around on my flatmate's planet?", .eng, "star code")
     ])
     func howToUsesTheSameFixedTopic(question: String, language: GameLanguage, search: String) throws {

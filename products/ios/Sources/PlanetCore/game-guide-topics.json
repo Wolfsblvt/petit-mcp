@@ -769,6 +769,21 @@
         {
           "intent": "firstMove",
           "all": [
+            ["surprise me", "something to do", "something else to do", "i m bored", "im bored"]
+          ],
+          "without": ["every day", "daily", "to cook", "to catch", "to plant", "to buy", "to wear", "gift*", "recipe*"]
+        },
+        {
+          "intent": "firstMove",
+          "all": [
+            ["give me", "suggest", "need", "want", "pick"],
+            ["one small thing", "a small thing", "one little thing", "a little thing", "one quick thing", "a quick thing", "one more thing", "one thing to do", "something small", "something little", "something quick", "something else", "something different"]
+          ],
+          "without": ["every day", "daily", "to cook", "to catch", "to plant", "to buy", "to wear", "to eat", "gift*", "recipe*", "instead of", "for my", "for the", "should i give", "can i give"]
+        },
+        {
+          "intent": "firstMove",
+          "all": [
             ["quarter hour", "quarter of an hour", "half an hour", "min", "mins", "minute", "minutes"],
             ["only", "have", "got"]
           ],
@@ -1035,6 +1050,7 @@
       ],
       "seasonReferences": ["after {season}", "when {season} ends", "{season} ends", "end of {season}", "only in {season}", "with {season}", "during {season}"],
       "nextQuestion": ["and how", "and what", "and when", "and where", "and who", "or how", "or what", "or when", "or where", "or who"],
+      "refusals": ["no", "not", "don t want", "without", "anything but"],
       "fillers": ["actually", "really", "just", "please", "even", "ever", "exactly", "kindly"]
     }
   },
@@ -1079,6 +1095,11 @@
         "rules": [
           [
             ["sternencode*", "mehrspieler"]
+          ],
+          [
+            ["komm*", "geh*", "reis*", "flieg*", "rüber"],
+            ["planet*", "zu", "zum", "zur"],
+            ["schwester*", "bruder*", "freund", "freunde", "freunden", "freundin", "freundinnen", "cousin*", "mitbewohner*", "kumpel*"]
           ],
           [
             ["besuche", "besuchen", "besucht", "besuch"],
@@ -1733,6 +1754,21 @@
         {
           "intent": "firstMove",
           "all": [
+            ["überrasch mich", "was zu tun", "etwas zu tun", "irgendwas zu tun", "nichts zu tun", "mir ist langweilig"]
+          ],
+          "without": ["täglich*", "jeden tag", "geschenk*", "rezept*"]
+        },
+        {
+          "intent": "firstMove",
+          "all": [
+            ["gib mir", "sag mir", "ich will", "ich möchte", "ich brauch", "ich brauche"],
+            ["was kleines", "etwas kleines", "irgendwas kleines", "eine kleinigkeit", "eine kleine sache", "eine sache", "was anderes", "etwas anderes"]
+          ],
+          "without": ["täglich*", "jeden tag", "koch*", "fang*", "pflanz*", "kauf*", "anzieh*", "essen", "geschenk*", "rezept*", "statt", "für mein*"]
+        },
+        {
+          "intent": "firstMove",
+          "all": [
             ["viertelstunde", "viertel stunde", "halbe stunde", "halben stunde", "min", "minute", "minuten", "viertelstündchen"],
             ["nur", "habe", "hab", "hat"]
           ],
@@ -2006,6 +2042,7 @@
       ],
       "seasonReferences": ["nach dem {season}", "nach {season}", "ende vom {season}", "ende des {season}", "mit dem {season}", "nur im {season}"],
       "nextQuestion": ["und wie", "und was", "und wann", "und wo", "und wer", "oder wie", "oder was", "oder wann", "oder wo", "oder wer"],
+      "refusals": ["kein", "keine", "keinen", "nicht", "ohne"],
       "fillers": ["eigentlich", "denn", "mal", "bitte", "halt", "eben", "überhaupt", "bloß", "wohl", "doch"]
     }
   }

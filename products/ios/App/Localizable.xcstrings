@@ -45319,6 +45319,17 @@
           }
         }
       }
+    },
+    "I couldn’t match your question to one item in the game. Search for its name here. If nothing comes up, the game probably doesn’t have it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich konnte deine Frage keinem Gegenstand im Spiel eindeutig zuordnen. Such hier nach dem Namen. Wenn nichts erscheint, gibt es ihn im Spiel wahrscheinlich nicht."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

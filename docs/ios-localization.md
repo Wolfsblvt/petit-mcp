@@ -27,7 +27,7 @@ The draft’s PlanetCore `game-guide-topics.json` holds the words Ask and the **
 
 - Give each topic a short `title` and the `aliases` people search for. `query` is the guide’s own title in that language. Remove it when the guide is only published in English.
 - A rule lists groups of words, and a question needs one word from each group. `word*` matches a beginning, `*word` an ending. `without` rules a question out. Prefer two or three groups over one broad word, because a wrong answer is worse than the choice Ask offers when it is unsure.
-- `fillers` are words that may stand anywhere in a phrase, such as “actually”. `nextQuestion` starts a second question in the same sentence. `plurals` maps the ending of an item’s name to the endings players type.
+- `fillers` are words that may stand anywhere in a phrase, such as “actually”. `nextQuestion` starts a second question in the same sentence. `refusals` open a sentence that says what the player does not want, such as “No fishing.” `plurals` maps the ending of an item’s name to the endings players type.
 - Set `unsegmented` to `true` for a language written without spaces.
 
 Then check the words with questions they were not written for. [Words for a question field](player-tests.md#words-for-a-question-field) describes the test.
