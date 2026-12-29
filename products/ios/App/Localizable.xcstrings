@@ -44800,6 +44800,17 @@
           }
         }
       }
+    },
+    "Only what leaves after this season": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur, was nach dieser Jahreszeit verschwindet"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
