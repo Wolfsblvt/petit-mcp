@@ -97,6 +97,8 @@ struct RecipeBagView: View {
     var countsChanged: ((PlayGoals) -> Void)? = nil
     var include: [UUID] = []
     var expectedTargets: [UUID: PlayGoal.PackingTarget] = [:]
+    /// Set for the sample planet's own dish, which leads on to the guide for every dish.
+    var leaveSample: ((SampleLeave) -> Void)? = nil
     @State private var plan: PlayGoals?
     @State private var crafts = "1"
     @State private var error: String?
@@ -234,6 +236,7 @@ struct RecipeBagView: View {
                         .accessibilityIdentifier("ingredient-" + item.id)
                     }
                 }
+                if let leaveSample { SampleLeadsOn(journal: journal, scope: scope, leave: leaveSample) }
             } else if plan != nil {
                 Text(expectedTargets.isEmpty ? String(localized: "Reopen the plan to choose a current goal.")
                      : String(localized: "A goal or its packing list changed. Go back and open the current plan to check what to bring."))
@@ -451,13 +454,15 @@ struct SampleCookingView: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     var includeCrackers = false
+    /// Set where the dish is opened from the sample planet's own page. The page then leads on to every other dish.
+    var leaveSample: ((SampleLeave) -> Void)?
     @State private var goal: PlayGoal?
     @State private var failed = false
 
     var body: some View {
         Group {
             if let goal, goal.recipe != nil {
-                RecipeBagView(goalID: goal.id, journal: journal, scope: scope, sample: true)
+                RecipeBagView(goalID: goal.id, journal: journal, scope: scope, sample: true, leaveSample: leaveSample)
             } else if failed { Text("Couldn’t open the sample recipe.") }
             else { ProgressView("Opening sample recipe…") }
         }

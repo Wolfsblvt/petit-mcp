@@ -42,6 +42,9 @@ enum GuidePagePalette {
     /// The slip a group of rows sits on.
     static let slip = adaptive(UIColor(red: 1, green: 252.0 / 255, blue: 242.0 / 255, alpha: 1),
                                UIColor(red: 33.0 / 255, green: 41.0 / 255, blue: 90.0 / 255, alpha: 1))
+    /// The slip of a room that brings its own sky. The night slip has that sky's blue and would vanish on it, so this
+    /// one is the night ground let through: darker than the sky from the top to the horizon.
+    static let skySlip = Color(red: 14.0 / 255, green: 18.0 / 255, blue: 48.0 / 255).opacity(0.62)
     static let ink = adaptive(inkTone, paperTone)
     /// Supporting text. Readable at footnote size on the slip and on the ground in both appearances.
     static let quiet = adaptive(inkTone.withAlphaComponent(0.74), paperTone.withAlphaComponent(0.78))
@@ -225,13 +228,18 @@ struct GuidePaperRow: View {
 struct GuideRoom<Content: View>: View {
     private let readingColumn: Bool
     private let plain: Bool
+    private let underOwnSky: Bool
     private let content: Content
 
     /// `readingColumn` keeps the rows in their reading column on iPad while the ground reaches the edges.
     /// `plain` is for a list that is a room only some of the time, as the Almanac is while it is the phone's cover.
-    init(readingColumn: Bool = false, plain: Bool = false, @ViewBuilder content: () -> Content) {
+    /// `underOwnSky` is for a room that brings its own sky, as the sample planet wears the opening screen's. The room
+    /// keeps its ink, tint and headings, takes the darker `skySlip` and leaves the ground to that sky. Such a room sets
+    /// the night appearance itself.
+    init(readingColumn: Bool = false, plain: Bool = false, underOwnSky: Bool = false, @ViewBuilder content: () -> Content) {
         self.readingColumn = readingColumn
         self.plain = plain
+        self.underOwnSky = underOwnSky
         self.content = content()
     }
 
@@ -240,7 +248,7 @@ struct GuideRoom<Content: View>: View {
         let list = List {
             if onSky {
                 content
-                    .listRowBackground(GuidePagePalette.slip)
+                    .listRowBackground(underOwnSky ? GuidePagePalette.skySlip : GuidePagePalette.slip)
                     .listRowSeparatorTint(GuidePagePalette.rule)
                     // The ink and the tint sit on the rows and not on the list. A sheet takes the colours of the view
                     // that presents it, and white words on a honey button could not be read at night.
@@ -259,7 +267,7 @@ struct GuideRoom<Content: View>: View {
                 list
             }
         }
-        .modifier(GuideRoomGround(plain: plain))
+        .modifier(GuideRoomGround(plain: plain || underOwnSky))
     }
 }
 
@@ -417,14 +425,16 @@ private struct GuideSkyCard: View {
     }
 }
 
-private struct GuideStamp: View {
+/// The honey stamp of what a page helps with. A row that opens the page can wear the same stamp, smaller.
+struct GuideStamp: View {
     let symbol: String
+    var size: CGFloat = 44
 
     var body: some View {
         Image(systemName: symbol)
-            .font(.system(size: 20, weight: .semibold))
+            .font(.system(size: size * 5 / 11, weight: .semibold))
             .foregroundStyle(OrbitPalette.honeyInk)
-            .frame(width: 44, height: 44)
+            .frame(width: size, height: size)
             .background(OrbitPalette.honey, in: Circle())
             .accessibilityHidden(true)
     }
@@ -439,22 +449,29 @@ private struct GuidePageGround: View {
             if scheme == .dark {
                 GuideStars(count: 46, spread: 0.97)
             } else {
-                Canvas { context, size in
-                    let dot = HarvestSlipPalette.ink.opacity(0.13)
-                    var y: CGFloat = 6
-                    while y < size.height {
-                        var x: CGFloat = 11
-                        while x < size.width {
-                            context.fill(Path(ellipseIn: CGRect(x: x - 1.1, y: y - 1.1, width: 2.2, height: 2.2)), with: .color(dot))
-                            x += 22
-                        }
-                        y += 22
-                    }
-                }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+                GuidePaperDots()
             }
         }
+    }
+}
+
+/// The dot grid of a journal page. It also lies under a page that is drawn as paper on the sky.
+struct GuidePaperDots: View {
+    var body: some View {
+        Canvas { context, size in
+            let dot = HarvestSlipPalette.ink.opacity(0.13)
+            var y: CGFloat = 6
+            while y < size.height {
+                var x: CGFloat = 11
+                while x < size.width {
+                    context.fill(Path(ellipseIn: CGRect(x: x - 1.1, y: y - 1.1, width: 2.2, height: 2.2)), with: .color(dot))
+                    x += 22
+                }
+                y += 22
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

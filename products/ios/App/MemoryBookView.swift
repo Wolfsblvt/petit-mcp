@@ -1014,6 +1014,8 @@ private struct PageContent: View {
     let page: MemoryPage
     let voice: MemoryPage.Voice
     var removals: Binding<Set<Int>>? = nil
+    /// Pictures the screen supplies itself, in the places of the stored ones, for a page that no journal holds.
+    var drawn: [UIImage] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -1024,7 +1026,12 @@ private struct PageContent: View {
             if !page.title.isEmpty { Text(page.title).font(.title2.bold()) }
             if let place = page.place, removals == nil { Text(place).font(.subheadline.weight(.semibold)) }
             ForEach(page.pictures.indices, id: \.self) { index in
-                JournalPicture(scope: scope, page: page, index: index)
+                if drawn.indices.contains(index) {
+                    Image(uiImage: drawn[index]).resizable().scaledToFit()
+                        .accessibilityLabel("Picture \(index + 1) of \(page.pictures.count) · \(page.title)")
+                } else {
+                    JournalPicture(scope: scope, page: page, index: index)
+                }
                 if let removals {
                     let marked = removals.wrappedValue.contains(index)
                     Button(marked ? String(localized: "Keep picture \(index + 1)", locale: PlayerLanguage.locale) : String(localized: "Remove picture \(index + 1)", locale: PlayerLanguage.locale)) {
@@ -1056,6 +1063,31 @@ private struct PageContent: View {
         }
         .padding(.vertical, 6)
         .textSelection(.enabled)
+    }
+}
+
+/// A journal page that is only read, such as the page from the sample planet's journal.
+///
+/// It shows the page as the journal shows a saved one. Nothing on it can be changed, because no journal holds it,
+/// so the rows that follow it are the caller's: on the sample planet, the way to a first page of one's own.
+struct ShownOnlyJournalPage<Rows: View>: View {
+    private let page: MemoryPage
+    private let pictures: [UIImage]
+    private let rows: Rows
+
+    init(page: MemoryPage, pictures: [UIImage], @ViewBuilder rows: () -> Rows) {
+        self.page = page
+        self.pictures = pictures
+        self.rows = rows()
+    }
+
+    var body: some View {
+        GuideRoom(readingColumn: true) {
+            PageContent(scope: .personal, page: page, voice: .all, drawn: pictures)
+            rows
+        }
+        .navigationTitle("Journal page")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

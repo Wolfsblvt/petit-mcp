@@ -295,10 +295,10 @@ The phone makes one HTML file offline. Open it in a browser to read or print it.
   <figcaption>First launch and a sample planet in the iPhone simulator.</figcaption>
 </figure>
 
-1. Tap **Sample planet** on the opening screen or **Explore a sample planet** beside Sprout. The journal suggests Dishes because the sample has seven of eight discoveries. It can’t tell which dish is missing.
-2. On that planet, open **Daily tasks** and turn on **Shared objectives only**. Find **Water the plum trees**. It appears on both Footprints and Mingle.
+1. Tap **Sample planet** on the opening screen or **Explore a sample planet** beside Sprout. The made-up planet opens with a page from its journal, a Neighbor with a gift they love and a dish to cook. Tap any of them to open the real page with the sample in it. Every tool follows in groups below. Under **Collect** the journal suggests Dishes because the sample has seven of eight discoveries. It can’t tell which dish is missing.
+2. On that planet, open **Daily tasks** under **This season** and turn on **Shared objectives only**. Find **Water the plum trees**. It appears on both Footprints and Mingle.
 3. Choose **Add to this visit** for **Garden day · Set 1** and for the Mingle task. Tap **Selected (2)**. You should see one activity with two counters.
-4. Choose **Save checklist** and go back to the planet. Mark just the Footprints task done. The Mingle task stays open. Use **Undo** to bring the first one back.
+4. Choose **Save checklist** and go back to the planet. Your checklist now leads the page, so scroll up to it. Mark just the Footprints task done. The Mingle task stays open. Use **Undo** to bring the first one back.
 
 The three sample readings and your practice checklist stay separate from your own history. Leaving the sample discards your edits. Once you save or import a personal reading, the sample link moves beside **My play plan**.
 

@@ -27752,17 +27752,6 @@
         }
       }
     },
-    "Practice with made-up readings. Your changes stay in this temporary visit.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Probier den Besuch mit Beispieldaten aus. Deine Änderungen bleiben in diesem vorübergehenden Besuch."
-          }
-        }
-      }
-    },
     "Preparing backup": {
       "extractionState": "manual",
       "localizations": {
@@ -44170,6 +44159,215 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rezept ansehen"
+          }
+        }
+      }
+    },
+    "A made-up little planet for looking around. Nothing you try here is kept.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein erfundener kleiner Planet zum Umsehen. Hier wird nichts gespeichert."
+          }
+        }
+      }
+    },
+    "From the journal": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus dem Tagebuch"
+          }
+        }
+      }
+    },
+    "First lights at Lantern Cove": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erste Lichter in der Laternenbucht"
+          }
+        }
+      }
+    },
+    "I marked the cove on my map when the lanterns came on. I stayed until the last one was lit.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich habe die Bucht auf meiner Karte markiert, als die Laternen angingen. Ich blieb, bis die letzte brannte."
+          }
+        }
+      }
+    },
+    "The path home starts at the pear trees. You wanted to bring Wheat for a loaf next time.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Heimweg beginnt bei den Birnbäumen. Du wolltest beim nächsten Mal Weizen für ein Brot mitbringen."
+          }
+        }
+      }
+    },
+    "Lantern Cove": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laternenbucht"
+          }
+        }
+      }
+    },
+    "Yesterday · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gestern · %@"
+          }
+        }
+      }
+    },
+    "Read the page": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seite lesen"
+          }
+        }
+      }
+    },
+    "A gift and a dish": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Geschenk und ein Gericht"
+          }
+        }
+      }
+    },
+    "This planet is made up. Bring in your own from the game, or start with a page in your journal.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Planet ist erfunden. Hol deinen eigenen aus dem Spiel dazu oder fang mit einer Seite in deinem Tagebuch an."
+          }
+        }
+      }
+    },
+    "Beyond the sample": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Über das Beispiel hinaus"
+          }
+        }
+      }
+    },
+    "Look up any dish": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jedes Gericht nachschlagen"
+          }
+        }
+      }
+    },
+    "More guides in the Almanac": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehr zum Nachschlagen im Almanach"
+          }
+        }
+      }
+    },
+    "This dish is made up. The recipe guide knows the game’s dishes. The Almanac’s guides work without a planet, and opening them leaves the sample.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Gericht ist erfunden. Der Rezeptführer kennt die Gerichte aus dem Spiel. Der Almanach funktioniert ohne Planeten. Wenn du ihn öffnest, verlässt du das Beispiel."
+          }
+        }
+      }
+    },
+    "Every dish in the game": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Gerichte im Spiel"
+          }
+        }
+      }
+    },
+    "Your own journal": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein eigenes Tagebuch"
+          }
+        }
+      }
+    },
+    "This page is made up. A page you write is kept on this device, and writing one leaves the sample.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Seite ist erfunden. Eine Seite, die du schreibst, bleibt auf diesem Gerät. Zum Schreiben verlässt du das Beispiel."
+          }
+        }
+      }
+    },
+    "Loves %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liebt %@"
+          }
+        }
+      }
+    },
+    "Likes %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mag %@"
           }
         }
       }

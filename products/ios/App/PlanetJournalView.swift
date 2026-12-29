@@ -1140,17 +1140,7 @@ struct PlanetJournalView: View {
                 SproutJournals(planets: planets, files: journal, cards: cardJournal, entry: sproutEntry, focusDraftOnOpen: focusDraft)
             }
         case .sample:
-            SamplePlanetView(exitSample: { exit in
-                let room: BookRoom
-                switch exit {
-                case .journal: room = .journal
-                case .market: room = .market
-                case .almanac: room = .almanac
-                }
-                orbitDestination = nil
-                selectBookRoom(room)
-                phoneRoom = room
-            })
+            SamplePlanetView(leave: { leaveSample($0) })
         case .reading(let planet):
             SavedPlanetView(role: planet.role, journal: planet.origin == .planetCard ? cardJournal : journal)
                 .onAppear { recentPlanet = planet }
@@ -1162,6 +1152,36 @@ struct PlanetJournalView: View {
             DatedPages(scope: scope, name: name, startingAt: place)
         case nil:
             EmptyView()
+        }
+    }
+
+    /// Close the sample planet and open what the visitor chose in its place.
+    private func leaveSample(_ leave: SampleLeave) {
+        orbitDestination = nil
+        switch leave {
+        case .room(let exit):
+            let room: BookRoom
+            switch exit {
+            case .journal: room = .journal
+            case .market: room = .market
+            case .almanac: room = .almanac
+            }
+            selectBookRoom(room)
+            phoneRoom = room
+        case .findPlanet:
+            afterSampleCloses { openPlanetCard() }
+        case .writePage:
+            afterSampleCloses { writingFirstPage = true }
+        }
+    }
+
+    /// A sheet can only come up over the home once the sample's page has left the screen.
+    private func afterSampleCloses(_ open: @escaping @MainActor () -> Void) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(650))
+            // The visitor may have opened something else in the meantime.
+            guard orbitDestination == nil else { return }
+            open()
         }
     }
 
@@ -2781,15 +2801,16 @@ private struct SavedPlanetView: View {
 }
 
 private struct SamplePlanetView: View {
-    var exitSample: ((FirstMoveView.SampleExit) -> Void)?
+    var leave: ((SampleLeave) -> Void)?
     @State private var goals = PlayGoalJournal()
     @State private var journalID = UUID()
+    @State private var journalPage = SamplePlanetStory.page()
     var body: some View {
         Group {
             if let url = Bundle.main.url(forResource: "progress", withExtension: "json"),
                let bytes = try? Data(contentsOf: url), let cards = try? JSONDecoder().decode([PlanetReading].self, from: bytes) {
                 PlanetTimeline(cards: cards.sorted { $0.observedAt > $1.observedAt }, goals: goals, journalID: journalID,
-                               sample: true, exitSample: exitSample)
+                               sample: true, leaveSample: leave, samplePage: journalPage)
             } else { Text("Sample readings are unavailable.") }
         }
         .navigationTitle(String(localized: "Sample planet"))
@@ -2800,6 +2821,11 @@ private struct SamplePlanetView: View {
     }
 }
 
+/// A planet's page: what the player planned, the tools for the planet and its saved readings.
+///
+/// The player's own planet lists its rows in one long run. The sample planet shows the same rows in another
+/// arrangement: first what a visitor would love, then the tools in the Almanac's groups, the readings last.
+/// Each row is written once below and placed by `ownArrangement` or `sampleArrangement`.
 private struct PlanetTimeline: View {
     @Environment(\.gameNames) private var gameNames
     @Environment(\.dynamicTypeSize) private var textSize
@@ -2809,231 +2835,36 @@ private struct PlanetTimeline: View {
     var sample = false
     var cardJournal: DeviceJournal?
     var cardsChanged: (([PlanetReading]) -> Void)?
-    var exitSample: ((FirstMoveView.SampleExit) -> Void)?
+    var leaveSample: ((SampleLeave) -> Void)?
+    /// The made-up page from the sample planet's journal.
+    var samplePage: MemoryPage?
     @State private var plan: PlayGoals?
     @State private var focus: CollectionFocus = .nearestFinish
     @State private var showingCatchUp = false
+    /// The page a button of the sample planet opened. Its two cards are buttons, so no stray arrow stands beside them.
+    @State private var sampleDoor: SampleDoor?
 
-    var body: some View {
-        GuideRoom(plain: sample) {
-            let agenda = plan?.agenda()
-            if sample, let role = cards.first?.role {
-                VStack(alignment: .leading, spacing: 10) {
-                    let greeting = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-                        : AnyLayout(HStackLayout(spacing: 12))
-                    greeting {
-                        Image("OrbitWorld").resizable().scaledToFit().frame(width: 76, height: 76)
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Dear sample planet,").font(.system(.title2, design: .serif, weight: .semibold))
-                            Text("Practice with made-up readings. Your changes stay in this temporary visit.")
-                                .font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
-                    NavigationLink {
-                        FirstMoveView(goals: goals, scope: .init(journalID: journalID, role: role), cards: cards,
-                                      sample: true, exitSample: exitSample)
-                    } label: {
-                        OrbitHomeAction(title: String(localized: "Try a 15-minute visit"), prominent: true)
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(14)
-                .background(OrbitPalette.panel, in: RoundedRectangle(cornerRadius: 18))
-                .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.25)).allowsHitTesting(false) }
-                .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                NavigationLink {
-                    GoalShoppingView(journal: goals, scope: .init(journalID: journalID, role: role), sample: true) { self.plan = $0 }
-                } label: { GuideLinkLabel("Shopping list", symbol: "basket") }
-            }
-            if let plan, let agenda, let nextGoal = agenda.selected.first {
-                GuideSection("Your next goal") {
-                    Text(gameNames.goal(nextGoal)).font(.headline)
-                    if let bookmark = nextGoal.bookmark { Text("Where I left it · \(bookmark.text)") }
-                    if let note = nextGoal.note { Text(note) }
-                    if let minutes = nextGoal.minutes {
-                        Text("Your priority \(nextGoal.priority)/5 · \(minutes) min")
-                    } else {
-                        Text("Your priority \(nextGoal.priority)/5")
-                    }
-                    if let gift = nextGoal.giftVisit { Text(gameNames.playerPackingNote(gift)) }
-                }
-                if let packing = agenda.packingGoals.first, let role = cards.first?.role {
-                    GuideSection("Pack for this visit") {
-                        if packing.id != nextGoal.id { Text(gameNames.goal(packing)).font(.headline) }
-                        Text(plan.packRecipes(agenda.recipeOrders, giftGoals: agenda.giftGoals, names: gameNames).playerNextAction)
-                        RecipeIngredientLink(agenda: agenda, journal: goals, scope: .init(journalID: journalID, role: role),
-                                             sample: sample) { self.plan = $0 }
-                    }
-                }
-            }
-            if let role = cards.first?.role, let checklist = plan?.checklist {
-                GuideSection("Your checklist") {
-                    ChecklistMove(journal: goals, scope: .init(journalID: journalID, role: role),
-                                  checklist: checklist, sample: sample) { self.plan = $0 }
-                        .id(checklist.savedAt)
-                }
-            }
-            let progress = cards.first.flatMap { OmnidexProgress(for: $0.role, in: cards) }
-            let category = progress?.unfinished(focus).first
-            if let role = cards.first?.role, let plan {
-                WantedMove(focus: category, plan: plan, journal: goals, scope: .init(journalID: journalID, role: role),
-                           sample: sample, leading: true) { self.plan = $0 }
-            }
-            if let role = cards.first?.role, let progress {
-                Section {
-                    if let visit = category {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Open \(CollectionVisit.displayCategory(visit.category)) in your Omnidex").font(.headline)
-                            Text("\(visit.collected) of \(visit.total) recorded · \(focus.playerTitle)")
-                            Text("\(visit.source) · \(visit.observedAt.formatted())")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        CollectionVisitLink(categoryName: visit.category, journal: goals, scope: .init(journalID: journalID, role: role),
-                                            sample: sample)
-                    }
-                    NavigationLink("View Omnidex progress") {
-                        OmnidexView(progress: progress, focus: $focus, journal: goals,
-                                     scope: .init(journalID: journalID, role: role), readings: cards, sample: sample)
-                    }
-                } header: { GuideHeading("Collection visit") }
-            }
-            if !sample, let role = cards.first?.role {
-                NavigationLink("What should I do first?") {
-                    FirstMoveView(goals: goals, scope: .init(journalID: journalID, role: role), cards: cards,
-                                  sample: sample, cardJournal: cardJournal, cardsChanged: cardsChanged)
-                }
-            }
-            if cards.count >= 2, let progress = try? PlanetProgress(earlier: cards[1], latest: cards[0]) {
-                Section {
-                    CounterChanges(progress: progress)
-                } header: {
-                    GuideHeading(progress.comparisonNote == nil ? String(localized: "Since the previous reading") : String(localized: "Reading differences"))
-                } footer: {
-                    Text("\(progress.earlier.source) · \(progress.earlier.observedAt.formatted())\n\(progress.latest.source) · \(progress.latest.observedAt.formatted())")
-                }
-            }
-            GuideSection("Saved readings") {
-                if let cardJournal, let role = cards.first?.role, let cardsChanged {
-                    RefreshPlanetCardButton(journal: cardJournal, role: role, changed: cardsChanged)
-                }
-                if !cards.isEmpty {
-                    Button("What changed since I last played?") { showingCatchUp = true }
-                }
-                ForEach(cards.indices.prefix(3), id: \.self) { index in
-                    let card = cards[index]
-                    NavigationLink {
-                        SavedReadingView(card: card, timeline: cards)
-                    } label: {
-                        ReadingLabel(card: card)
-                    }
-                }
-                if cards.count > 1 {
-                    NavigationLink("Browse all readings (\(cards.count))") { ReadingBrowser(cards: cards) }
-                }
-            }
-            if let role = cards.first?.role {
-                NavigationLink("Luca Arbor rewards and costs") { ArborView(readings: cards, role: role) }
-                NavigationLink("Crop bag") {
-                    CropBagView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
-                }
-                NavigationLink("Neighbor chats") {
-                    NeighborChatsView(journal: goals, scope: .init(journalID: journalID, role: role),
-                                      card: cards.first { $0.roster != nil })
-                }
-                NavigationLink("Neighbor requests") {
-                    NeighborRequestsView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
-                }
-                if let card = cards.first(where: { $0.roster != nil }), let roster = card.roster {
-                    NavigationLink("Resident roster") {
-                        GuideRoom {
-                            Section {
-                                ForEach(roster.names, id: \.self) { name in
-                                    NavigationLink(roster.label(for: name, names: gameNames, copy: .player)) {
-                                        NeighborGuideView(journal: goals, scope: .init(journalID: journalID, role: role),
-                                                          sample: sample, initialName: name, rosterCard: card, readings: cards)
-                                    }
-                                }
-                                let coverage = roster.coverage(copy: .player)
-                                if !coverage.isEmpty { Text(coverage).foregroundStyle(.secondary) }
-                            } header: { GuideHeading("Listed on this card") } footer: {
-                                Text("\(card.source) · \(card.observedAt.formatted())")
-                            }
-                            if let change = RosterComparison(for: role, in: cards) {
-                                GuideSection("Since the previous resident list") { Text(change.report(names: gameNames, copy: .player)).textSelection(.enabled) }
-                            }
-                            NavigationLink("Plan Neighbor visits") {
-                                NeighborRoundView(card: card, journal: goals, scope: .init(journalID: journalID, role: role),
-                                                  sample: sample)
-                            }
-                            NavigationLink("Resident birthdays") {
-                                ResidentBirthdayView(card: card, journal: goals, scope: .init(journalID: journalID, role: role),
-                                                     sample: sample)
-                            }
-                        }.navigationTitle("Resident roster")
-                    }
-                    if let plan, !roster.names.isEmpty {
-                        NeighborVisitMove(card: card, plan: plan, journal: goals, scope: .init(journalID: journalID, role: role)) {
-                            self.plan = $0
-                        }
-                    }
-                }
-                TonightLinks(context: TonightContext(journal: goals, scope: .init(journalID: journalID, role: role),
-                                                     sample: sample, readings: cards))
-                NavigationLink("Ask about this planet") {
-                    PlanetQuestions(scope: .init(journalID: journalID, role: role), cards: cards, goals: goals, sample: sample)
-                }
-                NavigationLink("Chat on this device") { PlanetChat(scope: .init(journalID: journalID, role: role), cards: cards, goals: goals, sample: sample) }
-                NavigationLink("Plan this planet visit") {
-                    PlayPlanView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample, readings: cards)
-                }
-                NavigationLink("Recipe guide for this planet") {
-                    RecipeGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
-                }
-                NavigationLink("Memos and unlocks") {
-                    MemoGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
-                }
-                NavigationLink("Neighbor gift guide") {
-                    NeighborGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample,
-                                      rosterCard: cards.first { $0.roster != nil }, readings: cards)
-                }
-                NavigationLink("Who would like this?") {
-                    GiftFinderView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample, readings: cards)
-                        .id(role)
-                }
-                NavigationLink("Game guides") {
-                    GameGuidesView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
-                }
-                NavigationLink("Daily tasks") {
-                    DailyGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
-                }
-                NavigationLink("Season of Snowfall") {
-                    SnowfallView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
-                }
-                NavigationLink("Crop care") {
-                    CropCareView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
-                }
-                NavigationLink("What should I plant?") {
-                    PlantingView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
-                        .id(role)
-                }
-                NavigationLink("What can I catch?") {
-                    CatchGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
-                }
-                // The practice planet has no shop, furniture or clothing tables of its own.
-                if !sample {
-                    NavigationLink("Where do I buy it?") {
-                        ShopGuideView(journal: goals, scope: .init(journalID: journalID, role: role))
-                    }
-                    NavigationLink("Make it mine") {
-                        MakeItMineView(journal: goals, scope: .init(journalID: journalID, role: role))
-                    }
-                }
-            }
+    private enum SampleDoor { case visit, journalPage }
+
+    private var room: some View {
+        GuideRoom(underOwnSky: sample) {
+            if sample { sampleArrangement } else { ownArrangement }
         }
         .scrollContentBackground(sample ? .hidden : .automatic)
         .background { if sample { OrbitPalette.sky.overlay(OrbitPalette.panel).ignoresSafeArea() } }
         .tint(sample ? OrbitPalette.paper : nil)
+    }
+
+    var body: some View {
+        Group {
+            if sample {
+                room.navigationDestination(isPresented: Binding(get: { sampleDoor != nil }, set: {
+                    if !$0 { sampleDoor = nil }
+                })) { sampleDoorPage }
+            } else {
+                room
+            }
+        }
         .sheet(isPresented: $showingCatchUp) {
             if let role = cards.first?.role {
                 PlanetQuestions(scope: .init(journalID: journalID, role: role), cards: cards, goals: goals,
@@ -3047,6 +2878,417 @@ private struct PlanetTimeline: View {
         }
     }
 
+    // MARK: The two arrangements
+
+    /// A player's own planet, in the order it has always had.
+    @ViewBuilder private var ownArrangement: some View {
+        planRows
+        checklistRows
+        wantedRows
+        if let role = cards.first?.role, let omnidex {
+            Section {
+                collectionRows(role, progress: omnidex)
+            } header: { GuideHeading("Collection visit") }
+        }
+        if let role = cards.first?.role {
+            NavigationLink("What should I do first?") {
+                FirstMoveView(goals: goals, scope: .init(journalID: journalID, role: role), cards: cards,
+                              sample: sample, cardJournal: cardJournal, cardsChanged: cardsChanged)
+            }
+        }
+        readingDifferences
+        savedReadings
+        if let role = cards.first?.role {
+            arborLink(role)
+            cropBagLink(role)
+            neighborChatsLink(role)
+            neighborRequestsLink(role)
+            rosterRows(role)
+            tonightLinks(role)
+            askLink(role)
+            chatLink(role)
+            planLink(role)
+            recipeGuideLink(role)
+            memoLink(role)
+            giftGuideLink(role)
+            giftFinderLink(role)
+            gameGuidesLink(role)
+            dailyLink(role)
+            snowfallLink(role)
+            cropCareLink(role)
+            plantingLink(role)
+            catchLink(role)
+            NavigationLink("Where do I buy it?") {
+                ShopGuideView(journal: goals, scope: .init(journalID: journalID, role: role))
+            }
+            NavigationLink("Make it mine") {
+                MakeItMineView(journal: goals, scope: .init(journalID: journalID, role: role))
+            }
+        }
+    }
+
+    /// The sample planet: what a visitor would love first, every tool in the Almanac's groups, the readings last.
+    @ViewBuilder private var sampleArrangement: some View {
+        if let role = cards.first?.role {
+            let scope = PlayGoalScope(journalID: journalID, role: role)
+            SamplePlanetGreeting(planetName: cards.first?.planetName)
+            // What the visitor has planned here leads, as it does on a planet of their own.
+            planRows
+            checklistRows
+            if let samplePage {
+                Section {
+                    Button { sampleDoor = .journalPage } label: {
+                        SampleJournalCard(page: samplePage, picture: SamplePlanetStory.lanternCove)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("sample-journal-page")
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                } header: { GuideHeading("From the journal") }
+            }
+            Section {
+                SampleGiftAndDish(journal: goals, scope: scope, leave: leaveSample)
+            } header: { GuideHeading("A gift and a dish") }
+            Section {
+                Button { sampleDoor = .visit } label: {
+                    OrbitHomeAction(title: String(localized: "Try a 15-minute visit"), prominent: true)
+                }
+                .buttonStyle(.plain)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            }
+            if let leaveSample {
+                Section { SampleOwnPlanet(leave: leaveSample) }
+            }
+            Section {
+                recipeGuideLink(role)
+                giftGuideLink(role)
+                giftFinderLink(role)
+            } header: { GuideHeading("Cook and give") }
+            Section {
+                rosterRows(role)
+                neighborChatsLink(role)
+                neighborRequestsLink(role)
+            } header: { GuideHeading("Neighbors") }
+            tonightLinks(role)
+            Section {
+                planLink(role)
+                NavigationLink {
+                    GoalShoppingView(journal: goals, scope: scope, sample: true) { self.plan = $0 }
+                } label: { GuideLinkLabel("Shopping list", symbol: "basket") }
+            } header: { GuideHeading("Plans") }
+            Section {
+                plantingLink(role)
+                cropCareLink(role)
+                cropBagLink(role)
+                arborLink(role)
+            } header: { GuideHeading("Grow") }
+            Section {
+                dailyLink(role)
+                snowfallLink(role)
+            } header: { GuideHeading("This season") }
+            Section {
+                // An entry the visitor wants stays beside the collection it belongs to.
+                wantedRows
+                if let omnidex { collectionRows(role, progress: omnidex) }
+                catchLink(role)
+            } header: { GuideHeading("Collect") }
+            // The practice planet has no shop, furniture or clothing tables of its own.
+            Section {
+                gameGuidesLink(role)
+                memoLink(role)
+            } header: { GuideHeading("Look it up") }
+            Section {
+                askLink(role)
+                chatLink(role)
+            } header: { GuideHeading("Ask Sprout") }
+            readingDifferences
+            savedReadings
+        }
+    }
+
+    /// The pages behind the sample planet's two buttons.
+    @ViewBuilder private var sampleDoorPage: some View {
+        if let role = cards.first?.role {
+            switch sampleDoor {
+            case .visit:
+                FirstMoveView(goals: goals, scope: .init(journalID: journalID, role: role), cards: cards,
+                              sample: true, exitSample: leaveToRoom)
+            case .journalPage:
+                if let samplePage {
+                    ShownOnlyJournalPage(page: samplePage, pictures: [SamplePlanetStory.lanternCove]) {
+                        if let leaveSample {
+                            Section {
+                                Button("Write a page") { leaveSample(.writePage) }
+                            } header: {
+                                GuideHeading("Your own journal")
+                            } footer: {
+                                Text("This page is made up. A page you write is kept on this device, and writing one leaves the sample.")
+                            }
+                        }
+                    }
+                }
+            case nil:
+                EmptyView()
+            }
+        }
+    }
+
+    /// The sample visit's dock leaves for a room of the book.
+    private var leaveToRoom: ((FirstMoveView.SampleExit) -> Void)? {
+        guard let leaveSample else { return nil }
+        return { room in leaveSample(.room(room)) }
+    }
+
+    // MARK: What the player planned
+
+    private var omnidex: OmnidexProgress? {
+        cards.first.flatMap { OmnidexProgress(for: $0.role, in: cards) }
+    }
+
+    @ViewBuilder private var planRows: some View {
+        let agenda = plan?.agenda()
+        if let plan, let agenda, let nextGoal = agenda.selected.first {
+            GuideSection("Your next goal") {
+                Text(gameNames.goal(nextGoal)).font(.headline)
+                if let bookmark = nextGoal.bookmark { Text("Where I left it · \(bookmark.text)") }
+                if let note = nextGoal.note { Text(note) }
+                if let minutes = nextGoal.minutes {
+                    Text("Your priority \(nextGoal.priority)/5 · \(minutes) min")
+                } else {
+                    Text("Your priority \(nextGoal.priority)/5")
+                }
+                if let gift = nextGoal.giftVisit { Text(gameNames.playerPackingNote(gift)) }
+            }
+            if let packing = agenda.packingGoals.first, let role = cards.first?.role {
+                GuideSection("Pack for this visit") {
+                    if packing.id != nextGoal.id { Text(gameNames.goal(packing)).font(.headline) }
+                    Text(plan.packRecipes(agenda.recipeOrders, giftGoals: agenda.giftGoals, names: gameNames).playerNextAction)
+                    RecipeIngredientLink(agenda: agenda, journal: goals, scope: .init(journalID: journalID, role: role),
+                                         sample: sample) { self.plan = $0 }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var checklistRows: some View {
+        if let role = cards.first?.role, let checklist = plan?.checklist {
+            GuideSection("Your checklist") {
+                ChecklistMove(journal: goals, scope: .init(journalID: journalID, role: role),
+                              checklist: checklist, sample: sample) { self.plan = $0 }
+                    .id(checklist.savedAt)
+            }
+        }
+    }
+
+    @ViewBuilder private var wantedRows: some View {
+        if let role = cards.first?.role, let plan {
+            WantedMove(focus: omnidex?.unfinished(focus).first, plan: plan, journal: goals,
+                       scope: .init(journalID: journalID, role: role), sample: sample, leading: true) { self.plan = $0 }
+        }
+    }
+
+    // MARK: Collections and readings
+
+    @ViewBuilder private func collectionRows(_ role: PlanetReading.Role, progress: OmnidexProgress) -> some View {
+        if let visit = progress.unfinished(focus).first {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Open \(CollectionVisit.displayCategory(visit.category)) in your Omnidex").font(.headline)
+                Text("\(visit.collected) of \(visit.total) recorded · \(focus.playerTitle)")
+                Text("\(visit.source) · \(visit.observedAt.formatted())")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            CollectionVisitLink(categoryName: visit.category, journal: goals, scope: .init(journalID: journalID, role: role),
+                                sample: sample)
+        }
+        NavigationLink("View Omnidex progress") {
+            OmnidexView(progress: progress, focus: $focus, journal: goals,
+                         scope: .init(journalID: journalID, role: role), readings: cards, sample: sample)
+        }
+    }
+
+    @ViewBuilder private var readingDifferences: some View {
+        if cards.count >= 2, let progress = try? PlanetProgress(earlier: cards[1], latest: cards[0]) {
+            Section {
+                CounterChanges(progress: progress)
+            } header: {
+                GuideHeading(progress.comparisonNote == nil ? String(localized: "Since the previous reading") : String(localized: "Reading differences"))
+            } footer: {
+                Text("\(progress.earlier.source) · \(progress.earlier.observedAt.formatted())\n\(progress.latest.source) · \(progress.latest.observedAt.formatted())")
+            }
+        }
+    }
+
+    private var savedReadings: some View {
+        GuideSection("Saved readings") {
+            if let cardJournal, let role = cards.first?.role, let cardsChanged {
+                RefreshPlanetCardButton(journal: cardJournal, role: role, changed: cardsChanged)
+            }
+            if !cards.isEmpty {
+                Button("What changed since I last played?") { showingCatchUp = true }
+            }
+            ForEach(cards.indices.prefix(3), id: \.self) { index in
+                let card = cards[index]
+                NavigationLink {
+                    SavedReadingView(card: card, timeline: cards)
+                } label: {
+                    ReadingLabel(card: card)
+                }
+            }
+            if cards.count > 1 {
+                NavigationLink("Browse all readings (\(cards.count))") { ReadingBrowser(cards: cards) }
+            }
+        }
+    }
+
+    // MARK: The tools, one row each
+
+    private func arborLink(_ role: PlanetReading.Role) -> some View {
+        NavigationLink("Luca Arbor rewards and costs") { ArborView(readings: cards, role: role) }
+    }
+
+    private func cropBagLink(_ role: PlanetReading.Role) -> some View {
+        NavigationLink("Crop bag") {
+            CropBagView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+        }
+    }
+
+    private func neighborChatsLink(_ role: PlanetReading.Role) -> some View {
+        NavigationLink("Neighbor chats") {
+            NeighborChatsView(journal: goals, scope: .init(journalID: journalID, role: role),
+                              card: cards.first { $0.roster != nil })
+        }
+    }
+
+    private func neighborRequestsLink(_ role: PlanetReading.Role) -> some View {
+        NavigationLink("Neighbor requests") {
+            NeighborRequestsView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+        }
+    }
+
+    /// The resident list of the latest card that has one, and the next Neighbor to visit from it.
+    @ViewBuilder private func rosterRows(_ role: PlanetReading.Role) -> some View {
+        if let card = cards.first(where: { $0.roster != nil }), let roster = card.roster {
+            NavigationLink("Resident roster") {
+                GuideRoom {
+                    Section {
+                        ForEach(roster.names, id: \.self) { name in
+                            NavigationLink(roster.label(for: name, names: gameNames, copy: .player)) {
+                                NeighborGuideView(journal: goals, scope: .init(journalID: journalID, role: role),
+                                                  sample: sample, initialName: name, rosterCard: card, readings: cards)
+                            }
+                        }
+                        let coverage = roster.coverage(copy: .player)
+                        if !coverage.isEmpty { Text(coverage).foregroundStyle(.secondary) }
+                    } header: { GuideHeading("Listed on this card") } footer: {
+                        Text("\(card.source) · \(card.observedAt.formatted())")
+                    }
+                    if let change = RosterComparison(for: role, in: cards) {
+                        GuideSection("Since the previous resident list") { Text(change.report(names: gameNames, copy: .player)).textSelection(.enabled) }
+                    }
+                    NavigationLink("Plan Neighbor visits") {
+                        NeighborRoundView(card: card, journal: goals, scope: .init(journalID: journalID, role: role),
+                                          sample: sample)
+                    }
+                    NavigationLink("Resident birthdays") {
+                        ResidentBirthdayView(card: card, journal: goals, scope: .init(journalID: journalID, role: role),
+                                             sample: sample)
+                    }
+                }.navigationTitle("Resident roster")
+            }
+            if let plan, !roster.names.isEmpty {
+                NeighborVisitMove(card: card, plan: plan, journal: goals, scope: .init(journalID: journalID, role: role)) {
+                    self.plan = $0
+                }
+            }
+        }
+    }
+
+    private func tonightLinks(_ role: PlanetReading.Role) -> some View {
+        TonightLinks(context: TonightContext(journal: goals, scope: .init(journalID: journalID, role: role),
+                                             sample: sample, readings: cards))
+    }
+
+    private func askLink(_ role: PlanetReading.Role) -> some View {
+        NavigationLink("Ask about this planet") {
+            PlanetQuestions(scope: .init(journalID: journalID, role: role), cards: cards, goals: goals, sample: sample)
+        }
+    }
+
+    private func chatLink(_ role: PlanetReading.Role) -> some View {
+        NavigationLink("Chat on this device") { PlanetChat(scope: .init(journalID: journalID, role: role), cards: cards, goals: goals, sample: sample) }
+    }
+
+    private func planLink(_ role: PlanetReading.Role) -> some View {
+        NavigationLink("Plan this planet visit") {
+            PlayPlanView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample, readings: cards)
+        }
+    }
+
+    private func recipeGuideLink(_ role: PlanetReading.Role) -> some View {
+        NavigationLink("Recipe guide for this planet") {
+            RecipeGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+        }
+    }
+
+    private func memoLink(_ role: PlanetReading.Role) -> some View {
+        NavigationLink("Memos and unlocks") {
+            MemoGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+        }
+    }
+
+    private func giftGuideLink(_ role: PlanetReading.Role) -> some View {
+        NavigationLink("Neighbor gift guide") {
+            NeighborGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample,
+                              rosterCard: cards.first { $0.roster != nil }, readings: cards)
+        }
+    }
+
+    private func giftFinderLink(_ role: PlanetReading.Role) -> some View {
+        NavigationLink("Who would like this?") {
+            GiftFinderView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample, readings: cards)
+                .id(role)
+        }
+    }
+
+    private func gameGuidesLink(_ role: PlanetReading.Role) -> some View {
+        NavigationLink("Game guides") {
+            GameGuidesView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+        }
+    }
+
+    private func dailyLink(_ role: PlanetReading.Role) -> some View {
+        NavigationLink("Daily tasks") {
+            DailyGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+        }
+    }
+
+    private func snowfallLink(_ role: PlanetReading.Role) -> some View {
+        NavigationLink("Season of Snowfall") {
+            SnowfallView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+        }
+    }
+
+    private func cropCareLink(_ role: PlanetReading.Role) -> some View {
+        NavigationLink("Crop care") {
+            CropCareView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+        }
+    }
+
+    private func plantingLink(_ role: PlanetReading.Role) -> some View {
+        NavigationLink("What should I plant?") {
+            PlantingView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+                .id(role)
+        }
+    }
+
+    private func catchLink(_ role: PlanetReading.Role) -> some View {
+        NavigationLink("What can I catch?") {
+            CatchGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+        }
+    }
 }
 
 private struct CounterChanges: View {
