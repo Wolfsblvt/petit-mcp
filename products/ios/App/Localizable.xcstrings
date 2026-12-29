@@ -43887,6 +43887,28 @@
           }
         }
       }
+    },
+    "%@ · growth stages: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Wachstumsphasen: %lld"
+          }
+        }
+      }
+    },
+    "Water it in every growth stage.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In jeder Wachstumsphase gießen."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
