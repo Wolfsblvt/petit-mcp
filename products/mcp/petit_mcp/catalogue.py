@@ -250,6 +250,13 @@ def english_topic(question: str, language: str) -> dict | None:
 
 
 async def chapters_on(topic: dict | None, language: str, limit: int) -> list[dict]:
+    """Find a listed topic's chapter and the one that continues it, such as reeling in after fishing."""
+    parts = [topic, {**topic["then"], "chapter": True}] if topic and topic.get("then") else [topic]
+    found = await asyncio.gather(*(chapter_on(part, language, limit) for part in parts))
+    return [row for rows in found for row in rows][:limit] if found[0] else []
+
+
+async def chapter_on(topic: dict | None, language: str, limit: int) -> list[dict]:
     """Find the guide chapter on a listed topic in the player's language, or the English one marked as such."""
     for title, spoken in ((topic.get("query"), language), (topic["english"], "eng")) if topic else ():
         result = await fetch("/retrieve", q=title, limit=8, lang=spoken) if title else {"status": "empty"}
