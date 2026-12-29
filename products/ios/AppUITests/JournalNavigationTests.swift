@@ -3652,8 +3652,8 @@ final class JournalNavigationTests: XCTestCase {
         input.tap()
         let words = "River bench " + String(UUID().uuidString.prefix(6))
         input.typeText(words)
+        // The keyboard is still open.
         let save = app.buttons["Save page"]
-        for _ in 0..<3 where !canTap(save, in: app) { app.swipeUp() }
         XCTAssertTrue(canTap(save, in: app), app.debugDescription)
         save.tap()
         XCTAssertTrue(app.buttons["Save changes"].waitForExistence(timeout: 8), app.debugDescription)
@@ -3906,7 +3906,8 @@ final class JournalNavigationTests: XCTestCase {
 
     private func isUnderTitleBar(_ row: XCUIElement, in app: XCUIApplication) -> Bool {
         // The last bar belongs to the sheet or page in front.
-        guard row.exists, let bar = app.navigationBars.allElementsBoundByIndex.last else { return false }
+        guard row.exists, let bar = app.navigationBars.allElementsBoundByIndex.last,
+              !bar.buttons[row.label].exists else { return false }
         return bar.frame.contains(CGPoint(x: row.frame.midX, y: row.frame.midY))
     }
 
