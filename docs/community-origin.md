@@ -18,7 +18,7 @@ Workspace MCP export includes recallable words, corrections and numbered picture
 
 ### Take a picture off one page
 
-A write connection can [remove or replace one picture](private-origin.md#take-a-picture-off-one-page) in its own hosted workspace. The same confirmation and copy limits apply. The connected private companion and phone keep their own copies.
+A write connection can [add a picture to a saved page](private-origin.md#add-a-picture-to-a-page) or [remove or replace one picture](private-origin.md#take-a-picture-off-one-page) in its hosted workspace. The connected private companion and phone keep their own copies.
 
 ### Keep a page with a goal
 

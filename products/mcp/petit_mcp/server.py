@@ -60,7 +60,7 @@ BAG_GUIDANCE = (
 # Some clients pass on only the first 4,000 characters, or just the tool names. The common questions come first.
 PLAYER_QUESTIONS = (
     "\"My sofa\", garden or pet means in-game. Nothing needs connecting first. "
-    "Check list_planets before asking or answer from chat. Use their language. "
+    "Check list_planets or chat before asking. Use their language. "
     "Bag full, review_bag_space. What did I miss, get_returning_player_brief (away_days or include_game). "
     "Earn Dough, what sells best, plan_earn_dough; "
     "easy achievements tonight, plan_achievements. "
@@ -79,20 +79,21 @@ PLAYER_QUESTIONS = (
     "quest dish, resolve_quest_dish with clue, Memo or ingredient; "
     "a Neighbor's likes or day, plan_neighbor_visit; "
     "planting, compare_crops_to_plant; "
-    "hair color, plan_hair_dye; Crown crops, plan_crop_breeding; flowers, plan_flower_breeding; "
+    "hair, plan_hair_dye; Crown crops, plan_crop_breeding; flowers, plan_flower_breeding; "
     "before bed, plan_before_reset and plan_neighbor_chats; "
     "crop sale, plan_recorded_harvest_sale or plan_harvest_sale; "
     "\"my house\", plan_decorating, feel in their words, or home_rating for the next house; "
     "crafting, find_crafts_from_my_bag with said_counts; "
     "furniture, plan_furniture; a list, plan_crafting_session; "
     "\"take me somewhere\", suggest_journal_outing, hint first; "
+    "a page, remember_journal_page; pictures, correct_journal_page; "
     "catching, find_what_to_catch (same_spot); pets, find_creature_homes; "
-    "my find, identify_what_i_found; a sighting, narrow_creature_sighting; "
-    "who likes an item, find_who_likes_item; "
-    "my last week, what_did_i_do. "
-    "Save Chef progress, record_cooking_report; bag changes, change_bag_by_name; "
-    "bag totals, record_named_bag_counts; visits or gifts, record_neighbor_visit; "
-    "Memories, remember_journal_page; show old ones, show_journal_page. "
+    "my find, identify_what_i_found; sighting, narrow_creature_sighting; "
+    "item likes, find_who_likes_item; "
+    "Chef progress, record_cooking_report; bag changes, change_bag_by_name; "
+    "bag totals, record_named_bag_counts; visits or gifts, record_neighbor_visit. "
+    "My last week, what_did_i_do. "
+    "Show old pages, show_journal_page. "
     "Keep friend codes and likes with their planet. "
     "With no planet known, save only when they ask. Then get the UID and game server shown in game and use remember_my_planet first. "
     "When they say they finished, built or finally got something, look in list_goals even if they ask nothing. "
@@ -338,20 +339,23 @@ def correct_journal_page(entry_id: UUID, player_correction: str | None = None, p
     if picture_edit is not None:
         replacement = picture_edit.replacement(replacement_picture)
         receipt = pages.edit_picture(journal(), planet, entry_id, picture_edit, replacement)
+        target = [(pages.scope(planet), str(entry_id))]
+        if receipt["status"] == "review_required":
+            return book.describe_withdrawal(receipt, books.waiting("local", target), preview=True)
         if receipt["status"] in {"removed", "replaced"}:
-            books.drop("local", [(pages.scope(planet), str(entry_id))])
+            return book.describe_withdrawal(receipt, books.drop("local", target))
         return receipt
     return pages.correct(journal(), planet, entry_id, player_correction)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
 def forget_journal_page(entry_id: UUID, planet: PlanetRole | None = None) -> dict[str, Any]:
-    """Only when asked to forget this specific page, remove it and its picture from this journal.
-    Earlier conversations, other pages and exported copies remain separate."""
+    """Only when asked to forget this specific page, remove it and its pictures from this journal.
+    Relay the outcome, including any waiting copies named in the message."""
     receipt = pages.forget(journal(), planet, entry_id)
-    if receipt["status"] == "removed":
-        books.drop("local", [(pages.scope(planet), str(entry_id))])
-    return receipt
+    if receipt["status"] != "removed":
+        return receipt
+    return book.describe_withdrawal(receipt, books.drop("local", [(pages.scope(planet), str(entry_id))]))
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
@@ -361,7 +365,8 @@ def undo_journal_save(entry_id: UUID, undo_id: UUID, expected_saved_at: AwareDat
     Never substitute forget_journal_page if this refuses an old, changed or copied page."""
     receipt = pages.undo_save(journal(), planet, entry_id, undo_id, expected_saved_at)
     if receipt["status"] == "removed":
-        books.drop("local", [(pages.scope(planet), str(entry_id))])
+        receipt["message"] = pages.PAGE_REMOVED
+        return book.describe_withdrawal(receipt, books.drop("local", [(pages.scope(planet), str(entry_id))]))
     return receipt
 
 
@@ -484,8 +489,9 @@ async def make_journal_book(title: book.Title, planet: PlanetRole | None = None,
     def make():
         began = books.begin()
         source = journal()
-        rows = (book.combined_rows(pages.combined_book_rows(source), language) if all_journals
-                else pages.book_rows(source, planet))
+        rows = pages.book_rows(source, planet, all_journals=all_journals)
+        if all_journals:
+            rows = book.combined_rows(rows, language)
         selection = book.select_book(rows, voice, since=since, before=before,
                                      order=pages_in_order, leave_out=leave_out,
                                      first_page=first_page, last_page=last_page, time_zone_name=time_zone)
@@ -496,29 +502,16 @@ async def make_journal_book(title: book.Title, planet: PlanetRole | None = None,
         mode = draft.picture_mode()
         if mode == "volumes":
             return draft.volumes(books, "local", began)
-        if all_journals:
-            pictures = {}
-            with source.open() as db:
-                for picture in selection.pictures():
-                    data = pages.combined_book_picture(db, picture)
-                    if mode == "originals":
-                        pictures[book.picture_key(picture)] = book.original(picture, data)
-                    elif not draft.add_copy(picture, data):
-                        return draft.volumes(books, "local", began)
-                    del data
-            if mode == "copies":
-                pictures = draft.copies
-        elif mode == "originals":
-            pictures = pages.book_pictures(source, planet, selection.picture_ids)
-        else:
-            with source.open() as db:
-                for page in selection.pages:
-                    if page.get("image_size"):
-                        entry = page["entry_id"]
-                        data = pages.book_picture(db, planet, entry)
-                        if not draft.add_copy(page, data):
-                            return draft.volumes(books, "local", began)
-                        del data
+        pictures = {}
+        with source.open() as db:
+            for picture in selection.pictures():
+                data = pages.book_picture(db, picture)
+                if mode == "originals":
+                    pictures[book.picture_key(picture)] = book.original(picture, data)
+                elif not draft.add_copy(picture, data):
+                    return draft.volumes(books, "local", began)
+                del data
+        if mode == "copies":
             pictures = draft.copies
         made = book.make_book(selection, pictures, books, "local", title=title, voice=voice, folder=book_folder,
                               since=began, print_copies=mode == "copies", **draft.render_options)
@@ -529,14 +522,15 @@ async def make_journal_book(title: book.Title, planet: PlanetRole | None = None,
 
 
 @mcp.tool(title="Make a postcard or greeting card", meta=BOOK_META, annotations=MAKE_FILE, description=book.POSTCARD_DESCRIPTION)
-async def make_journal_postcard(picture_pages: Annotated[list[UUID], Field(max_length=2)] | None = None,
+async def make_journal_postcard(picture_pages: Annotated[list[UUID | book.PostcardPicture], Field(max_length=2)] | None = None,
                                  caption: book.Caption = "", reply_caption: book.Caption = "",
                                  planet: PlanetRole | None = None, language: book.BookLanguage = "en") -> CallToolResult:
     def make():
         began = books.begin()
         source = journal()
         selection = book.select_postcard(pages.book_rows(source, planet), picture_pages or [])
-        originals = pages.book_pictures(source, planet, selection.picture_ids)
+        with source.open() as db:
+            originals = {book.picture_key(picture): pages.book_picture(db, picture) for picture in selection.pictures()}
         made = book.make_postcard(selection, originals, books, "local", caption=caption, reply_caption=reply_caption,
                                   folder=book_folder, since=began, language=language)
         return books.result("local", made)
@@ -592,7 +586,9 @@ def forget_planet_readings(uid: PlanetUid, server: Region) -> dict:
 
 @mcp.tool(title="Review Delete this planet", annotations=READ_LOCAL, description=planet_deletion.PREVIEW_TOOL)
 def preview_forget_planet(uid: PlanetUid, server: Region, delete_pages: StrictBool = False) -> dict[str, Any]:
-    receipt, _ = journal().delete_saved_planet(PlanetRole(uid=uid, server=server), delete_pages)
+    receipt, page_keys = journal().delete_saved_planet(PlanetRole(uid=uid, server=server), delete_pages)
+    if page_keys:
+        return book.describe_withdrawal(receipt, books.waiting("local", page_keys), preview=True)
     return receipt
 
 
@@ -604,7 +600,7 @@ def forget_planet(uid: PlanetUid, server: Region, reviewed_revision: planet_dele
         return planet_deletion.NEEDS_YES.copy()
     receipt, deleted_pages = journal().delete_saved_planet(PlanetRole(uid=uid, server=server), delete_pages, reviewed_revision)
     if deleted_pages:
-        books.drop("local", deleted_pages)
+        return book.describe_withdrawal(receipt, books.drop("local", deleted_pages))
     return receipt
 
 

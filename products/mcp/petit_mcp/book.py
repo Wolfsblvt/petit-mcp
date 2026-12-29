@@ -28,7 +28,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from anyio import CancelScope
 from mcp.types import CallToolResult, TextContent
 from PIL import Image, ImageCms, ImageOps, UnidentifiedImageError
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 Voice = Literal["all", "player", "agent"]
 Title = Annotated[str, Field(min_length=1, max_length=120)]
@@ -208,10 +208,6 @@ class Selection:
     pages: list[dict]
     skipped: list[str]
     zone: ZoneInfo | None = None
-
-    @property
-    def picture_ids(self) -> list[str]:
-        return [page["entry_id"] for page in self.pages if page.get("image_size")]
 
     @property
     def page_keys(self) -> list[PageKey]:
@@ -716,12 +712,25 @@ def make_book(selection: Selection, originals: dict[str, bytes], shelf: "Shelf",
     return deliver(shelf, owner, result, html, folder, page_keys=selection.page_keys, since=since)
 
 
-def select_postcard(rows: Iterable[dict], pages: list[UUID]) -> Selection:
-    """Pick the pages whose pictures the player chose, if any. Nothing is read yet."""
+class PostcardPicture(BaseModel):
+    """Choose one numbered picture from a page for a postcard."""
+
+    entry_id: UUID
+    picture_number: Annotated[int, Field(ge=1, strict=True)] = 1
+
+
+def select_postcard(rows: Iterable[dict], choices: list[UUID | PostcardPicture]) -> Selection:
+    """Resolve the chosen pictures without loading any originals."""
     available = {row["entry_id"].lower(): row for row in rows}
-    chosen = [available.get(str(entry_id)) for entry_id in dict.fromkeys(pages)]
-    if len(chosen) > 2 or any(row is None or not row.get("image_size") for row in chosen):
-        raise BookProblem("Choose at most two pages with pictures from this journal. Nothing was made.")
+    references = [(choice, 1) if isinstance(choice, UUID) else (choice.entry_id, choice.picture_number)
+                  for choice in choices]
+    chosen = []
+    for entry_id, number in dict.fromkeys(references):
+        page = available.get(str(entry_id), {})
+        picture = next((item for item in book_pictures(page) if item.get("position", 1) == number), None)
+        if picture is None or len(chosen) == 2:
+            raise BookProblem("Choose up to two available pictures from this journal. Nothing was made.")
+        chosen.append({key: value for key, value in picture.items() if key != "book_extra_pictures"})
     return Selection(chosen, [])
 
 
@@ -729,10 +738,11 @@ def make_postcard(selection: Selection, originals: dict[str, bytes], shelf: "She
                   reply_caption: str = "", folder: Path | None = None, since: float | None = None,
                   language: BookLanguage = "en") -> dict:
     """Make new copies of the pictures, so the original photos' capture details stay behind."""
-    copies = [prepared_copy(original(page, originals.get(page["entry_id"].lower()))) for page in selection.pages]
+    copies = [prepared_copy(original(picture, originals.get(picture_key(picture)))) for picture in selection.pages]
     caption = caption.strip()
     html = postcard(copies, caption, reply_caption, language=language)
-    result = summary("postcard", postcard_title(language), html, selection.pages, [], None)
+    chosen_pages = {page_reference(picture): picture for picture in selection.pages}
+    result = summary("postcard", postcard_title(language), html, list(chosen_pages.values()), [], None)
     result["picture_count"] = len(copies)
     if language != "en":
         result["language"] = language
@@ -754,11 +764,11 @@ def deliver(shelf: "Shelf", owner, result: dict, html: str | bytes, folder: Path
     from .private_files import write_private
 
     data = html.encode("utf-8") if isinstance(html, str) else html
-    result.update(shelf.put(owner, result["file_name"], data, page_keys, since=since))
+    result.update(shelf.put(owner, result["file_name"], data, page_keys, since=since, kind=result["kind"]))
     if folder is not None:
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         stem = result["file_name"].removesuffix(".html")
-        target = folder / f"{stem} {datetime.now().strftime('%Y-%m-%d %H%M%S')}.html"
+        target = folder / f"{stem} {datetime.now().strftime('%Y-%m-%d %H%M%S-%f')}.html"
         write_private(target, data)
         result["saved_to"] = str(target)
     return result
@@ -796,6 +806,20 @@ class Shelved:
     data: bytes
     until: float
     pages: frozenset[PageKey]
+    kind: str = "book"
+
+
+def describe_withdrawal(receipt: dict, files: list[dict], *, preview: bool = False) -> dict:
+    """Name the waiting copies and give link counts without handing out their links."""
+    if not files:
+        return receipt
+    names = []
+    for file in files:
+        links = file["links"]
+        link_note = f" ({links} download {'link' if links == 1 else 'links'})" if links else ""
+        names.append(f'{file["kind"]} “{file["name"]}”{link_note}')
+    lead = "This will withdraw the waiting " if preview else "I withdrew the waiting "
+    return receipt | {"message": f'{receipt["message"]} {lead}{", ".join(names)}.'}
 
 
 class Shelf:
@@ -843,7 +867,8 @@ class Shelf:
             self._check_withdrawals(owner, frozenset((scope, entry_id.lower()) for scope, entry_id in pages),
                                     since, time.monotonic())
 
-    def put(self, owner, name: str, html: str | bytes, pages: Iterable[PageKey] = (), *, since: float | None = None) -> dict:
+    def put(self, owner, name: str, html: str | bytes, pages: Iterable[PageKey] = (), *,
+            since: float | None = None, kind: str = "book") -> dict:
         """Hold a file for its owner. `pages` names the journal pages it contains, so taking one back can drop it.
         With `since` from begin(), a file whose page was taken back while it was being made is refused instead."""
         data = html.encode("utf-8") if isinstance(html, str) else html
@@ -861,18 +886,35 @@ class Shelf:
             if self._held() + len(data) > self.max_bytes:
                 raise BookProblem("Too many files are waiting right now. Try again in a few minutes.")
             book_id = secrets.token_urlsafe(18)
-            self.books[book_id] = Shelved(owner, name, data, now + self.keep_for, mine)
+            self.books[book_id] = Shelved(owner, name, data, now + self.keep_for, mine, kind)
         expires = datetime.now(UTC) + timedelta(seconds=self.keep_for)
         return {"book_id": book_id, "collect_before": expires.isoformat(timespec="seconds")}
 
-    def drop(self, owner, pages: Iterable[PageKey] | None = None) -> None:
-        """Forget this player's waiting files and their links: every one, or those that contain any of the given pages."""
-        gone = None if pages is None else frozenset((scope, entry_id.lower()) for scope, entry_id in pages)
+    def _affected(self, owner, pages: Iterable[PageKey] | None, *, withdraw: bool) -> list[dict]:
+        targets = None if pages is None else frozenset((scope, entry_id.lower()) for scope, entry_id in pages)
         with self.lock:
-            for key in [key for key, item in self.books.items() if item.owner == owner and (gone is None or item.pages & gone)]:
-                del self.books[key]
-            self.withdrawn.append((time.monotonic(), owner, gone))
-            self._expire(time.monotonic())
+            now = time.monotonic()
+            self._expire(now)
+            files = {key: item for key, item in self.books.items()
+                     if item.owner == owner and (targets is None or item.pages & targets)}
+            links = {key: 0 for key in files}
+            for file_key, _ in self.links.values():
+                if file_key in links:
+                    links[file_key] += 1
+            if withdraw:
+                for key in files:
+                    del self.books[key]
+                self.withdrawn.append((now, owner, targets))
+                self._expire(now)
+            return [{"kind": item.kind, "name": item.file_name, "links": links[key]} for key, item in files.items()]
+
+    def waiting(self, owner, pages: Iterable[PageKey]) -> list[dict]:
+        """Describe only the live files and links that would be withdrawn for these pages."""
+        return self._affected(owner, pages, withdraw=False)
+
+    def drop(self, owner, pages: Iterable[PageKey] | None = None) -> list[dict]:
+        """Withdraw live files and links and report what was actually withdrawn."""
+        return self._affected(owner, pages, withdraw=True)
 
     def get(self, owner, book_id: str) -> Shelved:
         with self.lock:
@@ -889,12 +931,16 @@ class Shelf:
 
     def link(self, owner, book_id: str) -> dict:
         """A single-use address for hosts that can open a link but cannot save a file."""
-        item = self.get(owner, book_id)
-        if not self.public_base:
-            return {"status": "no_link", "file_name": item.file_name}
-        ticket = secrets.token_urlsafe(32)
         with self.lock:
-            self.links[ticket] = (book_id, time.monotonic() + self.link_for)
+            now = time.monotonic()
+            self._expire(now)
+            item = self.books.get(book_id)
+            if item is None or item.owner != owner:
+                raise BookProblem("This file is no longer waiting. Ask your assistant to make it again.")
+            if not self.public_base:
+                return {"status": "no_link", "file_name": item.file_name}
+            ticket = secrets.token_urlsafe(32)
+            self.links[ticket] = (book_id, now + self.link_for)
         expires = datetime.now(UTC) + timedelta(seconds=self.link_for)
         return {"status": "ready", "url": self.public_base + ticket, "file_name": item.file_name, "single_use": True,
                 "expires_at": expires.isoformat(timespec="seconds")}
@@ -982,8 +1028,8 @@ returned dates and page counts, explain the pages are spread over those files, t
 pages_in_order for a combined volume (or first_page and last_page for a single-journal volume).
 Repeat the other choices. Never paste the file or invent a link."""
 POSTCARD_DESCRIPTION = """On request, make a postcard or greeting card a friend can open without the app: the
-player's own words as caption, with up to two pictures from journal pages. Pass the page IDs whose pictures the player
-chose and the same planet, or leave picture_pages out for a card with words alone. When the player asks you to write the
+player's own words as caption, with up to two pictures from journal pages. Pass entry_id and picture_number for each
+chosen picture (a bare page ID selects its first picture) and the same planet. Omit picture_pages for words alone. When the player asks you to write the
 words, show them and let the player agree before making the card. reply_caption is an optional line on the web page only. No dates, places, notes or other
 journal details travel with it. The pictures are new copies without the original photos' capture details, such as
 where and when they were taken. The card previews the picture and lets the player save it where supported. The answer's handover says how the
@@ -994,7 +1040,7 @@ def main(argv: list[str] | None = None) -> None:
     """Make a book from the local private journal, at the player's own computer."""
     from .ingredients import PlanetRole
     from .journal import Journal
-    from .pages import book_picture, book_pictures, book_rows
+    from .pages import book_picture, book_rows
     from .private_files import write_private_many
 
     parser = argparse.ArgumentParser(prog="petit-book", description="Make an offline, printable book from your journal.")
@@ -1035,19 +1081,16 @@ def main(argv: list[str] | None = None) -> None:
             mode = draft.picture_mode()
             if mode == "volumes":
                 raise BookProblem(TOO_LARGE)
-            pictures: dict[str, bytes]
-            if mode == "originals":
-                pictures = book_pictures(journal, role, part.picture_ids, include_private=args.include_private)
-            else:
-                pictures = {}
-                with journal.open() as db:
-                    for page in part.pages:
-                        if page.get("image_size"):
-                            entry = page["entry_id"]
-                            data = book_picture(db, role, entry, include_private=args.include_private)
-                            if not draft.add_copy(page, data):
-                                raise BookProblem(TOO_LARGE)
-                            del data
+            pictures = {}
+            with journal.open() as db:
+                for picture in part.pictures():
+                    data = book_picture(db, picture, include_private=args.include_private)
+                    if mode == "originals":
+                        pictures[picture_key(picture)] = original(picture, data)
+                    elif not draft.add_copy(picture, data):
+                        raise BookProblem(TOO_LARGE)
+                    del data
+            if mode == "copies":
                 pictures = draft.copies
             made = make_book(part, pictures, shelf, "local", title=args.title, voice=args.voice,
                              print_copies=mode == "copies", private_included=args.include_private,

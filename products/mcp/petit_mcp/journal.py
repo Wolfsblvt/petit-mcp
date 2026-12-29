@@ -1174,7 +1174,7 @@ class Journal:
 
     def delete_saved_planet(self, planet: PlanetRole, delete_pages: bool,
                             reviewed_revision: str | None = None) -> tuple[dict, list[tuple[str, str]]]:
-        """Review or delete one planet. Return page keys only after their deletion commits."""
+        """Review or delete one planet and return the affected page keys for waiting copies."""
         review = planet_deletion.Review(planet, delete_pages, str(self.path.resolve()), hosted=False)
         selections = planet_deletion.selections(planet, delete_pages)
         with self.open() as db:
@@ -1184,7 +1184,7 @@ class Journal:
             for selection in planet_deletion.retained_selections():
                 review.retain(selection, db.execute(selection.select, selection.args).fetchone()["total"])
             if reviewed_revision is None:
-                return review.receipt("review_required"), []
+                return review.receipt("review_required"), review.deleted_pages
             if not review.matches(reviewed_revision):
                 return planet_deletion.CHANGED.copy(), []
             if delete_pages:

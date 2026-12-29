@@ -1613,7 +1613,7 @@ class CommunityJournal:
 
     async def delete_saved_planet(self, player: str, planet: PlanetRole, delete_pages: bool,
                                   reviewed_revision: str | None = None) -> tuple[dict, list[tuple[str, str]]]:
-        """Review or delete one planet in this workspace. Return page keys only after their deletion commits."""
+        """Review or delete one planet in this workspace, with page keys for waiting copies."""
         owner = (self.settings.issuer, player)
         review = planet_deletion.Review(planet, delete_pages, workspace_id(*owner), hosted=True)
         selections = planet_deletion.selections(planet, delete_pages, owner)
@@ -1628,7 +1628,7 @@ class CommunityJournal:
                 result = await conn.execute(selection.select, selection.args)
                 review.retain(selection, (await result.fetchone())["total"])
             if reviewed_revision is None:
-                return review.receipt("review_required"), []
+                return review.receipt("review_required"), review.deleted_pages
             if not review.matches(reviewed_revision):
                 return planet_deletion.CHANGED.copy(), []
             if delete_pages:
@@ -4150,12 +4150,14 @@ def application(settings: CommunitySettings, keys=None):
     @app.tool(title="Review Delete this planet", annotations=READ_LOCAL, description=planet_deletion.PREVIEW_TOOL)
     async def preview_forget_planet(uid: PlanetUid, server: Region, delete_pages: StrictBool = False) -> dict[str, Any]:
         player = player_subject()
-        receipt, _ = await journal.delete_saved_planet(player, PlanetRole(uid=uid, server=server), delete_pages)
+        receipt, page_keys = await journal.delete_saved_planet(player, PlanetRole(uid=uid, server=server), delete_pages)
         if WRITE not in get_access_token().scopes:
             receipt.pop("reviewed_revision")
             receipt.update(status="write_access_required", message=(
                 "You can review what would be deleted. Reconnect with permission to make changes (planet.write), "
                 "then review Delete this planet again before confirming."))
+        if page_keys:
+            return book.describe_withdrawal(receipt, books.waiting((settings.issuer, player), page_keys), preview=True)
         return receipt
 
     @app.tool(title="Delete this planet", description=planet_deletion.DELETE_TOOL + " Requires planet.write.",
@@ -4168,7 +4170,7 @@ def application(settings: CommunitySettings, keys=None):
         receipt, deleted_pages = await journal.delete_saved_planet(
             player, PlanetRole(uid=uid, server=server), delete_pages, reviewed_revision)
         if deleted_pages:
-            books.drop((settings.issuer, player), deleted_pages)
+            return book.describe_withdrawal(receipt, books.drop((settings.issuer, player), deleted_pages))
         return receipt
 
     @app.tool(annotations=READ_LOCAL)

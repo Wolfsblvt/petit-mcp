@@ -74,7 +74,9 @@ def parsed(html: str) -> Tags:
 
 
 def originals(journal: Journal, chosen: list[dict]) -> dict[str, bytes]:
-    return pages.book_pictures(journal, ROLE, [page["entry_id"] for page in chosen if page["image_size"]])
+    with journal.open() as db:
+        return {book.picture_key(picture): pages.book_picture(db, picture)
+                for page in chosen for picture in book.book_pictures(page)}
 
 
 def journal_with_pages(root: Path) -> tuple[Journal, dict[str, str]]:
@@ -225,7 +227,7 @@ class BookRendering(unittest.TestCase):
             journal, ids = journal_with_pages(Path(state))
             rows = pages.book_rows(journal, ROLE)
             shelf = book.Shelf()
-            selection = book.select_postcard(rows, [ids["bench"], ids["late"]])
+            selection = book.select_postcard(rows, [UUID(ids["bench"]), UUID(ids["late"])])
             made = book.make_postcard(selection, originals(journal, selection.pages), shelf, "local",
                                       caption="Wish you were here " + HOSTILE, reply_caption="Write back soon",
                                       language="de")
@@ -245,7 +247,7 @@ class BookRendering(unittest.TestCase):
                 self.assertNotIn(detail, html)
             for wrong in ([ids["hostile"]], [ids["secret"]], [ids["bench"], ids["late"], ids["bench"], ids["agent_only"]]):
                 with self.assertRaises(book.BookProblem):
-                    book.select_postcard(rows, wrong)
+                    book.select_postcard(rows, [UUID(entry_id) for entry_id in wrong])
 
     def test_a_greeting_card_needs_words_but_no_picture(self):
         shelf = book.Shelf()
@@ -290,8 +292,8 @@ class BookRendering(unittest.TestCase):
                 self.assertEqual(upright.size, (20, 40))
                 self.assertFalse(upright.getexif())
             # The player's own book keeps the original bytes, details and all.
-            kept = book.make_book(book.select_book(pages.book_rows(journal, ROLE), "all"),
-                                  pages.book_pictures(journal, ROLE, [str(first), str(second)]), shelf, "local", title="Mine")
+            selection = book.select_book(pages.book_rows(journal, ROLE), "all")
+            kept = book.make_book(selection, originals(journal, selection.pages), shelf, "local", title="Mine")
             self.assertIn(base64.b64encode(photo.getvalue()).decode(), shelf.file("local", kept["book_id"])["text"])
 
     def test_a_large_picture_is_made_smaller_for_a_postcard(self):
@@ -315,11 +317,11 @@ class BookRendering(unittest.TestCase):
             selection = book.select_book(heavy, "all")
             self.assertEqual(book.BookDraft(selection, "Autumn", "all", "", "", "").picture_mode(), "copies")
             # Only the chosen pages' pictures are loaded: the one in the span, not the one outside it.
-            with patch.object(pages, "book_pictures", wraps=pages.book_pictures) as loaded, \
+            with patch.object(pages, "book_picture", wraps=pages.book_picture) as loaded, \
                     patch.dict(os.environ, {"PETIT_STATE_DIR": state}):
                 private_book("Autumn", planet=ROLE, since=datetime(2026, 9, 1, tzinfo=UTC),
                              before=datetime(2026, 12, 1, tzinfo=UTC))
-            self.assertEqual(loaded.call_args.args[2], [ids["bench"]])
+            self.assertEqual([call.args[1]["entry_id"] for call in loaded.call_args_list], [ids["bench"]])
 
     def test_a_large_book_uses_print_copies_and_marks_a_bad_picture(self):
         with TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state}):
@@ -332,8 +334,7 @@ class BookRendering(unittest.TestCase):
             original, original_id = handle(private_book("Autumn"))
             self.assertEqual(original["picture_mode"], "originals")
             self.assertIn(base64.b64encode(photo).decode(), server.books.file("local", original_id)["text"])
-            with patch.object(book, "MAX_BOOK_BYTES", 16 * 1024), \
-                    patch.object(pages, "book_pictures", side_effect=AssertionError("bulk originals were read")):
+            with patch.object(book, "MAX_BOOK_BYTES", 16 * 1024):
                 made, book_id = handle(private_book("Autumn"))
             self.assertEqual((made["page_count"], made["picture_count"], made["pictures_unavailable"]), (2, 1, 1))
             self.assertEqual(made["picture_mode"], "print_copies")
