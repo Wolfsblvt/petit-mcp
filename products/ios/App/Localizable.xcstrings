@@ -43888,6 +43888,17 @@
         }
       }
     },
+    "Send as a postcard": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als Postkarte verschicken"
+          }
+        }
+      }
+    },
     "%@ · growth stages: %lld": {
       "extractionState": "manual",
       "localizations": {
