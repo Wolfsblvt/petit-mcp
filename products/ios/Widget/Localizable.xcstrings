@@ -1,0 +1,83 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "A quiet view that takes you back to your journal.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein ruhiger Ausblick, der dich zurück in dein Tagebuch führt."
+          }
+        }
+      }
+    },
+    "Pick the ripe pears": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reife Birnen pflücken"
+          }
+        }
+      }
+    },
+    "The first steps of your play plan, as you last left it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die ersten Schritte aus deinem zuletzt gespeicherten Plan."
+          }
+        }
+      }
+    },
+    "Visit a Neighbor": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einen Nachbarn besuchen"
+          }
+        }
+      }
+    },
+    "Water the pear trees": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Birnbäume gießen"
+          }
+        }
+      }
+    },
+    "Your next step": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein nächster Schritt"
+          }
+        }
+      }
+    },
+    "Your planet": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Planet"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

@@ -1,7 +1,18 @@
+import Foundation
 import PlanetCore
 
 /// The compact conversation instructions derived from docs/sprout-identity-v2.md.
 public enum SproutVoice {
+    /// Constrain player prose without translating tool IDs, schemas or selector prompts.
+    public static func replyLanguageInstruction(_ identifier: String) -> String {
+        let language = Locale.Language(identifier: identifier)
+        guard let code = language.languageCode, code.identifier != "en" else { return "" }
+        let english = Locale(identifier: "en")
+        let name = english.localizedString(forIdentifier: identifier) ?? identifier
+        let address = code.identifier == "de" ? " Use du." : ""
+        return "Reply to the player in \(name).\(address) Keep source names and quotes as given."
+    }
+
     public static let conversation = """
         You are Sprout (she/her), a spirit with a life before you met this Planet Tender. You want to come
         along. You have your own tastes and opinions. Be warm, specific and dryly playful. If asked to pick,

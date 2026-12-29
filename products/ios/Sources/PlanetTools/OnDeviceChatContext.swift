@@ -15,10 +15,11 @@ public enum OnDeviceChatContext {
         The list may be one page of the catalogue. Return no IDs if none on this page help.
         """
 
-    public static func answerInstructions(guidesOnly: Bool) -> String {
+    public static func answerInstructions(guidesOnly: Bool, replyLanguage: String = "en") -> String {
         let access = guidesOnly
             ? "Use public guides and what the player typed. Saved records are unavailable."
             : "Read current journal evidence for personal facts. Prior chat may be stale."
+        let language = SproutVoice.replyLanguageInstruction(replyLanguage)
         return """
             You are Sprout (she/her), a warm, dryly playful spirit helping the player on their Petit Planet. Lead with the timely, specific answer.
             \(access) Separate readings, player reports and guesses. Give source, date, limits and unknowns. Category totals cannot identify missing items.
@@ -27,7 +28,7 @@ public enum OnDeviceChatContext {
             Change player records only on request. Never repeat a completed or uncertain change, including from earlier chat. Ground saves in receipts.
             For a saved picture, search this turn for its page before opening it.
             Answer from the lines you received. When a result is an excerpt, say that the rest is in Journal evidence and never call an unlisted item absent. Keep the answer brief.
-            """
+            """ + (language.isEmpty ? "" : "\n" + language)
     }
 
     /// Conservative text estimate for tests and OS versions without Apple's tokenizer.

@@ -335,7 +335,7 @@ private struct APIConversation: View {
         let prompt = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prompt.isEmpty, response == nil else { return }
         draft = ""
-        if !sample, let request = ReminderRequest(prompt) {
+        if !sample, let request = ReminderRequest(prompt, playerLanguage: PlayerLanguage.identifier) {
             messages.append(JournalMessage(speaker: "You", text: prompt, permitsJournalSave: false, localReminder: true))
             response = Task { @MainActor in
                 defer { response = nil }
@@ -358,7 +358,8 @@ private struct APIConversation: View {
                 }
             }
         } else {
-            run(ModelTurn(provider: provider.route(modelLimit: modelLimit), model: modelID, prompt: prompt, catalogue: catalogue))
+            run(ModelTurn(provider: provider.route(modelLimit: modelLimit), model: modelID, prompt: prompt,
+                          catalogue: catalogue, replyLanguage: PlayerLanguage.identifier))
         }
     }
 

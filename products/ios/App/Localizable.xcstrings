@@ -1,0 +1,3384 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "%@ season": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saison „%@“"
+          }
+        }
+      }
+    },
+    "%@ · %@ (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@ (%3$@)"
+          }
+        }
+      }
+    },
+    "%@’s birthday": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geburtstag von %@"
+          }
+        }
+      }
+    },
+    "%lld min": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Min."
+          }
+        }
+      }
+    },
+    "%lld min in your plan": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Min. in deinem Plan"
+          }
+        }
+      }
+    },
+    "%lld minutes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld minute"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld minutes"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Minute"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Minuten"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "A new picture couldn’t be opened. Choose it again or discard the new selection.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein neues Bild ließ sich nicht öffnen. Wähle es erneut aus oder verwirf die neue Auswahl."
+          }
+        }
+      }
+    },
+    "A price target is ready": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Zielpreis ist erreicht"
+          }
+        }
+      }
+    },
+    "A step of your own": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein eigener Schritt"
+          }
+        }
+      }
+    },
+    "A step you choose. It stays in the plan and the rest is fitted around it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diesen Schritt wählst du selbst. Er bleibt im Plan und der Rest richtet sich danach."
+          }
+        }
+      }
+    },
+    "API chat": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-Chat"
+          }
+        }
+      }
+    },
+    "Add a goal": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Ziel hinzufügen"
+          }
+        }
+      }
+    },
+    "Add to today": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heute einplanen"
+          }
+        }
+      }
+    },
+    "Add your own": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eigenen Schritt hinzufügen"
+          }
+        }
+      }
+    },
+    "All months": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Monate"
+          }
+        }
+      }
+    },
+    "All places": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Orte"
+          }
+        }
+      }
+    },
+    "Allow %lld min for “%@” this visit.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plane bei diesem Besuch für „%2$@“ %1$lld Min. ein."
+          }
+        }
+      }
+    },
+    "Almanac": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Almanach"
+          }
+        }
+      }
+    },
+    "An outing leaves your saved goals and visit plan as they are.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Ausflug ändert deine gespeicherten Ziele und deinen Besuchsplan nicht."
+          }
+        }
+      }
+    },
+    "Apple Intelligence couldn’t finish this response.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence konnte die Antwort nicht fertigstellen."
+          }
+        }
+      }
+    },
+    "Apple Intelligence is currently unavailable. Planet questions are still available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence ist gerade nicht verfügbar. Fragen an deinen Planeten funktionieren weiterhin."
+          }
+        }
+      }
+    },
+    "Apple’s on-device model is still getting ready. Planet questions are available now.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apples Modell ist noch nicht bereit. Fragen an deinen Planeten funktionieren schon jetzt."
+          }
+        }
+      }
+    },
+    "Ask": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fragen"
+          }
+        }
+      }
+    },
+    "Ask Sprout": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprout fragen"
+          }
+        }
+      }
+    },
+    "Ask Sprout about reminders": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprout nach Erinnerungen fragen"
+          }
+        }
+      }
+    },
+    "Ask about a public guide": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach einem öffentlichen Guide fragen"
+          }
+        }
+      }
+    },
+    "Ask about a reminder": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach einer Erinnerung fragen"
+          }
+        }
+      }
+    },
+    "Ask about this planet": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach diesem Planeten fragen"
+          }
+        }
+      }
+    },
+    "Ask me which reminders you have. You can set or cancel a reminder in Reminders.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frag mich, welche Erinnerungen du hast. Unter „Erinnerungen“ kannst du neue anlegen oder bestehende löschen."
+          }
+        }
+      }
+    },
+    "Available": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verfügbar"
+          }
+        }
+      }
+    },
+    "Birthday reminder": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geburtstagserinnerung"
+          }
+        }
+      }
+    },
+    "Bring back what I left out": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgelassene Schritte wieder einplanen"
+          }
+        }
+      }
+    },
+    "Bring back · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wieder einplanen · %@"
+          }
+        }
+      }
+    },
+    "Build with the Foundation Models SDK to use Apple Intelligence. Planet questions are available in this build.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Version unterstützt Apple Intelligence nicht. Fragen an deinen Planeten sind verfügbar."
+          }
+        }
+      }
+    },
+    "Calendar reminder": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalendererinnerung"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abbrechen"
+          }
+        }
+      }
+    },
+    "Change": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ändern"
+          }
+        }
+      }
+    },
+    "Change the plan": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan ändern"
+          }
+        }
+      }
+    },
+    "Change your step": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deinen Schritt ändern"
+          }
+        }
+      }
+    },
+    "Check bids": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angebote ansehen"
+          }
+        }
+      }
+    },
+    "Check original visit": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ursprünglichen Besuch ansehen"
+          }
+        }
+      }
+    },
+    "Check this clue offline": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diesen Hinweis offline ansehen"
+          }
+        }
+      }
+    },
+    "Check this goal offline": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Ziel offline ansehen"
+          }
+        }
+      }
+    },
+    "Check this visit offline": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diesen Besuch offline ansehen"
+          }
+        }
+      }
+    },
+    "Choose farming steps to leave out": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feldarbeit wählen, die du auslassen möchtest"
+          }
+        }
+      }
+    },
+    "Choose from your open goals. The steps stay saved, and their time becomes available for this visit.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle aus deinen offenen Zielen. Die Schritte bleiben gespeichert, und ihre Zeit wird für diesen Besuch frei."
+          }
+        }
+      }
+    },
+    "Choose when it happened": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datum des Erlebnisses wählen"
+          }
+        }
+      }
+    },
+    "Choose your visit time": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie viel Zeit hast du?"
+          }
+        }
+      }
+    },
+    "Clear game website sign-ins": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anmeldungen auf der Spiel-Website löschen"
+          }
+        }
+      }
+    },
+    "Clear minutes": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minuten löschen"
+          }
+        }
+      }
+    },
+    "Close": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schließen"
+          }
+        }
+      }
+    },
+    "Close without the latest changes": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne die letzten Änderungen schließen"
+          }
+        }
+      }
+    },
+    "Companion MCP": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Companion MCP"
+          }
+        }
+      }
+    },
+    "Compare this harvest offline": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Ernte offline vergleichen"
+          }
+        }
+      }
+    },
+    "Correct the record": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Etwas richtigstellen"
+          }
+        }
+      }
+    },
+    "Couldn’t open this draft. Close it and reopen the journal.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Entwurf ließ sich nicht öffnen. Schließ ihn und öffne das Tagebuch erneut."
+          }
+        }
+      }
+    },
+    "Couldn’t open this journal. Choose another or try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Tagebuch ließ sich nicht öffnen. Wähle ein anderes oder versuch es noch einmal."
+          }
+        }
+      }
+    },
+    "Couldn’t open this page. Close it and reopen the journal.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Seite ließ sich nicht öffnen. Schließ sie und öffne das Tagebuch erneut."
+          }
+        }
+      }
+    },
+    "Couldn’t open this plan": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Plan ließ sich nicht öffnen"
+          }
+        }
+      }
+    },
+    "Couldn’t open this plan.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Plan ließ sich nicht öffnen."
+          }
+        }
+      }
+    },
+    "Couldn’t read these pages. Try again": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Seiten ließen sich nicht lesen. Versuch es noch einmal."
+          }
+        }
+      }
+    },
+    "Couldn’t save this page. Check the pictures and free space, then try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Seite ließ sich nicht speichern. Prüfe die Bilder und den freien Speicherplatz und versuch es noch einmal."
+          }
+        }
+      }
+    },
+    "Couldn’t update the draft. Keep this page open and check available space or changes in another window.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Entwurf ließ sich nicht aktualisieren. Lass die Seite offen und prüfe den freien Speicherplatz oder ob sie in einem anderen Fenster bearbeitet wurde."
+          }
+        }
+      }
+    },
+    "Couldn’t update this goal": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Ziel ließ sich nicht aktualisieren"
+          }
+        }
+      }
+    },
+    "Couldn’t update this goal. Your changes are still here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Ziel ließ sich nicht aktualisieren. Deine Änderungen sind noch da."
+          }
+        }
+      }
+    },
+    "Couldn’t update your step": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Schritt ließ sich nicht aktualisieren"
+          }
+        }
+      }
+    },
+    "Dear %@,": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hallo %@,"
+          }
+        }
+      }
+    },
+    "Dear little planet,": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lieber kleiner Planet,"
+          }
+        }
+      },
+      "comment": "Opening salutation addressed to the player’s little world."
+    },
+    "Dear sample planet,": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lieber Beispielplanet,"
+          }
+        }
+      }
+    },
+    "Delete": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Löschen"
+          }
+        }
+      }
+    },
+    "Delete goal": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ziel löschen"
+          }
+        }
+      }
+    },
+    "Delete page": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seite löschen"
+          }
+        }
+      }
+    },
+    "Delete this goal?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Ziel löschen?"
+          }
+        }
+      }
+    },
+    "Discard": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwerfen"
+          }
+        }
+      }
+    },
+    "Discard new selection": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Auswahl verwerfen"
+          }
+        }
+      }
+    },
+    "Done": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fertig"
+          }
+        }
+      }
+    },
+    "Done changing": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Änderungen fertig"
+          }
+        }
+      }
+    },
+    "Draft on this device · Excluded from Sprout and journal exports": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entwurf auf diesem Gerät · Für Sprout und beim Export ausgeblendet"
+          }
+        }
+      }
+    },
+    "Enter 1 to 1440 minutes, or leave the estimate empty.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib 1 bis 1.440 Minuten ein oder lass die Schätzung leer."
+          }
+        }
+      }
+    },
+    "Enter a whole number from 1 to 1440 minutes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib eine ganze Zahl von 1 bis 1.440 Minuten ein."
+          }
+        }
+      }
+    },
+    "Enter whole minutes to see which steps fit.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib ganze Minuten ein, um zu sehen, welche Schritte hineinpassen."
+          }
+        }
+      }
+    },
+    "Estimated minutes (optional)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geschätzte Minuten (optional)"
+          }
+        }
+      }
+    },
+    "Every day": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeden Tag"
+          }
+        }
+      }
+    },
+    "Every little world has a story.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jede kleine Welt hat ihre Geschichte."
+          }
+        }
+      }
+    },
+    "Every week": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jede Woche"
+          }
+        }
+      }
+    },
+    "Export this page to Files": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Seite in „Dateien“ exportieren"
+          }
+        }
+      }
+    },
+    "Find a journal question": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frage fürs Tagebuch finden"
+          }
+        }
+      }
+    },
+    "Find my planet": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meinen Planeten finden"
+          }
+        }
+      }
+    },
+    "Finding your planet": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Planet wird gesucht"
+          }
+        }
+      }
+    },
+    "Finish and plan for %lld min": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abschließen und für %lld Min. weiterplanen"
+          }
+        }
+      }
+    },
+    "Finish this goal": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Ziel abschließen"
+          }
+        }
+      }
+    },
+    "Finish this goal and end the visit": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Ziel abschließen und den Besuch beenden"
+          }
+        }
+      }
+    },
+    "Finish · %lld min left": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abschließen · noch %lld Min."
+          }
+        }
+      }
+    },
+    "Finished · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geschafft · %@"
+          }
+        }
+      }
+    },
+    "First move": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erster Schritt"
+          }
+        }
+      }
+    },
+    "Follow app language": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie die App-Sprache"
+          }
+        }
+      }
+    },
+    "For an extra Neighbor visit, suggest the lowest recorded favor first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn Zeit für einen zusätzlichen Besuch bleibt, schlag mir zuerst jemanden mit der niedrigsten bekannten Zuneigung vor."
+          }
+        }
+      }
+    },
+    "For “%@”": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu „%@“"
+          }
+        }
+      }
+    },
+    "From First move": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus „Erster Schritt“"
+          }
+        }
+      }
+    },
+    "Game language": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spielnamen"
+          }
+        }
+      },
+      "comment": "Catalogue names only. The app’s own language is selected in iOS Settings."
+    },
+    "Goal finished. Keep this moment is available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ziel geschafft. Du kannst diesen Moment jetzt festhalten."
+          }
+        }
+      }
+    },
+    "Goal title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name des Ziels"
+          }
+        }
+      }
+    },
+    "Home crop bids": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angebote für deine Ernte"
+          }
+        }
+      }
+    },
+    "How it turned out": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie es geworden ist"
+          }
+        }
+      }
+    },
+    "How long": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie lange"
+          }
+        }
+      }
+    },
+    "How often": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie oft"
+          }
+        }
+      }
+    },
+    "I am not farming during this visit.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei diesem Besuch möchte ich keine Feldarbeit machen."
+          }
+        }
+      }
+    },
+    "I couldn’t check the current published date.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich konnte den aktuellen veröffentlichten Termin nicht prüfen."
+          }
+        }
+      },
+      "comment": "Sprout could not verify the date. A saved reminder may still exist."
+    },
+    "I have": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich habe"
+          }
+        }
+      }
+    },
+    "Idea": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idee"
+          }
+        }
+      }
+    },
+    "Ideas": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ideen"
+          }
+        }
+      }
+    },
+    "Journal": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tagebuch"
+          }
+        }
+      }
+    },
+    "Journal evidence": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Belege aus dem Tagebuch"
+          }
+        }
+      }
+    },
+    "Journal page": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tagebuchseite"
+          }
+        }
+      }
+    },
+    "Journal page saved": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tagebuchseite gespeichert"
+          }
+        }
+      }
+    },
+    "Just for you": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur für dich"
+          }
+        }
+      },
+      "comment": "The privacy toggle excludes this page from future Sprout searches."
+    },
+    "Just saved in the selected planet’s journal, for you only.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Tagebuch des ausgewählten Planeten gespeichert. Die Seite ist nur für dich."
+          }
+        }
+      }
+    },
+    "Just saved in your personal journal, for you only.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im persönlichen Tagebuch gespeichert. Die Seite ist nur für dich."
+          }
+        }
+      }
+    },
+    "Just today": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur heute"
+          }
+        }
+      }
+    },
+    "Keep a view you love, a plan for winter or a few words about today.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Halte einen schönen Ausblick fest, einen Plan für den Winter oder ein paar Worte über heute."
+          }
+        }
+      }
+    },
+    "Keep draft": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entwurf behalten"
+          }
+        }
+      }
+    },
+    "Keep or share": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufbewahren oder teilen"
+          }
+        }
+      }
+    },
+    "Keep sketches or inspiration here. Keep another player’s pictures for yourself and credit them in your notes.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier ist Platz für Skizzen und Inspiration. Behalte Bilder von anderen für dich und nenne sie in deinen Notizen."
+          }
+        }
+      }
+    },
+    "Keep supplies even if skipped: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Material auch fürs Später aufheben: %@"
+          }
+        }
+      }
+    },
+    "Keep this moment": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diesen Moment festhalten"
+          }
+        }
+      }
+    },
+    "Keep your words as a private page on this device. Leave Planet empty for your personal journal.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speichere deine Worte als private Seite auf diesem Gerät. Lass „Planet“ leer, wenn die Seite in dein persönliches Tagebuch soll."
+          }
+        }
+      }
+    },
+    "Leave and open %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verlassen und %@ öffnen"
+          }
+        }
+      }
+    },
+    "Leave sample": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispiel verlassen"
+          }
+        }
+      }
+    },
+    "Leave the sample and open your %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispiel verlassen und %@ öffnen."
+          }
+        }
+      }
+    },
+    "Leave the sample planet?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispielplanet verlassen?"
+          }
+        }
+      }
+    },
+    "Left out": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgelassen"
+          }
+        }
+      }
+    },
+    "Make a little time for your planet": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein bisschen Zeit für deinen Planeten"
+          }
+        }
+      }
+    },
+    "Make this visit your own": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gestalte deinen Besuch"
+          }
+        }
+      }
+    },
+    "Making a plan": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einen Plan machen"
+          }
+        }
+      }
+    },
+    "Manage saved data": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeicherte Daten verwalten"
+          }
+        }
+      }
+    },
+    "Market": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markt"
+          }
+        }
+      }
+    },
+    "Me": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich"
+          }
+        }
+      }
+    },
+    "Memory": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erinnerung"
+          }
+        }
+      }
+    },
+    "Minutes for this visit": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minuten für diesen Besuch"
+          }
+        }
+      }
+    },
+    "My correction": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meine Korrektur"
+          }
+        }
+      }
+    },
+    "My device plan": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mein Plan auf diesem Gerät"
+          }
+        }
+      }
+    },
+    "My journal": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mein Tagebuch"
+          }
+        }
+      }
+    },
+    "New page": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Seite"
+          }
+        }
+      }
+    },
+    "No saved goal fits this visit yet.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch passt kein gespeichertes Ziel in diesen Besuch."
+          }
+        }
+      }
+    },
+    "No saved reading available": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine gespeicherten Spieldaten vorhanden"
+          }
+        }
+      }
+    },
+    "No time": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne Zeitangabe"
+          }
+        }
+      }
+    },
+    "Not farming": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heute ohne Feldarbeit"
+          }
+        }
+      }
+    },
+    "Not now": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt nicht"
+          }
+        }
+      }
+    },
+    "Note": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notiz"
+          }
+        }
+      }
+    },
+    "Note for this goal": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notiz zu diesem Ziel"
+          }
+        }
+      }
+    },
+    "OK": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
+    "On-device chat requires iOS 26 or later and Apple Intelligence. Planet questions work offline on this device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Chat auf diesem Gerät braucht iOS 26 oder neuer und Apple Intelligence. Fragen an deinen Planeten funktionieren hier auch offline."
+          }
+        }
+      }
+    },
+    "Open %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ öffnen"
+          }
+        }
+      }
+    },
+    "Open Journal evidence for the complete reading.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unter „Belege aus dem Tagebuch“ findest du die vollständigen Daten."
+          }
+        }
+      }
+    },
+    "Open Reminders": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erinnerungen öffnen"
+          }
+        }
+      }
+    },
+    "Open Today": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heute öffnen"
+          }
+        }
+      }
+    },
+    "Open imported readings": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importierte Spieldaten öffnen"
+          }
+        }
+      }
+    },
+    "Open my journal": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mein Tagebuch öffnen"
+          }
+        }
+      }
+    },
+    "Open page": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seite öffnen"
+          }
+        }
+      }
+    },
+    "Open saved Planet Card": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeicherte Planet Card öffnen"
+          }
+        }
+      }
+    },
+    "Open saved page": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeicherte Seite öffnen"
+          }
+        }
+      }
+    },
+    "Opening planet questions…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fragen werden geladen …"
+          }
+        }
+      }
+    },
+    "Opening plan…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan wird geöffnet …"
+          }
+        }
+      }
+    },
+    "Opening your visit…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Besuch wird vorbereitet …"
+          }
+        }
+      }
+    },
+    "Opens a journal page for words or pictures.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnet eine Tagebuchseite für Worte oder Bilder."
+          }
+        }
+      }
+    },
+    "Page kind": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Art der Seite"
+          }
+        }
+      }
+    },
+    "Page saved. Couldn’t link it to the goal.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Seite ist gespeichert, aber noch nicht mit dem Ziel verbunden."
+          }
+        }
+      }
+    },
+    "Pages": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seiten"
+          }
+        }
+      }
+    },
+    "Personal journal": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Persönliches Tagebuch"
+          }
+        }
+      }
+    },
+    "Pick orchard fruit": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obst pflücken"
+          }
+        }
+      }
+    },
+    "Pictures": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bilder"
+          }
+        }
+      }
+    },
+    "Place (optional)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ort (optional)"
+          }
+        }
+      }
+    },
+    "Place · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ort · %@"
+          }
+        }
+      }
+    },
+    "Places from your journal": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orte aus deinem Tagebuch"
+          }
+        }
+      }
+    },
+    "Plan": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan"
+          }
+        }
+      }
+    },
+    "Plan my next move offline": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meinen nächsten Schritt offline planen"
+          }
+        }
+      }
+    },
+    "Plan my visit": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Besuch planen"
+          }
+        }
+      }
+    },
+    "Plan your visit": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deinen Besuch planen"
+          }
+        }
+      }
+    },
+    "Planet": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planet"
+          }
+        }
+      }
+    },
+    "Planet Card taken back. Your game sign-in is still on this device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planet Card zurückgenommen. Deine Spielanmeldung bleibt auf diesem Gerät."
+          }
+        }
+      }
+    },
+    "Planet illustration": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Illustration deines Planeten"
+          }
+        }
+      }
+    },
+    "Planet questions": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fragen an deinen Planeten"
+          }
+        }
+      }
+    },
+    "Play goal": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spielziel"
+          }
+        }
+      }
+    },
+    "Play goals for this page": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spielziele zu dieser Seite"
+          }
+        }
+      }
+    },
+    "Practice with synthetic readings. Your changes stay in this temporary visit.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Probier den Besuch mit Beispieldaten aus. Deine Änderungen bleiben in diesem vorübergehenden Besuch."
+          }
+        }
+      }
+    },
+    "Price target met · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zielpreis erreicht · %@"
+          }
+        }
+      }
+    },
+    "Priority: %lld of 5": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Priorität: %lld von 5"
+          }
+        }
+      }
+    },
+    "Private pages stay in your book and are excluded from future assistant searches.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Private Seiten bleiben in deinem Tagebuch. Sprout findet sie bei späteren Suchen nicht."
+          }
+        }
+      }
+    },
+    "Published date moved from %@ to %@. The saved time hasn’t moved.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der veröffentlichte Termin wurde vom %1$@ auf den %2$@ verschoben. Deine Erinnerung ist weiterhin zur gleichen Zeit geplant."
+          }
+        }
+      }
+    },
+    "Put the closest Omnidex reward first this visit.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plane bei diesem Besuch zuerst für die nächste erreichbare Omnidex-Belohnung."
+          }
+        }
+      }
+    },
+    "Quick visit times": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Besuchsdauer auswählen"
+          }
+        }
+      }
+    },
+    "Reading refresh settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spieldaten aktualisieren"
+          }
+        }
+      }
+    },
+    "Reading status": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stand der Spieldaten"
+          }
+        }
+      }
+    },
+    "Rearrange the porch": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Veranda umgestalten"
+          }
+        }
+      }
+    },
+    "Release to ask Sprout": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loslassen, um Sprout zu fragen"
+          }
+        }
+      }
+    },
+    "Reload plan": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan neu laden"
+          }
+        }
+      }
+    },
+    "Reminders": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erinnerungen"
+          }
+        }
+      }
+    },
+    "Remove": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entfernen"
+          }
+        }
+      }
+    },
+    "Remove all pictures": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Bilder entfernen"
+          }
+        }
+      }
+    },
+    "Remove picture %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bild %lld entfernen"
+          }
+        }
+      }
+    },
+    "Response stopped.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antwort angehalten."
+          }
+        }
+      }
+    },
+    "Resume": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weiterschreiben"
+          }
+        }
+      }
+    },
+    "Resume page": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seite weiterschreiben"
+          }
+        }
+      }
+    },
+    "Retry goal link": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch einmal mit dem Ziel verbinden"
+          }
+        }
+      }
+    },
+    "Sample planet": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispielplanet"
+          }
+        }
+      }
+    },
+    "Sample planet · changes discarded on leaving": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispielplanet · Änderungen verfallen beim Verlassen"
+          }
+        }
+      }
+    },
+    "Sample readings are unavailable.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Beispieldaten sind gerade nicht verfügbar."
+          }
+        }
+      }
+    },
+    "Sample visit": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispielbesuch"
+          }
+        }
+      }
+    },
+    "Save": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speichern"
+          }
+        }
+      }
+    },
+    "Save a Journal Note": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notiz im Tagebuch speichern"
+          }
+        }
+      }
+    },
+    "Save changes": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Änderungen speichern"
+          }
+        }
+      }
+    },
+    "Save page": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seite speichern"
+          }
+        }
+      }
+    },
+    "Saved %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeichert am %@"
+          }
+        }
+      }
+    },
+    "Saving…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird gespeichert …"
+          }
+        }
+      }
+    },
+    "Say or type a few words to keep.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sag oder schreib ein paar Worte, die du behalten möchtest."
+          }
+        }
+      }
+    },
+    "Search inside pictures": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Bildern suchen"
+          }
+        }
+      }
+    },
+    "See this step": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diesen Schritt ansehen"
+          }
+        }
+      }
+    },
+    "See today’s route": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heutigen Ablauf ansehen"
+          }
+        }
+      }
+    },
+    "Selected picture %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgewähltes Bild %lld"
+          }
+        }
+      }
+    },
+    "Send": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senden"
+          }
+        }
+      }
+    },
+    "Send as new question": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als neue Frage senden"
+          }
+        }
+      }
+    },
+    "Showing when you saved the page. Choose a date if it happened earlier.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier steht, wann du die Seite gespeichert hast. Wähle ein Datum, wenn es früher passiert ist."
+          }
+        }
+      }
+    },
+    "Sign in on the game’s own page and open your Planet Card. Review the reading before keeping it on this device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Melde dich auf der Spielseite an und öffne deine Planet Card. Prüfe die Daten, bevor du sie auf diesem Gerät speicherst."
+          }
+        }
+      }
+    },
+    "Skip for this visit: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei diesem Besuch auslassen: %@"
+          }
+        }
+      }
+    },
+    "Skip goal for now": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ziel vorerst auslassen"
+          }
+        }
+      }
+    },
+    "Skip reward priority this visit.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omnidex-Belohnungen haben bei diesem Besuch keinen Vorrang."
+          }
+        }
+      }
+    },
+    "Something of your own": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Etwas Eigenes"
+          }
+        }
+      }
+    },
+    "Sprout chat provider": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat-Anbieter für Sprout"
+          }
+        }
+      }
+    },
+    "Stay on the sample": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beim Beispiel bleiben"
+          }
+        }
+      }
+    },
+    "Step %lld: %@. Priority %lld out of 5. %lld min.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schritt %1$lld: %2$@. Priorität %3$lld von 5. %4$lld Min."
+          }
+        }
+      }
+    },
+    "Step %lld: %@. Priority %lld out of 5. Time unknown.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schritt %1$lld: %2$@. Priorität %3$lld von 5. Dauer unbekannt."
+          }
+        }
+      }
+    },
+    "Take me somewhere": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Führ mich irgendwohin"
+          }
+        }
+      }
+    },
+    "That’s all the time planned. Enter more minutes to keep playing.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das war die geplante Zeit. Gib mehr Minuten ein, wenn du weiterspielen möchtest."
+          }
+        }
+      }
+    },
+    "That’s your visit": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das war dein Besuch"
+          }
+        }
+      }
+    },
+    "The file contains this page, both voices and any original pictures with their metadata. Anyone with the file can read it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei enthält die Seite mit beiden Stimmen und allen Originalbildern samt Metadaten. Wer die Datei hat, kann sie lesen."
+          }
+        }
+      }
+    },
+    "The game’s page is open in the book. Nothing is kept until you say so.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Spielseite ist im Buch geöffnet. Gespeichert wird erst, wenn du es möchtest."
+          }
+        }
+      }
+    },
+    "The journal keeps its own copy of each selected picture on this device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Tagebuch legt von jedem ausgewählten Bild eine Kopie auf diesem Gerät ab."
+          }
+        }
+      }
+    },
+    "The moment": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Moment"
+          }
+        }
+      }
+    },
+    "The original words stay on the page. Start a fresh chat after making a page private. Previous replies and copies may still contain it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die ursprünglichen Worte bleiben auf der Seite. Starte einen neuen Chat, wenn du die Seite auf privat stellst. Frühere Antworten und Kopien können sie weiterhin enthalten."
+          }
+        }
+      }
+    },
+    "The page may have been deleted or may be missing from this copy of the journal.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Seite wurde vielleicht gelöscht oder fehlt in dieser Kopie des Tagebuchs."
+          }
+        }
+      }
+    },
+    "The sample visit and its changes will be discarded. Your own planet is separate.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Beispielbesuch und seine Änderungen werden verworfen. Dein eigener Planet bleibt davon unberührt."
+          }
+        }
+      }
+    },
+    "These questions use saved readings and plans. They work without Apple Intelligence or a network connection.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Antworten nutzen gespeicherte Spieldaten und Pläne. Dafür brauchst du weder Apple Intelligence noch eine Internetverbindung."
+          }
+        }
+      }
+    },
+    "This device doesn’t support Apple Intelligence. You can still use Planet questions.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Gerät unterstützt Apple Intelligence nicht. Fragen an deinen Planeten funktionieren trotzdem."
+          }
+        }
+      }
+    },
+    "This question didn’t fit on this device. Your draft is still here. Try asking about one part.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Frage war zu umfangreich für dieses Gerät. Dein Entwurf ist noch da. Frag am besten nach einem Teil davon."
+          }
+        }
+      }
+    },
+    "Time unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dauer unbekannt"
+          }
+        }
+      }
+    },
+    "Title (optional)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titel (optional)"
+          }
+        }
+      }
+    },
+    "Today": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heute"
+          }
+        }
+      },
+      "comment": "Room name for the daily play plan."
+    },
+    "Try %lld minutes": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Minuten ausprobieren"
+          }
+        }
+      }
+    },
+    "Try a 15-minute visit": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "15 Minuten ausprobieren"
+          }
+        }
+      }
+    },
+    "Try again": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut versuchen"
+          }
+        }
+      }
+    },
+    "Try asking which reminders you have. The request stays on this phone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frag zum Beispiel: „Welche Erinnerungen habe ich?“ Die Frage bleibt auf diesem iPhone."
+          }
+        }
+      }
+    },
+    "Try it offline without signing in.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Probier es offline aus, ganz ohne Anmeldung."
+          }
+        }
+      }
+    },
+    "Try my least explored Omnidex category this visit.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich möchte mich diesmal der Kategorie widmen, die ich am wenigsten erkundet habe."
+          }
+        }
+      }
+    },
+    "Try the Omnidex category closest to finishing this visit.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich möchte mir die Kategorie ansehen, die fast vollständig ist."
+          }
+        }
+      }
+    },
+    "Try two sample goals": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zwei Beispielziele ausprobieren"
+          }
+        }
+      }
+    },
+    "Try “%@” first if it fits.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn die Zeit reicht, würde ich gern mit „%@“ anfangen."
+          }
+        }
+      }
+    },
+    "Turn journal places left": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tagebuchorte nach links drehen"
+          }
+        }
+      }
+    },
+    "Turn journal places right": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tagebuchorte nach rechts drehen"
+          }
+        }
+      }
+    },
+    "Undo finish · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abschluss rückgängig · %@"
+          }
+        }
+      }
+    },
+    "Unfinished · Only on this device": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entwürfe · Nur auf diesem Gerät"
+          }
+        }
+      }
+    },
+    "Unlock this iPhone to use that journal action.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entsperre dieses iPhone, um die Tagebuchaktion zu verwenden."
+          }
+        }
+      }
+    },
+    "Unsent question": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ungesendete Frage"
+          }
+        }
+      }
+    },
+    "Untitled idea": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idee ohne Titel"
+          }
+        }
+      }
+    },
+    "Use the planet’s exact label, including its source.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwende den genauen Namen des Planeten samt Quelle."
+          }
+        }
+      }
+    },
+    "Use the saved time": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeicherte Zeit verwenden"
+          }
+        }
+      }
+    },
+    "Uses your original visit choices. Edits to the chat draft stay in chat.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier gelten deine ursprünglichen Besuchseinstellungen. Änderungen am Chat-Entwurf bleiben im Chat."
+          }
+        }
+      }
+    },
+    "Visit mood": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stimmung für deinen Besuch"
+          }
+        }
+      }
+    },
+    "Water the pear trees": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Birnbäume gießen"
+          }
+        }
+      }
+    },
+    "Water the pear trees in 5 minutes, then pick fruit in 10. Try changing the order or the time.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nimm dir 5 Minuten zum Gießen der Birnbäume und 10 fürs Obstpflücken. Probier auch eine andere Reihenfolge oder Dauer aus."
+          }
+        }
+      }
+    },
+    "What": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was"
+          }
+        }
+      }
+    },
+    "What happened? Why did it matter?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was ist passiert? Warum war es dir wichtig?"
+          }
+        }
+      }
+    },
+    "What should I do first?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Womit soll ich anfangen?"
+          }
+        }
+      }
+    },
+    "What should I do first? I have %lld minutes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "What should I do first? I have %lld minute."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "What should I do first? I have %lld minutes."
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Womit soll ich anfangen? Ich habe %lld Minute."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Womit soll ich anfangen? Ich habe %lld Minuten."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "What would you like to keep?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was möchtest du festhalten?"
+          }
+        }
+      }
+    },
+    "What would you like to try?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was möchtest du ausprobieren?"
+          }
+        }
+      }
+    },
+    "When": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wann"
+          }
+        }
+      }
+    },
+    "Where I left it (optional)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wo ich aufgehört habe (optional)"
+          }
+        }
+      }
+    },
+    "Which little world is yours?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Welche kleine Welt ist deine?"
+          }
+        }
+      }
+    },
+    "Write a journal note": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Tagebuchnotiz schreiben"
+          }
+        }
+      }
+    },
+    "Write a page": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Seite schreiben"
+          }
+        }
+      }
+    },
+    "You don’t have any saved calendar reminders.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du hast noch keine Kalendererinnerung gespeichert."
+          }
+        }
+      }
+    },
+    "You said · %@ · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von dir · %1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "You said · Priority %lld/5": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von dir · Priorität %lld/5"
+          }
+        }
+      }
+    },
+    "You said · Priority %lld/5 · %lld min": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von dir · Priorität %1$lld/5 · %2$lld Min."
+          }
+        }
+      }
+    },
+    "You used the time you planned. You can choose more time whenever you feel like it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine geplante Zeit ist um. Wenn du noch Lust hast, kannst du dir mehr Zeit nehmen."
+          }
+        }
+      }
+    },
+    "Your next goal": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein nächstes Ziel"
+          }
+        }
+      }
+    },
+    "Your planet": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Planet"
+          }
+        }
+      }
+    },
+    "Your saved steps are unchanged. Try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine gespeicherten Schritte sind unverändert. Versuch es noch einmal."
+          }
+        }
+      }
+    },
+    "Your visit time is unchanged. Check the saved plan and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Besuchsdauer hat sich nicht geändert. Prüfe den gespeicherten Plan und versuch es noch einmal."
+          }
+        }
+      }
+    },
+    "and I am": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "und mache"
+          }
+        }
+      }
+    },
+    "and I feel like": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "und habe Lust,"
+          }
+        }
+      }
+    },
+    "making a plan": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "einen Plan zu machen"
+          }
+        }
+      }
+    },
+    "min": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Min."
+          }
+        }
+      }
+    },
+    "no pending notification": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "keine Benachrichtigung geplant"
+          }
+        }
+      }
+    },
+    "not farming": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "heute keine Feldarbeit"
+          }
+        }
+      }
+    },
+    "now · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "jetzt · %@"
+          }
+        }
+      }
+    },
+    "previous reminder": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "frühere Erinnerung"
+          }
+        }
+      }
+    },
+    "scheduled": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "geplant"
+          }
+        }
+      }
+    },
+    "○ Bag unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "○ Tascheninhalt unbekannt"
+          }
+        }
+      }
+    },
+    "○ Card unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "○ Kartendaten unbekannt"
+          }
+        }
+      }
+    },
+    "○ Shop unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "○ Markt nicht verfügbar"
+          }
+        }
+      }
+    },
+    "○ Shop unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "○ Marktdaten unbekannt"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

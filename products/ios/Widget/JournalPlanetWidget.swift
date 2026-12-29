@@ -56,7 +56,7 @@ private func quickControl(_ action: JournalQuickAction) -> some ControlWidgetCon
 struct NextStepWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: JournalWidgetRoute.planKind, provider: NextStepProvider()) { entry in
-            NextStepView(entry: entry)
+            NextStepView(entry: entry).environment(\.locale, PlayerLanguage.locale)
         }
         .configurationDisplayName("Your next step")
         .description("The first steps of your play plan, as you last left it.")
@@ -102,10 +102,10 @@ private struct NextStepProvider: TimelineProvider {
         let plan: HomeScreenPlan?
     }
 
-    private static let example = HomeScreenPlan(planetName: "Your planet", steps: [
-        .init(title: "Water the pear trees", minutes: 5),
-        .init(title: "Pick the ripe pears", minutes: 10),
-        .init(title: "Visit a Neighbor", minutes: nil)
+    private static let example = HomeScreenPlan(planetName: String(localized: "Your planet"), steps: [
+        .init(title: String(localized: "Water the pear trees"), minutes: 5),
+        .init(title: String(localized: "Pick the ripe pears"), minutes: 10),
+        .init(title: String(localized: "Visit a Neighbor"), minutes: nil)
     ], hasOpenGoals: true, savedAt: .now, reset: nil)
 
     func placeholder(in context: Context) -> Entry { Entry(date: .now, plan: Self.example) }

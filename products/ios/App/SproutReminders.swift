@@ -10,18 +10,23 @@ enum SproutReminders {
         do {
             switch request {
             case .help:
+                if PlayerLanguage.locale.language.languageCode?.identifier == "de" {
+                    return String(localized: "Ask me which reminders you have. You can set or cancel a reminder in Reminders.")
+                }
                 return "Try “Remind me three days before the Lantern Walk ends at 6 pm”, “List my reminders” or “Cancel my reminder for Lantern Walk”. If you leave out the time, I’ll use 9 am on this phone."
             case .list:
-                guard !reminders.saved.isEmpty else { return "You don’t have any saved calendar reminders." }
+                guard !reminders.saved.isEmpty else { return String(localized: "You don’t have any saved calendar reminders.") }
                 let dates = await ReminderSources.check(reminders.saved)
                 return reminders.saved.map { saved in
-                    let status = reminders.pendingIDs.contains(saved.id) ? "scheduled" :
-                        (saved.time <= .now ? "previous reminder" : "no pending notification")
-                    var line = "\(saved.occasion.subject) · \(saved.timeLabel) (\(status))"
+                    let status = reminders.pendingIDs.contains(saved.id) ? String(localized: "scheduled") :
+                        (saved.time <= .now ? String(localized: "previous reminder") : String(localized: "no pending notification"))
+                    let time = saved.time.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(PlayerLanguage.locale))
+                    let subject = playerSubject(saved.occasion)
+                    var line = String(localized: "\(subject) · \(time) (\(status))")
                     if let current = dates[saved.id], current.dateChanged(from: saved.occasion) {
-                        line += "\nPublished date moved from \(saved.occasion.publishedLabel) to \(current.publishedLabel). The saved time hasn’t moved."
+                        line += "\n" + String(localized: "Published date moved from \(saved.occasion.publishedLabel) to \(current.publishedLabel). The saved time hasn’t moved.")
                     } else if dates[saved.id] == nil {
-                        line += "\nI couldn’t check the current published date."
+                        line += "\n" + String(localized: "I couldn’t check the current published date.")
                     }
                     return line
                 }.joined(separator: "\n\n")
@@ -76,6 +81,14 @@ enum SproutReminders {
         }
     }
 
+    private static func playerSubject(_ occasion: ReminderOccasion) -> String {
+        switch occasion.key.kind {
+        case .birthday: String(localized: "\(occasion.title)’s birthday")
+        case .season: String(localized: "\(occasion.title) season")
+        case .event, .launchReward: occasion.title
+        }
+    }
+
     private static func choicesText(_ choices: [ReminderOccasion]) -> String {
         choices.map { $0.subject + " on " + $0.publishedDay }.joined(separator: ", ")
     }
@@ -95,7 +108,11 @@ struct AskSproutRemindersView: View {
                 TextField("Ask about a reminder", text: $draft, axis: .vertical)
                 Button("Ask Sprout", action: ask).disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             } footer: {
-                Text("Try “Remind me three days before the Lantern Walk ends” or “List my reminders”. The request stays on this phone.")
+                if PlayerLanguage.locale.language.languageCode?.identifier == "de" {
+                    Text("Try asking which reminders you have. The request stays on this phone.")
+                } else {
+                    Text("Try “Remind me three days before the Lantern Walk ends” or “List my reminders”. The request stays on this phone.")
+                }
             }
             .disabled(asking)
             if let reply {
@@ -110,7 +127,7 @@ struct AskSproutRemindersView: View {
     }
 
     private func ask() {
-        let request = ReminderRequest(draft) ?? .help
+        let request = ReminderRequest(draft, playerLanguage: PlayerLanguage.identifier) ?? .help
         asking = true
         Task {
             defer { asking = false }

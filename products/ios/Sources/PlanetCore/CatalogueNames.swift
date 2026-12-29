@@ -30,6 +30,7 @@ public struct NameMatching: Sendable {
 struct IndexName: Decodable, Sendable {
     let id: String
     let name, alt, kind, slug, catalogueNumber, icon: String?
+    var isEnglishFallback = false
     var displayName: String? {
         guard let title = name?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty else { return nil }
         return title
@@ -110,7 +111,11 @@ extension CatalogueReader {
     private func joinedIndex(_ rows: [IndexName], english: [IndexName]) -> [(row: IndexName, english: IndexName?)] {
         var byID = Dictionary(english.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let joined = rows.map { ($0, byID.removeValue(forKey: $0.id)) }
-        return joined + byID.values.sorted { $0.id < $1.id }.map { ($0, nil) }
+        return joined + byID.values.sorted { $0.id < $1.id }.map { row in
+            var fallback = row
+            fallback.isEnglishFallback = true
+            return (fallback, nil)
+        }
     }
 
     /// Keep a public display index beside the journal, independent of URLCache eviction.
@@ -177,7 +182,7 @@ extension CatalogueReader {
             guard language != .eng else { throw error }
             if let english = savedNames(.eng) { return english.forLanguage(language) }
             let rows = try await nameIndex(language: "eng", publicGuide: true)
-            return GameNames(language: language, rows: rows)
+            return GameNames(language: .eng, rows: rows).forLanguage(language)
         }
     }
 

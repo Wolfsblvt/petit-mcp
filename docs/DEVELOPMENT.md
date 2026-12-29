@@ -609,6 +609,8 @@ On a Mac, open `products/ios/PlanetJournal.xcodeproj` in Xcode. Choose the **Pla
 
 From `products/ios`, run `swift test` with Swift 6.1 or later. The macOS workflow also runs the app on an iPhone simulator. The shared sample lives in `Tests/PlanetCoreTests/Fixtures/progress.json`.
 
+The [iOS localization guide](ios-localization.md) covers translations, the catalogue check, the Xcode export command and the German simulator journey.
+
 For a quick check after a journal change, manually run **Test native companion** on the revision to test. The manual run saves and undoes a screenshot page, revisits a batch with a damaged picture, finds a screenshot by its visible text and exercises three iPhone relaunches covering Write along, an unfinished draft and a saved page. It skips the Swift package suite and other UI tests. Draft pull requests run the Swift package and Planet Card browser tests and build the app automatically. Marking a pull request ready for review triggers those checks and the iPhone and iPad simulators. A complete run splits the iPhone journeys between three simulators that work at the same time. Pushes to `main` run the Swift package and Planet Card checks with the iPhone simulator.
 
 Select **Run the Swift package tests on macOS and skip iPhone and iPad simulators** when you need the native data and tool tests without a device journey. This runs the Planet Card reader and the Swift package suite. It supplies no simulator evidence.

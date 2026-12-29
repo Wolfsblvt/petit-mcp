@@ -1,0 +1,138 @@
+"""Check the native English source and the German translations admitted to the app."""
+
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+import re
+
+
+IOS = Path(__file__).resolve().parent
+CATALOGUES = (
+    'App/Localizable.xcstrings', 'Share/Localizable.xcstrings',
+    'Widget/Localizable.xcstrings', 'SharedViews/WidgetPlan.xcstrings',
+)
+PACKAGES = ('PlanetCore', 'PlanetTools')
+PLACEHOLDER = re.compile(
+    r"%(?:%|(?:(?P<position>[1-9]\d*)\$)?[-+#0']*\d*(?:\.\d+)?"
+    r'(?P<kind>(?:hh|ll|[hljztL])?[diouxXfFeEgGaAcCsSpn]|@))'
+)
+STRING_ROW = re.compile(r'("(?:[^"\\]|\\.)*")\s*=\s*("(?:[^"\\]|\\.)*")\s*;')
+
+
+def signature(text: str) -> Counter[tuple[int, str]]:
+    """Apple's positional markers let translators reorder arguments without changing their types."""
+    arguments: Counter[tuple[int, str]] = Counter()
+    position = 1
+    positional = None
+    for match in PLACEHOLDER.finditer(text):
+        kind = match['kind']
+        if kind is None:  # %% is a literal percent.
+            continue
+        has_index = match['position'] is not None
+        if positional is not None and positional != has_index:
+            raise ValueError('use either positional arguments throughout (e.g. %2$@), or none')
+        positional = has_index
+        arguments[int(match['position']) if has_index else position, kind] += 1
+        position += 1
+    return arguments
+
+
+def compatible(source: str, translated: str) -> str | None:
+    try:
+        if signature(source) != signature(translated):
+            return f'keep the argument indexes and types from {source!r} (use %1$@, %2$lld to reorder)'
+    except ValueError as error:
+        return str(error)
+    return None
+
+
+def check_catalogue(path: Path, language: str) -> tuple[int, list[str]]:
+    data = json.loads(path.read_text(encoding='utf-8'))
+    if data['sourceLanguage'] != 'en' or not data['strings']:
+        return 0, ['Set the catalogue source language to en and include its English keys.']
+
+    errors = []
+    for key, entry in data['strings'].items():
+        localizations = entry.get('localizations', {})
+        target = localizations.get(language, {})
+        source = localizations.get('en', {})
+        source_plural = source.get('variations', {}).get('plural')
+        if source_plural is not None:
+            variants = target.get('variations', {}).get('plural', {})
+            required = ('one', 'other') if language == 'de' else ('other',)
+            for category in required:
+                if category not in variants:
+                    errors.append(f'{key!r}: add the {language} {category!r} plural.')
+            for category, variant in variants.items():
+                original = source_plural.get(category, source_plural['other'])['stringUnit']['value']
+                check_unit(errors, f'{key!r} ({category})', language, original, variant.get('stringUnit', {}))
+        else:
+            original = source.get('stringUnit', {}).get('value', key)
+            check_unit(errors, repr(key), language, original, target.get('stringUnit', {}))
+    return len(data['strings']), errors
+
+
+def check_unit(errors: list[str], key: str, language: str, source: str, unit: dict) -> None:
+    value = unit.get('value', '')
+    if unit.get('state') != 'translated' or not value.strip():
+        errors.append(f'{key}: add a {language} translation and mark it Translated in Xcode.')
+    elif problem := compatible(source, value):
+        errors.append(f'{key} ({language}): {problem}.')
+
+
+def read_strings(path: Path) -> dict[str, str]:
+    result = {}
+    for index, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+        if not line.strip() or line.lstrip().startswith('//'):
+            continue
+        match = STRING_ROW.fullmatch(line.strip())
+        if not match:
+            raise ValueError(f'{path}:{index}: write one quoted "key" = "value"; pair per line.')
+        key, value = map(json.loads, match.groups())
+        if key in result:
+            raise ValueError(f'{path}:{index}: remove the duplicate key {key!r}.')
+        result[key] = value
+    return result
+
+
+def check_package(path: Path, language: str) -> tuple[int, list[str]]:
+    source = read_strings(path / 'en.lproj/Localizable.strings')
+    translated = read_strings(path / f'{language}.lproj/Localizable.strings')
+    errors = [f'{key!r}: remove the {language} key or add its English source.' for key in translated.keys() - source.keys()]
+    for key, value in source.items():
+        target = translated.get(key, '')
+        if not target.strip():
+            errors.append(f'{key!r}: add the {language} translation in {language}.lproj/Localizable.strings.')
+        elif problem := compatible(value, target):
+            errors.append(f'{key!r} ({language}): {problem}.')
+    return len(source), errors
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--language', default='de', help='language to check against English (default: de)')
+    args = parser.parse_args()
+    if not re.fullmatch(r'[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*', args.language):
+        parser.error('use a language tag such as de, fr or zh-Hant')
+    failed = False
+    inputs = [(IOS / path, check_catalogue) for path in CATALOGUES] + [
+        (IOS / 'Sources' / target / 'Resources', check_package) for target in PACKAGES
+    ]
+    for path, check in inputs:
+        label = path.relative_to(IOS)
+        try:
+            count, errors = check(path, args.language)
+        except (OSError, ValueError, KeyError) as error:
+            count, errors = 0, [str(error)]
+        if errors:
+            failed = True
+            for error in errors:
+                print(f'{label}: {error}')
+        else:
+            print(f'{label}: {count} keys checked for {args.language}.')
+    return int(failed)
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

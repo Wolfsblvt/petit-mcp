@@ -163,8 +163,14 @@ struct SavePlanetNoteIntent: AppIntent {
         try PlanetShortcut.requireUnlocked()
         let page = try await MemoryBook.device.save(id: UUID(), in: selection.scope, playerText: words,
                                                    allowsRecall: false, requireNew: true)
-        let book = selection.scope == .personal ? "your personal journal" : "the selected planet’s journal"
-        return try PlanetShortcut.reply("Just saved in \(book), for you only.",
+        let personal = selection.scope == .personal
+        let receipt = personal
+            ? String(localized: "Just saved in your personal journal, for you only.")
+            : String(localized: "Just saved in the selected planet’s journal, for you only.")
+        // Existing shortcuts can consume the returned value. Only Siri and the snippet receive translated prose.
+        let value = personal ? "Just saved in your personal journal, for you only."
+            : "Just saved in the selected planet’s journal, for you only."
+        return try PlanetShortcut.reply(value, presentation: receipt,
             opening: .init(page: .journal, scope: selection.scope, itemID: page.id))
     }
 }
@@ -270,7 +276,7 @@ enum PlanetShortcut {
 
         var errorDescription: String? {
             switch self {
-            case .locked: return "Unlock this iPhone to use that journal action."
+            case .locked: return String(localized: "Unlock this iPhone to use that journal action.")
             case .choosePlanet: return "Choose a saved planet by its exact label, or enter Personal."
             case .unknownPlanet: return "No saved planet matches. Check its label in the app."
             case .missingPage: return "This journal page is no longer available."
@@ -329,11 +335,12 @@ enum PlanetShortcut {
         return selected
     }
 
-    static func reply(_ text: String, opening route: PlanetShortcutRoute) throws
+    static func reply(_ text: String, presentation: String? = nil, opening route: PlanetShortcutRoute) throws
         -> some IntentResult & ReturnsValue<String> & ProvidesDialog & ShowsSnippetView {
         let path = try JSONEncoder().encode(route).base64EncodedString()
         // An intent returned with opensIntent runs by itself, which would take the player out of the game.
-        return .result(value: text, dialog: "\(text)", view: PlanetShortcutAnswer(text: text, routeData: path))
+        let shown = presentation ?? text
+        return .result(value: text, dialog: "\(shown)", view: PlanetShortcutAnswer(text: shown, routeData: path))
     }
 }
 

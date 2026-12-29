@@ -6,6 +6,24 @@ import XCTest
 
 final class OnDeviceChatContextTests: XCTestCase {
     func testTwoQuestionsOnAFullSyntheticPlanetFitEstimatedContext() async throws {
+        try await checkTwoQuestions(language: "en", requests: [
+            "Selected planet\nPlayer request: What should I do next? I have 25 minutes.",
+            "Selected planet\nYou: What should I do next? I have 25 minutes.\nSprout: Start with the lantern path.\nPlayer request: What level was my planet on the last Card?",
+        ])
+    }
+
+    func testGermanQuestionsAndReplyInstructionFitEstimatedContext() async throws {
+        let guidance = SproutVoice.replyLanguageInstruction("de")
+        XCTAssertTrue(guidance.contains("German"))
+        XCTAssertTrue(guidance.contains("du"))
+        XCTAssertTrue(SproutVoice.replyLanguageInstruction("en").isEmpty)
+        try await checkTwoQuestions(language: "de", requests: [
+            "Selected planet\nPlayer request: Womit soll ich anfangen? Ich habe 25 Minuten.",
+            "Selected planet\nYou: Womit soll ich anfangen? Ich habe 25 Minuten.\nSprout: Fang am Laternenpfad an.\nPlayer request: Welches Level hatte mein Planet auf der letzten Planet Card?",
+        ])
+    }
+
+    private func checkTwoQuestions(language: String, requests: [String]) async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let role = PlanetReading.Role(uid: "fixture-planet", server: "fixture")
@@ -32,7 +50,8 @@ final class OnDeviceChatContextTests: XCTestCase {
         let window = OnDeviceChatContext.legacyWindow
 
         // A question can only use an operation whose schema fits beside the instructions.
-        let schemaRoom = window - count(OnDeviceChatContext.answerInstructions(guidesOnly: false)) - 320 - 200
+        let base = OnDeviceChatContext.answerInstructions(guidesOnly: false, replyLanguage: language)
+        let schemaRoom = window - count(base) - 320 - 200
             - OnDeviceChatContext.answerReply - OnDeviceChatContext.framing - OnDeviceChatContext.toolRoom
         let schemas: [(name: String, whole: Int, brief: Int)] = try entries.compactMap { $0.split(separator: " ").first.map(String.init) }.filter(catalogue.contains).map {
             ($0, count(try catalogue.schemas(for: [$0])), count(try catalogue.schemas(for: [$0], brief: true)))
@@ -48,11 +67,9 @@ final class OnDeviceChatContextTests: XCTestCase {
         XCTAssertTrue(first.text.contains("10 min"))
         XCTAssertTrue(second.text.contains("Fixture Planet Card"))
 
-        let firstRequest = "Selected planet\nPlayer request: What should I do next? I have 25 minutes."
-        let secondRequest = "Selected planet\nYou: What should I do next? I have 25 minutes.\nSprout: Start with the lantern path.\nPlayer request: What level was my planet on the last Card?"
+        let (firstRequest, secondRequest) = (requests[0], requests[1])
         let selectionReserve = OnDeviceChatContext.selectorReply + OnDeviceChatContext.framing + 96
         let answerReserve = OnDeviceChatContext.answerReply + OnDeviceChatContext.framing + 320
-        let base = OnDeviceChatContext.answerInstructions(guidesOnly: false)
         var priorTurn = 0
         for (request, ids, replies) in [(firstRequest, [plan], [first]), (secondRequest, [counter], [second])] {
             let pages = await OnDeviceChatContext.selectorPages(entries[...],

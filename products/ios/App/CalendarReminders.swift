@@ -111,7 +111,7 @@ final class CalendarReminders: ObservableObject {
         let receipt = CalendarReminder(id: id, occasion: occasion, daysBefore: daysBefore, hour: hour, minute: minute, time: time)
         let content = UNMutableNotificationContent()
         content.title = occasion.title
-        content.body = occasion.key.kind == .birthday ? "Birthday reminder" : "Calendar reminder"
+        content.body = occasion.key.kind == .birthday ? String(localized: "Birthday reminder") : String(localized: "Calendar reminder")
         content.sound = .default
         content.userInfo = [CalendarReminder.receiptKey: try JSONEncoder().encode(receipt)]
         // The preview and receipt specify one exact instant, including when the phone later travels.

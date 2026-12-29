@@ -107,14 +107,16 @@ private struct OrbitVisitCue: View {
             if let market, let current,
                let watch = (currentToday ? activePlan?.watches ?? [] : watches).first(where: { $0.evaluate(market, at: clock.date).reached }),
                let reason = market.watchLead(at: clock.date, minutes: minutes, agenda: current, watches: [watch], names: gameNames) {
-                cue(title: "Price target met · " + gameNames.market(watch.itemID, fallback: watch.name), detail: reason,
-                    action: "Check bids", symbol: "tag", open: openMarket)
+                let crop = gameNames.playerMarket(watch.itemID, fallback: watch.name)
+                cue(title: String(localized: "Price target met · \(crop)"), detail: reason,
+                    action: String(localized: "Check bids"), symbol: "tag", open: openMarket)
             } else if let goal = current?.selected.first {
-                cue(title: gameNames.goal(goal), detail: goal.minutes.map { "\($0) min in your plan" },
-                    action: currentToday ? "See this step" : "Open Today", symbol: "sun.max", open: openToday)
+                cue(title: gameNames.playerGoal(goal), detail: goal.minutes.map { String(localized: "\($0) min in your plan") },
+                    action: currentToday ? String(localized: "See this step") : String(localized: "Open Today"),
+                    symbol: "sun.max", open: openToday)
             } else if activePlan != nil {
-                cue(title: "Plan your visit", detail: nil,
-                    action: "Open Today", symbol: "sun.max", open: openToday)
+                cue(title: String(localized: "Plan your visit"), detail: nil,
+                    action: String(localized: "Open Today"), symbol: "sun.max", open: openToday)
             }
         }
         .task(id: Refresh(phase: phase, reading: readingRevision, market: market?.observedAt)) {
@@ -394,7 +396,8 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
 
     private var greeting: some View {
         VStack(alignment: integratedSky ? .leading : .center, spacing: 4) {
-            Text(firstEvening ? "Dear little planet," : currentReading?.planetName.map { "Dear \($0)," } ?? name)
+            Text(firstEvening ? String(localized: "Dear little planet,") :
+                 currentReading?.planetName.map { String(localized: "Dear \($0),") } ?? name)
                 .font(.system(.largeTitle, design: .serif, weight: .semibold))
                 .multilineTextAlignment(integratedSky ? .leading : .center)
                 .accessibilityIdentifier("orbit-planet-name")
@@ -404,10 +407,11 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
                     .multilineTextAlignment(integratedSky ? .leading : .center)
                     .foregroundStyle(.white.opacity(0.85))
             } else if let reading = currentReading {
-                Text("\(reading.source) · \(reading.observedAt.formatted(date: .abbreviated, time: .shortened))")
+                let date = reading.observedAt.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(PlayerLanguage.locale))
+                Text("\(reading.source) · \(date)")
                     .font(.footnote).foregroundStyle(.white.opacity(0.85))
             } else if !loading && displayedPlanet == initial {
-                Text(initial == nil ? "Personal journal" : "No saved reading available")
+                Text(initial == nil ? String(localized: "Personal journal") : String(localized: "No saved reading available"))
                     .font(.subheadline).foregroundStyle(.white.opacity(0.85))
             }
             sourceStatus()
@@ -420,7 +424,7 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
             planet
             if integratedSky && currentToday {
                 TimelineView(.everyMinute) { clock in
-                    Text("now · " + clock.date.formatted(date: .omitted, time: .shortened))
+                    Text("now · \(clock.date, format: .dateTime.hour().minute())")
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 12).padding(.vertical, 5)
                         .background(.black.opacity(0.20), in: Capsule())

@@ -3,6 +3,14 @@ import Foundation
 import XCTest
 
 final class CalendarReminderTests: XCTestCase {
+    func testGermanReminderQuestionsAreExplicitAndReadOnly() {
+        XCTAssertEqual(ReminderRequest("Welche Erinnerungen habe ich?", playerLanguage: "de-DE"), .list)
+        XCTAssertEqual(ReminderRequest("Zeig mir meine Erinnerungen.", playerLanguage: "de"), .list)
+        XCTAssertEqual(ReminderRequest("Hilfe zu Erinnerungen", playerLanguage: "de"), .help)
+        XCTAssertNil(ReminderRequest("Welche Erinnerungen habe ich?", playerLanguage: "en"))
+        XCTAssertNil(ReminderRequest("Erinnere mich daran, was ich gestern schrieb", playerLanguage: "de"))
+    }
+
     private func date(_ stamp: String) throws -> Date {
         try XCTUnwrap(ISO8601DateFormatter().date(from: stamp))
     }
