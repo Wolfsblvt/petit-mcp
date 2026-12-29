@@ -4895,9 +4895,14 @@ final class JournalNavigationTests: XCTestCase {
         let compare = app.buttons["Compare original harvest"]
         guard compare.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         compare.tap()
-        let local = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
-            "Sample Hill", UIDevice.current.userInterfaceIdiom == .pad ? "Total: 58 Dough" : "Total: 130 Dough")).firstMatch
+        // The card names the buyer beside its amount. The total in words is further down, under In full.
+        let local = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Sample Hill", UIDevice.current.userInterfaceIdiom == .pad ? "58 Dough" : "130 Dough")).firstMatch
         XCTAssertTrue(local.waitForExistence(timeout: 10), app.debugDescription)
+        let saleCard = XCTAttachment(screenshot: app.screenshot())
+        saleCard.name = "Answer card · the sample sale beside home"
+        saleCard.lifetime = .keepAlways
+        add(saleCard)
         XCTAssertTrue(app.staticTexts[stacks].exists)
         XCTAssertFalse(app.textFields["Units to price per crop"].exists)
         app.buttons["Close answer"].tap()
@@ -7470,7 +7475,7 @@ final class JournalNavigationTests: XCTestCase {
         // On a cold keyboard launch XCTest can lose the first tap. Never retry the text itself.
         if !app.keyboards.firstMatch.waitForExistence(timeout: 10) { minutes.tap() }
         minutes.typeText("12")
-        let budget = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "12 min left")).firstMatch
+        let budget = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "12 min free")).firstMatch
         XCTAssertTrue(budget.waitForExistence(timeout: 5))
         let open = app.buttons["Open this play plan"]
         for _ in 0..<3 where !open.isHittable { app.swipeUp() }
@@ -7489,11 +7494,15 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Save"].tap()
         XCTAssertTrue(app.navigationBars["Play plan"].waitForExistence(timeout: 10))
         goBack(in: app)
-        // The answer card names the goal and keeps the remaining minutes on their own line.
-        for words in ["First: Visit the pond", "7 min left"] {
-            let updated = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+        // The answer card names the goal and says how much of the visit is still open.
+        for words in ["First: Visit the pond", "7 min free"] {
+            let updated = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
             XCTAssertTrue(updated.waitForExistence(timeout: 10), app.debugDescription)
         }
+        let planCard = XCTAttachment(screenshot: app.screenshot())
+        planCard.name = "Answer card · a visit plan with its minutes"
+        planCard.lifetime = .keepAlways
+        add(planCard)
         app.buttons["Close answer"].tap()
         openJournalRow("What’s in my latest planet reading?", in: app)
         let level = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Profile · Level: 5")).firstMatch
@@ -7505,6 +7514,52 @@ final class JournalNavigationTests: XCTestCase {
         for name in ["Mooncake", "Little Dipper"] {
             let row = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value == %@", name, name))
             XCTAssertTrue(row.firstMatch.waitForExistence(timeout: 5))
+        }
+    }
+
+    /// Photographs the plan and sale cards in states a journey cannot reach by playing: a step without a time,
+    /// more steps than time, one destination, a trip that adds nothing, ended prices and a count in doubt.
+    ///
+    /// The cards are invented and drawn by the app's own card view. Run this on a narrow iPhone, the Duo's cover
+    /// and an iPad. Each picture is attached under its card's name and the pass it was taken in.
+    @MainActor func testPhotographAnswerCardPictures() {
+        continueAfterFailure = false
+        executionTimeAllowance = 480
+        let passes: [(label: String, textSize: String, appearance: XCUIDevice.Appearance)] = [
+            ("ordinary text", "UICTContentSizeCategoryL", .light),
+            ("largest text", "UICTContentSizeCategoryAccessibilityXXXL", .light),
+            // The slip stays paper. Only what surrounds it turns dark.
+            ("dark surroundings", "UICTContentSizeCategoryL", .dark),
+        ]
+        addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
+        for pass in passes {
+            XCUIDevice.shared.appearance = pass.appearance
+            let app = XCUIApplication()
+            app.launchArguments += ["-AnswerCardPictures", "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+                                    "-UIPreferredContentSizeCategoryName", pass.textSize]
+            app.launch()
+            let name = app.staticTexts["answer-card-picture-name"]
+            // A cold simulator can take minutes before automation connects.
+            XCTAssertTrue(name.waitForExistence(timeout: 180), app.debugDescription)
+            let first = name.label
+            var seen: [String] = []
+            repeat {
+                let page = name.label
+                seen.append(page)
+                let card = app.descendants(matching: .any).matching(NSPredicate(
+                    format: "label CONTAINS %@ OR label CONTAINS %@", "This visit", "Where to sell")).firstMatch
+                XCTAssertTrue(card.waitForExistence(timeout: 10), app.debugDescription)
+                for part in ["", " · further down"] {
+                    let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                    picture.name = "Answer card · \(page) · \(pass.label)\(part)"
+                    picture.lifetime = .keepAlways
+                    add(picture)
+                    if part.isEmpty { app.swipeUp() }
+                }
+                app.buttons["answer-card-picture-next"].tap()
+            } while name.label != first && seen.count < 30
+            XCTAssertEqual(seen.count, 10, "\(seen)")
+            app.terminate()
         }
     }
 

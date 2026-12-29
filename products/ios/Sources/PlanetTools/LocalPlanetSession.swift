@@ -2174,6 +2174,7 @@ public struct LocalPlanetSession: Sendable {
         fileprivate let personalSteps: [String]
         /// The follow-up that names the next collection, so a card can show it as a step instead of a sentence.
         let collectionLine: String?
+        let remainingLine: String?
 
         /// The advice in the order a model and the offline answer read it.
         func lines(names: GameNames) -> [String] {
@@ -2257,8 +2258,10 @@ public struct LocalPlanetSession: Sendable {
         if let addition = agenda.addingGoal {
             lines.append("With \(addition.minutes) minutes in total, keep all scheduled goals and add “\(names.goal(addition.goal))”.")
         }
-        if let remaining = agenda.remainingMinutes { lines.append("\(remaining) min left after planned goals.") }
-        return VisitAdvice(scheduled: scheduled, followUps: lines, personalSteps: personalSteps, collectionLine: collectionLine)
+        let remainingLine = agenda.remainingMinutes.map { "\($0) min left after planned goals." }
+        if let remainingLine { lines.append(remainingLine) }
+        return VisitAdvice(scheduled: scheduled, followUps: lines, personalSteps: personalSteps,
+                           collectionLine: collectionLine, remainingLine: remainingLine)
     }
 
     private static func describe(_ reading: PlanetReading?) -> String {

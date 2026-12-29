@@ -41,6 +41,8 @@ public struct MarketAdvice: Equatable, Sendable {
         public let counted: Int
         public let kept: Int
         public let observedAt: Date
+        /// A recipe or gift finished after this count may have used some. The estimate still uses the count.
+        public var needsRecount = false
     }
 
     public let text: String
@@ -112,10 +114,35 @@ public struct HarvestBreakdown: Equatable, Sendable {
         }
     }
 
+    /// One way to sell these stacks, in numbers.
+    public struct Route: Equatable, Sendable {
+        /// The buyer to visit. Nil sells at home only.
+        public let buyer: String?
+        public let dough: Int
+        /// Priced stacks that go to the buyer, and priced stacks that sell at home.
+        public let away, atHome: Int
+        /// Stacks without a confirmed bid on this route.
+        public let unpriced: Int
+        /// Units sold toward a target. Zero when the sale has none.
+        public let units: Int
+    }
+
+    /// The routes behind the headline, so a card can draw them side by side instead of reading a sentence.
+    public struct Routes: Equatable, Sendable {
+        public let chosen: Route
+        /// Selling at home only, when the chosen route travels.
+        public let home: Route?
+        /// Buyers compared: those with a confirmed bid on at least one of these stacks.
+        public let buyers: Int
+        public let target: Int?
+    }
+
     public let headline: String
     public let buyer: String?
     public let total: String?
     public let lines: [Line]
+    /// Nil when no stack has a confirmed bid, so there is nothing to compare.
+    public let routes: Routes?
     public let comparison: String?
     public let backupBuyer: Alternative?
     public let homeAlternative: Alternative?
@@ -149,6 +176,12 @@ private struct SaleOption {
     var subtotal = 0
     var missing = 0
     var lines: [HarvestBreakdown.Line] = []
+
+    var route: HarvestBreakdown.Route {
+        let atHome = lines.filter { $0.destination == "home" }.count
+        return .init(buyer: buyer, dough: subtotal, away: lines.count - missing - atHome, atHome: atHome,
+                     unpriced: missing, units: units)
+    }
 
     func alternative(target: Int, insteadOf visitUnits: Int, stacks: [PricedStack]) -> HarvestBreakdown.Alternative {
         let destination = buyer.map { "Try \($0) instead" } ?? "Stay home"
@@ -240,7 +273,8 @@ extension HomeShopReading {
         guard let home = saleOption(stacks, buyer: nil, target: targetDough) else { return MarketAdvice("The harvest total is too large. Compare fewer units.") }
         var best = home
         var backup = home
-        for buyer in Set(stacks.flatMap { $0.buyers.keys }).sorted() {
+        let buyers = Set(stacks.flatMap { $0.buyers.keys })
+        for buyer in buyers.sorted() {
             guard let option = saleOption(stacks, buyer: buyer, target: targetDough) else { return MarketAdvice("The harvest total is too large. Compare fewer units.") }
             if option.improves(on: best, target: targetDough) {
                 backup = best
@@ -281,8 +315,12 @@ extension HomeShopReading {
         if !outsideFilter.isEmpty {
             warnings.append("The saved board filter leaves away bids unchecked for " + outsideFilter.joined(separator: ", ") + ".")
         }
+        let routes = best.lines.contains { $0.proceeds != nil }
+            ? HarvestBreakdown.Routes(chosen: best.route, home: best.buyer == nil ? nil : home.route,
+                                      buyers: buyers.count, target: targetDough)
+            : nil
         return MarketAdvice(HarvestBreakdown(headline: headline, buyer: best.buyer, total: total, lines: best.lines,
-            comparison: comparison, backupBuyer: backupBuyer, homeAlternative: homeAlternative,
+            routes: routes, comparison: comparison, backupBuyer: backupBuyer, homeAlternative: homeAlternative,
             warning: warnings.isEmpty ? nil : warnings.joined(separator: "\n"),
             homeTime: observedAt, endsAt: endsAt, boardTime: market?.observedAt, listings: market?.rowsSeen ?? 0),
             evidence: evidence, recommendedExpiry: best.buyer == nil ? homeEndsAt : endsAt)

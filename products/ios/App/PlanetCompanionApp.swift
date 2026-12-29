@@ -125,50 +125,63 @@ struct PlanetCompanionApp: App {
 
     var body: some Scene {
         WindowGroup {
-            PlanetJournalView()
-                .environment(\.gameNames, names)
-                // A number pad has no Return key. Every form inherits this way to close it.
-                .scrollDismissesKeyboard(.interactively)
-                .task(id: language) {
-                    let choice = language
-                    let reader = CatalogueReader.shared
-                    let saved = await reader.savedNames(choice)
-                    guard !Task.isCancelled, choice == language else { return }
-                    names = saved ?? GameNames(language: choice)
-                    let followEnglishDevice = choice == .eng && !GameLanguage.isChosen
-                    if saved != nil || followEnglishDevice { await HomeScreenPlanUpdate.shared.use(names) }
-                    guard !followEnglishDevice, !Task.isCancelled else { return }
-                    let loaded = try? await reader.gameNames(choice)
-                    guard !Task.isCancelled, choice == language else { return }
-                    if let loaded { names = loaded }
-                    else if saved != nil { return }
-                    await HomeScreenPlanUpdate.shared.use(names)
-                }
-                .onContinueUserActivity(CSSearchableItemActionType) { activity in
-                    JournalSearch.shared.open(activity)
-                }
-                .task(id: phase) {
-                    if phase == .active { JournalSearch.shared.resume() }
-                }
-                .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
-                    JournalSearch.shared.resume()
-                }
-                .onReceive(NotificationCenter.default.publisher(for: MemoryBook.savedPagesDidChange).receive(on: RunLoop.main)) { change in
-                    if let scope = change.object as? PlayGoalScope { JournalSearch.shared.changed(scope) }
-                }
-                .task(id: phase == .active ? requests.quickAction : nil) {
-                    JournalQuickActionPresentation.openPending(names: names)
-                }
-                .onReceive(NotificationCenter.default.publisher(for: UIWindow.didBecomeKeyNotification)) { _ in
-                    Task { @MainActor in JournalQuickActionPresentation.openPending(names: names) }
-                }
-                .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
-                    Task { @MainActor in JournalQuickActionPresentation.openPending(names: names) }
-                }
+            #if targetEnvironment(simulator)
+            // The picture journey shows the answer cards alone, in states that are hard to reach by playing.
+            if ProcessInfo.processInfo.arguments.contains("-AnswerCardPictures") {
+                AnswerCardPictures()
+            } else {
+                journal
+            }
+            #else
+            journal
+            #endif
         }
         .backgroundTask(.appRefresh(BackgroundReadings.identifier)) {
             await BackgroundReadings.refresh()
         }
+    }
+
+    private var journal: some View {
+        PlanetJournalView()
+            .environment(\.gameNames, names)
+            // A number pad has no Return key. Every form inherits this way to close it.
+            .scrollDismissesKeyboard(.interactively)
+            .task(id: language) {
+                let choice = language
+                let reader = CatalogueReader.shared
+                let saved = await reader.savedNames(choice)
+                guard !Task.isCancelled, choice == language else { return }
+                names = saved ?? GameNames(language: choice)
+                let followEnglishDevice = choice == .eng && !GameLanguage.isChosen
+                if saved != nil || followEnglishDevice { await HomeScreenPlanUpdate.shared.use(names) }
+                guard !followEnglishDevice, !Task.isCancelled else { return }
+                let loaded = try? await reader.gameNames(choice)
+                guard !Task.isCancelled, choice == language else { return }
+                if let loaded { names = loaded }
+                else if saved != nil { return }
+                await HomeScreenPlanUpdate.shared.use(names)
+            }
+            .onContinueUserActivity(CSSearchableItemActionType) { activity in
+                JournalSearch.shared.open(activity)
+            }
+            .task(id: phase) {
+                if phase == .active { JournalSearch.shared.resume() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+                JournalSearch.shared.resume()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: MemoryBook.savedPagesDidChange).receive(on: RunLoop.main)) { change in
+                if let scope = change.object as? PlayGoalScope { JournalSearch.shared.changed(scope) }
+            }
+            .task(id: phase == .active ? requests.quickAction : nil) {
+                JournalQuickActionPresentation.openPending(names: names)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIWindow.didBecomeKeyNotification)) { _ in
+                Task { @MainActor in JournalQuickActionPresentation.openPending(names: names) }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+                Task { @MainActor in JournalQuickActionPresentation.openPending(names: names) }
+            }
     }
 }
 

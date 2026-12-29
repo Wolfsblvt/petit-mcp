@@ -257,7 +257,8 @@ extension PlayGoals {
             }
             if surplus > 0 {
                 stacks.append(HarvestStack(crop: crop.itemID, quantity: surplus))
-                counts[crop.itemID] = .init(counted: observation.quantity, kept: reserve, observedAt: observation.observedAt)
+                counts[crop.itemID] = .init(counted: observation.quantity, kept: reserve, observedAt: observation.observedAt,
+                                            needsRecount: recount)
                 if recount { recheck.append(names.stack(crop)) }
             }
             lines.append("\(names.stack(crop)) [\(crop.itemID)] · \(observation.quantity) counted · keep \(reserve) · \(surplus) available · \(observation.observedAt.ISO8601Format())")
