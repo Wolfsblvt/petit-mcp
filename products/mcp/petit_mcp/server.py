@@ -2060,7 +2060,7 @@ def dated_ingredient_counts(uid: PlanetUid, server: Region, item_ids: BagItemIDs
 async def list_ingredient_counts(uid: PlanetUid | None = None, server: Region | None = None, item_ids: BagItemIDs | None = None,
                                  language: Language = "eng") -> dict[str, Any]:
     """Read dated bag counts for one planet, with public item names. For an exact recipe or gift, pass its catalogue
-    item IDs to check missing counts."""
+    item IDs to check missing counts. When the player says in chat what they have, use the tool for their question with said_counts."""
     return await bag_names.label_counts(dated_ingredient_counts(uid, server, item_ids), language)
 
 

@@ -2983,7 +2983,7 @@ def application(settings: CommunitySettings, keys=None):
     async def list_ingredient_counts(uid: PlanetUid | None = None, server: Region | None = None, item_ids: BagItemIDs | None = None,
                                      language: Language = "eng") -> dict[str, Any]:
         """Read dated bag counts for your planet, with public item names. Pass exact catalogue item IDs for a recipe or
-        gift to check missing counts."""
+        gift to check missing counts. When the player says in chat what they have, use the tool for their question with said_counts."""
         player = player_subject()
         records = await journal.ingredient_counts(player, uid, server)
         gifts = await journal.gift_reports(player, uid, server)
