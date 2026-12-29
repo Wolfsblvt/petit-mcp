@@ -272,6 +272,25 @@ class WhatCanICatch(FixtureJournal):
         self.assertNotIn("Summer Carp", names)
         self.assertNotIn("you", trout)
 
+    async def test_a_match_names_what_nobody_checked(self):
+        night_rain = {"seasons": ["winter"], "hours": [[18, 6]], "weather": ["rain"]}
+        two_lives = creature(41, "Two Lives", "fish", "Sea", night_rain)
+        # Only the window that fits tonight counts. The easy summer days don't help in a winter night.
+        two_lives["spawn"].append({"seasons": ["summer"], "hours": [[6, 18]]})
+        self.catalogue.tables["/critter"] = [creature(40, "Rain Moth", "fish", "Sea", night_rain), two_lives,
+                                             creature(42, "Night Fish", "fish", "Sea", {"hours": [[18, 6]]})]
+
+        async def needs(**ask):
+            answer = await self.call("find_what_to_catch", {"kind": "fish", **ask})
+            return {row["name"]: row.get("also_needs") for row in answer["creatures"]}
+
+        self.assertEqual(await needs(season="winter", planet_hour=22),
+                         {"Rain Moth": ["weather"], "Two Lives": ["weather"], "Night Fish": None})
+        self.assertEqual(await needs(season="year", planet_hour=22),
+                         {"Rain Moth": ["season", "weather"], "Two Lives": ["season", "weather"], "Night Fish": None})
+        self.assertEqual(await needs(season="winter", planet_hour=22, weather="rain"),
+                         {"Rain Moth": None, "Two Lives": None, "Night Fish": None})
+
     async def test_best_paid_fish_come_first_and_an_uncertain_listing_stays_last(self):
         priced = [{**row, "sellPrice": {"value": price}, "extra": [*row["extra"], *extra(Sell_price_by_stars=f"★ {price}")]}
                   for row, price in zip(CREATURES[:3], (35, 90, 60), strict=True)]

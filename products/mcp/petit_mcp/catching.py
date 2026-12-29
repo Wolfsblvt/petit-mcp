@@ -180,6 +180,15 @@ def creature_fit(rules: list, region, season, hour, weather):
     return best if rules else ("unconfirmed", ["spawn_conditions"])
 
 
+def also_needed(rules: list, region, season, hour, weather) -> list[str]:
+    """Name the conditions nobody asked about that every matching window still limits."""
+    asked = {"season": season, "hour": hour, "weather": weather}
+    fits = [(rule, fit) for rule in rules if isinstance(rule, dict) and (fit := rule_fit(rule, region, season, hour, weather))]
+    matching = [rule for rule, fit in fits if fit[0] != "unconfirmed"]
+    keys = {"season": "seasons", "hour": "hours", "weather": "weather"}
+    return [name for name, value in asked.items() if value is None and matching and all(keys[name] in rule for rule in matching)]
+
+
 def listed_windows(rules: list) -> list[dict]:
     """Show each window as listed. None means the catalogue lists no limit for that condition."""
     windows = []
@@ -572,6 +581,8 @@ def from_table(rows: list, source: dict, asked: dict, language: str, *, limit: i
             candidates.append(row)
         else:
             found.append(_row(row, language, fit, rules, special_to(rules, season, hour, weather), marks))
+            if (hour is not None or weather) and (needs := also_needed(rules, region, season, hour, weather)):
+                found[-1]["also_needs"] = needs
             if hour is None and current_hour is not None and creature_fit(rules, region, season, current_hour, weather) is None:
                 found[-1]["out_now"] = False
 

@@ -493,7 +493,8 @@ class Journal:
                 return {"id": key, "deleted": False}
             undo_id = str(uuid4())
             snapshot = {**row, "links": db.execute(
-                "SELECT count(*) FROM goal_pages WHERE goal_id=?", (key,)).fetchone()[0]}
+                "SELECT count(*) FROM goal_pages WHERE goal_id=?", (key,)).fetchone()[0],
+                "position": db.execute("SELECT rowid FROM goals WHERE id=?", (key,)).fetchone()[0]}
             db.execute("INSERT INTO deleted_goals VALUES (?,?,?)", (key, undo_id, json.dumps(snapshot)))
             db.execute("""INSERT INTO deleted_goal_pages SELECT link.* FROM goal_pages AS link
                 JOIN journal_pages AS page ON page.scope=link.scope AND page.id=link.entry_id
@@ -512,7 +513,13 @@ class Journal:
             goal = json.loads(row["snapshot"])
             # The insert consumes the receipt and cascades to its links.
             links = db.execute("SELECT * FROM deleted_goal_pages WHERE goal_id=?", (key,)).fetchall()
-            db.execute("INSERT INTO goals VALUES (:id,:title,:priority,:minutes,:done)", goal)
+            # Equally important goals are planned in the order they were added, so the goal goes back to its own place.
+            position = goal.get("position")
+            if db.execute("SELECT 1 FROM goals WHERE rowid=?", (position,)).fetchone():
+                db.execute("UPDATE goals SET rowid=-rowid-1 WHERE rowid>=?", (position,))
+                db.execute("UPDATE goals SET rowid=-rowid WHERE rowid<0")
+            db.execute("""INSERT INTO goals (rowid,id,title,priority,minutes,done)
+                          VALUES (:position,:id,:title,:priority,:minutes,:done)""", {**goal, "position": position})
             if goal["paused"]:
                 db.execute("INSERT INTO goal_pauses VALUES (?)", (key,))
             if goal["bookmark"] is not None:

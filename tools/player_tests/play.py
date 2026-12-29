@@ -345,7 +345,7 @@ class Visit:
             said, calls = self.ask("(You're still looking at the same thing.)")
         return calls[0] if calls else None
 
-    def on_screen(self, screen) -> None:
+    def on_screen(self, screen, check=lambda: None) -> None:
         picture = screen.start()
         opening = self.scenario["situation"] + "\n\nPut the phone away when you're done, or when you've had enough."
         text = opening
@@ -368,6 +368,7 @@ class Visit:
                     action[there] = min(max(call[here] / size, 0.001), 0.999)
             action |= {key: call[key] for key in ("text", "seconds") if key in call}
             picture, trouble = screen.do(action)
+            check()
             text = "Nothing is open to type into." if trouble == "no keyboard" else ""
             self.taken += 1
 
@@ -420,11 +421,15 @@ class Visit:
             self.note(step=self.taken, me=text, assistant=said, used=used)
             return assistant.parts()
 
-        app = ChatApp(assistant.server, answer)
+        def check() -> None:
+            if app.failure:
+                raise app.failure
+
+        app = ChatApp(assistant.server, answer, self.folder / "saved")
         try:
             screen = WebPage(app.open(), own=True)
             try:
-                self.on_screen(screen)
+                self.on_screen(screen, check)
             finally:
                 screen.close()
         finally:
@@ -449,7 +454,7 @@ class Visit:
 class Assistant:
     """An ordinary assistant with the private server connected, as a player would have it."""
 
-    def __init__(self, folder: Path, server: Path, planet: Path, purse: Purse):
+    def __init__(self, folder: Path, server: Path, planet: Path, purse: Purse, cards: bool):
         self.purse, self.session, self.started = purse, str(uuid.uuid4()), False
         self.folder, self.turns = folder, 0
         # Answers can name a file, so its folder must not say that this is a test.
@@ -465,7 +470,8 @@ class Assistant:
         self.server = f"http://127.0.0.1:{port}/mcp"
         with (folder / "server.log").open("w") as log:
             self.running = subprocess.Popen(
-                [server.absolute().with_name("python"), Path(__file__).with_name("chat_server.py"), str(port)], cwd=self.empty,
+                [server.absolute().with_name("python"), Path(__file__).with_name("chat_server.py"), str(port),
+                 *([] if cards else [str(self.home / "planet" / "books")])], cwd=self.empty,
                 env={"PATH": os.environ["PATH"], "PETIT_STATE_DIR": str(self.home / "planet")}, stdout=log, stderr=log)
         limit = time.monotonic() + 60
         while True:
@@ -541,7 +547,8 @@ def main() -> None:
                 visit = Visit(scenario, model, chosen.out, purse, chosen.effort, chosen.steps)
                 try:
                     if scenario["place"] in ("chat", "chat app"):
-                        assistant = Assistant(visit.folder, chosen.server, chosen.planets / scenario["planet"], purse)
+                        assistant = Assistant(visit.folder, chosen.server, chosen.planets / scenario["planet"], purse,
+                                              cards=scenario["place"] == "chat app")
                         try:
                             (visit.in_chat if scenario["place"] == "chat" else visit.in_chat_app)(assistant)
                         finally:
