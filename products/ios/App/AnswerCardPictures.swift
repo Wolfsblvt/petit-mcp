@@ -70,7 +70,7 @@ struct AnswerCardPictures: View {
         let later = now.addingTimeInterval(10_800)
         let wheatHome = AnswerCard.Row("2 × Wheat", mark: .ready, value: "34 Dough", details: [
             .init("At home · 17 Dough each"), .init("6 in the bag · keeping 4", counted: counted)])
-        let turnipAway = AnswerCard.Row("8 × Turnip", mark: .ready, value: "96 Dough", details: [
+        let potatoAway = AnswerCard.Row("8 × Potato", mark: .ready, value: "96 Dough", details: [
             .init("Buyer Sample Hill · 12 Dough each"), .init("8 in the bag", counted: counted)])
         let split = AnswerCard.Choice([
             .init("Split · home and Sample Hill", amount: "130 Dough", notes: ["1 stack with the buyer", "1 stack at home"],
@@ -105,7 +105,7 @@ struct AnswerCardPictures: View {
                 read: read)),
             Page(name: "Sale · a trip beside home", card: sale(
                 "Check buyer Sample Hill before traveling.", figure: "Total: 130 Dough", choice: split,
-                sold: [wheatHome, turnipAway], counted: counted, ends: later, now: now)),
+                sold: [wheatHome, potatoAway], counted: counted, ends: later, now: now)),
             Page(name: "Sale · one destination", card: sale(
                 "Sell the priced stacks at home.", figure: "Total: 34 Dough",
                 choice: .init([.init("Everything at home", amount: "34 Dough",
@@ -116,12 +116,12 @@ struct AnswerCardPictures: View {
                 choice: .init([
                     .init("Everything at home", amount: "114 Dough", notes: ["No trip"], badge: "No trip needed"),
                     .init("With a buyer", amount: "No gain", notes: ["None of the 3 buyers compared pays more for these stacks"])]),
-                sold: [wheatHome, .init("8 × Turnip", mark: .ready, value: "80 Dough", details: [
+                sold: [wheatHome, .init("8 × Potato", mark: .ready, value: "80 Dough", details: [
                     .init("At home · 10 Dough each"), .init("8 in the bag", counted: counted)])],
                 counted: counted, buyer: nil, ends: later, now: now)),
             Page(name: "Sale · prices ended", card: sale(
                 "Check buyer Sample Hill before traveling.", figure: "Total: 130 Dough", choice: split,
-                sold: [wheatHome, turnipAway], counted: counted, ends: now.addingTimeInterval(-900), now: now)),
+                sold: [wheatHome, potatoAway], counted: counted, ends: now.addingTimeInterval(-900), now: now)),
             Page(name: "Sale · a count in doubt, a bid missing", card: sale(
                 "Check buyer Sample Hill before traveling.", figure: "Known subtotal: 130 Dough",
                 choice: .init([
@@ -133,7 +133,7 @@ struct AnswerCardPictures: View {
                 sold: [.init("2 × Wheat", mark: .check, value: "34 Dough", details: [
                            .init("At home · 17 Dough each"), .init("6 in the bag · keeping 4", counted: counted),
                            .init("Recount before selling. A recipe or gift may have used some.")]),
-                       turnipAway,
+                       potatoAway,
                        .init("3 × Pear", mark: .check, value: "No confirmed bid", details: [.init("3 in the bag", counted: counted)])],
                 cautions: ["Recheck before selling: Wheat. You may have used some for a recipe or gift. "
                            + "This estimate assumes the counts still match."],
@@ -144,7 +144,7 @@ struct AnswerCardPictures: View {
                     .init("Buyer Sample Hill", amount: "104 Dough", notes: ["1 stack with the buyer", "8 units sold"],
                           badge: "Fewest units"),
                     .init("At home", amount: "102 Dough", notes: ["10 units sold · 2 more", "No trip"])]),
-                sold: [.init("8 × Turnip", mark: .ready, value: "104 Dough", details: [
+                sold: [.init("8 × Potato", mark: .ready, value: "104 Dough", details: [
                     .init("Buyer Sample Hill · 13 Dough each"), .init("12 in the bag", counted: counted)])],
                 compared: [.init("Target 100 Dough · 8 units · 4 Dough over."),
                            .init("Stay home · 10 units instead of 8", details: [

@@ -10,7 +10,7 @@ public struct CropGrade: Identifiable, Hashable, Sendable {
     #if targetEnvironment(simulator)
     public static let screenshotFixture = [
         Self(id: "fixture.wheat", itemID: "fixture-wheat", name: "Wheat"),
-        Self(id: "fixture.turnip", itemID: "fixture-turnip", name: "Turnip")
+        Self(id: "fixture.potato", itemID: "fixture-potato", name: "Potato")
     ]
     #endif
 

@@ -61,10 +61,10 @@ final class LocalPlanetSessionTests: XCTestCase {
                                                         displayAdviceCards: true)
         let tools = try await session.catalogue()
         let reply = try await tools.reply("compare_crop_bids", argumentsJSON:
-            #"{"crop":"Sample Turnip","quantity":2,"currency":"Dough","home_unit_bid":10,"visiting_unit_bid":14}"#)
+            #"{"crop":"Sample Potato","quantity":2,"currency":"Dough","home_unit_bid":10,"visiting_unit_bid":14}"#)
         XCTAssertTrue(reply.text.contains("Selling to the visiting buyer pays 8 Dough more."), reply.text)
         XCTAssertNotEqual(reply.text, reply.displayText)
-        for value in ["Sample Turnip", "20", "28", "8"] {
+        for value in ["Sample Potato", "20", "28", "8"] {
             XCTAssertTrue(reply.displayText.contains(value), reply.displayText)
         }
         await session.close()
