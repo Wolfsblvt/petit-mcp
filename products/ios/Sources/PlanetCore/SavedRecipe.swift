@@ -58,6 +58,11 @@ public struct SavedRecipe: Codable, Equatable, Sendable {
         return order.map { entry in entry.item.map { "\(counts[$0] ?? 0) × \($0)" } ?? entry.line }
     }
 
+    /// Recipes name only the cookware. In the game it is a choice at the counter and not a thing to look for.
+    public static func cookingPlace(copy: AdviceLanguage) -> String {
+        copy.core("Cook it at a Cooking Counter and choose the cookware there.")
+    }
+
     public var instructions: [String] { instructions(copy: .tool) }
 
     /// Render a recipe with its reference and catalogue-labelled requirements.
@@ -66,6 +71,7 @@ public struct SavedRecipe: Codable, Equatable, Sendable {
         var lines = [copy == .player ? names.playerRecipe(self) : title]
         if let station {
             lines.append(copy.core("Cooked in: %@", station))
+            lines.append(Self.cookingPlace(copy: copy))
             if source != nil { lines += MemoGuide.applianceClues(in: station, language: names.language, copy: copy) }
         }
         if let quality { lines.append(copy.core("Quality: %@", quality)) }

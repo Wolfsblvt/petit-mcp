@@ -786,6 +786,7 @@
 "your saved Chef Level" = "deiner gespeicherten Kochstufe";
 "Chef Level %@ reached at %@ %@" = "Kochstufe %1$@ erreicht laut %2$@ %3$@";
 "Cooked in: %@" = "Kochgeschirr: %@";
+"Cook it at a Cooking Counter and choose the cookware there." = "Koche es an einer Küchentheke und wähle dort das Kochgeschirr aus.";
 "Quality: %@" = "Qualität: %@";
 "No ingredient list was supplied." = "Für dieses Rezept liegt keine Zutatenliste vor.";
 "Community recipe reference: %@" = "Rezept aus der Community: %@";
