@@ -1,6 +1,226 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "What does it sell for?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was bringt der Verkauf?"
+          }
+        }
+      }
+    },
+    "Look up an item": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gegenstand suchen"
+          }
+        }
+      }
+    },
+    "Item not found": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gegenstand nicht gefunden"
+          }
+        }
+      }
+    },
+    "Check the name as it appears in the game.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe, wie der Gegenstand im Spiel heißt."
+          }
+        }
+      }
+    },
+    "Opening the public item list…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die öffentliche Gegenstandsliste wird geladen …"
+          }
+        }
+      }
+    },
+    "Try one of these": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Ausprobieren"
+          }
+        }
+      }
+    },
+    "Choose an item": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gegenstand auswählen"
+          }
+        }
+      }
+    },
+    "Catalogue no. %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Katalog-Nr. %@"
+          }
+        }
+      }
+    },
+    "%@ %@ for one": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$@ pro Stück"
+          }
+        }
+      }
+    },
+    "The normal price for one of this kind. Today’s shop or a visiting buyer may pay differently.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist der normale Preis für ein Stück dieser Sorte. Im Laden oder bei einem Käufer auf einem anderen Planeten kann der Preis heute anders sein."
+          }
+        }
+      }
+    },
+    "The public catalogue doesn’t list a normal sell price for this item.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im öffentlichen Katalog steht für diesen Gegenstand kein normaler Verkaufspreis."
+          }
+        }
+      }
+    },
+    "Checking the normal price…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der normale Verkaufspreis wird geladen …"
+          }
+        }
+      }
+    },
+    "Saved shop reading": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeicherte Ladenpreise"
+          }
+        }
+      }
+    },
+    "Read on %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abgelesen am %@"
+          }
+        }
+      }
+    },
+    "Couldn’t open the saved shop reading.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die gespeicherten Ladenpreise konnten nicht geladen werden."
+          }
+        }
+      }
+    },
+    "%@ counted on %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ gezählt am %2$@"
+          }
+        }
+      }
+    },
+    "Couldn’t open the saved Bag counts.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die gespeicherten Mengen in deinem Rucksack konnten nicht geladen werden."
+          }
+        }
+      }
+    },
+    "Couldn’t read the public price. Try again when you’re online.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Preis konnte nicht geladen werden. Versuch es noch einmal, wenn du online bist."
+          }
+        }
+      }
+    },
+    "Couldn’t open the public item list. Try again when you’re online.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die öffentliche Gegenstandsliste konnte nicht geladen werden. Versuch es noch einmal, wenn du online bist."
+          }
+        }
+      }
+    },
+    "About saved shop readings": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Über gespeicherte Ladenpreise"
+          }
+        }
+      }
+    },
     "Shopping list": {
       "extractionState": "manual",
       "localizations": {
