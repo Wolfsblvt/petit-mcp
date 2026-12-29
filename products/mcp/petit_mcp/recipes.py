@@ -493,6 +493,11 @@ async def output_options(item_ids: set[str], language: str) -> dict:
     data = source.pop("data")
     if not isinstance(data, list):
         return {**source, "status": "source_schema_changed"}
+    return {**source, "outputs": recipes_for_outputs(data, item_ids, language)}
+
+
+def recipes_for_outputs(data, item_ids: set[str], language: str) -> dict:
+    """Find published ways to make an item from an already-read recipe table."""
     options = {key: {} for key in item_ids}
     for row in data:
         output = row.get("output") if isinstance(row, dict) else None
@@ -507,7 +512,7 @@ async def output_options(item_ids: set[str], language: str) -> dict:
         prior = options[key].setdefault(slug, choice)
         if prior["output_per_craft"] != per_craft:
             prior["output_per_craft"] = None
-    return {**source, "outputs": {key: list(choices.values()) for key, choices in options.items()}}
+    return {key: list(choices.values()) for key, choices in options.items()}
 
 
 async def furniture_acquisition(item: str, units: int, language: str) -> dict:

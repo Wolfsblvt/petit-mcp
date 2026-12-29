@@ -168,13 +168,14 @@ def _dishes(cards: dict, slots: dict, states: dict, spare: dict, language: str) 
     return options
 
 
-def public_requirements(items: dict, held: set[str], language: str) -> tuple[dict, dict]:
+def public_requirements(items: dict, held: set[str], language: str, *, slugs: set[str] | None = None) -> tuple[dict, dict]:
     """Resolve recipe slots against whole public tables, including held alternatives."""
     cards = {key: item for key, item in items.items() if key.startswith("recipe.")}
     tables = {name: [row for row in items.values() if row.get("kind") == name] for name in ingredient_groups.FOOD_TABLES}
     groups = ingredient_groups.build_groups(tables, language)
     pantry = ingredient_groups.Pantry([row for rows in tables.values() for row in rows], list(cards.values()), language)
-    slots = {key: _requirements(card, groups, pantry, language, held) for key, card in cards.items()}
+    slots = {key: _requirements(card, groups, pantry, language, held) for key, card in cards.items()
+             if slugs is None or card.get("slug") in slugs}
     return cards, slots
 
 
