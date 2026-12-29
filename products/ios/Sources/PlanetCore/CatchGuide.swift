@@ -239,7 +239,7 @@ public enum CatchGuide {
             if let rarity { head.append(rarity) }
             if let fit { head.append(unconfirmed.isEmpty ? fit.label(copy: copy) : copy.core("unconfirmed (%@)", copy.names(unconfirmed))) }
             if onlyInAskedSeason { head.append(copy.core("only in the asked season")) }
-            if onlyAtAskedTime { head.append(copy.core("only at the asked time")) }
+            if onlyAtAskedTime { head.append(copy.core("only at certain hours")) }
             if onlyInAskedWeather { head.append(copy.core("only in the asked weather")) }
             if !outNow { head.append(copy.core("not out right now")) }
             if let status { head.append(copy.core("you: %@", status.label(copy: copy))) }
@@ -306,7 +306,7 @@ public enum CatchGuide {
                 lines.append(copy.core("Highest listed one-star prices first. Unconfirmed windows follow. ") + copy.core(RecipeGuide.normalPriceCaveat))
             }
             if let onlyInAskedSeason { counts.append(copy.core("only in the asked season %@", onlyInAskedSeason)) }
-            if let onlyAtAskedTime { counts.append(copy.core("only at the asked time %@", onlyAtAskedTime)) }
+            if let onlyAtAskedTime { counts.append(copy.core("only at certain hours %@", onlyAtAskedTime)) }
             if let onlyInAskedWeather { counts.append(copy.core("only in the asked weather %@", onlyInAskedWeather)) }
             lines.append(counts.joined(separator: " · "))
             if let youHave {
