@@ -157,7 +157,7 @@
 " · Requested item filter %@" = " · Tafel war nach %@ gefiltert";
 " · home comparison unavailable" = " · Vergleich mit zu Hause fehlt";
 "Check buyer %@ · %@ Dough per unit" = "Prüfe %1$@ · %2$@ Moneten pro Stück";
-"Crop ID unknown. Cannot match a buyer." = "Die Artikel-ID der Feldfrucht ist unbekannt. Das Angebot lässt sich keinem Käufer zuordnen.";
+"Crop ID unknown. Cannot match a buyer." = "Diese Feldfrucht lässt sich nicht eindeutig zuordnen. Deshalb kann ich keinen Käufer dafür suchen.";
 "No confirmed visit bid for this crop on the displayed board." = "Auf dieser Tafel steht kein bestätigtes auswärtiges Angebot für diese Feldfrucht.";
 "Refresh the shop and board before choosing where to sell." = "Aktualisiere den Markt und die Angebotstafel, bevor du dich entscheidest.";
 "Sell at home. The highest confirmed visit bid was %@ Dough per unit." = "Verkauf zu Hause. Das höchste bestätigte auswärtige Angebot lag bei %@ Moneten pro Stück.";
@@ -194,7 +194,7 @@
 "Check buyer %@ before traveling." = "Prüfe das Angebot von %@, bevor du losfliegst.";
 "Check missing home bids for " = "Prüfe zu Hause die fehlenden Angebote für ";
 "Check the missing bids before selling." = "Prüfe die fehlenden Angebote, bevor du verkaufst.";
-"Choose the grade of %@ by item ID: %@." = "Wähle die Qualitätsstufe für %1$@ anhand der Artikel-ID: %2$@.";
+"Choose the grade of %@ by item ID: %@." = "Welche Qualitätsstufe von %1$@ meinst du? %2$@";
 "Combine the quantities for %@ into one stack." = "Fasse die Mengen für %@ zu einem Stapel zusammen.";
 "Conflicting or incomplete bids were excluded." = "Widersprüchliche oder unvollständige Angebote fehlen im Vergleich.";
 "Enter a crop and a positive whole number of units for each stack." = "Gib für jeden Stapel eine Feldfrucht und eine positive ganze Stückzahl ein.";
@@ -261,7 +261,7 @@
 "Player-reported counts for the selected planet" = "Deine gemeldeten Mengen für den ausgewählten Planeten";
 "Recheck before selling: " = "Prüfe vor dem Verkauf: ";
 "Recount before relying on this reserve" = "Zähl nach, bevor du dich auf diese Reserve verlässt";
-"Use recorded crop IDs and nonnegative whole quantities to keep." = "Verwende gespeicherte Artikel-IDs und ganze Mengen ab null zum Zurücklegen.";
+"Use recorded crop IDs and nonnegative whole quantities to keep." = "Wähle gezählte Feldfrüchte und ganze Mengen ab null, die du behalten möchtest.";
 "Your minimum of %@" = "Dein Mindestvorrat von %@";
 "a later recipe or gift may have used this stack" = "du später etwas davon für ein Rezept oder Geschenk verwendet haben könntest";
 "the count is newer than the comparison" = "die Zählung neuer ist als der Vergleich";
@@ -749,8 +749,8 @@
 "Enter a positive number of crafts." = "Gib eine Anzahl größer als null ein.";
 "1 × %@ for %@" = "1 × %1$@ für %2$@";
 "%@’s gift" = "Geschenk für %@";
-"%@ has no ingredient IDs. Check the requirements in game." = "Für %@ fehlen die Zutaten-IDs. Schau im Spiel nach, was du brauchst.";
-"%@ has no ingredient IDs. Open the Recipe guide and save the detailed recipe again to check its requirements." = "Für %@ fehlen die Zutaten-IDs. Öffne den Rezeptführer und speichere das vollständige Rezept erneut, um die Zutaten zu prüfen.";
+"%@ has no ingredient IDs. Check the requirements in game." = "Die gespeicherten Zutaten für %@ sind unvollständig. Schau im Spiel nach, was du brauchst.";
+"%@ has no ingredient IDs. Open the Recipe guide and save the detailed recipe again to check its requirements." = "Die gespeicherten Zutaten für %@ sind unvollständig. Öffne den Rezeptführer und speichere das Rezept erneut, um die Zutaten zu prüfen.";
 "The saved goal and bag disagree on the market grade for %@. Check the grade before selling." = "Das gespeicherte Ziel und dein Rucksack zeigen für %@ verschiedene Qualitätsstufen. Prüfe die Stufe vor dem Verkauf.";
 "The saved goals disagree on the market grade for %@. Refresh them before selling." = "Die gespeicherten Ziele zeigen für %@ verschiedene Qualitätsstufen. Aktualisiere die Ziele vor dem Verkauf.";
 "Two items point to the same market stack. Refresh the goals before selling." = "Zwei Gegenstände verweisen auf denselben Marktstapel. Aktualisiere deine Ziele vor dem Verkauf.";
@@ -805,7 +805,7 @@
 "Confirm the current Chef Level to check discovery unlocks." = "Bestätige deine aktuelle Kochstufe, um freigeschaltete Rezepte zu prüfen.";
 "Only a confirmed matching game day affects this plan." = "Nur Berichte vom bestätigten passenden Spieltag zählen für diesen Plan.";
 "Only captures in the current reset window affect this plan." = "Nur Aufnahmen seit dem aktuellen Tageswechsel zählen für diesen Plan.";
-"Historical cap/counter readings exist [%@, %@]. %@ Open list_cooking_reports to see all readings." = "Es gibt ältere Angaben zu Limits und Zählern [%1$@, %2$@]. %3$@ In deinen Kochberichten findest du alle Angaben.";
+"There are older readings of the cap and counter from %@. %@ Your cooking reports show them all." = "Es gibt ältere Angaben zu Limits und Zählern vom %1$@. %2$@ In deinen Kochberichten findest du alle Angaben.";
 "Per-dish proficiency and repeat Chef XP have separate limits. Published XP and cap amounts disagree. Follow the in-game counters, XP target and game clock." = "Kochkunst je Gericht und wiederholt verdiente Koch-EP haben getrennte Limits. Veröffentlichte Angaben zu EP und Limits widersprechen sich. Richte dich nach den Zählern, dem EP-Ziel und der Uhr im Spiel.";
 "Cooking reference unavailable. The saved readings above remain available. Try the catalogue again for milestones, exact requirements and rotations." = "Die Kochreferenz ist gerade nicht verfügbar. Deine gespeicherten Angaben stehen oben. Versuche es später erneut, um Etappenziele, genaue Zutaten und Kochfolgen zu sehen.";
 "Observed Tier 3 or higher: %@. Unreported dishes may add to that count." = "Beobachtet auf Rang 3 oder höher: %@. Nicht erfasste Gerichte können dazukommen.";
@@ -978,7 +978,7 @@
 " · Recount after the reported gift for %@. The remaining quantity is unknown." = " · Zähle nach dem gemeldeten Geschenk (%@) noch einmal. Die übrige Menge ist unbekannt.";
 " · Recount after finishing a recipe or gift. The remaining quantity is unknown." = " · Zähle nach dem Kochen oder Verschenken noch einmal. Die übrige Menge ist unbekannt.";
 "%@ · %@ counted · %@ · %@%@" = "%1$@ · %2$@ gezählt · %3$@ · %4$@%5$@";
-"No count recorded for market grade [%@]." = "Für die Marktqualität [%@] ist keine Zählung gespeichert.";
+"No count recorded for market grade [%@]." = "Für diese Qualitätsstufe [%@] ist noch keine Zählung gespeichert.";
 "No open recipe or gift has a saved link to this grade. Check unlinked ingredients before selling." = "Kein offenes Rezept und kein Geschenk ist mit dieser Qualität verknüpft. Prüfe unverknüpfte Zutaten vor dem Verkauf.";
 "For this goal alone" = "Nur für dieses Ziel";
 "Each recipe at its saved batch and one item per gift. This check doesn’t reserve anything." = "Jedes Rezept in seiner gespeicherten Menge und ein Gegenstand pro Geschenk. Dieser Vergleich legt nichts zurück.";
@@ -1258,7 +1258,7 @@
 "Requested item filter %@." = "Gesuchter Artikel: %@.";
 "Save another display of this shelf to compare." = "Speichere eine weitere Anzeige dieses Regals für den Vergleich.";
 "Shelf refresh · %@" = "Regalwechsel · %@";
-"Some items have no ID. Only changes between identifiable items are certain." = "Einige Artikel haben keine ID. Änderungen sind nur bei eindeutig zugeordneten Artikeln sicher.";
+"Some items have no ID. Only changes between identifiable items are certain." = "Einige Artikel lassen sich nicht zuordnen. Sicher sind nur Änderungen bei den übrigen.";
 "Starmigo home goods" = "Starmigo · Waren zu Hause";
 "Starmigo home seeds" = "Starmigo · Saatgut zu Hause";
 "Starmigo seed board · %@ · %@ rows in one display." = "Starmigo-Saatguttafel · %@ · %@ Einträge in einer Anzeige.";
@@ -1979,20 +1979,20 @@
 "Base %@ Dough" = "Regulärer Preis: %@ Moneten";
 "Published range %@–%@" = "Veröffentlichte Preisspanne: %1$@–%2$@";
 "Ambiguous catalogue grade" = "Die Katalogangaben passen zu mehreren Stufen";
-"No catalogue grade for this ID" = "Für diese ID fehlt die Stufe im Katalog";
+"No catalogue grade for this ID" = "Für diese Feldfrucht ist keine Qualitätsstufe angegeben";
 "No crops were listed in this display." = "In dieser Anzeige waren keine Feldfrüchte aufgeführt.";
 "No grade comparison" = "Für diese Stufe fehlt der Vergleich";
 "Outside the published range" = "Außerhalb der veröffentlichten Preisspanne";
 "Published bounds describe the catalogue. Check the bid period before selling." = "Die Preisspanne stammt aus dem Katalog. Prüfe vor dem Verkauf, ob das Angebot noch gilt.";
 "Published range unavailable" = "Die veröffentlichte Preisspanne ist unbekannt";
-"Unknown item ID" = "Unbekannte Gegenstands-ID";
+"Unknown item ID" = "Feldfrucht nicht zugeordnet";
 "%@ below the published maximum" = "%@ unter dem veröffentlichten Höchstpreis";
 " · period end %@" = " · Angebot gilt bis %@";
 "Ask Sprout for earlier bids." = "Frag Sprout nach älteren Angeboten.";
-"Choose one grade ID: %@" = "Wähle die genaue Stufe: %@";
+"Choose one grade ID: %@" = "Welche Qualitätsstufe meinst du? %@";
 "No earlier home readings." = "Es gibt keine älteren gespeicherten Anzeigen von zu Hause.";
 "No saved home bid matches that crop name or grade ID." = "Es gibt kein gespeichertes Angebot für diese Feldfrucht oder Stufe.";
-"Starmigo · home bids [%@] on this device. No planet ID. Changes between readings are unknown." = "Starmigo · Angebote von zu Hause für [%@], auf diesem Gerät gespeichert. Die Anzeigen enthalten keine Planeten-ID. Preisänderungen dazwischen sind unbekannt.";
+"Starmigo · Home bids for %@ on this device. No planet ID. Changes between readings are unknown." = "Starmigo · Angebote von zu Hause für %@, auf diesem Gerät gespeichert. Die Anzeigen enthalten keine Planeten-ID. Preisänderungen dazwischen sind unbekannt.";
 "%@ game time" = "Spielzeit auf dem Server %@";
 "Compared with UTC, so check the game clock near a changeover" = "Zeiten verglichen nach UTC. Schau kurz vor einem Wechsel auf die Uhr im Spiel";
 "Featured now · through %@" = "Gerade im Angebot · Bis %@";
@@ -2061,7 +2061,6 @@
 "Recorded ingredients and gifts · catalogue IDs" = "Erfasste Zutaten und Geschenke · Katalog-IDs";
 "%@ %@ each, %@ total" = "%1$@ %2$@ pro Stück, %3$@ insgesamt";
 "%@ (link)" = "%@ (Kataloghinweis)";
-"%@ [%@] ×%@ · %@" = "%1$@ [%2$@] ×%3$@ · %4$@";
 "%@ spare" = "%@ übrig";
 "Ask Sprout for the rest of the bag." = "Frag Sprout nach dem Rest deines Rucksacks.";
 "Check counts, grades, recipes and other uses. Gifts, dishes and normal prices are alternatives." = "Prüfe Mengen, Stufen und Rezepte. Du kannst die Sachen zum Beispiel verschenken, verkochen oder verkaufen.";
@@ -2116,7 +2115,7 @@
 "%@ · check bag" = "%@ · Schau in deinen Rucksack";
 "%@ · check mixed rarities in game" = "%@ · Prüfe im Spiel, ob du diese Seltenheitsstufen mischen kannst";
 "%@ · conflicting quantities. Check this stack." = "%@ · Die Mengen widersprechen sich. Zähl diesen Stapel noch einmal.";
-"%@ · give the exact flower name or catalogue ID. %@" = "%1$@ · Nenne den genauen Blumennamen oder die Katalog-ID. %2$@";
+"%@ · give the exact flower name or catalogue ID. %@" = "%1$@ · Nenne den genauen Blumennamen. %2$@";
 "%@ · if confirmed, check the exact flowers and tiers" = "%@ · Wenn diese Farben stimmen, prüfe die Blumensorten und ihre Seltenheitsstufen";
 "%@ · if it counts as %@, check the exact flower and tier. Examples: %@" = "Wenn „%1$@“ als %2$@ zählt, prüfe die genaue Blumensorte und Seltenheitsstufe. Beispiele: %3$@";
 "%@ · ready with %@ × %@ + %@ × %@" = "%1$@ · Du hast genug für %2$@ × %3$@ und %4$@ × %5$@";

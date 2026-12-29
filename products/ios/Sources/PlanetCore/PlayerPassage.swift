@@ -47,18 +47,27 @@ public final class PlayerPassage: @unchecked Sendable {
     /// Arguments are already selected evidence, not localization keys.
     public func message(_ source: String, _ arguments: [String], in bundle: Bundle) -> String {
         let language = Locale.Language(identifier: identifier).languageCode
-        guard let template = language?.identifier == "en" ? source : localizedTemplate(source, in: bundle) else { return "" }
-        let values: [any CVarArg] = arguments.map { $0 }
-        return values.isEmpty ? template : String(format: template, arguments: values)
+        // English has player wording of its own. The source is readable English, so a missing entry is no gap.
+        guard let template = language?.identifier == "en" ? storedTemplate(source, in: bundle) ?? source
+            : localizedTemplate(source, in: bundle) else { return "" }
+        let values: [any CVarArg] = AssistantReference.hide(in: source, arguments).map { $0 }
+        return values.isEmpty ? template : AssistantReference.clean(String(format: template, arguments: values))
     }
 
-    func countedMessage(_ source: String, _ arguments: [any CVarArg], in bundle: Bundle) -> String {
+    func countedMessage(_ source: String, _ count: Int, _ arguments: [String], in bundle: Bundle) -> String {
         guard let template = localizedTemplate(source, in: bundle) else { return "" }
+        let values = [Int64(count) as any CVarArg] + AssistantReference.hide(in: source, arguments, first: 2).map { $0 as any CVarArg }
         // The text's region can change its plural rules even when the device uses the same language.
-        return String(format: template, locale: Locale(identifier: identifier), arguments: arguments)
+        return AssistantReference.clean(String(format: template, locale: Locale(identifier: identifier), arguments: values))
     }
 
     private func localizedTemplate(_ source: String, in bundle: Bundle) -> String? {
+        if let template = storedTemplate(source, in: bundle) { return template }
+        lock.withLock { complete = false }
+        return nil
+    }
+
+    private func storedTemplate(_ source: String, in bundle: Bundle) -> String? {
         let language = Locale.Language(identifier: identifier).languageCode
         if let selected = Bundle.preferredLocalizations(from: bundle.localizations, forPreferences: [identifier]).first,
            Locale.Language(identifier: selected).languageCode == language,
@@ -67,7 +76,6 @@ public final class PlayerPassage: @unchecked Sendable {
             let template = strings.localizedString(forKey: source, value: Self.missing, table: nil)
             if template != Self.missing { return template }
         }
-        lock.withLock { complete = false }
         return nil
     }
 
@@ -86,5 +94,30 @@ public final class PlayerPassage: @unchecked Sendable {
     /// The number comes first, as in `AdviceLanguage.coreCount`.
     func coreCount(_ source: String, _ count: Int, _ arguments: String...) -> String {
         countedMessage(source, count, arguments, in: .module)
+    }
+}
+
+/// Templates put a locator for the assistant, such as an item or goal ID, in square brackets after a name.
+/// Players read the name, so their copy leaves the bracket out in every language.
+enum AssistantReference {
+    private static let hidden = "\u{FFFE}"
+
+    /// Mark the bracketed arguments of the source template.
+    /// - Parameter first: The position of the first text argument. A counted template starts with its number.
+    static func hide(in source: String, _ arguments: [String], first: Int = 1) -> [String] {
+        guard source.contains("[%") else { return arguments }
+        var result = arguments
+        var next = 1
+        for match in source.matches(of: #/(\[)?%(?:([0-9]+)\$)?(?:@|lld)(\])?/#) {
+            let position = match.output.2.flatMap { Int($0) } ?? next
+            next += 1
+            let index = position - first
+            if match.output.1 != nil, match.output.3 != nil, result.indices.contains(index) { result[index] = hidden }
+        }
+        return result
+    }
+
+    static func clean(_ text: String) -> String {
+        text.contains(hidden) ? text.replacingOccurrences(of: " [" + hidden + "]", with: "") : text
     }
 }

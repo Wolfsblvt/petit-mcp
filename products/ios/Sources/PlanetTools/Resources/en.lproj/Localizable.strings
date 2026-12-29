@@ -178,9 +178,8 @@
 "This answer is available in its original wording." = "This answer is available in its original wording.";
 "This deletion can’t be undone in this plan. Nothing changed." = "This deletion can’t be undone in this plan. Nothing changed.";
 "Brought back “%@” with its original details." = "Brought back “%@” with its original details.";
-"No goal with that ID is in this plan, so nothing was deleted. It may already be gone." = "No goal with that ID is in this plan, so nothing was deleted. It may already be gone.";
+"No goal with that ID is in this plan, so nothing was deleted. It may already be gone." = "That goal isn’t in this plan, so nothing was deleted. It may already be gone.";
 "Deleted “%@” from this play plan." = "Deleted “%@” from this play plan.";
-"To bring it back while the app is running, use undo_goal_deletion with undo_id %@." = "While the app is open, you can bring the goal back with this undo code: %@.";
 "It held:" = "It held:";
 "Journal pages, bag counts and other goals are unchanged." = "Journal pages, bag counts and other goals are unchanged.";
 "That goal is no longer in this plan. Search your current goals." = "That goal is no longer in this plan. Search your current goals.";

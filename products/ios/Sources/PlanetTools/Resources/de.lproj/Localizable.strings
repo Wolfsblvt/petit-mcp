@@ -178,9 +178,8 @@
 "This answer is available in its original wording." = "Diese Antwort ist im Originalwortlaut verfügbar.";
 "This deletion can’t be undone in this plan. Nothing changed." = "Das Löschen lässt sich in diesem Plan nicht mehr rückgängig machen. Es wurde nichts geändert.";
 "Brought back “%@” with its original details." = "„%@“ wurde mit seinen ursprünglichen Details wiederhergestellt.";
-"No goal with that ID is in this plan, so nothing was deleted. It may already be gone." = "In diesem Plan gibt es kein Ziel mit dieser ID. Vielleicht wurde es schon entfernt. Es wurde nichts gelöscht.";
+"No goal with that ID is in this plan, so nothing was deleted. It may already be gone." = "Dieses Ziel steht nicht in diesem Plan. Vielleicht wurde es schon entfernt. Es wurde nichts gelöscht.";
 "Deleted “%@” from this play plan." = "„%@“ wurde aus diesem Spielplan gelöscht.";
-"To bring it back while the app is running, use undo_goal_deletion with undo_id %@." = "Solange die App geöffnet ist, kannst du das Ziel mit diesem Rückgängig-Code wiederherstellen: %@.";
 "It held:" = "Das Ziel enthielt:";
 "Journal pages, bag counts and other goals are unchanged." = "Tagebuchseiten, Rucksackmengen und andere Ziele bleiben erhalten.";
 "That goal is no longer in this plan. Search your current goals." = "Dieses Ziel steht nicht mehr in deinem Plan. Suche in deinen aktuellen Zielen.";

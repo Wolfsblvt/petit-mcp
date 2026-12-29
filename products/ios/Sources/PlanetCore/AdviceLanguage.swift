@@ -29,23 +29,28 @@ public enum AdviceLanguage: Sendable, Equatable {
             return passage.message(source, arguments.map(\.description), in: bundle)
         }
         let template = isTool ? source : bundle.localizedString(forKey: source, value: nil, table: nil)
-        let values: [any CVarArg] = arguments.map { $0.description }
-        return values.isEmpty ? template : String(format: template, arguments: values)
+        let texts = arguments.map(\.description)
+        let shown = isTool ? texts : AssistantReference.hide(in: source, texts)
+        let values: [any CVarArg] = shown.map { $0 }
+        guard !values.isEmpty else { return template }
+        let text = String(format: template, arguments: values)
+        return isTool ? text : AssistantReference.clean(text)
     }
 
     /// The first argument selects a Foundation plural form. The source and optional singular
     /// are also the stable English formats used for tool output and direct-display fallback.
     public func countedMessage(_ source: String, _ count: Int, _ arguments: [any CustomStringConvertible],
                                one: String?, in bundle: Bundle) -> String {
-        let values = [Int64(count) as any CVarArg] + arguments.map { $0.description as any CVarArg }
+        let texts = arguments.map(\.description)
         if case .passage(let passage) = self {
-            return passage.countedMessage(source, values, in: bundle)
+            return passage.countedMessage(source, count, texts, in: bundle)
         }
         if !isTool {
             let passage = PlayerPassage.begin()
-            let text = passage.countedMessage(source, values, in: bundle)
+            let text = passage.countedMessage(source, count, texts, in: bundle)
             if let text = passage.finish(text) { return text }
         }
+        let values = [Int64(count) as any CVarArg] + texts.map { $0 as any CVarArg }
         return String(format: count == 1 ? one ?? source : source, arguments: values)
     }
 

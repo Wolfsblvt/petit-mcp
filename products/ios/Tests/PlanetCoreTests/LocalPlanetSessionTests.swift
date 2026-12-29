@@ -25,6 +25,26 @@ final class LocalPlanetSessionTests: XCTestCase {
         })
     }
 
+    func testPlayerWordingLeavesOutToolNamesAndItemReferences() throws {
+        let source = "%@ [%@] · %@ counted"
+        XCTAssertEqual(AdviceLanguage.tool.core(source, "Pear", "crop.1", 3), "Pear [crop.1] · 3 counted")
+        for (language, counted) in [("en", "Pear · 3 counted"), ("de", "Pear · 3 gezählt")] {
+            XCTAssertEqual(PlayerPassage.render(identifier: language, locale: Locale(identifier: language)) {
+                AdviceLanguage.passage($0).core(source, "Pear", "crop.1", 3)
+            }, counted)
+        }
+        let voyage = "%@ only on Starsea islets. Use plan_starsea_voyage to choose one."
+        let english = try XCTUnwrap(PlayerPassage.render(identifier: "en", locale: Locale(identifier: "en")) {
+            AdviceLanguage.passage($0).core(voyage, "Star Cod")
+        })
+        XCTAssertEqual(english, "Star Cod only on Starsea islets. Ask Sprout about a voyage there.")
+        XCTAssertEqual(AssistantReference.hide(in: "%2$@ [%3$@] · %1$lld listings", ["Loomix", "mart"], first: 2).first, "Loomix")
+        let shelf = PlayerPassage.render(identifier: "en", locale: Locale(identifier: "en")) {
+            AdviceLanguage.passage($0).coreCount("%2$@ [%3$@] · %1$lld listings · %4$@", 2, "Loomix", "mart", "Dough")
+        }
+        XCTAssertEqual(shelf, "Loomix · 2 listings · Dough")
+    }
+
     func testMissingTranslationFallsBackForTheWholePassage() throws {
         let german = Locale(identifier: "de")
         let available = try XCTUnwrap(PlayerPassage.render(identifier: "de", locale: german) { $0.core("Furniture") })

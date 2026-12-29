@@ -188,10 +188,13 @@ extension HomeShopReading {
                                    names: GameNames = .init(), copy: AdviceLanguage = .tool) -> String {
         let matches = Self.matchingGrades(crop, in: pricesByDate.flatMap(\.bids), names: names)
         guard let id = matches.first else { return copy.core("No saved home bid matches that crop name or grade ID.") }
-        guard matches.count == 1 else { return copy.core("Choose one grade ID: %@", copy.names(matches.sorted())) }
+        guard matches.count == 1 else { return copy.core("Choose one grade ID: %@", copy.names(copy.isTool ? matches.sorted() : matches.sorted().map { names.playerMarket($0, fallback: nil) })) }
         let points = priceHistory(itemID: id, language: copy).filter { point in before.map { point.id < $0 } ?? true }
         guard !points.isEmpty else { return copy.core("No earlier home readings.") }
-        var lines = [copy.core("Starmigo · home bids [%@] on this device. No planet ID. Changes between readings are unknown.", id)]
+        var lines = [copy.isTool
+            ? "Starmigo · home bids [\(id)] on this device. No planet ID. Changes between readings are unknown."
+            : copy.core("Starmigo · Home bids for %@ on this device. No planet ID. Changes between readings are unknown.",
+                        names.playerMarket(id, fallback: crop))]
         let page = Array(points.suffix(limit))
         lines.append(CropPricePoint.summary(page, language: copy))
         if let minimumUnitBid {
