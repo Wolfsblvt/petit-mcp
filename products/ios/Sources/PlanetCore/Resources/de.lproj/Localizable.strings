@@ -789,7 +789,7 @@
 "Quality: %@" = "Qualität: %@";
 "No ingredient list was supplied." = "Für dieses Rezept liegt keine Zutatenliste vor.";
 "Community recipe reference: %@" = "Rezept aus der Community: %@";
-"Synthetic recipe for the sample planet." = "Beispielrezept für den Probeplaneten.";
+"Made-up recipe for the sample planet." = "Beispielrezept für den Probeplaneten.";
 "Chef Level %@" = "Kochstufe %@";
 "Check cooking reports dated after this plan: %@." = "Prüfe diese Kochberichte. Sie sind neuer als dieser Plan: %@.";
 "conflicting reports" = "widersprüchliche Berichte";

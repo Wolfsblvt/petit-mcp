@@ -56,7 +56,7 @@ public struct SavedRecipe: Codable, Equatable, Sendable {
         }
         if let quality { lines.append(copy.core("Quality: %@", quality)) }
         lines += displayedIngredients.isEmpty ? [copy.core("No ingredient list was supplied.")] : displayedIngredients
-        lines.append(source.map { copy.core("Community recipe reference: %@", $0.absoluteString) } ?? copy.core("Synthetic recipe for the sample planet."))
+        lines.append(source.map { copy.core("Community recipe reference: %@", $0.absoluteString) } ?? copy.core("Made-up recipe for the sample planet."))
         return lines
     }
 
