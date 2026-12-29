@@ -8,7 +8,15 @@ public struct ReferenceTable: Decodable, Sendable {
         public var id: String { key }
         public var name: String { title?["eng"] ?? key }
         public var detail: String { intro?["eng"] ?? "" }
+        public func name(language: String) -> String { title?.gameName(language) ?? key }
+        public func detail(language: String) -> String { intro?.gameName(language) ?? "" }
         public var source: URL { ReferenceTable.source(key) }
+
+        /// Either language finds a table.
+        fileprivate var searchText: String {
+            let words = Array((title ?? [:]).values) + Array((intro ?? [:]).values)
+            return key + " " + words.joined(separator: " ")
+        }
     }
 
     public struct Field: Identifiable, Sendable {
@@ -16,6 +24,15 @@ public struct ReferenceTable: Decodable, Sendable {
         public var items: [ItemReference] = []
         var translated: String? = nil
         var translatedLabel: String? = nil
+        public var displayLabel: String { translatedLabel ?? label }
+
+        /// The published value in the table's language, without catalogue IDs.
+        public func displayValue(copy: AdviceLanguage) -> String {
+            guard items.isEmpty else {
+                return items.map { $0.playerReport(language: $0.language, copy: copy) }.joined(separator: ", ")
+            }
+            return translated ?? value
+        }
     }
 
     public struct ItemReference: Decodable, Sendable {
@@ -57,6 +74,10 @@ public struct ReferenceTable: Decodable, Sendable {
         public var report: String { fields.map { "\($0.label): \($0.value)" }.joined(separator: " · ") }
 
         public var displaySection: String { translatedSection ?? sectionTitle }
+
+        /// Addresses and source dates are for assistants. The published columns already say when an event runs.
+        public var displayFields: [Field] { fields.filter { !ReferenceTable.sourceKeys.contains($0.id) } }
+
         public var displayName: String? {
             fields.first { $0.id == "name" }.map { $0.translated ?? $0.value }
         }
@@ -304,7 +325,15 @@ public struct ReferenceTable: Decodable, Sendable {
     private let sections: [Section]
     public var name: String { title?["eng"] ?? "Reference table" }
     public var detail: String { intro?["eng"] ?? "" }
+    public var displayDetail: String { intro?.gameName(language) ?? "" }
     public var sectionIDs: [String] { sections.map(\.id) }
+
+    public func displaySection(_ id: String) -> String {
+        sections.first { $0.id == id }?.title?.gameName(language) ?? id.replacingOccurrences(of: "-", with: " ").capitalized
+    }
+
+    /// Row values outside the published columns.
+    fileprivate static let sourceKeys = ["start", "end", "href", "id", "untilClaimed"]
 
     public func matches(query: String = "", section: String? = nil) -> [Match] {
         sections.filter { section == nil || $0.id == section }.flatMap { group in
@@ -322,13 +351,13 @@ public struct ReferenceTable: Decodable, Sendable {
                     field.translatedLabel = column.label?[language]
                     return field
                 }
-                for key in ["start", "end", "href", "id", "untilClaimed"] where !fields.contains(where: { $0.id == key }) {
+                for key in Self.sourceKeys where !fields.contains(where: { $0.id == key }) {
                     if let value = row[key]?.report { fields.append(Field(id: key, label: key.capitalized, value: value)) }
                 }
                 guard !fields.isEmpty, fields.contains(where: { field in
                     Self.contains(query, in: "\(field.id) \(field.label) \(field.value)")
                         || field.items.contains { Self.contains(query, in: $0.english ?? "") }
-                        || (canonicalItems && (field.translated.map { Self.contains(query, in: $0) } ?? false))
+                        || (field.translated.map { Self.contains(query, in: $0) } ?? false)
                 }) else { return nil }
                 return Match(id: "\(group.id)-\(index)", section: group.id, sectionTitle: group.title?["eng"] ?? group.id,
                              fields: fields, translatedSection: group.title?[language])
@@ -364,7 +393,7 @@ public struct ReferenceTable: Decodable, Sendable {
     }
 
     public static func filter(_ listings: [Listing], query: String) -> [Listing] {
-        listings.filter { contains(query, in: "\($0.key) \($0.name) \($0.detail)") }
+        listings.filter { contains(query, in: $0.searchText) }
     }
 
     private static func contains(_ query: String, in value: String) -> Bool {
@@ -445,8 +474,8 @@ public struct ReferenceTable: Decodable, Sendable {
 }
 
 extension CatalogueReader {
-    public func referenceTables() async throws -> [ReferenceTable.Listing] {
-        let listings = try await read([ReferenceTable.Listing].self, path: "datasets", route: "datasets", params: [])
+    public func referenceTables(language: String = "eng") async throws -> [ReferenceTable.Listing] {
+        let listings = try await read([ReferenceTable.Listing].self, path: "datasets", route: "datasets", params: [], language: language)
         guard listings.allSatisfy({ ReferenceTable.validKey($0.key) }) else { throw Failure.unavailable }
         return listings
     }

@@ -207,7 +207,7 @@ struct CreatureOutingView: View {
                         OutingVignetteView(lead: lead, readAt: reading.at, journal: journal, scope: scope)
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(lead.name).font(.headline)
+                            Text(lead.match.displayName ?? lead.name).font(.headline)
                             Text(lead.creatures.map(\.title).joined(separator: ", ")).font(.subheadline)
                         }
                     }
@@ -250,11 +250,11 @@ private struct OutingVignetteView: View {
     @State private var saved = false
 
     var body: some View {
-        GuidePage(.catching, title: lead.name) {
+        GuidePage(.catching, title: lead.match.displayName ?? lead.name) {
             GuideSection("May attract") { Text(lead.creatures.map(\.title).joined(separator: ", ")) }
             GuideSection("Published setup") {
-                ForEach(lead.match.fields.filter { $0.id != "name" && $0.id != "attracts" }) { field in
-                    LabeledContent(field.label, value: field.value)
+                ForEach(lead.match.displayFields.filter { $0.id != "name" && $0.id != "attracts" }) { field in
+                    LabeledContent(field.displayLabel, value: field.displayValue(copy: .player))
                 }
                 if saved { Text("Added to your play plan").foregroundStyle(.secondary) }
                 else if let goal = lead.match.vignetteGoal(readAt: readAt) {
