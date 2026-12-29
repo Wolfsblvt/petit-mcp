@@ -188,24 +188,55 @@ async def search(query: str, limit: int, language: str) -> dict:
 EARNING_GUIDES = tuple(f"{SOURCE}/guides/{slug}" for slug in ("how-to-earn-dough", "how-to-make-dough-fast"))
 
 
+def guide_passages(raw: Any) -> list[dict] | None:
+    """Read a guide search. None means its shape changed."""
+    chunks = raw.get("chunks") if isinstance(raw, dict) else None
+    if not isinstance(chunks, list):
+        return None
+    # A passage may point at a section of its page. One unreadable row must not hide the readable passages.
+    passages = [{"title": row["title"], "url": SOURCE + row["path"], "excerpt": row["text"]} for row in chunks
+                if isinstance(row, dict) and all(isinstance(row.get(key), str) for key in ("title", "path", "text"))
+                and re.fullmatch(r"/[a-zA-Z0-9_-][a-zA-Z0-9_/-]*(#[a-zA-Z0-9_-]+)?", row["path"])]
+    return passages if passages or not chunks else None
+
+
+GUIDE_PAGES = SOURCE + "/guides/"
+LIFE_GUIDE = GUIDE_PAGES + "life-guide"
+QUESTION_WORDS = frozenset("and are can does for get guide how life petit planet the what when where which who why with you your".split())
+
+
+def guide_words(text: str) -> set[str]:
+    return {word for word in re.findall(r"[a-z]{3,}", text.casefold()) if word not in QUESTION_WORDS}
+
+
+def names_the_same(asked: set[str], title: str) -> bool:
+    """Whether a chapter title shares a word with the question: "fishing" finds "How do I fish?"."""
+    return any((one.startswith(other) or other.startswith(one)) and abs(len(one) - len(other)) <= len("ing")
+               for one in asked for other in guide_words(title))
+
+
+async def how_to_chapters(query: str, limit: int) -> list[dict]:
+    """Find the community Life Guide's own chapters. The plain search answers "fishing" with single fish.
+
+    In other guides only the page name counts. A building guide has a chapter on its water mode, which says nothing on watering."""
+    asked = guide_words(query)
+    result = await fetch("/retrieve", q=f"life guide {query}"[:200], limit=8, lang="eng") if asked else {"status": "empty"}
+    found = guide_passages(result.get("data")) if result["status"] == "ok" else None
+    return [row for row in found or () if row["url"].startswith(GUIDE_PAGES)
+            and names_the_same(asked, row["title"] if row["url"] == LIFE_GUIDE else row["title"].partition(":")[0])][:limit]
+
+
 async def search_guides(query: str, limit: int, language: str) -> dict:
     """Retrieve public guide passages with their original page references."""
     result = await fetch("/retrieve", q=query, limit=limit, lang=language)
     if result["status"] != "ok":
         return result
-    raw = result.pop("data")
-    chunks = raw.get("chunks") if isinstance(raw, dict) else None
-    if not isinstance(chunks, list):
+    passages = guide_passages(result.pop("data"))
+    if passages is None:
         return {"status": "source_schema_changed", "source": SOURCE}
-    passages = []
-    for row in chunks[:limit]:
-        # A passage may point at a section of its page. One unreadable row must not hide the readable passages.
-        if not isinstance(row, dict) or not all(isinstance(row.get(key), str) for key in ("title", "path", "text")) \
-                or not re.fullmatch(r"/[a-zA-Z0-9_-][a-zA-Z0-9_/-]*(#[a-zA-Z0-9_-]+)?", row["path"]):
-            continue
-        passages.append({"title": row["title"], "url": SOURCE + row["path"], "excerpt": row["text"]})
-    if chunks and not passages:
-        return {"status": "source_schema_changed", "source": SOURCE}
+    if language == "eng" and not any(row["url"].startswith(GUIDE_PAGES) for row in passages):
+        passages = await how_to_chapters(query, limit) + passages
+    passages = passages[:limit]
     # These guides are the same for everyone, while a saved bag may already hold the Dough the player is after.
     own = {"for_this_player": "With a saved planet, answer from their bag before these tips: "
                               "plan_recorded_harvest_sale prices what they already have."} \
