@@ -2772,12 +2772,13 @@ def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
 
 @mcp.tool(name="find_crop_buyers", title="Compare crop bids", annotations=READ_SOURCE, meta={"ui": {"resourceUri": CROP_QUOTE_VIEW}})
 async def crop_buyers_and_weeks(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
-                                limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
+                                limit: Annotated[int, Field(ge=1, le=20)] = 5, language: Language = "eng") -> dict:
     """Compare current Starmigo home and board bids. When the board cannot be compared, use a returned
     home_estimate as a home-only quote through its own deadline. Check the board again before choosing a trip.
     For "sell now or wait?", greenmarket_weeks tells when the published calendar features this crop next,
     and price_updates when today's prices change.
     To judge a bid the player mentions, place it in published_price: the normal price and Greenmarket range of that grade."""
+    # CompactMCP reads language from the call and names the money in it. The bids themselves need no translation.
     weeks, price = await asyncio.gather(market_weeks.featured({crop: [crop]}), crop_prices.published(crop))
     crop = await crop_prices.market_name(crop, _market_rows())
     return {**find_crop_buyers(crop, quantity, limit), **weeks, **price, **market_weeks.price_updates()}

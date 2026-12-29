@@ -6,6 +6,8 @@ import re
 from mcp.server.fastmcp import FastMCP
 from mcp.types import CallToolResult, TextContent
 
+from .catalogue import language_code
+
 # Plans name amounts in English fields such as total_dough. These are the names players see, from Miracle Parade's
 # currency list, so an assistant can tell that a German shop's Moneten and a plan's Dough are the same money.
 MONEY = {
@@ -37,7 +39,7 @@ class CompactMCP(FastMCP):
         answer = await super().call_tool(name, arguments)
         if isinstance(answer, CallToolResult):
             return answer
-        language = arguments.get("language")
+        language = language_code(arguments.get("language"))  # The call still holds what was typed, such as de-DE.
         if isinstance(answer, tuple):
             content, structured = answer
             names = money_names(structured, language)
