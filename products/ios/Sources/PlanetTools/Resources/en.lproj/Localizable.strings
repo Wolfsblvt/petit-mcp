@@ -971,3 +971,17 @@
 "Open Review book to choose the pages and make the offline file on this phone." = "Open Review book to choose the pages and make the offline file on this phone.";
 "%@ · %@ · priority %@/5 · %@" = "%@ · %@ · priority %@/5 · %@";
 "Miracle Parade · public uses" = "Miracle Parade · public uses";
+"%@ · Verify the output quantity in game." = "%@ · Verify the output quantity in game.";
+"Ask Sprout for more matching Vignettes." = "Ask Sprout for more matching Vignettes.";
+"Check this exact requirement: %@" = "Check this exact requirement: %@";
+"Choose a Vignette: %@" = "Choose a Vignette: %@";
+"Couldn’t match this setup you mentioned: “%@”" = "Couldn’t match this setup you mentioned: “%@”";
+"Crafting options use the same bag separately. Recipe unlock and current access require confirmation." = "Crafting options use the same bag separately. Recipe unlock and current access require confirmation.";
+"Crafts for the recorded shortage · %@" = "Crafts for the recorded shortage · %@";
+"Crafts if none are in the bag · %@" = "Crafts if none are in the bag · %@";
+"Each Vignette is compared with the same dated bag on its own. Check flexible items and placement in game. Ask Sprout where to get the items." = "Each Vignette is compared with the same dated bag on its own. Check flexible items and placement in game. Ask Sprout where to get the items.";
+"Matching published Vignette checklists · %@" = "Matching published Vignette checklists · %@";
+"No matching published Vignette." = "No matching published Vignette.";
+"The crafting guide is unavailable. You can still check the list and where to get the items." = "The crafting guide is unavailable. You can still check the list and where to get the items.";
+"Use the checklist on your current screenshot if it differs. Confirm flexible items and placement in game." = "Use the checklist on your current screenshot if it differs. Confirm flexible items and placement in game.";
+"Your saved reports disagree about whether this setup is finished." = "Your saved reports disagree about whether this setup is finished.";

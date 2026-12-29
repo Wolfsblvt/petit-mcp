@@ -180,7 +180,8 @@ enum CatalogueLookup {
                     "status": ["type": "string", "enum": ["completed", "incomplete", "unknown"]]]]]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func rankedVignettes(_ arguments: [String: Value], reader: CatalogueReader, plan: PlayGoals) async throws -> String {
+    static func rankedVignettes(_ arguments: [String: Value], reader: CatalogueReader, plan: PlayGoals,
+                                showPlayer: Bool) async throws -> (text: String, display: String?) {
         guard arguments.keys.allSatisfy(["query", "offset", "limit", "creature", "reward", "observed_setups"].contains),
               case .string(let query) = arguments["query"] ?? .string(""),
               case .string(let creature) = arguments["creature"] ?? .string(""),
@@ -190,19 +191,25 @@ enum CatalogueLookup {
               case .int(let offset) = arguments["offset"] ?? .int(0), offset >= 0 else {
             throw MCPError.invalidParams("Give an optional public reference query and nonnegative offset.")
         }
-        let table = try await reader.referenceTable("vignettes")
-        let all = table.vignetteCandidates(in: plan)
+        let player = showPlayer ? PlayerPassage.begin() : nil
+        let language = showPlayer ? GameLanguage.selected.rawValue : "eng"
+        let table = try await reader.referenceTable("vignettes", language: language, canonicalItems: true)
+        let all = table.vignetteCandidates(in: plan, player: player)
         var observed: [String: Set<String>] = [:]
-        var gaps: [String] = []
+        var unresolved: [String] = []
         for value in observations {
             guard case .object(let row) = value, row.keys.allSatisfy(["name", "section", "status"].contains),
                   case .string(let name) = row["name"], case .string(let section) = row["section"] ?? .string(""),
                   case .string(let status) = row["status"], ["completed", "incomplete", "unknown"].contains(status) else {
                 throw MCPError.invalidParams("Use a setup name, optional section and observed status.")
             }
-            let matches = all.filter { $0.name.caseInsensitiveCompare(name) == .orderedSame && (section.isEmpty || $0.match.section == section) }
+            let matches = all.filter {
+                ($0.name.caseInsensitiveCompare(name) == .orderedSame ||
+                    $0.match.displayName?.caseInsensitiveCompare(name) == .orderedSame) &&
+                    (section.isEmpty || $0.match.section == section || $0.match.displaySection == section)
+            }
             if matches.count == 1, let match = matches.first { observed[match.id, default: []].insert(status) }
-            else { gaps.append("Unresolved setup observation: " + name) }
+            else { unresolved.append(name) }
         }
         let matchingIDs = Set(table.matches(query: query).map(\.id))
         let candidates = all.filter { candidate in
@@ -210,14 +217,32 @@ enum CatalogueLookup {
                 (creature.isEmpty || candidate.matchesInterest(creature, field: "attracts")) &&
                 (reward.isEmpty || candidate.matchesInterest(reward, field: "reward"))
         }
-        var lines = ["\(candidates.count) matching published checklists · " + ReferenceTable.source("vignettes").absoluteString] + gaps
-        for candidate in candidates.dropFirst(offset).prefix(limit) {
+        let source = ReferenceTable.source("vignettes").absoluteString
+        let page = candidates.dropFirst(offset).prefix(limit)
+        let more = offset < candidates.count && candidates.count - offset > limit
+        var lines = ["\(candidates.count) matching published checklists · " + source] +
+            unresolved.map { "Unresolved setup observation: " + $0 }
+        for candidate in page {
             lines += [candidate.match.report, candidate.summary] + candidate.evidence
             if let statuses = observed[candidate.id], statuses.count > 1 { lines.append("Conflicting setup observations · " + statuses.sorted().joined(separator: ", ")) }
         }
-        if offset < candidates.count && candidates.count - offset > limit { lines.append("More matches: offset \(offset + limit)") }
+        if more { lines.append("More matches: offset \(offset + limit)") }
         lines.append("Each candidate uses the same dated bag independently. Confirm flexible items, current setup and placement in game. Use plan_vignette for acquisition clues.")
-        return lines.joined(separator: "\n")
+        let text = lines.joined(separator: "\n")
+        guard let player else { return (text, nil) }
+        let copy = AdviceLanguage.passage(player)
+        var display = [copy.tools("Matching published Vignette checklists · %@", copy.number(candidates.count)), source]
+        display += unresolved.map { copy.tools("Couldn’t match this setup you mentioned: “%@”", $0) }
+        for candidate in page {
+            display += [candidate.match.vignetteReport(language: language, copy: copy), candidate.summary(copy: copy)]
+            display += candidate.playerEvidence
+            if let statuses = observed[candidate.id], statuses.count > 1 {
+                display.append(copy.tools("Your saved reports disagree about whether this setup is finished."))
+            }
+        }
+        if more { display.append(copy.tools("Ask Sprout for more matching Vignettes.")) }
+        display.append(copy.tools("Each Vignette is compared with the same dated bag on its own. Check flexible items and placement in game. Ask Sprout where to get the items."))
+        return (text, player.finish(display.joined(separator: "\n")))
     }
 
     static let saveVignette = Tool(name: "save_vignette_goal", title: "Save a published Vignette to my play plan",
@@ -227,24 +252,31 @@ enum CatalogueLookup {
                                      "section": ["type": "string"], "title": ["type": "string", "minLength": 1, "maxLength": 160]]],
         annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: true))
 
-    private static func vignetteMatches(_ name: String, section: String, reader: CatalogueReader) async throws -> [ReferenceTable.Match] {
-        let table = try await reader.referenceTable("vignettes")
-        let matches = table.matches(query: name, section: section.isEmpty ? nil : section).filter { row in
-            row.section != "decorating-skill" && row.fields.contains { $0.id == "name" && $0.value.localizedStandardContains(name) }
+    private static func vignetteMatches(_ name: String, section: String, table: ReferenceTable) -> [ReferenceTable.Match] {
+        let matches = table.matches(query: name).filter { row in
+            row.section != "decorating-skill" && (section.isEmpty || row.section == section || row.displaySection == section) &&
+                (row.fields.contains { $0.id == "name" && $0.value.localizedStandardContains(name) } ||
+                 row.displayName?.localizedStandardContains(name) == true)
         }
-        let exact = matches.filter { row in row.fields.contains { $0.id == "name" && $0.value.caseInsensitiveCompare(name) == .orderedSame } }
+        let exact = matches.filter { row in
+            row.fields.contains { $0.id == "name" && $0.value.caseInsensitiveCompare(name) == .orderedSame } ||
+                row.displayName?.caseInsensitiveCompare(name) == .orderedSame
+        }
         return exact.isEmpty ? matches : exact
     }
 
     static func saveVignetteGoal(_ arguments: [String: Value], reader: CatalogueReader,
-                                 journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> PlayGoal {
+                                 journal: PlayGoalJournal, scope: PlayGoalScope, showPlayer: Bool)
+        async throws -> (goal: PlayGoal, displayTitle: String?) {
         guard arguments.keys.allSatisfy(["name", "title", "section"].contains), case .string(let raw) = arguments["name"],
               case .string(let section) = arguments["section"] ?? .string("") else {
             throw MCPError.invalidParams("Give the published Vignette name and optional goal title.")
         }
         let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...160).contains(name.count) else { throw MCPError.invalidParams("Give a Vignette name.") }
-        let choices = try await vignetteMatches(name, section: section, reader: reader)
+        let language = showPlayer ? GameLanguage.selected.rawValue : "eng"
+        let table = try await reader.referenceTable("vignettes", language: language, canonicalItems: true)
+        let choices = vignetteMatches(name, section: section, table: table)
         guard choices.count == 1, var goal = choices.first?.vignetteGoal(readAt: .now) else {
             throw MCPError.invalidParams("Choose one published Vignette with a readable checklist. Use plan_vignette first.")
         }
@@ -254,14 +286,19 @@ enum CatalogueLookup {
             guard (1...160).contains(title.count) else { throw MCPError.invalidParams("Give a goal title.") }
             goal.title = title
         }
-        do { return try await journal.savePublishedVignette(goal, in: scope) }
+        do {
+            let saved = try await journal.savePublishedVignette(goal, in: scope)
+            let displayTitle = saved.title == saved.setup?.referenceName ? choices.first?.displayName : nil
+            return (saved, displayTitle)
+        }
         catch PlayGoalJournal.InputError.ambiguousGoal {
             throw MCPError.invalidParams("A different goal already uses that title. Choose a distinct title to keep both.")
         }
     }
 
     static func vignetteReport(_ arguments: [String: Value], reader: CatalogueReader, recipes: RecipeGuide,
-                               goals: PlayGoalJournal, scope: PlayGoalScope, sample: Bool) async throws -> String {
+                               goals: PlayGoalJournal, scope: PlayGoalScope, sample: Bool, showPlayer: Bool)
+        async throws -> (text: String, display: String?) {
         guard arguments.keys.allSatisfy(["name", "section", "include_crafting"].contains), case .string(let raw) = arguments["name"],
               case .string(let section) = arguments["section"] ?? .string(""),
               case .bool(let includeCrafting) = arguments["include_crafting"] ?? .bool(false) else {
@@ -269,12 +306,27 @@ enum CatalogueLookup {
         }
         let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...160).contains(name.count) else { throw MCPError.invalidParams("Give a Vignette name.") }
-        let choices = try await vignetteMatches(name, section: section, reader: reader)
+        let player = showPlayer ? PlayerPassage.begin() : nil
+        let copy = player.map(AdviceLanguage.passage)
+        let language = showPlayer ? GameLanguage.selected.rawValue : "eng"
+        let table = try await reader.referenceTable("vignettes", language: language, canonicalItems: true)
+        let choices = vignetteMatches(name, section: section, table: table)
         guard let match = choices.first, choices.count == 1 else {
-            if choices.isEmpty { return "No matching published Vignette." }
-            return "Choose a Vignette: " + choices.compactMap { row in row.fields.first(where: { $0.id == "name" }).map { "\($0.value) [\(row.section)]" } }.joined(separator: ", ")
+            if choices.isEmpty {
+                let message = "No matching published Vignette."
+                return (message, copy.flatMap { player?.finish($0.tools(message)) })
+            }
+            let options = choices.compactMap { row in row.fields.first(where: { $0.id == "name" }).map { "\($0.value) [\(row.section)]" } }
+            let display = copy.map { copy in
+                copy.tools("Choose a Vignette: %@", copy.names(choices.compactMap { row in
+                    row.displayName.map { $0 + " · " + row.displaySection }
+                }))
+            }
+            return ("Choose a Vignette: " + options.joined(separator: ", "), display.flatMap { player?.finish($0) })
         }
-        var lines = ["Miracle Parade · \(ReferenceTable.source("vignettes").absoluteString)", match.report]
+        let source = "Miracle Parade · \(ReferenceTable.source("vignettes").absoluteString)"
+        var lines = [source, match.report]
+        var display = copy.map { [source, match.vignetteReport(language: language, copy: $0)] } ?? []
         let required = match.fields.first { $0.id == "items" }?.items ?? []
         var targets: [String: Int] = [:]
         var names: [String: String] = [:]
@@ -282,6 +334,7 @@ enum CatalogueLookup {
             guard let ref = item.ref, RecipeGuide.isGatheringItemID(ref),
                   let quantity = item.qty.flatMap({ Int(exactly: $0) }), quantity > 0 else {
                 lines.append("Check exact requirement: \(item.report)")
+                if let copy { display.append(copy.tools("Check this exact requirement: %@", item.playerReport(language: language, copy: copy))) }
                 continue
             }
             let sum = targets[ref, default: 0].addingReportingOverflow(quantity)
@@ -291,10 +344,15 @@ enum CatalogueLookup {
         }
         if !targets.isEmpty, scope.role != nil || !sample {
             let plan = try await goals.read(scope)
-            lines.append(try await recipes.gathering(targets: targets, in: plan, sample: sample, names: names))
+            let gameNames = showPlayer ? await reader.displayNames() : GameNames()
+            let gathering = try await recipes.gatheringAnswer(targets: targets, in: plan, sample: sample, names: names,
+                                                              gameNames: gameNames, player: player)
+            lines.append(gathering.text)
+            if let text = gathering.display { display.append(text) }
             if includeCrafting && !sample {
                 do {
                     let leads = try await recipes.craftingRecipes(for: Set(targets.keys))
+                    var missingCraftingReference = false
                     for lead in leads {
                         guard let output = lead.outputID, let target = targets[output] else { continue }
                         let stack = plan.recordedIngredients.first { $0.itemID == output }
@@ -302,26 +360,54 @@ enum CatalogueLookup {
                             plan.countWarning($0, ingredientID: output, ingredientName: names[output]) == nil ? $0.quantity : nil
                         }
                         let missing = max(0, target - max(0, known ?? 0))
+                        // Which recipe cards we request comes from the public checklist, never the saved count.
+                        let detail: RecipeGuide.Recipe
+                        do { detail = try await recipes.recipe(lead.slug) }
+                        catch {
+                            try Task.checkCancellation()
+                            if missing > 0 { missingCraftingReference = true }
+                            continue
+                        }
                         if missing == 0 { continue }
-                        let detail = try await recipes.recipe(lead.slug)
                         guard detail.id == lead.id, detail.outputID == output, detail.isMaterialCraft,
                               let outputQuantity = detail.outputQty, outputQuantity > 0 else {
                             lines.append("\(lead.title) · Verify the output quantity in game.")
+                            if let copy {
+                                display.append(copy.tools("%@ · Verify the output quantity in game.",
+                                                          gameNames.playerRecipe(slug: lead.slug, fallback: lead.title)))
+                            }
                             continue
                         }
                         let crafts = (missing - 1) / outputQuantity + 1
                         lines.append("\(detail.title) · \(crafts) crafts \(known == nil ? "if none are in the bag" : "for recorded shortage") · \(detail.source.absoluteString)")
                         lines.append(SavedRecipe(detail).packing(in: plan, crafts: crafts).report)
+                        if let copy {
+                            let title = gameNames.playerRecipe(slug: detail.slug, fallback: detail.title)
+                            let quantity = copy.number(crafts)
+                            let estimate = known == nil ? copy.tools("Crafts if none are in the bag · %@", quantity)
+                                : copy.tools("Crafts for the recorded shortage · %@", quantity)
+                            display += [title + " · " + estimate + " · " + detail.source.absoluteString,
+                                        SavedRecipe(detail).packing(in: plan, crafts: crafts, names: gameNames, copy: copy).report]
+                        }
                     }
                     lines.append("Crafting options use the same bag separately. Recipe unlock and current access require confirmation.")
+                    if let copy { display.append(copy.tools("Crafting options use the same bag separately. Recipe unlock and current access require confirmation.")) }
+                    if missingCraftingReference {
+                        lines.append("Crafting reference unavailable; the checklist and acquisition comparison remain available.")
+                        if let copy { display.append(copy.tools("The crafting guide is unavailable. You can still check the list and where to get the items.")) }
+                    }
                 } catch {
                     try Task.checkCancellation()
                     lines.append("Crafting reference unavailable; the checklist and acquisition comparison remain available.")
+                    if let copy { display.append(copy.tools("The crafting guide is unavailable. You can still check the list and where to get the items.")) }
                 }
             }
         }
         lines.append("Published reference only. Use the current screenshot's visible requirements if they differ, and confirm flexible items and placement in game.")
-        return lines.joined(separator: "\n\n")
+        if let copy {
+            display.append(copy.tools("Use the checklist on your current screenshot if it differs. Confirm flexible items and placement in game."))
+        }
+        return (lines.joined(separator: "\n\n"), player?.finish(display.joined(separator: "\n\n")))
     }
 
     static func referenceReport(_ arguments: [String: Value], reader: CatalogueReader, showPlayer: Bool) async throws

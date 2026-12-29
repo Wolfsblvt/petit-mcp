@@ -361,7 +361,7 @@ final class PublicGuideTests: XCTestCase {
     }
 
     func testFlowerQuestionShowsSeedChoicesAndTracesSharedParentsLocally() async throws {
-        let session = try await LocalPlanetSession.openGuides(gradeReader: fixtureReader())
+        let session = try await LocalPlanetSession.openGuides(gradeReader: fixtureReader(), displayAdviceCards: true)
         let tools = try await session.catalogue()
         let name = "plan_flower_breeding"
         XCTAssertTrue(tools.contains(name))
@@ -372,12 +372,16 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(choices.contains("2 Dough each") && choices.contains("Uncounted"), choices)
         XCTAssertFalse(choices.contains("breed "), choices)
         XCTAssertTrue(choices.contains("grows only from seeds") && choices.contains("their source is unknown"), choices)
-        let path = try await tools.perform(name, argumentsJSON: #"{"target":"Samtblume","language":"deu"}"#)
+        let answer = try await tools.reply(name, argumentsJSON: #"{"target":"Samtblume","language":"deu"}"#)
+        let path = answer.text
         XCTAssertTrue(path.contains("2 × Weiße Lilie") && path.contains("several tries"), path)
         XCTAssertEqual(path.components(separatedBy: "Korallenlilie [forage.3]").count, 2)
         let coral = try XCTUnwrap(path.range(of: "Korallenlilie [forage.3]"))
         let pink = try XCTUnwrap(path.range(of: "Rosa Lilie [forage.4]"))
         XCTAssertLessThan(coral.lowerBound, pink.lowerBound)
+        XCTAssertTrue(answer.displayText.contains("2 × Weiße Lilie"), answer.displayText)
+        XCTAssertFalse(answer.displayText.contains("forage."), answer.displayText)
+        await session.close()
     }
 
     func testFlowerPairsUseOnlyThisPlanAndKeepASetupReservation() async throws {

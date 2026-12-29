@@ -145,80 +145,104 @@ struct FlowerBag {
         }
     }
 
-    fileprivate func describe(_ flower: FlowerGuide.Flower) -> String {
-        "\(flower.name) [\(flower.id)] · " + (evidence[flower.id] ?? "Uncounted · check your bag")
+    fileprivate func describe(_ flower: FlowerGuide.Flower, copy: AdviceLanguage) -> String {
+        let name = copy.isTool ? "\(flower.name) [\(flower.id)]" : flower.name
+        return name + " · " + (evidence[flower.id] ?? copy.core("Uncounted · check your bag"))
     }
 
-    fileprivate func possible(_ guide: FlowerGuide) -> [String] {
+    fileprivate func possible(_ guide: FlowerGuide, copy: AdviceLanguage) -> [String] {
         var parents = Set<String>(), lines: [String] = []
         for flower in guide.flowers where !owned.contains(flower.id) {
             for pair in guide.pairs[flower.id] ?? [] where pair.needs.allSatisfy({ counts[$0.key, default: 0] >= $0.value }) {
                 parents.formUnion([pair.a, pair.b])
-                lines.append(guide.describe(pair) + " → " + describe(flower))
+                lines.append(guide.describe(pair) + " → " + describe(flower, copy: copy))
             }
         }
-        if lines.isEmpty { return ["No confirmed pairs for a new color. Check uncounted flowers in your bag."] }
-        return ["Pairs from your counted flowers · check whether you already have uncounted colors."] +
-            lines + guide.flowers.filter { parents.contains($0.id) }.map(describe)
+        if lines.isEmpty { return [copy.core("No confirmed pairs for a new color. Check uncounted flowers in your bag.")] }
+        return [copy.core("Pairs from your counted flowers · check whether you already have uncounted colors.")] +
+            lines + guide.flowers.filter { parents.contains($0.id) }.map { describe($0, copy: copy) }
     }
 }
 
 extension CatalogueReader {
     /// Only fixed public table paths and the game language leave the phone.
     public func flowerPlan(target: String?, language: String, plan: PlayGoals?) async throws -> String {
+        try await flowerPlanAnswer(target: target, language: language, plan: plan, showPlayer: false).text
+    }
+
+    public func flowerPlanAnswer(target: String?, language: String, plan: PlayGoals?, showPlayer: Bool)
+        async throws -> (text: String, display: String?) {
+        let displayLanguage = showPlayer && language == "eng" ? GameLanguage.selected.rawValue : language
         let table = try await read(CatalogueValue.self, path: "datasets/flower-breeding", route: "datasets",
-                                   params: [], language: language, publicGuide: true)
+                                   params: [], language: displayLanguage, publicGuide: true)
         let guide = try FlowerGuide(table, language: language)
-        let bag = FlowerBag(plan ?? PlayGoals(), names: guide.flowers.map { ($0.id, $0.name) })
-        var lines = ["Miracle Parade community guide · https://miracleparade.com/data/flower-breeding",
-                     "Breeding can take several tries. Check seed stock and unlocks in game."]
-        guard let target else { return (lines + bag.possible(guide)).joined(separator: "\n") }
-        let matches = guide.matches(target)
-        guard !matches.isEmpty else { return "No matching flower in Miracle Parade. Try the in-game name or a color." }
-        if matches.count > 1 { lines.append("Which flower do you want? These are separate choices.") }
+        let displayGuide = displayLanguage == language ? guide : try FlowerGuide(table, language: displayLanguage)
+        let plan = plan ?? PlayGoals()
+        let names = guide.flowers.map { ($0.id, $0.name) }
+        let bag = FlowerBag(plan, names: names)
+        let matches = target.map { name -> [FlowerGuide.Flower] in
+            let original = guide.matches(name)
+            return original.isEmpty ? displayGuide.matches(name) : original
+        } ?? []
         let paths = try matches.map { try guide.path(to: $0, counts: bag.counts) }
-        var shops: [ShopListing] = []
+        var shopTable: CatalogueValue?
+        var shopUnavailable = false
         if paths.joined().contains(where: { $0.flower.seed != nil && bag.counts[$0.flower.id, default: 0] < $0.needed }) {
             do {
-                let table = try await read(CatalogueValue.self, path: "datasets/shops", route: "datasets",
-                                           params: [], language: language, publicGuide: true)
-                shops = ShopListing.read(table, language: language)
+                shopTable = try await read(CatalogueValue.self, path: "datasets/shops", route: "datasets",
+                                           params: [], language: displayLanguage, publicGuide: true)
             } catch {
                 try Task.checkCancellation()
-                lines.append("Shop prices unavailable.")
+                shopUnavailable = true
             }
         }
-        for (flower, path) in zip(matches, paths) {
-            lines.append("\n\(flower.name)")
-            for step in path {
-                let item = step.flower
-                let available = bag.counts[item.id]
-                var line = bag.describe(item) + " · need \(step.needed)"
-                if let available, available >= step.needed {
-                    if let seed = item.seed { line += " · sold as \(seed)" }
-                    lines.append(line + " · use counted flowers")
-                    continue
-                }
-                if let available { line += " · short by \(step.needed - available)" }
-                let check = available == nil ? "If needed, " : ""
-                if let seed = item.seed {
-                    line += " · \(check)buy \(seed) · grows only from seeds, no listed pair makes it"
-                    let offers = shops.filter {
-                        !$0.price.temporary && RecipeGuide.catalogueNameKey($0.english) == RecipeGuide.catalogueNameKey(item.englishSeed ?? "")
+        return PlayerPassage.answer(showPlayer: showPlayer) { copy in
+            let shownGuide = copy.isTool ? guide : displayGuide
+            let shownBag = copy.isTool ? bag : FlowerBag(plan, names: names, copy: copy)
+            let shopLanguage = copy.isTool ? language : displayLanguage
+            let shops = shopTable.map { ShopListing.read($0, language: shopLanguage) } ?? []
+            var lines = [copy.core("Miracle Parade community guide · https://miracleparade.com/data/flower-breeding"),
+                         copy.core("Breeding can take several tries. Check seed stock and unlocks in game.")]
+            guard target != nil else { return (lines + shownBag.possible(shownGuide, copy: copy)).joined(separator: "\n") }
+            guard !matches.isEmpty else { return copy.core("No matching flower in Miracle Parade. Try the in-game name or a color.") }
+            if matches.count > 1 { lines.append(copy.core("Which flower do you want? These are separate choices.")) }
+            if shopUnavailable { lines.append(copy.core("Shop prices unavailable.")) }
+            for (flower, path) in zip(matches, paths) {
+                lines.append("\n" + (shownGuide.byID[flower.id]?.name ?? flower.name))
+                for step in path {
+                    let item = shownGuide.byID[step.flower.id] ?? step.flower
+                    let available = bag.counts[item.id]
+                    var line = shownBag.describe(item, copy: copy) + copy.core(" · need %@", copy.number(step.needed))
+                    if let available, available >= step.needed {
+                        if let seed = item.seed { line += copy.core(" · sold as %@", seed) }
+                        lines.append(line + copy.core(" · use counted flowers"))
+                        continue
                     }
-                    for listing in offers { line += " · " + listing.price.line(displayCurrency: listing.displayCurrency) }
-                    if offers.isEmpty, !shops.isEmpty { line += " · no published shop sells these seeds, so their source is unknown" }
-                } else if let pair = step.pair {
-                    line += " · \(check)breed " + guide.describe(pair)
-                    for other in guide.pairs[item.id] ?? [] where other != pair {
-                        line += " · alternative: " + guide.describe(other)
+                    if let available { line += copy.core(" · short by %@", copy.number(step.needed - available)) }
+                    if let seed = item.seed {
+                        line += available == nil ? copy.core(" · If needed, buy %@", seed) : copy.core(" · buy %@", seed)
+                        line += copy.core(" · grows only from seeds, no listed pair makes it")
+                        let offers = shops.filter {
+                            !$0.price.temporary && RecipeGuide.catalogueNameKey($0.english) == RecipeGuide.catalogueNameKey(item.englishSeed ?? "")
+                        }
+                        for listing in offers {
+                            line += " · " + (copy.isTool ? listing.price.line(displayCurrency: listing.displayCurrency)
+                                : listing.price.shop + " · " + listing.price.presentation(copy: copy))
+                        }
+                        if offers.isEmpty, !shops.isEmpty { line += copy.core(" · no published shop sells these seeds, so their source is unknown") }
+                    } else if let pair = step.pair {
+                        let plants = shownGuide.describe(pair)
+                        line += available == nil ? copy.core(" · If needed, breed %@", plants) : copy.core(" · breed %@", plants)
+                        for other in guide.pairs[item.id] ?? [] where other != pair {
+                            line += copy.core(" · alternative: %@", shownGuide.describe(other))
+                        }
+                    } else {
+                        line += copy.core(" · no pair listed")
                     }
-                } else {
-                    line += " · no pair listed"
+                    lines.append(line)
                 }
-                lines.append(line)
             }
+            return lines.joined(separator: "\n")
         }
-        return lines.joined(separator: "\n")
     }
 }
