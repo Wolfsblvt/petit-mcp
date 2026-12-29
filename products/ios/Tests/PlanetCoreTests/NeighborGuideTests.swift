@@ -36,10 +36,10 @@ private final class GiftCatalogue: URLProtocol, @unchecked Sendable {
             body = #"{"id":"neighbor.1","kind":"neighbor","slug":"orchard-friend","name":{"eng":"Orchard Friend"},"birthday":{"value":{"day":22,"month":2}},"lovedGifts":[{"id":"sample.1"},{"id":"sample.2"}],"likedGifts":[{"id":"sample.3"}],"dislikedGifts":[{"id":"sample.2"}],"galaxy":{"value":"sample-galaxy"},"unlock":{"value":{"eng":"Meet during the sample event"}},"extra":[{"label":{"eng":"Also likes"},"value":{"eng":"White"}},{"label":{"eng":"Voyage skills"},"value":{"eng":"Expert: Harvesting"}}]}"#
             code = 200
         case ("/v1/entities", ["langs": "eng", "ids": "sample.1,sample.2,sample.3"]):
-            body = #"[{"id":"sample.1","name":{"eng":"Pear Lantern"}},{"id":"sample.2","name":{"eng":"Wooden Bench"}}]"#
+            body = #"[{"id":"sample.1","name":{"eng":"Plum Lantern"}},{"id":"sample.2","name":{"eng":"Wooden Bench"}}]"#
             code = 200
         case ("/v1/entities", ["langs": "eng", "ids": "sample.1,sample.2,sample.3,furniture.1"]):
-            body = #"[{"id":"sample.1","name":{"eng":"Pear Lantern"}},{"id":"furniture.1","name":{"eng":"Sample Table"},"extra":[{"label":{"eng":"Color"},"value":{"eng":"White, Black"}},{"label":{"eng":"Material"},"value":{"eng":"Wood"}}]}]"#
+            body = #"[{"id":"sample.1","name":{"eng":"Plum Lantern"}},{"id":"furniture.1","name":{"eng":"Sample Table"},"extra":[{"label":{"eng":"Color"},"value":{"eng":"White, Black"}},{"label":{"eng":"Material"},"value":{"eng":"Wood"}}]}]"#
             code = 200
         case ("/v1/datasets/neighbor-routines", ["langs": "eng"]):
             body = #"{"sections":[{"id":"neighbor-13","rows":[{"activity":{"eng":"Someone else"}}]},{"id":"neighbor-1","rows":[{"activity":{"eng":"Reading"},"hours":{"eng":"No set time"},"likes":{"eng":"Any weather"}},{"activity":{"eng":"Fishing"},"hours":{"eng":"6:00–9:00"},"likes":{"eng":"Sunny skies"},"avoids":{"eng":"Rain"},"early":{"eng":"Not yet"},"close":{"eng":"Often"}},{"activity":{"eng":"Idle 1"}},{"activity":{"eng":"Idle 2"}},{"activity":{"eng":"Idle 3"}},{"activity":{"eng":"Idle 4"}}]}]}"#
@@ -178,7 +178,7 @@ final class NeighborGuideTests: XCTestCase {
         let tool = "record_neighbor_gift_count"
         let args = #"{"slug":"orchard-friend","gift_id":"sample.1","quantity":1}"#
         let receipt = try await tools.perform(tool, argumentsJSON: args)
-        XCTAssertTrue(receipt.contains("Check Pear Lantern first."), receipt)
+        XCTAssertTrue(receipt.contains("Check Plum Lantern first."), receipt)
         for invalid in [args.replacingOccurrences(of: "sample.1", with: "sample.2"),
                         args.replacingOccurrences(of: "sample.1", with: "unknown"),
                         args.replacingOccurrences(of: ":1}", with: ":-1}")] {
@@ -217,7 +217,7 @@ final class NeighborGuideTests: XCTestCase {
             #"{"name":"Orchard Friend","gift":"sample.1","gifted_on":"2020-03-08","time_zone":"UTC"}"#)
         let alternatives = try await tools.perform("plan_neighbor_gift_from_journal", argumentsJSON: #"{"slug":"orchard-friend"}"#)
         XCTAssertTrue(alternatives.contains("Variety-first · sample.3 · 1 spare"), alternatives)
-        XCTAssertTrue(alternatives.contains("Surplus-first · Pear Lantern · 3 spare"), alternatives)
+        XCTAssertTrue(alternatives.contains("Surplus-first · Plum Lantern · 3 spare"), alternatives)
         let unchanged = try await journal.read(scope)
         XCTAssertEqual(unchanged.goals.compactMap(\.giftVisit?.neighborSlug), ["cove"])
         await session.close()
@@ -293,29 +293,29 @@ final class NeighborGuideTests: XCTestCase {
         let tools = try await session.catalogue()
         let args = #"{"starting":"2026-12-31"}"#
         let result = try await tools.perform("plan_resident_birthdays", argumentsJSON: args)
-        for expected in ["2027-01-02 · Orchard Friend", "Bring Pear Lantern", "Early roster", "Cove · several matches",
+        for expected in ["2027-01-02 · Orchard Friend", "Bring Plum Lantern", "Early roster", "Cove · several matches",
                          "Shore · birthday unknown", "Lost · no English match", "1 entry had no name."] {
             XCTAssertTrue(result.contains(expected), result)
         }
         XCTAssertFalse(result.contains("Birthday stop"))
-        XCTAssertTrue(result.contains("Pear Lantern: 0 of 1 allocated."), result)
+        XCTAssertTrue(result.contains("Plum Lantern: 0 of 1 allocated."), result)
         _ = try await journal.countIngredient(goalID: goal.id, itemID: "sample.1", quantity: 1, in: scope)
         let today = #"{"starting":"2027-01-02"}"#
         let first = try await tools.perform("plan_resident_birthdays", argumentsJSON: today)
-        XCTAssertTrue(first.contains("Pear Lantern: 1 of 1 allocated."), first)
+        XCTAssertTrue(first.contains("Plum Lantern: 1 of 1 allocated."), first)
         XCTAssertTrue(first.contains("Birthday stop for 2027-01-02: Orchard Friend"), first)
         try await journal.setVisited(true, name: "Orchard Friend", in: scope)
         let visited = try await tools.perform("plan_resident_birthdays", argumentsJSON: today)
         XCTAssertFalse(visited.contains("Birthday stop"))
         XCTAssertTrue(visited.contains("Visited today by the device calendar"), visited)
-        XCTAssertTrue(visited.contains("Bring Pear Lantern"), visited)
-        XCTAssertTrue(visited.contains("Pear Lantern: 1 of 1 allocated."), visited)
+        XCTAssertTrue(visited.contains("Bring Plum Lantern"), visited)
+        XCTAssertTrue(visited.contains("Plum Lantern: 1 of 1 allocated."), visited)
         try await journal.setVisited(false, name: "Orchard Friend", in: scope)
         let reversed = try await tools.perform("plan_resident_birthdays", argumentsJSON: today)
         XCTAssertEqual(first, reversed)
         _ = try await journal.setCompleted(true, id: goal.id, in: scope)
         let refreshed = try await tools.perform("plan_resident_birthdays", argumentsJSON: args)
-        XCTAssertFalse(refreshed.contains("Bring Pear Lantern"))
+        XCTAssertFalse(refreshed.contains("Bring Plum Lantern"))
         XCTAssertFalse(refreshed.contains("allocated."))
         await session.close()
     }
@@ -343,7 +343,7 @@ final class NeighborGuideTests: XCTestCase {
         try await journal.setCompleted(true, id: goal.id, in: scope)
         let used = try await tools.perform(tool, argumentsJSON: args)
         XCTAssertTrue(used.contains("Recount before packing."), used)
-        XCTAssertFalse(used.contains("Check Pear Lantern first."), used)
+        XCTAssertFalse(used.contains("Check Plum Lantern first."), used)
 
         let next = try await journal.planGiftVisit(visit, giftID: "sample.3", in: scope)
         try await journal.countIngredient(goalID: next.id, itemID: "sample.3", quantity: 2, in: scope)
@@ -351,7 +351,7 @@ final class NeighborGuideTests: XCTestCase {
         XCTAssertTrue(fallback.contains("Check sample.3 first."), fallback)
         let plan = try await journal.countIngredient(goalID: goal.id, itemID: "sample.1", quantity: 1, in: scope)
         let choice = try await tools.perform(tool, argumentsJSON: args)
-        XCTAssertTrue(choice.contains("Check Pear Lantern first."), choice)
+        XCTAssertTrue(choice.contains("Check Plum Lantern first."), choice)
         let after = try await journal.read(scope)
         XCTAssertEqual(after, plan)
         let zero = try await journal.countIngredient(goalID: goal.id, itemID: "sample.1", quantity: 0, in: scope)
@@ -372,7 +372,7 @@ final class NeighborGuideTests: XCTestCase {
         let scope = PlayGoalScope(journalID: UUID(), role: role)
         let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, neighbors: guide)
         let answer = try await session.giftVisitReply(neighborSlug: "orchard-friend", giftID: "sample.1")
-        XCTAssertTrue(answer.text.contains("Bring Pear Lantern to Orchard Friend."))
+        XCTAssertTrue(answer.text.contains("Bring Plum Lantern to Orchard Friend."))
         var goals = try await journal.read(scope).goals
         let first = try XCTUnwrap(goals.first)
         _ = try await journal.change(.save, title: "Afternoon round", id: first.id, priority: 5, minutes: 8, in: scope)
@@ -447,7 +447,7 @@ final class NeighborGuideTests: XCTestCase {
         let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, neighbors: guide)
         let report = try await session.lookupNeighbor(slug: "orchard-friend", candidateIDs: ["furniture.1"],
                                                        giftGiven: "Sample Table", giftReaction: "She loved it")
-        for expected in ["Pear Lantern · Loved · 2 counted", "1970-01-01", "Earlier gift 6", "She smiled",
+        for expected in ["Plum Lantern · Loved · 2 counted", "1970-01-01", "Earlier gift 6", "She smiled",
                          "Player-reported reaction: She loved it", "This lookup saved nothing", "record_neighbor_gift"] {
             XCTAssertTrue(report.contains(expected), report)
         }
@@ -458,7 +458,7 @@ final class NeighborGuideTests: XCTestCase {
         let reply = try await shown.catalogue().reply("lookup_neighbor_gifts", argumentsJSON:
             #"{"slug":"orchard-friend","gift_given":"Sample Table","gift_reaction":"She loved it"}"#)
         XCTAssertTrue(reply.text.contains("record_neighbor_gift"), reply.text)
-        for expected in ["Pear Lantern", "Earlier gift 6", "The reaction you saw: She loved it", "I haven’t saved this gift."] {
+        for expected in ["Plum Lantern", "Earlier gift 6", "The reaction you saw: She loved it", "I haven’t saved this gift."] {
             XCTAssertTrue(reply.displayText.contains(expected), reply.displayText)
         }
         XCTAssertFalse(reply.displayText.contains("record_neighbor_gift"), reply.displayText)
@@ -477,11 +477,11 @@ final class NeighborGuideTests: XCTestCase {
         let matches = try await session.lookupNeighbor(query: "Orchard Friend")
         XCTAssertTrue(matches.contains("Orchard Friend (slug: orchard-friend)"))
         let answer = try await session.lookupNeighbor(slug: "orchard-friend")
-        for expected in ["Loved: Pear Lantern", "Liked: sample.3", "Conflicting reports: Wooden Bench", "02-22",
+        for expected in ["Loved: Plum Lantern", "Liked: sample.3", "Conflicting reports: Wooden Bench", "02-22",
                          "Some gift names are unavailable", "https://miracleparade.com/neighbors/orchard-friend"] {
             XCTAssertTrue(answer.contains(expected), expected)
         }
-        XCTAssertFalse(answer.contains("Loved: Pear Lantern, Wooden Bench"))
+        XCTAssertFalse(answer.contains("Loved: Plum Lantern, Wooden Bench"))
         let empty = try await session.lookupNeighbor(slug: "quiet")
         XCTAssertTrue(empty.contains("No gift preferences are listed"))
         let byName = try await session.lookupNeighbor(query: "Heyu")

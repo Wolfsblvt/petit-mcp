@@ -527,12 +527,12 @@ final class CropBoardTests: XCTestCase {
             XCTAssertTrue(result.contains(expected), result)
         }
         XCTAssertFalse(result.contains("Sample Garden"))
-        let adviceWithPear = shop.harvestAdvice(stacks + [.init(crop: "Pear", quantity: 3)], at: date)
+        let adviceWithPear = shop.harvestAdvice(stacks + [.init(crop: "Plum", quantity: 3)], at: date)
         XCTAssertNil(adviceWithPear.harvest?.lines.last?.proceeds)
         XCTAssertEqual(adviceWithPear.harvest?.total, "Known subtotal: 130 Dough")
         let partial = adviceWithPear.text
         XCTAssertTrue(partial.contains("Known subtotal: 130 Dough"), partial)
-        XCTAssertTrue(partial.contains("Pear [sample-pear] · no confirmed bid"))
+        XCTAssertTrue(partial.contains("Plum [sample-plum] · no confirmed bid"))
         XCTAssertTrue(shop.harvestReport(stacks, at: try XCTUnwrap(shop.endsAt)).contains("Refresh"))
         XCTAssertTrue(shop.harvestReport([.init(crop: "Wheat", quantity: .max)], at: date).contains("too large"))
     }

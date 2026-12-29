@@ -1221,7 +1221,7 @@ struct PlanetJournalView: View {
         guard let shopJSON = environment["JOURNAL_TEST_TODAY_EVIDENCE"] else { return }
         let shop = try JSONDecoder().decode(HomeShopReading.self, from: Data(shopJSON.utf8))
         _ = try await HomeShopJournal.appDisplay.save(shop)
-        try await goals.recordCrops([("fixture-wheat", "Wheat", 6), ("fixture-pears", "Pears", 4)], in: scope)
+        try await goals.recordCrops([("fixture-wheat", "Wheat", 6), ("fixture-plums", "Plums", 4)], in: scope)
         try await goals.setMinutes(15, in: scope)
         try await goals.save(PlayGoal(title: "Price the wheat", priority: 5, minutes: 3), in: scope)
         try await goals.save(PlayGoal(title: "Walk by the river", priority: 4, minutes: 6), in: scope)

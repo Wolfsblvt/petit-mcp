@@ -234,11 +234,11 @@ struct MemoryBookView: View {
     }
     _ = try await MemoryBook.device.save(id: coveID, in: .personal, title: "First lights at Lantern Cove",
         playerText: "I marked the cove on my map when the lanterns came on.",
-        agentNote: "The path home starts at the pear trees.", agentName: "Sample companion",
+        agentNote: "The path home starts at the plum trees.", agentName: "Sample companion",
         pictures: [picture], happenedAt: calendar.date(byAdding: .day, value: -1, to: evening), place: "Lantern Cove")
-    _ = try await MemoryBook.device.save(id: orchardID, in: .personal, title: "The path through the pear trees",
+    _ = try await MemoryBook.device.save(id: orchardID, in: .personal, title: "The path through the plum trees",
         playerText: "I left the bend in the path so I can see the shore.",
-        happenedAt: calendar.date(byAdding: .day, value: -4, to: evening), place: "Pear Orchard")
+        happenedAt: calendar.date(byAdding: .day, value: -4, to: evening), place: "Plum Orchard")
 }
 #endif
 

@@ -7,7 +7,7 @@ import XCTest
 private final class RewardPage: URLProtocol, @unchecked Sendable {
     static let calendar = """
     {"retcode":0,"data":{"biz":"hyg","month":3,"awards":[
-        {"name":"Pear","cnt":2},{"name":"Tea","cnt":1},{"name":"Pear","cnt":2}]}}
+        {"name":"Plum","cnt":2},{"name":"Tea","cnt":1},{"name":"Plum","cnt":2}]}}
     """
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -186,7 +186,7 @@ final class WebCheckInTests: XCTestCase {
         let answer = calendar.report(daysClaimed: nil, saved: saved)
         XCTAssertTrue(answer.contains("Checked in at that reading"))
         XCTAssertTrue(answer.contains("Next in sequence · Claim 2 · 1 × Tea"))
-        XCTAssertTrue(calendar.report(daysClaimed: 2, saved: saved).contains("Claim 3 · 2 × Pear"))
+        XCTAssertTrue(calendar.report(daysClaimed: 2, saved: saved).contains("Claim 3 · 2 × Plum"))
         XCTAssertFalse(calendar.report(daysClaimed: 2, saved: saved).contains("Checked in at that reading"))
         for time in ["2026-03-01T01:00:00Z", "2025-03-10T12:00:00Z", "2026-03-15T12:00:00Z"] {
             let other = WebCheckInReading(checkedIn: false, daysClaimed: 1, observedAt: try XCTUnwrap(PlanetReading.instant(time)))
@@ -219,15 +219,15 @@ final class WebCheckInTests: XCTestCase {
     func testSequencePreservesRepeatsAndNeverGuessesToday() throws {
         let calendar = try WebCheckIn.decode(Data(RewardPage.calendar.utf8), at: .now)
         XCTAssertEqual(calendar.month, 3)
-        XCTAssertEqual(calendar.rewardLines, ["Claim 1 · 2 × Pear", "Claim 2 · 1 × Tea", "Claim 3 · 2 × Pear"])
-        XCTAssertTrue(calendar.next(after: 0).hasSuffix("Claim 1 · 2 × Pear"))
+        XCTAssertEqual(calendar.rewardLines, ["Claim 1 · 2 × Plum", "Claim 2 · 1 × Tea", "Claim 3 · 2 × Plum"])
+        XCTAssertTrue(calendar.next(after: 0).hasSuffix("Claim 1 · 2 × Plum"))
         XCTAssertTrue(calendar.next(after: 3).contains("covers all 3"))
         XCTAssertTrue(calendar.next(after: 4).contains("0 to 3"))
         XCTAssertFalse(calendar.report(daysClaimed: nil).contains("Next in sequence"))
-        XCTAssertEqual(calendar.rewardNames, ["Pear", "Tea"])
-        XCTAssertEqual(calendar.next(after: nil, reward: "Pear"), "First appearance · Claim 1 · 2 × Pear")
-        XCTAssertEqual(calendar.next(after: 1, reward: "pear"), "2 more check-ins · Claim 3 · 2 × Pear")
-        XCTAssertEqual(calendar.next(after: 2, reward: "Pear"), "Next in sequence · Claim 3 · 2 × Pear")
+        XCTAssertEqual(calendar.rewardNames, ["Plum", "Tea"])
+        XCTAssertEqual(calendar.next(after: nil, reward: "Plum"), "First appearance · Claim 1 · 2 × Plum")
+        XCTAssertEqual(calendar.next(after: 1, reward: "plum"), "2 more check-ins · Claim 3 · 2 × Plum")
+        XCTAssertEqual(calendar.next(after: 2, reward: "Plum"), "Next in sequence · Claim 3 · 2 × Plum")
         XCTAssertEqual(calendar.next(after: 2, reward: "Tea"), "No more Tea in this sequence.")
         XCTAssertEqual(calendar.next(after: 0, reward: "Rice"), "No match for Rice in this sequence.")
     }
@@ -252,11 +252,11 @@ final class WebCheckInTests: XCTestCase {
         XCTAssertFalse(tools.questions.contains { $0.id == id })
         let list = try await tools.perform(id, argumentsJSON: "{}")
         let answer = try await tools.perform(id, argumentsJSON: #"{"days_claimed":1}"#)
-        let pear = try await tools.perform(id, argumentsJSON: #"{"days_claimed":1,"reward":"Pear"}"#)
+        let plum = try await tools.perform(id, argumentsJSON: #"{"days_claimed":1,"reward":"Plum"}"#)
         let empty = try? await tools.perform(id, argumentsJSON: #"{"reward":" "}"#)
         let invalid = try? await tools.perform(id, argumentsJSON: #"{"days_claimed":-1}"#)
         await session.close()
-        XCTAssertTrue(pear.contains("2 more check-ins · Claim 3 · 2 × Pear"), pear)
+        XCTAssertTrue(plum.contains("2 more check-ins · Claim 3 · 2 × Plum"), plum)
         XCTAssertNil(empty)
         XCTAssertNil(invalid)
         XCTAssertFalse(list.contains("Next in sequence"))

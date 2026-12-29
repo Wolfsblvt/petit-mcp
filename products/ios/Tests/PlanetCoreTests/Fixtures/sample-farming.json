@@ -29,7 +29,7 @@
       {"crops":{"eng":"Brookbean"},"points":15,"chance":0.0}
     ]},
     {"id":"fertilizers","rows":[
-      {"level":2,"fertilizer":[{"name":{"eng":"Pear compost"}}],"mix":{"eng":"Use fallen leaves."},"limits":{"eng":"Only before flowering."},"effect":{"eng":"Helps seedlings."}},
+      {"level":2,"fertilizer":[{"name":{"eng":"Plum compost"}}],"mix":{"eng":"Use fallen leaves."},"limits":{"eng":"Only before flowering."},"effect":{"eng":"Helps seedlings."}},
       {"level":4,"fertilizer":[{"name":{"eng":"Citrus compost"}}]}
     ]}
   ]
