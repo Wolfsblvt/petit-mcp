@@ -533,6 +533,14 @@ def forget_told_planet(uid: PlanetUid, server: Region) -> dict:
     return journal().forget_told_planet(uid, server)
 
 
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+def forget_planet_readings(uid: PlanetUid, server: Region) -> dict:
+    """Permanently delete every saved Planet Card and Battle Chronicle reading of one planet: name, level, resident Neighbors
+    and their history. Confirm with the player first. There is no undo. Goals, counts, pages and a name the player told you stay.
+    Remove those with their own tools."""
+    return journal().forget_planet_readings(uid, server)
+
+
 @mcp.tool(title="Check your connected readings", annotations=READ_LOCAL, meta={"ui": {"resourceUri": CONNECTION_VIEW}})
 def get_connection_status() -> dict[str, Any]:
     """Report reading dates and refresh options by source. Use planet_card for the complete Card and battle_chronicle

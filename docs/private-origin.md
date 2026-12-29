@@ -36,6 +36,10 @@ For a forgotten collection entry, use `undo_collection_forget` with the original
 
 Each receipt works once in the same journal. Saving a new record under that identity retires the receipt. A stale or missing receipt returns `not_undoable` and leaves the journal alone. Player exports and journal backups omit the deleted records and their receipts.
 
+## Forget my planet
+
+“Delete what you saved about my planet” uses `forget_planet_readings` with the planet’s UID and server. It removes every saved Planet Card and Battle Chronicle reading, including the Neighbors who live there and their friendship levels, and can’t be undone. Goals, bag counts and journal pages have their own tools. `forget_told_planet` removes a name or galaxy you gave yourself. The next refresh saves a new reading, so stop refreshing or sign the collector out of HoYoLAB if you want it to stay gone. Older chats, exports and backups keep their copies.
+
 ## Take me somewhere
 
 Ask “Take me somewhere. I have fifteen minutes and want to unwind.” `suggest_journal_outing` returns a hint first. Ask to see the outing for the idea, the page or open saved clue behind it and why it came up. `next_reroll` tries another idea with the same mood and time. “Somewhere I haven’t thought about in a while” starts with the place your pages have been quiet about longest, or an old page when none names a place, and says when you last wrote about it. The suggestion reads only recallable pages for the chosen planet or the personal journal, plus open goals with a `hint` clue. It never reads prices or bag counts, so “No farming tonight” holds even when prices are excellent. An empty journal still works.

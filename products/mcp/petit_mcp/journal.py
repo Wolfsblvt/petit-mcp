@@ -1163,6 +1163,14 @@ class Journal:
             removed = db.execute("DELETE FROM told_planets WHERE uid=? AND server=?", (uid, server)).rowcount
         return {"uid": uid, "server": server, "removed": bool(removed)}
 
+    def forget_planet_readings(self, uid: str, server: str) -> dict:
+        """Delete the planet's readings. A source that stays signed in can save a new one."""
+        with self.open() as db:
+            removed = db.execute("DELETE FROM observations WHERE uid=? AND server=?", (uid, server)).rowcount
+        return {"uid": uid, "server": server, "removed_readings": removed,
+                "next_step": "The next refresh or import saves a new reading. To prevent that, stop refreshing and sign the "
+                             "collector out of HoYoLAB."}
+
     def remember(self, snap: dict):
         role = snap["role"]
         with self.open() as db:
