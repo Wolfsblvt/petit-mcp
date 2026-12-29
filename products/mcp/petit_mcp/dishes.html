@@ -320,7 +320,8 @@
       if (menu.learned_only) filters.unshift("Learned recipes from your journal");
       const countCheck = byId("menu-count-check");
       countCheck.textContent = [bag && countDateWarning(data), recipeDateWarning(data.future_recipe_marks),
-        bag && data.said_counts?.assumed_amounts && "Some ingredients had no amount given. Confirm those quantities.",
+        bag && (data.said_counts?.unknown_amounts?.length || data.said_counts?.assumed_amounts)
+          && "Some amounts are unknown. Check the quantities listed for each dish.",
         bag && data.said_counts?.unresolved?.length && "Some ingredient names or quantities still need checking."].filter(Boolean).join(" ");
       countCheck.hidden = !countCheck.textContent;
       byId("menu-summary").textContent = [...filters, bag ? (data.said_counts

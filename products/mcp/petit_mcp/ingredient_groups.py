@@ -180,6 +180,12 @@ FISH = {"Freshwater Fish", "Saltwater Fish", "Freshwater and Saltwater Fish"}
 SEAFOOD = {"Seafood", "Shellfish", "Crab", "Lobster", "Sea Urchin", "Shrimp"}
 FOOD_GROUPS = FISH | SEAFOOD | {"Fish", "Grains", "Vegetable", "Vegetables", "Fruit", "Mushroom"}
 FOOD_TABLES = ("forage", "crop", "critter")
+# Spoken aliases name catalogue groups. Membership always comes from the item tables.
+SPOKEN_GROUPS = {
+    "grain": "Grains", "vegetable": "Vegetables", "getreide": "Grains", "fisch": "Fish", "fische": "Fish",
+    "gemüse": "Vegetables", "obst": "Fruit", "frucht": "Fruit", "früchte": "Fruit",
+    "pilz": "Mushroom", "pilze": "Mushroom", "pilzen": "Mushroom", "meeresfrüchte": "Seafood",
+}
 GRADED_LABEL = re.compile(r"(.+?) \((Rare|Stellar)\)")
 ACQUISITION = ("How to get", "Obtained from", "Grown from", "Grows on", "Habitat", "Distribution", "Islets",
                "Seed unlocked", "Galaxy")
@@ -205,18 +211,80 @@ def dishes_to_try(items: dict[str, dict], quantities: dict[str, int], recipes: l
 
 
 def _bag_foods(items: dict[str, dict]) -> list[tuple]:
-    return [(key, _food_labels(item), _grade(item, key.split(".")[0])) for key, item in sorted(items.items())]
+    return [(key, _food_labels(item) | {catalogue.localized(item.get("name"), "eng")},
+             _grade(item, key.split(".")[0])) for key, item in sorted(items.items())]
 
 
-def _fitting(part: str, foods: list[tuple]) -> list[str]:
+def _fitting(part: str, foods: list[tuple], *, spoken: bool = False) -> list[str]:
     """The held foods one part of an ingredient line takes, such as "Rice (Rare)" or "Fruit / Flower"."""
     graded = GRADED_LABEL.fullmatch(part)
     names = set((graded[1] if graded else part).split(" / "))
     wanted = GRADES[graded[2].casefold()] if graded else None
+    if spoken and names & {"Vegetable", "Vegetables"}:
+        names.update(("Vegetable", "Vegetables"))
     return [key for key, labels, grade in foods if labels & names and wanted in (None, grade)]
 
 
-def one_short(items: dict[str, dict], quantities: dict[str, int], recipes: list[dict], language: str) -> dict[str, str]:
+@dataclass(frozen=True)
+class SpokenAmount:
+    """A count for one possible ingredient or a whole kind, with no claimed stack identity."""
+
+    name: str
+    members: frozenset[str]
+    quantity: int | None
+    kind: str | None = None
+
+
+def spoken_options(requirements: list[dict], spoken: tuple[SpokenAmount, ...]) -> tuple[list[dict], dict, set[str]]:
+    """Fit a single pool per report. A narrower slot or an unknown amount needs a check."""
+    if not spoken:
+        return requirements, {}, set()
+    demand = sum(slot["quantity"] or 0 for slot in requirements)
+    counts = {}
+    uncertain = set()
+    options = []
+    for requirement in requirements:
+        members = {item["id"] for item in requirement["alternatives"]}
+        added = []
+        for index, stock in enumerate(spoken):
+            if not (stock.members & members) or stock.quantity == 0:
+                continue
+            key = f"spoken:{index}"
+            check = stock.quantity is None or not stock.members <= members
+            added.append({"id": key, "name": stock.name, "check_spoken": check})
+            # Unknown stock can suggest a dish, but never confirms its quantities.
+            counts[key] = stock.quantity if stock.quantity is not None else demand
+            if check:
+                uncertain.add(key)
+        options.append({**requirement, "alternatives": [*requirement["alternatives"], *added]})
+    return options, counts, uncertain
+
+
+def spoken_dish_fit(items: dict[str, dict], counts: dict[str, int], recipes: list[dict],
+                    spoken: tuple[SpokenAmount, ...]) -> dict[str, tuple[int, int, int]]:
+    """Rank the catalogue's short ingredient lines before loading the exact cards for a page."""
+    foods = _bag_foods(items)
+    held = set(counts).union(*(stock.members for stock in spoken if stock.quantity != 0))
+    linked = {link["id"] for key in held if key in items for link in items[key].get("cooksInto") or []
+              if isinstance(link, dict) and isinstance(link.get("id"), str)}
+    priorities = {}
+    for recipe in recipes:
+        if not isinstance(recipe, dict) or not isinstance(recipe.get("id"), str) or not (line := recipe_fact(recipe, "Ingredients")):
+            continue
+        slots = [{"label": part, "quantity": 1, "alternatives": [{"id": key} for key in _fitting(part, foods, spoken=True)]}
+                 for part in line.split(" + ")]
+        slots, pools, uncertain = spoken_options(slots, spoken)
+        stock = compare_stock(slots, counts | pools, deferred_items=frozenset(uncertain))
+        used = {key for slot in stock["slots"] for key in slot["use"]}
+        if used:
+            gaps = sum(slot["unfilled"] for slot in stock["slots"])
+            priorities[recipe["id"]] = gaps, -len(used), len(used & uncertain)
+    last = max((rank[0] for rank in priorities.values()), default=0) + 1
+    return {**dict.fromkeys(linked, (last, 0, 0)), **priorities}
+
+
+def one_short(items: dict[str, dict], quantities: dict[str, int], recipes: list[dict], language: str, *,
+              spoken: tuple[SpokenAmount, ...] = ()) -> dict[str, str]:
     """Name the single part each recipe still needs. One stack is never counted for two parts."""
     foods, needs = _bag_foods(items), {}
     for recipe in recipes:
@@ -227,10 +295,16 @@ def one_short(items: dict[str, dict], quantities: dict[str, int], recipes: list[
         if len(shown) != len(parts):
             shown = parts
         wanted = Counter(parts)
-        if sum(max(0, count - sum(quantities[key] for key in _fitting(part, foods))) for part, count in wanted.items()) > 1:
+        if not spoken and sum(max(0, count - sum(quantities[key] for key in _fitting(part, foods)))
+                              for part, count in wanted.items()) > 1:
             continue
-        slots = [{"label": part, "quantity": 1, "alternatives": [{"id": key} for key in _fitting(part, foods)]} for part in parts]
-        open_slots = [index for index, slot in enumerate(compare_stock(slots, quantities)["slots"]) if slot["unfilled"]]
+        slots = [{"label": part, "quantity": 1, "alternatives": [{"id": key} for key in _fitting(part, foods, spoken=bool(spoken))]}
+                 for part in parts]
+        slots, pools, uncertain = spoken_options(slots, spoken)
+        used = compare_stock(slots, quantities | pools)["slots"]
+        if any(uncertain.intersection(slot["use"]) for slot in used):
+            continue
+        open_slots = [index for index, slot in enumerate(used) if slot["unfilled"]]
         if len(open_slots) == 1:
             needs[recipe["id"]] = shown[open_slots[0]]
     return needs
@@ -341,6 +415,16 @@ class Pantry:
         for form in (said, *catalogue.singular_forms(said)):
             if label := self.titles.get(catalogue.name_key(form)):
                 return label if label in FOOD_GROUPS else None
+        return None
+
+    def spoken_group(self, said: str, quantity: int | None) -> SpokenAmount | None:
+        """Resolve a spoken kind only when the catalogue supplies members for it."""
+        label = SPOKEN_GROUPS.get(catalogue.name_key(said)) or self.group(said)
+        if label in ("Vegetable", "Vegetables"):
+            members = self._members("Vegetable") | self._members("Vegetables")
+            return SpokenAmount(said, frozenset(members), quantity, "Vegetables") if members else None
+        if label and (members := self._members(label)):
+            return SpokenAmount(said, frozenset(members), quantity, label)
         return None
 
     def acquisition(self, label: str) -> list[dict]:
