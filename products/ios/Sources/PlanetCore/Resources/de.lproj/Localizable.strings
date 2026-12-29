@@ -2048,6 +2048,8 @@
 "%@ · Conflicting counts: %@. Which count is right?" = "%1$@ · Widersprüchliche Mengen: %2$@. Welche Angabe stimmt?";
 "%@ · could mean %@" = "Mit „%1$@“ könnte %2$@ gemeint sein";
 "%@ · no exact match in the public list" = "Für „%@“ gibt es keinen eindeutigen Eintrag im Katalog";
+"%@ · no exact match in the public item list read on %@." = "Kein genauer Treffer für „%1$@“ in der öffentlichen Gegenstandsliste vom %2$@.";
+"Listed options to try: %@." = "Gegenstände aus der Liste zum Ausprobieren: %@.";
 "Not matched · %@" = "Offen: %@";
 "Nothing to price. Give a name and a count." = "Nenne einen Gegenstand und die Menge, damit Sprout den Preis nachschauen kann.";
 "Nothing to price. Record counts in the bag first. Saved counts are what this prices." = "Erfasse zuerst die Mengen im Rucksack. Die Preisübersicht verwendet deine gespeicherten Zählungen.";

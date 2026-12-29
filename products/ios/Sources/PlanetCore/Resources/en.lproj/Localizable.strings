@@ -2048,6 +2048,8 @@
 "%@ · Conflicting counts: %@. Which count is right?" = "%@ · Conflicting counts: %@. Which count is right?";
 "%@ · could mean %@" = "%@ · could mean %@";
 "%@ · no exact match in the public list" = "%@ · no exact match in the public list";
+"%@ · no exact match in the public item list read on %@." = "%@ · no exact match in the public item list read on %@.";
+"Listed options to try: %@." = "Listed options to try: %@.";
 "Not matched · %@" = "Not matched · %@";
 "Nothing to price. Give a name and a count." = "Nothing to price. Give a name and a count.";
 "Nothing to price. Record counts in the bag first. Saved counts are what this prices." = "Nothing to price. Record counts in the bag first. Saved counts are what this prices.";
