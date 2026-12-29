@@ -40,6 +40,9 @@ private final class GiftCatalogue: URLProtocol, @unchecked Sendable {
         case ("/v1/datasets/neighbor-routines", ["langs": "eng"]):
             body = #"{"sections":[{"id":"neighbor-13","rows":[{"activity":{"eng":"Someone else"}}]},{"id":"neighbor-1","rows":[{"activity":{"eng":"Reading"},"hours":{"eng":"No set time"},"likes":{"eng":"Any weather"}},{"activity":{"eng":"Fishing"},"hours":{"eng":"6:00–9:00"},"likes":{"eng":"Sunny skies"},"avoids":{"eng":"Rain"},"early":{"eng":"Not yet"},"close":{"eng":"Often"}},{"activity":{"eng":"Idle 1"}},{"activity":{"eng":"Idle 2"}},{"activity":{"eng":"Idle 3"}},{"activity":{"eng":"Idle 4"}}]}]}"#
             code = 200
+        case ("/v1/neighbor/keeper", ["langs": "deu,eng"]):
+            body = #"{"id":"neighbor.6","kind":"neighbor","slug":"keeper","name":{"eng":"Keeper"},"birthday":{"value":{"day":1,"month":5}},"giftProfile":{"value":"none"},"unlock":{"value":{"eng":"Part of your planet's staff: no Starsea encounter needed."}},"extra":[{"label":{"eng":"Role","deu":"Rolle"},"value":{"eng":"Sells samples","deu":"Verkauft Beispiele"}},{"label":{"eng":"Luca Fruit","deu":"Luca-Frucht"},"value":{"eng":"Sample fruit"}}]}"#
+            code = 200
         case ("/v1/neighbor/quiet", ["langs": "eng"]):
             body = #"{"id":"neighbor.2","kind":"neighbor","slug":"quiet","lovedGifts":[]}"#
             code = 200
@@ -54,6 +57,27 @@ private final class GiftCatalogue: URLProtocol, @unchecked Sendable {
 }
 
 final class NeighborGuideTests: XCTestCase {
+    func testProfileLinesReachThePlayerInTheirLanguage() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [GiftCatalogue.self]
+        let visit = try await NeighborGuide(session: URLSession(configuration: config)).visit("keeper", language: "deu")
+        XCTAssertFalse(visit.hasGiftTastes)
+        XCTAssertEqual(visit.birthday, "05-01")
+        let title = try XCTUnwrap(visit.birthdayTitle)
+        XCTAssertNotEqual(title, "05-01")
+        XCTAssertTrue(title.contains("1"), title)
+        let german = PlayerPassage.render(identifier: "de", locale: Locale(identifier: "de_DE")) { passage in
+            visit.profileFacts.map { visit.shown($0, copy: .passage(passage)) }.joined(separator: "\n")
+        }
+        let text = try XCTUnwrap(german)
+        XCTAssertTrue(text.contains("Begegnung: Gehört zum Personal deines Planeten."), text)
+        XCTAssertTrue(text.contains("Rolle: Verkauft Beispiele"), text)
+        XCTAssertTrue(text.contains("Luca-Frucht (auf Englisch): Sample fruit"), text)
+        XCTAssertFalse(text.contains("Gift tastes"), text)
+        // The assistant keeps the source's English lines.
+        XCTAssertTrue(visit.profileFacts.contains("Role: Sells samples"))
+    }
+
     func testCandidateTraitsReachTheAssistantWithoutPromotingUnlistedGifts() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [GiftCatalogue.self]

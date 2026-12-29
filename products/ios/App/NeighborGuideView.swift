@@ -917,6 +917,10 @@ struct NeighborGiftView: View {
         GuidePage(.neighbors, title: title, besideIndex: inline) {
             if let visit, !visit.lovedGifts.isEmpty {
                 giftSection(.loved, visit: visit)
+            } else if let visit, !visit.hasGiftTastes {
+                GuideAnswer("No favorite gifts are listed for \(title)") {
+                    Text("The game data lists gift tastes for resident Neighbors, not for this character.")
+                }
             } else if visit == nil && failure == nil {
                 ProgressView("Reading gift preferences…")
             }
@@ -932,7 +936,7 @@ struct NeighborGiftView: View {
                 }
             }
             if let visit {
-                if let birthday = visit.birthday { LabeledContent("Birthday (month-day)", value: birthday) }
+                if let birthday = visit.birthdayTitle { LabeledContent("Birthday", value: birthday) }
                 if !visit.gifts.isEmpty {
                     Section {
                         if let bagPlan, let choices = visit.giftOptions(in: bagPlan, favorites: favorites) {
@@ -985,19 +989,22 @@ struct NeighborGiftView: View {
                              String(localized: "Saving another gift changes what you’ll bring on the open visit."))
                     }
                 }
-                if visit.gifts.isEmpty { Text("No individual gifts are listed for this Neighbor.") }
-                NavigationLink("Compare possible gifts") {
-                    NeighborGiftComparisonView(visit: visit, sample: sample)
+                if visit.gifts.isEmpty && visit.hasGiftTastes { Text("No individual gifts are listed for this Neighbor.") }
+                if visit.hasGiftTastes {
+                    NavigationLink("Compare possible gifts") {
+                        NeighborGiftComparisonView(visit: visit, sample: sample)
+                    }
                 }
-                if !sample {
+                if !sample && visit.hasGiftTastes {
                     NavigationLink("Explore cooking alternatives") {
                         NeighborCookingView(visit: visit, journal: journal, scope: scope)
                     }
                 }
                 if let hints = visit.hints { GiftClues(hints: hints) }
-                if !visit.profileFacts.isEmpty {
+                let facts = visit.profileFacts.filter { $0 != NeighborGuide.Visit.noGiftTastes }
+                if !facts.isEmpty {
                     GuideSection("Neighbor profile · Miracle Parade") {
-                        ForEach(visit.profileFacts, id: \.self) { Text($0) }
+                        ForEach(facts, id: \.self) { Text(visit.shown($0)) }
                     }
                 }
                 if let pastimes, !pastimes.entries.isEmpty {
@@ -1377,7 +1384,7 @@ private struct NeighborGiftComparisonView: View {
                 if !broaderPreferences.isEmpty {
                     GuideHeading("Miracle Parade preferences")
                     GuidePaper {
-                        ForEach(broaderPreferences, id: \.self) { Text($0).font(.subheadline) }
+                        ForEach(broaderPreferences, id: \.self) { Text(visit.shown($0)).font(.subheadline) }
                         Text("Individual gift reactions still need confirmation.").font(.footnote).foregroundStyle(.secondary)
                     }
                 }

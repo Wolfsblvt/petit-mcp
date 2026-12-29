@@ -1774,7 +1774,7 @@ final class JournalNavigationTests: XCTestCase {
             photographGuidePage("Normal price · \(language) · \(dish)")
 
             retype(missing + "\n", over: dish, in: field)
-            let notFound = app.staticTexts[german ? "Kein Treffer in der öffentlichen Gegenstandsliste" : "No match in the public item list"]
+            let notFound = app.staticTexts[german ? "Im Spiel heißt offenbar nichts „\(missing)“" : "Nothing in the game seems to be called “\(missing)”"]
             XCTAssertTrue(notFound.waitForExistence(timeout: 10), app.debugDescription)
             XCTAssertTrue(app.staticTexts["normal-sell-list-date"].exists, app.debugDescription)
             XCTAssertFalse(amount.exists, app.debugDescription)
