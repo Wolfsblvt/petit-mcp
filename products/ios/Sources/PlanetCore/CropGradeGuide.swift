@@ -274,6 +274,16 @@ public struct CropTable: Decodable, Sendable {
 
     public var names: [String] { Array(Set(seeds.compactMap { $0.crop?["eng"] })).sorted() }
 
+    /// The same English names in the order of the words a player sees.
+    public var namesAsShown: [String] {
+        names.sorted { cropName($0).localizedStandardCompare(cropName($1)) == .orderedAscending }
+    }
+
+    /// How often one planting of this crop asks for water: once in each growth stage.
+    public func growthStages(of english: String) -> Int? {
+        seeds.first { $0.crop?["eng"] == english }?.stages?.value
+    }
+
     /// Compare confirmed bids to the exact grade's catalogue range, independently of period validity.
     public func homeBidAssessment(_ shop: HomeShopReading, at now: Date, copy: AdviceLanguage = .tool) -> String {
         var lines = [copy.core("Starmigo home shop · %@", copy.stamp(shop.observedAt)), shop.period(at: now, language: copy)]
