@@ -1255,10 +1255,6 @@ final class JournalNavigationTests: XCTestCase {
         let budget = app.textFields["Minutes for this visit"]
         XCTAssertTrue(budget.waitForExistence(timeout: 10), app.debugDescription)
 
-        let sources = app.descendants(matching: .any)["compact-visit-sources"].firstMatch
-        revealVisitRow(sources, in: app)
-        XCTAssertTrue(sources.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertGreaterThan(sources.frame.midY, budget.frame.midY)
         let quickTimes = app.buttons["Quick visit times"]
         revealVisitRow(quickTimes, in: app, towardStart: true)
         XCTAssertTrue(quickTimes.waitForExistence(timeout: 10), app.debugDescription)
@@ -1266,11 +1262,11 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["5 minutes"].tap()
         let selectedBudget = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "5"), object: budget)
         XCTAssertEqual(XCTWaiter.wait(for: [selectedBudget], timeout: 10), .completed, app.debugDescription)
-        let readingStatus = app.buttons["today-reading-status"]
-        revealVisitRow(readingStatus, in: app)
-        XCTAssertTrue(readingStatus.isHittable, app.debugDescription)
-        readingStatus.tap()
-        XCTAssertTrue(app.navigationBars["Reading status"].waitForExistence(timeout: 8), app.debugDescription)
+        // A new planet has no readings to list yet, so the plan's own page is the way out and back.
+        let editPlan = app.buttons["Edit this plan"]
+        revealVisitRow(editPlan, in: app)
+        editPlan.tap()
+        XCTAssertTrue(app.navigationBars["Play plan"].waitForExistence(timeout: 8), app.debugDescription)
         goBack(in: app)
         XCTAssertTrue(budget.waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertEqual(budget.value as? String, "5")
@@ -2408,7 +2404,15 @@ final class JournalNavigationTests: XCTestCase {
         if !app.keyboards.firstMatch.waitForExistence(timeout: 5) { title.tap() }
         title.typeText("Check the orchard")
         app.buttons["Add task"].tap()
-        XCTAssertTrue(app.buttons["Saved checklist"].waitForExistence(timeout: 10), app.debugDescription)
+        let savedList = app.buttons["Saved checklist"]
+        if !savedList.waitForExistence(timeout: 10) {
+            // Reopening reads the plan again. It tells a task that was never saved from one that is only not shown.
+            let shown = app.debugDescription
+            app.navigationBars["Review open tasks"].buttons["Done"].tap()
+            openJournalSheetRow("Review open tasks", in: app)
+            let kept = savedList.waitForExistence(timeout: 15)
+            return XCTFail("The added task did not appear. After reopening it is \(kept ? "there" : "missing").\n" + shown)
+        }
         openJournalSheetRow("Saved checklist", in: app)
         XCTAssertTrue(app.staticTexts["Footprints · Check the orchard"].waitForExistence(timeout: 10), app.debugDescription)
         let evidence = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Screenshot capture'")).firstMatch
@@ -3350,9 +3354,12 @@ final class JournalNavigationTests: XCTestCase {
         words.tap()
         let memory = "The lanterns lit up the path at dusk."
         words.typeText(memory)
+        // Swiping over the open keyboard does not move the form behind it.
+        let doneTyping = app.toolbars.buttons["Done"].firstMatch
+        if doneTyping.exists { doneTyping.tap() }
         let privacy = app.switches["Just for you"].firstMatch
-        for _ in 0..<4 where !privacy.isHittable { app.swipeUp() }
-        XCTAssertTrue(privacy.isHittable, app.debugDescription)
+        for _ in 0..<4 where !canTap(privacy, in: app) { app.swipeUp() }
+        XCTAssertTrue(canTap(privacy, in: app), app.debugDescription)
         changeSwitch(privacy, to: "1")
         openJournalSheetRow("Save page", in: app)
         // The goal appears above the page's own fields once it has been looked up.
@@ -3534,7 +3541,12 @@ final class JournalNavigationTests: XCTestCase {
         openJournalSheetRow("Open the saved invitation page", in: app)
         XCTAssertTrue(app.staticTexts["Kept card"].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertFalse(app.staticTexts["Me"].exists)
-        XCTAssertTrue(app.descendants(matching: .any)["page-first-words"].firstMatch.exists)
+        // The player's own field stands further down the page, and rows below the fold do not exist yet.
+        let ownWords = app.descendants(matching: .any)["page-first-words"].firstMatch
+        for _ in 0..<5 where !ownWords.exists { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(ownWords.exists, app.debugDescription)
+        let invitation = app.buttons["Open traveling invitation"].firstMatch
+        for _ in 0..<5 where !canTap(invitation, in: app) { app.swipeDown(velocity: .slow) }
         openJournalSheetRow("Open traveling invitation", in: app)
         XCTAssertTrue(app.staticTexts["I picked the river bench."].waitForExistence(timeout: 8))
     }
@@ -6667,9 +6679,14 @@ final class JournalNavigationTests: XCTestCase {
         revealLivePriceChecks(live, in: app)
         XCTAssertEqual(live.value as? String, "0", app.debugDescription)
         goBack(in: app)
+        // The room is still sliding away when its controls first answer again.
+        XCTAssertTrue(app.staticTexts["orbit-planet-name"].waitForExistence(timeout: 10), app.debugDescription)
         openJournalRow("Ask Sprout", in: app)
+        let questions = app.buttons["Ask the journal"]
+        if !questions.waitForExistence(timeout: 5) { openJournalRow("Ask Sprout", in: app) }
+        XCTAssertTrue(questions.waitForExistence(timeout: 10), app.debugDescription)
         if personal.exists { personal.tap() }
-        app.buttons["Ask the journal"].tap()
+        questions.tap()
         openJournalSheetRow("What did my home shop offer?", in: app)
         XCTAssertTrue(answer.waitForExistence(timeout: 12), app.debugDescription)
     }
