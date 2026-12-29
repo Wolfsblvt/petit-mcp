@@ -4286,7 +4286,8 @@ final class JournalNavigationTests: XCTestCase {
         guard list.waitForExistence(timeout: 5) else { return XCTFail("Could not reach \(name)\n" + app.debugDescription) }
         let row = list.buttons[name]
         func canTap() -> Bool {
-            guard row.isHittable else { return false }
+            // A sliver at the lower edge counts as hittable, but a tap goes to the row's center.
+            guard self.canTap(row, in: app) else { return false }
             guard let overlay, overlay.exists else { return true }
             return row.frame.midY < overlay.frame.minY
         }
@@ -4399,7 +4400,7 @@ final class JournalNavigationTests: XCTestCase {
         }
         // A compact Orbit room has its own return control and no navigation Back button.
         let orbit = app.buttons["Return to Orbit"].firstMatch
-        if orbit.isHittable {
+        if canTap(orbit, in: app) {
             orbit.tap()
             return
         }
@@ -9642,6 +9643,10 @@ final class JournalNavigationTests: XCTestCase {
             let bars = app.navigationBars.allElementsBoundByIndex.map(\.frame.maxY)
             return control.frame.midY > (bars.max() ?? 0)
         }
+        // A page that is still opening shows its controls before they can be tapped.
+        if control.waitForExistence(timeout: 3) {
+            for _ in 0..<5 where !canUse() { Thread.sleep(forTimeInterval: 0.3) }
+        }
         for _ in 0..<16 where !canUse() {
             if towardStart { surface.swipeDown(velocity: .slow) }
             else { surface.swipeUp(velocity: .slow) }
@@ -9671,7 +9676,7 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Open my journal", in: app)
         let write = app.collectionViews.buttons["Write a page"].firstMatch
         XCTAssertTrue(write.waitForExistence(timeout: 10), app.debugDescription)
-        let journal = app.collectionViews.containing(.button, identifier: "Write a page").firstMatch
+        let journal = app.collectionViews["orbit-room-pages"]
         revealAuditControl(write, in: journal)
         write.tap()
         let editor = app.navigationBars["New page"]
@@ -9793,7 +9798,7 @@ final class JournalNavigationTests: XCTestCase {
         let app = isolatedPlayPlanApp()
         app.launch()
         openJournalRow("Open my journal", in: app)
-        let journal = app.collectionViews.containing(.button, identifier: "Write a page").firstMatch
+        let journal = app.collectionViews["orbit-room-pages"]
         let write = journal.buttons["Write a page"]
         revealAuditControl(write, in: journal)
         write.tap()
