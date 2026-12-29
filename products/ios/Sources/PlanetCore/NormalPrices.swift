@@ -6,6 +6,7 @@ public struct SaidCounts: Sendable {
     public let names: [String: String]
     /// What could not be matched, one line each, so the assistant can ask which item the player meant.
     public let unresolved: [String]
+    let displayUnresolved: [String]?
     let uncertainIDs: Set<String>
     let savedAt: Date?
     /// Items the player named without an amount. Their saved counts still stand.
@@ -15,10 +16,11 @@ public struct SaidCounts: Sendable {
     public static let enoughForOneDish = 4
 
     init(counts: [String: Int], names: [String: String], unresolved: [String], uncertainIDs: Set<String> = [], named: Set<String> = [],
-         savedAt: Date? = nil) {
+         savedAt: Date? = nil, displayUnresolved: [String]? = nil) {
         self.counts = counts
         self.names = names
         self.unresolved = unresolved
+        self.displayUnresolved = displayUnresolved
         self.uncertainIDs = uncertainIDs
         self.named = named
         self.savedAt = savedAt
@@ -82,7 +84,8 @@ extension CatalogueReader {
     }
 
     /// Match said names against the public list on this device. The catalogue never sees the player's words.
-    func resolve(_ said: SaidStacks, language: String = "eng", allowSavedIndex: Bool = false) async throws -> SaidCounts {
+    func resolve(_ said: SaidStacks, language: String = "eng", allowSavedIndex: Bool = false,
+                 player: PlayerPassage? = nil) async throws -> SaidCounts {
         let counted: [(name: String, quantity: Int?)] = said.counted.map { ($0.crop, $0.quantity) }
         let spoken = counted + said.named.map { ($0, nil) }
         let labels = spoken.map(\.name)
@@ -99,6 +102,11 @@ extension CatalogueReader {
         var names: [String: String] = [:]
         var quantities: [String: Set<Int>] = [:]
         var unresolved: [String] = []
+        var shown: [String]? = player.map { _ in [] }
+        func issue(_ render: (AdviceLanguage) -> String) {
+            unresolved.append(render(.tool))
+            if let player { shown?.append(render(.passage(player))) }
+        }
         var uncertain = Set<String>()
         var seen = Set<String>()
         for stack in spoken {
@@ -112,8 +120,10 @@ extension CatalogueReader {
                 if open[singular ?? stack.name]?.reason == .ambiguous {
                     uncertain.formUnion(choices.map(\.id))
                 }
-                unresolved.append(choices.isEmpty ? "\(stack.name) · no exact match in the public list"
-                    : "\(stack.name) · could mean " + choices.prefix(5).map(\.line).joined(separator: "; "))
+                issue { copy in
+                    choices.isEmpty ? copy.core("%@ · no exact match in the public list", stack.name)
+                        : copy.core("%@ · could mean %@", stack.name, choices.prefix(5).map(\.line).joined(separator: "; "))
+                }
             }
         }
         var counts: [String: Int] = [:]
@@ -121,7 +131,12 @@ extension CatalogueReader {
             if amounts.count == 1, let amount = amounts.first { counts[id] = amount }
             else {
                 uncertain.insert(id)
-                unresolved.append("\(names[id] ?? id) · said as \(amounts.sorted().map(String.init).joined(separator: " and ")). Ask which count is right")
+                issue { copy in
+                    let counts = amounts.sorted().map(copy.number)
+                    return copy.isTool
+                        ? "\(names[id] ?? id) · said as \(counts.joined(separator: " and ")). Ask which count is right"
+                        : copy.core("%@ · Conflicting counts: %@. Which count is right?", names[id] ?? id, copy.names(counts))
+                }
             }
         }
         return SaidCounts(counts: counts, names: names, unresolved: unresolved, uncertainIDs: uncertain,
@@ -143,13 +158,21 @@ extension CatalogueReader {
         let quantity: Int
     }
 
-    func normalPriceReport(_ stacks: [PricedStack], unresolved: [String], language: String = "eng") async -> String {
+    func normalPriceReport(_ stacks: [PricedStack], unresolved: [String], displayUnresolved: [String]?,
+                           language: String, player: PlayerPassage?) async -> (text: String, display: String?) {
         let positive = stacks.filter { $0.quantity > 0 }
         let currency = GameMoney.name("Dough", language: language)
-        var lines = ["Normal catalogue sell prices · \(currency)"]
-        lines.append(RecipeGuide.normalPriceCaveat)
+        func render(_ body: (AdviceLanguage, [String]) -> [String]) -> (text: String, display: String?) {
+            func report(_ copy: AdviceLanguage, issues: [String]) -> String {
+                let heading = copy.core("Normal catalogue sell prices · %@", currency)
+                return ([heading, copy.core(RecipeGuide.normalPriceCaveat)] + body(copy, issues)).joined(separator: "\n")
+            }
+            return (report(.tool, issues: unresolved), player.map { report(.passage($0), issues: displayUnresolved ?? []) })
+        }
         guard !positive.isEmpty else {
-            return (lines + unresolved.map { "Not matched · " + $0 } + ["Nothing to price. Give a name and a count."]).joined(separator: "\n")
+            return render { copy, issues in
+                issues.map { copy.core("Not matched · %@", $0) } + [copy.core("Nothing to price. Give a name and a count.")]
+            }
         }
         do {
             let items = try await pricedItems(Set(positive.map(\.id)), language: language)
@@ -167,19 +190,26 @@ extension CatalogueReader {
                 if first.unit != second.unit { return first.unit > second.unit }
                 return first.stack.id < second.stack.id
             }
-            var total = 0
-            for row in priced {
-                total += worth(row)
-                lines.append("\(row.name) [\(row.stack.id)] · \(row.stack.quantity) counted · \(row.unit) each"
-                    + " · \(row.stack.quantity) to sell · \(worth(row)) \(currency)")
+            let total = priced.reduce(0) { $0 + worth($1) }
+            return render { copy, issues in
+                var lines = priced.map { row in
+                    copy.core("%@ [%@] · %@ counted · %@ each · %@ to sell · %@ %@",
+                              row.name, row.stack.id, copy.number(row.stack.quantity), copy.number(row.unit),
+                              copy.number(row.stack.quantity), copy.number(worth(row)), currency)
+                }
+                lines.append(copy.core("Normal total if the rest is sold · %@ %@", copy.number(total), currency))
+                lines += unpriced.map { stack in
+                    copy.core("%@ [%@] · %@ counted · no normal price listed", stack.name ?? stack.id, stack.id, copy.number(stack.quantity))
+                }
+                return lines + issues.map { copy.core("Not matched · %@", $0) }
             }
-            lines.append("Normal total if the rest is sold · \(total) \(currency)")
-            for stack in unpriced { lines.append("\(stack.name ?? stack.id) [\(stack.id)] · \(stack.quantity) counted · no normal price listed") }
         } catch {
-            if Task.isCancelled { return "Stopped." }
-            lines.append("The public price list could not be read. Try again shortly, or check the shop in game.")
+            if Task.isCancelled { return ("Stopped.", nil) }
+            return render { copy, issues in
+                [copy.core("The public price list could not be read. Try again shortly, or check the shop in game.")]
+                    + issues.map { copy.core("Not matched · %@", $0) }
+            }
         }
-        return (lines + unresolved.map { "Not matched · " + $0 }).joined(separator: "\n")
     }
 }
 
@@ -193,6 +223,11 @@ extension RecipeGuide {
 
     /// Rank a harvest the player named at the catalogue's normal prices. Names and exact catalogue IDs both work.
     public func normalPrices(harvest: [HarvestStack], language: String = "eng") async -> String {
+        await normalPriceAnswer(harvest: harvest, language: language, showPlayer: false).text
+    }
+
+    public func normalPriceAnswer(harvest: [HarvestStack], language: String, showPlayer: Bool) async -> (text: String, display: String?) {
+        let player = showPlayer ? PlayerPassage.begin() : nil
         var ids: [String: Int] = [:]
         var named: [HarvestStack] = []
         for stack in harvest {
@@ -201,27 +236,47 @@ extension RecipeGuide {
         }
         var unresolved: [String] = []
         var names: [String: String] = [:]
+        var shownIssues: [String]?
         if !named.isEmpty {
             do {
-                let said = try await reader.resolve(SaidStacks(counted: named), language: language)
+                let said = try await reader.resolve(SaidStacks(counted: named), language: language, player: player)
                 for (id, count) in said.counts { ids[id, default: 0] += count }
                 names = said.names
                 unresolved = said.unresolved
+                shownIssues = said.displayUnresolved
             } catch {
-                return Task.isCancelled ? "Stopped." : "The public name list could not be read, so these names are not priced. Try again shortly."
+                if Task.isCancelled { return ("Stopped.", nil) }
+                return PlayerPassage.answer(showPlayer: showPlayer) {
+                    $0.core("The public name list could not be read, so these names are not priced. Try again shortly.")
+                }
             }
         }
         let stacks = ids.map { CatalogueReader.PricedStack(id: $0.key, name: names[$0.key], quantity: $0.value) }
-        return await reader.normalPriceReport(stacks, unresolved: unresolved, language: language)
+        let report = await reader.normalPriceReport(stacks, unresolved: unresolved, displayUnresolved: shownIssues,
+                                                    language: language, player: player)
+        return (report.text, report.display.flatMap { player?.finish($0) })
     }
 
     /// Rank the recorded bag surplus at normal prices, keeping one cook of each learned dish, what open goals need
     /// and the player's own minimums. The bag review decides what stays, so both answers agree.
     public func normalPrices(bag plan: PlayGoals, keeping minimums: [String: Int], language: String = "eng", at now: Date = .now) async -> String {
+        await normalPriceAnswer(bag: plan, keeping: minimums, language: language, at: now, showPlayer: false).text
+    }
+
+    public func normalPriceAnswer(bag plan: PlayGoals, keeping minimums: [String: Int], language: String,
+                                  at now: Date = .now, showPlayer: Bool) async -> (text: String, display: String?) {
         guard !(plan.recordedIngredients + plan.cropBag).isEmpty else {
-            return "Nothing to price. Record counts in the bag first. Saved counts are what this prices."
+            return PlayerPassage.answer(showPlayer: showPlayer) {
+                $0.core("Nothing to price. Record counts in the bag first. Saved counts are what this prices.")
+            }
         }
-        do { return try await reader.sellingReview(plan: plan, minimums: minimums, language: language, at: now) }
-        catch { return Task.isCancelled ? "Stopped." : "The bag could not be compared with the public lists. Try again shortly." }
+        do {
+            return try await reader.sellingReview(plan: plan, minimums: minimums, language: language, at: now, showPlayer: showPlayer)
+        } catch {
+            if Task.isCancelled { return ("Stopped.", nil) }
+            return PlayerPassage.answer(showPlayer: showPlayer) {
+                $0.core("The bag could not be compared with the public lists. Try again shortly.")
+            }
+        }
     }
 }

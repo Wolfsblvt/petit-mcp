@@ -7,11 +7,13 @@ public struct ChefProgress: Sendable {
         let name: String?
         let fromPercent: Int?
         let batch: String?
+        let displayName, displayBatch: String?
 
-        var line: String {
-            let range = fromPercent.map { "from \($0)%" }
-            return (["Proficiency" + (level.map { " tier \($0)" } ?? "")] + [name, range, batch].compactMap { $0 })
-                .joined(separator: " · ")
+        func line(copy: AdviceLanguage) -> String {
+            let range = fromPercent.map { copy.core("from %@%%", $0) }
+            let label = level.map { copy.core("Proficiency tier %@", $0) } ?? copy.core("Proficiency")
+            let facts = copy.isTool ? [name, range, batch] : [displayName ?? name, range, displayBatch ?? batch]
+            return ([label] + facts.compactMap { $0 }).joined(separator: " · ")
         }
     }
 
@@ -24,15 +26,18 @@ public struct ChefProgress: Sendable {
 
     public static let coverage = "The level is player-reported. Requirements describe reaching the listed level. A missing row or requirement is unknown. Check your actual progress in game."
 
-    public var report: String {
-        var lines = ["Chef Level \(reportedLevel) · reported by the player"]
-        lines.append("Current: " + (current?.line ?? "not listed"))
+    public var report: String { report(copy: .tool) }
+
+    public func report(copy: AdviceLanguage) -> String {
+        var lines = [copy.core("Chef Level %@ · reported by the player", reportedLevel)]
+        lines.append(copy.core("Current: %@", current?.line(copy: copy) ?? copy.core("not listed")))
         // A level the table skips stays unlisted rather than borrowing the next listed one.
-        lines.append("Next: " + (next?.line ?? "Chef Level \(reportedLevel + 1) is not listed"))
-        lines.append("Highest listed level: \(highestListedLevel)")
-        if !later.isEmpty { lines += ["Listed milestones above Chef Level \(reportedLevel)"] + later.map(\.line) }
-        lines += tiers.map(\.line)
-        return (lines + [Self.coverage, ReferenceTable.source("cooking").absoluteString]).joined(separator: "\n")
+        let nextLevel = reportedLevel == .max ? reportedLevel : reportedLevel + 1
+        lines.append(copy.core("Next: %@", next?.line(copy: copy) ?? copy.core("Chef Level %@ is not listed", nextLevel)))
+        lines.append(copy.core("Highest listed level: %@", highestListedLevel))
+        if !later.isEmpty { lines += [copy.core("Listed milestones above Chef Level %@", reportedLevel)] + later.map { $0.line(copy: copy) } }
+        lines += tiers.map { $0.line(copy: copy) }
+        return (lines + [copy.core(Self.coverage), ReferenceTable.source("cooking").absoluteString]).joined(separator: "\n")
     }
 }
 
@@ -53,33 +58,40 @@ private struct ChefTable: Decodable, Sendable {
     struct Row: Decodable, Sendable {
         let level, from: Int?
         let title, requirement, unlocks, name, batch: String?
+        let local: [String: [String: String]]
         private enum CodingKeys: String, CodingKey { case level, from, title, requirement, unlocks, name, batch }
 
         init(from decoder: Decoder) throws {
             let fields = try decoder.container(keyedBy: CodingKeys.self)
             level = try? fields.decodeIfPresent(Int.self, forKey: .level)
             from = try? fields.decodeIfPresent(Int.self, forKey: .from)
-            func text(_ key: CodingKeys) -> String? {
-                guard let value = try? fields.decodeIfPresent(Text.self, forKey: key) else { return nil }
-                return value.english
+            let facts = [CodingKeys.title, .requirement, .unlocks, .name, .batch].reduce(into: [String: [String: String]]()) {
+                if let value = try? fields.decodeIfPresent(Text.self, forKey: $1) {
+                    $0[$1.stringValue] = value.names
+                }
             }
-            title = text(.title)
-            requirement = text(.requirement)
-            unlocks = text(.unlocks)
-            name = text(.name)
-            batch = text(.batch)
+            local = facts
+            title = facts["title"]?["eng"]
+            requirement = facts["requirement"]?["eng"]
+            unlocks = facts["unlocks"]?["eng"]
+            name = facts["name"]?["eng"]
+            batch = facts["batch"]?["eng"]
+        }
+
+        func text(_ key: String, language: String) -> String? {
+            local[key]?.gameName(language)
         }
     }
 
-    /// The catalogue gives a plain string or a language map. Only English is read here.
+    /// A plain source string still supplies the original English value.
     struct Text: Decodable, Sendable {
-        let english: String?
+        let names: [String: String]
         init(from decoder: Decoder) throws {
             let single = try decoder.singleValueContainer()
             if let plain = try? single.decode(String.self) {
-                english = plain
+                names = ["eng": plain]
             } else {
-                english = (try? single.decode([String: String].self))?["eng"]
+                names = (try? single.decode([String: String].self)) ?? [:]
             }
         }
     }
@@ -89,21 +101,23 @@ private struct ChefTable: Decodable, Sendable {
 
 extension CatalogueReader {
     /// The published Chef Level rows, joined with the proficiency tiers. Same table and result as `get_chef_level_requirements`.
-    public func chefProgress(level: Int) async throws -> ChefProgress {
+    public func chefProgress(level: Int, displayLanguage: String = "eng") async throws -> ChefProgress {
         guard level > 0 else { throw Failure.invalidQuery }
-        let table = try await read(ChefTable.self, path: "datasets/cooking", route: "cooking", params: [])
+        let table = try await read(ChefTable.self, path: "datasets/cooking", route: "cooking", params: [], language: displayLanguage)
         guard let rows = table.sections.first(where: { $0.id == "chef-levels" })?.rows else { throw Failure.unavailable }
         var milestones: [Int: CookingMilestone] = [:]
         for row in rows {
             guard let rank = row.level, rank >= 1 else { continue }
             milestones[rank] = CookingMilestone(level: rank, title: row.title, requirement: row.requirement,
-                                                unlocks: row.unlocks)
+                                                unlocks: row.unlocks,
+                                                displayFacts: ["title", "requirement", "unlocks"].compactMap { row.text($0, language: displayLanguage) })
         }
         guard let highest = milestones.keys.max() else { throw Failure.unavailable }
         let tiers = (table.sections.first { $0.id == "proficiency" }?.rows ?? []).map {
-            ChefProgress.Tier(level: $0.level, name: $0.name, fromPercent: $0.from, batch: $0.batch)
+            ChefProgress.Tier(level: $0.level, name: $0.name, fromPercent: $0.from, batch: $0.batch,
+                              displayName: $0.text("name", language: displayLanguage), displayBatch: $0.text("batch", language: displayLanguage))
         }
-        return ChefProgress(reportedLevel: level, current: milestones[level], next: milestones[level + 1],
+        return ChefProgress(reportedLevel: level, current: milestones[level], next: level < .max ? milestones[level + 1] : nil,
                             highestListedLevel: highest,
                             later: milestones.keys.sorted().filter { $0 > level }.compactMap { milestones[$0] },
                             tiers: tiers)

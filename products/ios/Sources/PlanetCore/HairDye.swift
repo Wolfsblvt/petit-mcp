@@ -84,30 +84,31 @@ private struct Salon {
         }
     }
 
-    func report(target: String?, said: [(name: String, quantity: Int)], plan: PlayGoals?) -> String {
+    func report(target: String?, said: [(name: String, quantity: Int)], plan: PlayGoals?, copy: AdviceLanguage) -> String {
         var lines = ["Miracle Parade · https://miracleparade.com/data/hair-dye",
-                     "Nimue’s Spellbound Salon · Flowers dye the base color. Spellbubbles dye highlights.",
-                     "The shade is random, equally likely within the family. Each pair is a separate try.",
-                     costRule, "Check the amount for each matching color.",
-                     "The guide leaves mixing rarities unclear. Uncounted flowers are unknown.",
-                     "For a flower you need, try plan_flower_breeding with its name or color."]
+                     copy.core("Nimue’s Spellbound Salon · Flowers dye the base color. Spellbubbles dye highlights."),
+                     copy.core("The shade is random, equally likely within the family. Each pair is a separate try."),
+                     costRule, copy.core("Check the amount for each matching color."),
+                     copy.core("The guide leaves mixing rarities unclear. Uncounted flowers are unknown."),
+                     copy.isTool ? "For a flower you need, try plan_flower_breeding with its name or color."
+                        : copy.core("Tell Sprout the name or color of a flower you still need, and ask how to grow it.")]
         var family: String?
         if let target {
             guard let key = self.family(for: target), let name = families[key] else {
-                return (lines + ["Which family do you mean? " + families.values.sorted().joined(separator: ", ")])
+                return (lines + [copy.core("Which family do you mean? %@", copy.names(families.values.sorted()))])
                     .joined(separator: "\n")
             }
             family = key
-            lines.append("Taking \(target) as the \(name) family. The exact shade is uncertain.")
+            lines.append(copy.core("Taking %@ as the %@ family. The exact shade is uncertain.", target, name))
         }
 
         var counts: [String: Int] = [:], evidence: [String: String] = [:], clues = Set<String>()
         if said.isEmpty {
-            let bag = FlowerBag(plan ?? PlayGoals(), names: flowers.map { ($0.id, $0.name) })
+            let bag = FlowerBag(plan ?? PlayGoals(), names: flowers.map { ($0.id, $0.name) }, copy: copy)
             counts = bag.counts
             evidence = bag.evidence
         } else {
-            lines.append("Using only the counts you gave now. Nothing was saved.")
+            lines.append(copy.core("Using only the counts you gave now. Nothing was saved."))
             var quantities: [String: Set<Int>] = [:]
             for row in said {
                 let found = matches(row.name)
@@ -121,27 +122,26 @@ private struct Salon {
                 }) {
                     clues.insert(color)
                     let examples = flowers.filter { $0.colors.contains(color) }.prefix(3).map(\.name)
-                    lines.append("\(row.name) · if it counts as \(colors[color] ?? color), check the exact flower and tier. " +
-                                 "Examples: " + examples.joined(separator: ", "))
+                    lines.append(copy.core("%@ · if it counts as %@, check the exact flower and tier. Examples: %@", row.name, colors[color] ?? color, copy.names(examples)))
                 } else {
                     let choices = found.map(\.name).joined(separator: ", ")
-                    lines.append("\(row.name) · give the exact flower name or catalogue ID. \(choices)")
+                    lines.append(copy.core("%@ · give the exact flower name or catalogue ID. %@", row.name, choices))
                 }
             }
             for flower in flowers {
                 guard let values = quantities[flower.id] else { continue }
                 if values.count == 1, let count = values.first {
                     counts[flower.id] = count
-                    evidence[flower.id] = "\(count) given now"
+                    evidence[flower.id] = copy.core("%@ given now", copy.number(count))
                 } else {
-                    lines.append("\(flower.name) · conflicting quantities. Check this stack.")
+                    lines.append(copy.core("%@ · conflicting quantities. Check this stack.", flower.name))
                 }
             }
         }
 
         let known = Set(flowers.filter { evidence[$0.id] != nil }.flatMap(\.colors)).union(clues)
         if family == nil && known.isEmpty {
-            return (lines + ["Give flower names and counts or ask for a hair color."]).joined(separator: "\n")
+            return (lines + [copy.core("Give flower names and counts or ask for a hair color.")]).joined(separator: "\n")
         }
         var selected = pairs.filter { $0.family == family || (family == nil && known.contains($0.a) && known.contains($0.b)) }
         if selected.isEmpty && family == nil {
@@ -157,15 +157,15 @@ private struct Salon {
             let label = "\(colors[pair.a] ?? pair.a) + \(colors[pair.b] ?? pair.b) → \(families[pair.family] ?? pair.family)"
             let choices = first.flatMap { a in second.filter { a.id != $0.id }.map { (a, $0) } }
             if let (a, b) = choices.first(where: { $0.0.tier == $0.1.tier }) {
-                ready.append("\(label) · ready with \(a.need) × \(a.name) + \(b.need) × \(b.name)")
+                ready.append(copy.core("%@ · ready with %@ × %@ + %@ × %@", label, a.need, a.name, b.need, b.name))
             } else if !choices.isEmpty {
-                checks.append("\(label) · check mixed rarities in game")
+                checks.append(copy.core("%@ · check mixed rarities in game", label))
             } else if !first.isEmpty && !second.isEmpty {
-                checks.append("\(label) · check a second flower type")
+                checks.append(copy.core("%@ · check a second flower type", label))
             } else if (!first.isEmpty || clues.contains(pair.a)) && (!second.isEmpty || clues.contains(pair.b)) {
-                checks.append("\(label) · if confirmed, check the exact flowers and tiers")
+                checks.append(copy.core("%@ · if confirmed, check the exact flowers and tiers", label))
             } else {
-                checks.append("\(label) · check bag")
+                checks.append(copy.core("%@ · check bag", label))
             }
         }
         lines += ready + checks
@@ -173,14 +173,14 @@ private struct Salon {
         for color in needed.sorted() where !flowers.contains(where: { $0.colors.contains(color) && evidence[$0.id] != nil }) {
             let examples = flowers.filter { $0.colors.contains(color) }.prefix(3).map { "\($0.need) × \($0.name)" }
             if !examples.isEmpty {
-                lines.append("\(colors[color] ?? color) · uncounted examples: " + examples.joined(separator: " or "))
+                lines.append(copy.core("%@ · uncounted examples: %@", colors[color] ?? color, examples.joined(separator: copy.core(" or "))))
             }
         }
         for flower in flowers where !needed.isDisjoint(with: flower.colors) {
             guard let reading = evidence[flower.id] else { continue }
-            let groups = flower.colors.map { colors[$0] ?? $0 }.joined(separator: " or ")
-            var line = "\(flower.name) · \(groups) · \(flower.tier) · need \(flower.need) · \(reading)"
-            if let count = counts[flower.id], count < flower.need { line += " · short by \(flower.need - count)" }
+            let groups = flower.colors.map { colors[$0] ?? $0 }.joined(separator: copy.core(" or "))
+            var line = copy.core("%@ · %@ · %@ · need %@ · %@", flower.name, groups, copy.core(flower.tier), flower.need, reading)
+            if let count = counts[flower.id], count < flower.need { line += copy.core(" · short by %@", flower.need - count) }
             lines.append(line)
         }
         return lines.joined(separator: "\n")
@@ -191,8 +191,14 @@ extension CatalogueReader {
     /// Match the player's words and counted stacks after reading the whole public salon table.
     public func hairDye(target: String?, language: String, saidCounts: [(name: String, quantity: Int)],
                         plan: PlayGoals?) async throws -> String {
+        try await hairDyeReport(target: target, language: language, saidCounts: saidCounts, plan: plan, showPlayer: false).text
+    }
+
+    public func hairDyeReport(target: String?, language: String, saidCounts: [(name: String, quantity: Int)],
+                              plan: PlayGoals?, showPlayer: Bool) async throws -> (text: String, display: String?) {
         let table = try await read(CatalogueValue.self, path: "datasets/hair-dye", route: "datasets",
                                    params: [], language: language, publicGuide: true)
-        return try Salon(table, language: language).report(target: target, said: saidCounts, plan: plan)
+        let salon = try Salon(table, language: language)
+        return PlayerPassage.answer(showPlayer: showPlayer) { salon.report(target: target, said: saidCounts, plan: plan, copy: $0) }
     }
 }

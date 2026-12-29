@@ -22,6 +22,14 @@ The HTTP test saves against a simulated file service, closes the session and ope
 
 In a compatible MCP App, the kept page opens the saved original beside the player's words and the companion's note. **Keep just for me** keeps that page on the connected private server and withdraws its text and picture from future assistant recall. The current card may still display the words and original it already received. The earlier ChatGPT conversation and copies already provided to the host may remain. Read the withheld page, copy its original or allow recall again through the [local journal commands](DEVELOPMENT.md#recall-a-picture-in-a-fresh-conversation) on the server's state directory. A native journal kept on the phone stays on that device unless the player separately shares it. The inline card has been exercised in a compatible-client fixture. Actual ChatGPT rendering, permission prompts and picture delivery still need a live client test.
 
+### Take a picture off one page
+
+Ask “Take the second picture off my River bench page” or attach a PNG or JPEG and say “Use this instead.” The assistant uses **Remove picture** or **Replace picture** through `correct_journal_page`. Check the page and the picture it names, then say yes to that exact change. If the page changed while you were deciding, review it again.
+
+Both voices, any correction, and the save date stay on the same page. Other pictures stay in order. If removing the picture would leave an empty page, keep it or supply a replacement. Pages kept just for you stay out of reach from chat.
+
+You can't undo this from the companion. Waiting books and postcards made from the page lose their download links. Make them again to get the current pictures. Copies in other pages, earlier conversations, on your phone, in backups or in files you already saved stay where they are.
+
 ## Remember why you made a goal
 
 Ask “Save a goal to move the bench from that page about the pond.” Your assistant finds the page with `search_journal_pages` and passes its `scope` and `entry_id` as `journal_page` to `save_goal`. Give the goal its own title. The reason stays on the page.
@@ -35,6 +43,16 @@ Later, ask “Add today’s page to my bench goal.” Use `edit_goal` with `add_
 For a forgotten collection entry, use `undo_collection_forget` with the original planet’s `uid` and `server`, the `entry_id` and the `undo_id` from `forget_collection_entry`. The original observation time and note return with it.
 
 Each receipt works once in the same journal. Saving a new record under that identity retires the receipt. A stale or missing receipt returns `not_undoable` and leaves the journal alone. Player exports and journal backups omit the deleted records and their receipts.
+
+## Forget my planet
+
+Ask “Forget my planet and keep my journal pages.” The assistant uses `preview_forget_planet` to show the UID, server and counts for **Delete this planet**. Read what will go and what will stay, then say yes to that list. The assistant passes the reviewed revision to `forget_planet`. If the selected records changed, review a fresh preview. There is no undo.
+
+This removes saved readings and rosters, the planet name and galaxy, bag counts and Dough history, collection and recipe records, cooking and donation marks, Neighbor and crop reports, the planet’s task board, goals with a setup for this planet, and their saved undo copies. General goals and preferences, personal pages and tasks, shop and price records, and other planets stay. Pages and their original pictures stay unless you specifically ask to include them. If you include pages, links to those pages disappear even when the goal itself stays. The receipt counts the small markers that stay so an old save cannot bring back pages you took back or kept just for you. The markers store page identities without words or pictures.
+
+The planet disappears from the saved list once its recallable pages are gone. A signed-in game account can still show the live planet. A new HoYoLAB or collector refresh, an import or a backup restore can save readings again. Stop the collector and sign out of HoYoLAB to prevent new automatic readings. The companion withdraws waiting books, postcards and links that contain a deleted page, including books made from several journals. Files you already saved, backups, the phone journal and earlier conversations keep their own copies.
+
+For just the saved Planet Card and Battle Chronicle readings, use `forget_planet_readings`. For one bag count, use `forget_ingredient_count`. To remove only a name or galaxy you told the companion, use `forget_told_planet`.
 
 ## Take me somewhere
 
@@ -89,6 +107,8 @@ Each entry says whether its date is **when it happened** (the player said so) or
 ## A little book to keep
 
 Ask “Make me a book of my first year, something I could keep.” `make_journal_book` makes an editable HTML file from the chosen pages, with their dates, places and pictures. It opens offline in any browser, starts each memory on a fresh page when printed and needs no app, model or service later. Choose the planet or the personal journal, a time span with `since` and `before`, and whose words to include. To set the order, pass the exact page IDs in `pages_in_order`. Use `leave_out` to drop pages. The title and `opening_words` are the player’s own. Words the assistant writes for the book go in `assistant_words` and are marked as an assistant’s. So are the assistant notes saved on each page. `time_zone` prints dates in the player’s zone. The saved journal stays unchanged.
+
+Ask for one book from **all my journals** to mix personal and planet memories in date order. The assistant passes `all_journals: true` without `planet`. Each page names its journal and carries all its pictures. Use `language: "de"` for German book and card labels. For a combined selection, a page reference is its journal `scope` and UUID joined with a colon, such as `personal:<UUID>`. The tool returns the exact page references for each volume. Ask for the volume you want by its dates or number.
 
 A book keeps the saved originals when they fit. An original photo can carry where and when it was taken. If the file needs smaller pictures, the book uses upright print copies without those capture details. The book and the answer tell you which you received. The originals stay in the journal. If a copy can’t be made, the book keeps that memory and marks the missing picture. When the selection needs more than one file, the assistant can offer volumes by date and page count. Pick one and the assistant makes it. Together the volumes hold every page once, even if you write new pages in between.
 

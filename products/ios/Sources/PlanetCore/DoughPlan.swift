@@ -128,7 +128,7 @@ extension BagReview {
             result.catches.append(copy.core("Keep the first %@ for %@.", row.name,
                                             result.holds[row.id] ?? copy.core("your collection")))
         }
-        if marks.unmatched > 0 { result.catches.append(copy.core("Check %@ unmatched creature notes before selling.", marks.unmatched)) }
+        if marks.unmatched > 0 { result.catches.append(copy.coreCount("Check %1$lld unmatched creature notes before selling.", marks.unmatched)) }
         if priced.isEmpty { result.catches.append(copy.core("No priced catches matched these conditions.")) }
 
         // The forage table includes crops, planted flowers and wardrobe rewards. Require a gathering clue.
@@ -317,7 +317,7 @@ extension BagReview {
         }
         if ordered.isEmpty { lines.append(stacks.isEmpty ? copy.core("No counts yet. Count what you have and note gifts to keep. With an empty bag, start with the codes and with any catch. The best-paid ones may be rare.") : copy.core("No priced spare stacks.")) }
         let unpriced = spare.keys.filter { (spare[$0] ?? 0) > 0 && prices[$0] == nil }
-        if !unpriced.isEmpty { lines.append(copy.core("Check prices for %@ other spare stacks.", unpriced.count)) }
+        if !unpriced.isEmpty { lines.append(copy.coreCount("Check prices for %1$lld other spare stacks.", unpriced.count)) }
         let sales = lines
         let market = [route.note].compactMap { $0 }
         lines = []

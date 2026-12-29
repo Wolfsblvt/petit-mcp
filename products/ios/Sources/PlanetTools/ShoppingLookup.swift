@@ -95,12 +95,13 @@ enum ShoppingLookup {
                 display ? answer.card(offset: offset, names: names, copy: .player) : nil)
     }
 
-    static func weekReport(_ args: [String: Value], reader: CatalogueReader, role: PlanetReading.Role?) async throws -> String {
+    static func weekReport(_ args: [String: Value], reader: CatalogueReader, role: PlanetReading.Role?, showPlayer: Bool) async throws
+        -> (text: String, display: String?) {
         guard args.keys.allSatisfy(["crop", "game_server", "language"].contains), let crop = try label(args, "crop") else {
             throw MCPError.invalidParams("Give a crop name and optionally the game server.")
         }
-        return try await reader.greenmarketWeeks(for: [crop], server: gameServer(args, role: role),
-                                                  language: CatalogueLanguage.read(args["language"]))
+        return try await reader.greenmarketWeekReport(for: [crop], server: gameServer(args, role: role),
+                                                       language: CatalogueLanguage.read(args["language"]), showPlayer: showPlayer)
     }
 
     static func gameServer(_ args: [String: Value], role: PlanetReading.Role?) throws -> BeforeResetGuide.Server? {

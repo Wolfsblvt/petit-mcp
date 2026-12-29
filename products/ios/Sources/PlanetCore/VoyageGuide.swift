@@ -56,14 +56,46 @@ extension VoyageGuide {
         public let destination: Destination
         public let reasons: [String]
         public let bring: String
-        fileprivate let score: [Int]
+        public let playerReasons: [String]
+        public let playerBring: String
     }
 
     public struct Tonight: Sendable {
         public let plan: Plan
         public let choices: [Choice]
         public let warnings: [String]
+        public let playerWarnings: [String]
+        public let playerActions: [String]
         public let chartStops: [Destination]
+    }
+
+    /// A reason is selected once; its two renderings follow the same ranked stop.
+    private struct Wording {
+        let tool: String
+        let player: (AdviceLanguage) -> String
+
+        init(_ text: String) {
+            tool = text
+            player = { _ in text }
+        }
+
+        init(_ render: @escaping (AdviceLanguage) -> String) {
+            tool = render(.tool)
+            player = render
+        }
+
+        static func join(_ parts: [Wording]) -> Wording {
+            Wording { copy in
+                parts.map { copy.isTool ? $0.tool : $0.player(copy) }.joined(separator: " · ")
+            }
+        }
+    }
+
+    private struct RankedStop {
+        let destination: Destination
+        let details: [Wording]
+        let packing: [String]
+        let score: [Int]
     }
 
     /// Wood, sap or fibre from a tree the islet table lists.
@@ -76,14 +108,14 @@ extension VoyageGuide {
 
     /// Keep the materials asked for or needed and say which trees drop them.
     private func chopped(_ report: Report, needed: Set<String>, crafting: Set<String>, destinations: [Destination],
-                         reader: CatalogueReader, language: String, home: HomeGalaxy) async -> (rows: [Chopped], notes: [String]) {
+                         reader: CatalogueReader, language: String, home: HomeGalaxy) async -> (rows: [Chopped], notes: [Wording]) {
         let wanted = Set((report.want ?? []).map(Self.key))
         guard !wanted.isEmpty || !needed.isEmpty,
               let table = try? await reader.wholeTable([CatalogueValue].self, path: "forage", route: "forage-table",
                                                        language: language) else { return ([], []) }
         let listed = Set(destinations.flatMap(\.islet.specialties).map { Self.key($0.english ?? $0.title) })
         var rows: [Chopped] = []
-        var notes: [String] = []
+        var notes: [Wording] = []
         for row in table.table {
             guard let id = row["id"]?.string,
                   let sources = row.facts(["Dropped when chopping"], language: "eng").first else { continue }
@@ -99,16 +131,23 @@ extension VoyageGuide {
             let from = row.facts(["Dropped when chopping"], language: language).first ?? sources
             if let region = home.region, places.contains(region) {
                 let local = locations.keys.filter { locations[$0]?.contains(region) == true }.sorted()
-                notes.append("\(name) · Check \(local.joined(separator: ", ")) at home before spending an anchor.")
+                notes.append(Wording { copy in
+                    copy.core("%@ · Check %@ at home before spending an anchor.", name, copy.names(local))
+                })
                 continue
             }
             if let other = home.other, places == [other] {
-                notes.append("\(name) drops when you chop \(from) in \(other.title). " + HomeGalaxy.travel)
+                notes.append(Wording { copy in
+                    copy.core("%@ drops when you chop %@ in %@.", name, from, other.title) + " " + copy.core(HomeGalaxy.travel)
+                })
                 continue
             }
-            let first = places.count == 1 && !places.contains(.starsea)
-                ? places.first.map { " The catalogue places these trees in the \($0.title) galaxy." } ?? "" : ""
-            notes.append("\(name) drops when you chop \(from).\(first) No islet here lists them, so look for one before you spend an anchor on it.")
+            let galaxy = places.count == 1 && !places.contains(.starsea) ? places.first : nil
+            notes.append(Wording { copy in
+                let first = galaxy.map { " " + copy.core("The catalogue places these trees in the %@ galaxy.", $0.title) } ?? ""
+                return copy.core("%@ drops when you chop %@.", name, from) + first
+                    + " " + copy.core("No islet here lists them, so look for one before you spend an anchor on it.")
+            })
         }
         return (rows, notes)
     }
@@ -120,7 +159,10 @@ extension VoyageGuide {
 
     /// Use the same access checks and departure budget as a named trip. Only this tool asks for a ranking.
     public func tonight(_ asked: Report, saved: PlayGoals?, reader: CatalogueReader,
-                        language: String, at now: Date, home: HomeGalaxy = HomeGalaxy(), prose: AdviceLanguage = .tool) async throws -> Tonight {
+                        language: String, at now: Date, home: HomeGalaxy = HomeGalaxy(), prose: AdviceLanguage = .tool, player: AdviceLanguage = .tool) async throws -> Tonight {
+        func word(_ template: String, _ arguments: any CustomStringConvertible...) -> Wording {
+            Wording { $0.message(template, arguments, in: .module) }
+        }
         let question = await CatchGuide.Question(region: .starsea, season: asked.season, hour: asked.planetHour,
                                                  weather: asked.weather).resolvingSeason(using: reader)
         var report = asked.changing(season: question.season)
@@ -131,7 +173,9 @@ extension VoyageGuide {
             report = report.changing(season: report.season, wanting: resource)
             base = try plan(report, at: now)
         }
-        var warnings: [String] = question.seasonNotice.map { [$0] } ?? []
+        var warnings = question.seasonNotice == nil ? [] : [
+            Wording { question.seasonNotice(copy: $0) ?? "" }
+        ]
         let goals = saved?.goals.filter(\.isOpen) ?? []
         let wanted = saved?.wantedCreatures(matching: "") ?? []
         let donations = saved?.museumDonations.filter { $0.mark == .notDonated } ?? []
@@ -141,52 +185,57 @@ extension VoyageGuide {
             || !goals.isEmpty || report.planetHour != nil || report.weather != nil || report.season != nil {
             if base.destinations.contains(where: { $0.islet.creatures.isEmpty && $0.islet.encounters.isEmpty }) {
                 routes = try? await CreatureGuide.load(using: reader, language: language)
-                if let notice = routes?.isletNotice { warnings.append(notice) }
+                if let routes, routes.isletNotice != nil {
+                    warnings.append(Wording { routes.isletNotice(copy: $0) ?? "" })
+                }
             }
             var directory = routes?.directory
             if directory == nil { directory = try? await CreatureGuide.loadDirectory(using: reader, language: language) }
             if let directory {
                 creatures = directory.creatures
-                if let notice = directory.offlineNotice { warnings.append(notice) }
+                if directory.offlineNotice != nil {
+                    warnings.append(Wording { directory.notice(copy: $0) ?? "" })
+                }
             } else {
-                warnings.append("Creature windows unavailable. Check hours, season and weather in game.")
+                warnings.append(word("Creature windows unavailable. Check hours, season and weather in game."))
             }
         }
-        var reasons: [String: [String]] = [:]
+        var reasons: [String: [Wording]] = [:]
         for note in wanted {
             if let id = note.linkedID {
-                reasons[id, default: []].append("wanted")
+                reasons[id, default: []].append(word("wanted"))
             } else {
                 let matches = creatures.filter { $0.matchesName(note.name) }
                 if matches.count == 1, let match = matches.first {
-                    reasons[match.id, default: []].append("wanted")
-                } else { warnings.append("Check the exact creature name for \(note.name).") }
+                    reasons[match.id, default: []].append(word("wanted"))
+                } else { warnings.append(word("Check the exact creature name for %@.", note.name)) }
             }
         }
         for mark in donations {
-            reasons[mark.id, default: []].append("marked not donated · \(mark.observedAt)")
+            reasons[mark.id, default: []].append(word("marked not donated · %@", mark.observedAt))
         }
         var preview: SavedRecipe?
         if let craft = report.craft {
             preview = try? await RecipeGuide(reader: reader).voyageRecipe(craft, language: language)
-            if preview?.requirements == nil { warnings.append("Check the recipe for \(craft) in game.") }
+            if preview?.requirements == nil { warnings.append(word("Check the recipe for %@ in game.", craft)) }
         }
         if let saved {
             let orders = goals.filter { $0.recipe?.requirements?.isEmpty == false }.map { ($0.id, $0.batchSize) }
             if let recipe = preview, goals.contains(where: { $0.recipe?.slug == recipe.slug }) { preview = nil }
             let packing = saved.packRecipes(orders, preview: preview.map { ($0, 1) }, at: now)
             for gap in packing.gaps {
-                let readings = gap.slot.choices.compactMap { item -> String? in
+                let readings = gap.slot.choices.compactMap { item -> Wording? in
                     let markets = saved.cropBag.filter { $0.catalogueItemID == item.id }
                     guard let count = saved.count(for: item, marketID: markets.count == 1 ? markets.first?.itemID : nil),
                           count.observedAt <= now else { return nil }
-                    return "\(item.name) \(count.quantity) counted \(count.observedAt.ISO8601Format())"
+                    return Wording {
+                        $0.core("%@ %@ counted %@", item.name, count.quantity, $0.stamp(count.observedAt))
+                    }
                 }
                 let check = packing.hasUncheckedOptions || readings.count != gap.slot.choices.count || !packing.recheck.isEmpty
-                let action = check ? "check bag for" : "need"
-                let detail = "\(action) \(gap.remaining) for \(gap.goal)"
+                let detail = word(check ? "check bag for %@ for %@" : "need %@ for %@", gap.remaining, gap.goal)
                 for item in gap.slot.choices {
-                    reasons[item.id, default: []].append(([detail] + readings).joined(separator: " · "))
+                    reasons[item.id, default: []].append(Wording.join([detail] + readings))
                 }
             }
             for goal in goals {
@@ -197,13 +246,16 @@ extension VoyageGuide {
                     guard let count = saved.count(for: .init(id: id, name: name), marketID: market.count == 1 ? market.first?.itemID : nil),
                           saved.countWarning(count, ingredientID: id, ingredientName: name, at: now) == nil,
                           count.quantity < item.quantity else { continue }
-                    reasons[id, default: []].append("need \(item.quantity - count.quantity) for \(goal.title) · \(count.quantity) counted \(count.observedAt.ISO8601Format())")
+                    reasons[id, default: []].append(Wording {
+                        $0.core("need %@ for %@ · %@ counted %@", item.quantity - count.quantity, goal.title,
+                                count.quantity, $0.stamp(count.observedAt))
+                    })
                 }
             }
         } else if let preview {
             for slot in preview.requirements ?? [] {
                 for item in slot.choices {
-                    reasons[item.id, default: []].append("check bag for \(preview.title)")
+                    reasons[item.id, default: []].append(word("check bag for %@", preview.title))
                 }
             }
         }
@@ -223,32 +275,32 @@ extension VoyageGuide {
             ids.formUnion(chopping.rows.filter { $0.names.contains(key) }.map(\.id))
             if ids.count == 1, let id = ids.first {
                 requested.insert(id)
-                reasons[id, default: []].append("requested")
-            } else { warnings.append("Check the exact name or ID for \(name).") }
+                reasons[id, default: []].append(word("requested"))
+            } else { warnings.append(word("Check the exact name or ID for %@.", name)) }
         }
         let directory = Dictionary(creatures.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let targeted = !(report.want ?? []).isEmpty || report.craft != nil
         var outside = Set<String>()
-        var options: [Choice] = []
+        var options: [RankedStop] = []
         for destination in base.destinations {
             guard destination.access.rawValue < Access.moreDistinctLandings.rawValue,
                   report.dockableIslets == nil || destination.access == .reportedDockable else { continue }
             let islet = destination.islet
             var seen = Set<String>()
-            var details: [String] = []
-            var others: [(limited: Bool, line: String)] = []
+            var details: [Wording] = []
+            var others: [(limited: Bool, line: Wording)] = []
             var direct = 0, leaving = 0, strong = 0, confirmed = 0
             let extra = islet.creatures.isEmpty ? routes?.voyageCreatures(named: islet.name) ?? [] : []
             let listedItems = (islet.creatures + islet.specialties).compactMap { item in
                 item.ref.map { ($0, item.title) }
             } + extra.map { ($0.id, $0.title) }
             let wood = chopping.rows.compactMap { row in
-                islet.specialties.first { row.trees.contains(Self.key($0.english ?? $0.title)) }.map { (row, "chop " + $0.title) }
+                islet.specialties.first { row.trees.contains(Self.key($0.english ?? $0.title)) }.map { (row, word("chop %@", $0.title)) }
             }
             for (row, how) in wood where seen.insert(row.id).inserted {
                 if requested.contains(row.id) { direct += 1 }
-                if reasons[row.id]?.contains(where: { !$0.hasPrefix("check bag") }) == true { strong += 1 }
-                details.append(([row.name, how] + (reasons[row.id] ?? [])).joined(separator: " · "))
+                if reasons[row.id]?.contains(where: { !$0.tool.hasPrefix("check bag") }) == true { strong += 1 }
+                details.append(Wording.join([Wording(row.name), how] + (reasons[row.id] ?? [])))
             }
             for (id, name) in listedItems {
                 guard seen.insert(id).inserted else { continue }
@@ -261,40 +313,52 @@ extension VoyageGuide {
                     guard let fit = window.fit else { outside.insert(name); continue }
                     if window.leaving { leaving += 1 }
                     if fit == .listed { confirmed += 1 }
-                    why += window.notes
-                } else if id.hasPrefix("critter.") { why.append("Check hours, season and weather in game") }
+                    if !window.notes.isEmpty {
+                        why.append(Wording {
+                            creature.voyageWindow(question, copy: $0).notes.joined(separator: " · ")
+                        })
+                    }
+                } else if id.hasPrefix("critter.") { why.append(word("Check hours, season and weather in game")) }
                 if requested.contains(id) { direct += 1 }
-                if reasons[id]?.contains(where: { !$0.hasPrefix("check bag") }) == true { strong += 1 }
-                let line = ([name] + why).joined(separator: " · ")
+                if reasons[id]?.contains(where: { !$0.tool.hasPrefix("check bag") }) == true { strong += 1 }
+                let line = Wording.join([Wording(name)] + why)
                 if reasons[id] == nil { others.append((!why.isEmpty, line)) } else { details.append(line) }
             }
             let score = [direct, leaving, strong, confirmed, details.count + others.count]
             // A whole fishing table would bury the answer. Keep every personal lead and the rarer windows.
             details += (others.filter(\.limited) + others.filter { !$0.limited }).prefix(Self.otherLeads).map(\.line)
-            if others.count > Self.otherLeads { details.append("\(others.count - Self.otherLeads) more listed here") }
+            if others.count > Self.otherLeads { details.append(word("%@ more listed here", others.count - Self.otherLeads)) }
             if details.isEmpty {
                 let listed = (islet.specialties + islet.creatures).prefix(2).map(\.title)
-                details = [listed.isEmpty ? islet.kind ?? "Check this encounter" : "Listed here · " + listed.joined(separator: ", ")]
+                details = [listed.isEmpty ? islet.kind.map(Wording.init) ?? word("Check this encounter") : word("Listed here · %@", listed.joined(separator: ", "))]
             }
             let skill = report.skill ?? islet.kind.flatMap { Self.kindSkills[$0] }
             let tool = skill.flatMap { Self.equipment[$0] }
-            let gear = Set([wood.isEmpty ? nil : "mattock", tool].compactMap { $0 }).sorted().joined(separator: ", ")
-            options.append(Choice(destination: destination, reasons: details, bring: gear.isEmpty ? "room for finds" : gear, score: score))
+            let gear = Set([wood.isEmpty ? nil : "mattock", tool].compactMap { $0 }).sorted()
+            let packing = gear.isEmpty ? ["room for finds"] : gear
+            options.append(RankedStop(destination: destination, details: details, packing: packing, score: score))
         }
-        if !outside.isEmpty { warnings.append("Outside the listed Starsea windows · " + outside.sorted().joined(separator: ", ")) }
+        if !outside.isEmpty { warnings.append(word("Outside the listed Starsea windows · %@", outside.sorted().joined(separator: ", "))) }
         options.sort { $1.score.lexicographicallyPrecedes($0.score) }
         if !(report.want ?? []).isEmpty && (options.first?.score.first ?? 0) == 0 {
             options = []
         } else if report.destination == nil && (report.craft != nil || !outside.isEmpty || !(report.want ?? []).isEmpty) {
             options.removeAll { $0.score.last == 0 }
         }
-        let choices = Array(options.prefix(3))
-        if choices.isEmpty { warnings.append("Check the chart or change the target before spending an anchor.") }
+        let choices = options.prefix(3).map { stop in
+            Choice(destination: stop.destination, reasons: stop.details.map(\.tool), bring: stop.packing.joined(separator: ", "),
+                   playerReasons: stop.details.map { $0.player(player) },
+                   playerBring: player.names(stop.packing.map { player.core($0) }))
+        }
+        if choices.isEmpty { warnings.append(word("Check the chart or change the target before spending an anchor.")) }
         let selected = try plan(report, at: now, preferred: choices.map(\.destination.id), choosing: true, prose: prose)
         // A resource search may open the whole map to find its tree. Only show its matches on the page.
         var stops = expandedSearch ? choices.map(\.destination) : selected.destinations
         if report.dockableIslets != nil { stops.removeAll { $0.access != .reportedDockable } }
-        return Tonight(plan: selected, choices: choices, warnings: warnings, chartStops: stops)
+        let playerActions = player.isTool ? selected.actions
+            : try plan(report, at: now, preferred: choices.map(\.destination.id), choosing: true, prose: player).actions
+        return Tonight(plan: selected, choices: choices, warnings: warnings.map(\.tool),
+                       playerWarnings: warnings.map { $0.player(player) }, playerActions: playerActions, chartStops: stops)
     }
 }
 
@@ -433,10 +497,14 @@ public struct VoyageGuide: Sendable {
         public var canHelp: Bool { rating == "Expert" || rating == "Enthusiast" }
 
         public var displayRating: String? {
+            rating(copy: .player)
+        }
+
+        public func rating(copy: AdviceLanguage) -> String? {
             switch rating {
-            case "Expert": AdviceLanguage.player.core("Expert")
-            case "Enthusiast": AdviceLanguage.player.core("Enthusiast")
-            case "Weak": AdviceLanguage.player.core("Weak")
+            case "Expert": copy.core("Expert")
+            case "Enthusiast": copy.core("Enthusiast")
+            case "Weak": copy.core("Weak")
             default: rating
             }
         }
@@ -459,8 +527,7 @@ public struct VoyageGuide: Sendable {
         public var anchorSummary: String { anchorSummary(language: .tool) }
 
         public func anchorSummary(language: AdviceLanguage) -> String {
-            let cost = needed == 1 ? language.core("One Star Anchor for one docking")
-                : language.core("%@ Star Anchors for %@ dockings", needed, needed)
+            let cost = language.coreCount("%1$lld Star Anchors for %1$lld dockings", needed, one: "One Star Anchor for one docking")
             guard let anchors else { return language.core("%@ · Your count is unknown.", cost) }
             if let shortage, shortage > 0 {
                 return language.core("%@ · %@ reported · %@ more needed.", cost, anchors, shortage)
@@ -605,12 +672,11 @@ public struct VoyageGuide: Sendable {
             lines.append(prose.core("A bag holds ten Star Anchors. Plan another departure for the remaining landings and check the shop before sailing again."))
         } else if let shortage, shortage > 0 {
             let action: String
-            if shortage == 1 {
-                action = prose.core("Find 1 more Star Anchor or plan fewer landings. Check today’s remaining stock at Loomix Mart. The shop sells up to three per day at 300 Footprints each.")
-            } else if shortage <= 3 {
-                action = prose.core("Find %@ more Star Anchors or plan fewer landings. Check today’s remaining stock at Loomix Mart. The shop sells up to three per day at 300 Footprints each.", shortage)
+            if shortage <= 3 {
+                action = prose.coreCount("Find %1$lld more Star Anchors or plan fewer landings. Check today’s remaining stock at Loomix Mart. The shop sells up to three per day at 300 Footprints each.", shortage, one: "Find %1$lld more Star Anchor or plan fewer landings. Check today’s remaining stock at Loomix Mart. The shop sells up to three per day at 300 Footprints each.")
             } else {
-                action = prose.core("Find %@ more Star Anchors or plan fewer landings. Check today’s remaining stock at Loomix Mart. If you’ve claimed the introductory anchors, this takes more than one day of purchases. The shop sells up to three per day at 300 Footprints each.", shortage)
+                action = prose.coreCount("Find %1$lld more Star Anchors or plan fewer landings. Check today’s remaining stock at Loomix Mart. If you’ve claimed the introductory anchors, this takes more than one day of purchases. The shop sells up to three per day at 300 Footprints each.",
+                    shortage)
             }
             lines.append(action)
         } else if shortage == nil {

@@ -140,6 +140,16 @@ class StartByTalking(unittest.IsolatedAsyncioTestCase):
         counted, = (await server.list_ingredient_counts(**role))["counts"]
         self.assertEqual((counted["name"], counted["quantity"], counted["source"]), ("Wheat", 9, "player_report"))
 
+        neighbor = {"uid": "100000043", "server": "os_euro"}
+        server.journal().remember({"role": neighbor, "source": "HoYoLAB Planet Card",
+                                   "observed_at": datetime.now(UTC).isoformat(), "facts": {"profile": {"level": 5}}})
+        self.assertEqual(server.forget_planet_readings(**role)["removed_readings"], 1)
+        self.assertEqual(server.forget_planet_readings(**role)["removed_readings"], 0)
+        left = {row["uid"]: row for row in (await server.list_planets())["roles"]}
+        self.assertIsNone(left[role["uid"]]["last_seen"])
+        self.assertIsNotNone(left[neighbor["uid"]]["last_seen"])
+        self.assertEqual(len((await server.list_ingredient_counts(**role))["counts"]), 1)
+
     async def test_old_journal_keeps_a_name_when_a_galaxy_is_added(self):
         import sqlite3
 

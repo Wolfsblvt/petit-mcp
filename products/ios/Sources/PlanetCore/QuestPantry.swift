@@ -258,11 +258,11 @@ struct QuestPantry: Sendable {
             if named.count > 1 {
                 for key in named.keys.sorted() {
                     let alone = taking([named[key]!])
-                    lines.append(copy.core("%@ alone · %@ dishes · %@", key, alone.count, copy.names(alone.prefix(3).map(title))))
+                    lines.append(copy.coreCount("%2$@ alone · %1$lld dishes · %3$@", alone.count, key, copy.names(alone.prefix(3).map(title))))
                 }
             }
         } else {
-            lines.append(copy.core("%@ dishes take all of %@ · one slot per ingredient. Check grades on the card.", matches.count, names))
+            lines.append(copy.coreCount("%1$lld dishes take all of %2$@ · one slot per ingredient. Check grades on the card.", matches.count, names))
             for dish in matches.prefix(10) {
                 let listing = dish.listing
                 let publicDish = guide?.recipeBookDish(id: listing.id)

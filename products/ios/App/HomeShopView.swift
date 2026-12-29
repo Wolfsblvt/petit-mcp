@@ -276,7 +276,7 @@ struct HomeShopView: View {
             }
             if let reading = reading ?? sample {
                 let boardOnly = reading.boardOnlyCrops
-                GuideSection(sample == nil ? String(localized: "Starmigo home shop") : String(localized: "Sample shop · synthetic bids")) {
+                GuideSection(sample == nil ? String(localized: "Starmigo home shop") : String(localized: "Sample shop · made-up bids")) {
                     NavigationLink("Compare my harvest") {
                         HarvestView(reading: reading, sample: sample != nil, goals: sample == nil ? .device : practice) {
                             self.reading = $0
@@ -618,7 +618,7 @@ private struct HomePriceHistoryView: View {
                     }
                     .wholeChoiceAtLargeText()
                 } footer: {
-                    Text(sample ? String(localized: "Synthetic home bids.") : String(localized: "These readings belong to this device. Starmigo supplies no planet ID. Changes between visits are unknown."))
+                    Text(sample ? String(localized: "Made-up home bids.") : String(localized: "These readings belong to this device. Starmigo supplies no planet ID. Changes between visits are unknown."))
                 }
                 GuideSection("Across saved displays") {
                     Text(CropPricePoint.summary(points, language: .player))
@@ -1042,7 +1042,7 @@ private struct HarvestView: View {
                 else if let advice {
                     if advice.harvest != nil { Text("Worked out, not kept").font(.caption.weight(.semibold)) }
                     MarketAdviceView(advice: advice, travel: $travel, receipt: true)
-                    if sample { Text("Synthetic prices at the time of the sample reading.").font(.footnote) }
+                    if sample { Text("Made-up prices at the time of the sample reading.").font(.footnote) }
                     if entries.count <= 100 && entries.allSatisfy({ $0.quantity > 0 && !$0.crop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
                         NavigationLink("Ask about this harvest") {
                             PlanetChat(scope: .personal, cards: [], goals: goals, sample: sample, harvest: entries,

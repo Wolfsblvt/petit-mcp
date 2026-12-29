@@ -9,14 +9,32 @@ struct ReadingReport {
     var latestIndex: Int?
     var nextOffset: Int?
     var nextPriceChange: Date?
+    var display: String? = nil
 
     static let timeline = Tool(name: "get_progress_timeline", title: "How did my progress change over time?",
-        description: "Follow each change between consecutive saved readings, including gains that later reversed. Newest five comparisons first, shown in chronological order. Keep source and since unchanged when requesting older comparisons by offset.",
+        description: "For what the planet looked like a year ago, pass that date and time zone in since. If no reading reaches back that far, the first answer can include the player's own journal pages from around then. Follow each change between consecutive saved readings, including gains that later reversed. Newest five comparisons first, shown in chronological order. Keep source and since unchanged when requesting older comparisons by offset.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "since": ["type": "string", "format": "date-time"],
             "source": ["type": "string"],
             "offset": ["type": "integer", "minimum": 0]]],
         annotations: .init(readOnlyHint: true, openWorldHint: false))
+
+    /// The original page of the timeline carries the journal fallback once, before the saved comparisons.
+    static func earlierPageWindow(_ readings: [PlanetReading], arguments: [String: Value], now: Date = .now)
+        throws -> (near: Date?, before: Date)? {
+        guard (arguments["offset"] ?? .int(0)) == .int(0) else { return nil }
+        let matching: [PlanetReading]
+        if case .string(let source) = arguments["source"] {
+            matching = readings.filter { $0.source == source }
+            if matching.isEmpty, !readings.isEmpty { return nil }
+        } else {
+            matching = readings
+        }
+        let since = try LocalPlanetSession.comparisonStart(arguments.filter { $0.key == "since" })?.instant
+        let earliest = matching.last?.observedAt
+        if let since, let earliest, earliest <= since { return nil }
+        return (since, earliest ?? now)
+    }
 
     static let returning = Tool(name: "get_returning_player_brief", title: "What changed since I last played?",
         description: "Use for “I’m back after a break, what did I miss?” For two weeks away use away_days 14. For a dated visit use since with a time zone and include_game true. For recent news alone use include_game true. Pass language and the game_date if known. See what to check first, announcements, events and codes even without old readings. Separately compare saved progress, Neighbor names, home bids, shelves and collection reports. For saved changes alone omit game options. For more reports keep the returned since and pass offset.",
@@ -32,7 +50,7 @@ struct ReadingReport {
     /// The public recap and the private comparisons share one visit boundary.
     static func catchUp(_ selected: [PlanetReading], arguments: [String: Value], scope: PlayGoalScope,
                         journal: PlayGoalJournal, shop: HomeShopReading?, shopUnavailable: Bool,
-                        reader: CatalogueReader, guidesOnly: Bool, at now: Date) async throws -> Self {
+                        reader: CatalogueReader, guidesOnly: Bool, at now: Date, passage: PlayerPassage? = nil) async throws -> Self {
         var saved = arguments
         let language = try CatalogueLanguage.read(saved.removeValue(forKey: "language"))
         guard case .bool(let include) = saved.removeValue(forKey: "include_game") ?? .bool(false) else {
@@ -52,7 +70,7 @@ struct ReadingReport {
         if !guidesOnly {
             report = try await returningBrief(selected, arguments: saved, scope: scope, journal: journal,
                                               shop: shop, shopUnavailable: shopUnavailable, at: now,
-                                              names: await reader.displayNames(GameLanguage(rawValue: language) ?? .eng))
+                                              names: await reader.displayNames(GameLanguage(rawValue: language) ?? .eng), passage: passage)
         }
         guard game else { return report }
         let since = try LocalPlanetSession.comparisonStart(saved.filter { $0.key == "since" })
@@ -74,17 +92,22 @@ struct ReadingReport {
             throw MCPError.invalidParams("The visit must be on or before the game date.")
         }
         if case .int(let offset) = saved["offset"], offset > 0 { return report }
-        let publicBrief = try await reader.gameCatchUp(since: start, today: today, language: language, at: now)
+        let publicBrief = try await reader.gameCatchUpAnswer(since: start, today: today, language: language, at: now, passage: passage)
         let changes = guidesOnly ? "" : "\n\nYour changes\n" + report.text
+        var combined = Self(text: publicBrief.text + changes, earlierIndex: report.earlierIndex, latestIndex: report.latestIndex,
+                            nextOffset: report.nextOffset)
+        if let passage, let display = publicBrief.display {
+            let copy = AdviceLanguage.passage(passage)
+            combined.display = display + (guidesOnly ? "" : "\n\n" + copy.tools("Your changes") + "\n" + (report.display ?? ""))
+        }
         // A price-only recheck must not repeat public reads or advance a relative visit date.
-        return Self(text: publicBrief + changes, earlierIndex: report.earlierIndex, latestIndex: report.latestIndex,
-                    nextOffset: report.nextOffset)
+        return combined
     }
 
     /// Use the same comparisons as the standalone operations and keep their independent dates.
     static func returningBrief(_ selected: [PlanetReading], arguments: [String: Value], scope: PlayGoalScope,
                                journal: PlayGoalJournal, shop: HomeShopReading?, shopUnavailable: Bool,
-                               at now: Date, names: GameNames) async throws -> Self {
+                               at now: Date, names: GameNames, passage: PlayerPassage? = nil) async throws -> Self {
         guard arguments.keys.allSatisfy(["since", "source", "offset"].contains),
               case .int(let offset) = arguments["offset"] ?? .int(0), offset >= 0,
               offset == 0 || (scope.role != nil && arguments["since"] != nil) else {
@@ -92,46 +115,56 @@ struct ReadingReport {
         }
         let dateArguments = arguments.filter { $0.key == "since" }
         let since = try LocalPlanetSession.comparisonStart(dateArguments)
-        var sections = ["Saved readings only. Each section uses its own dates. Events between readings are unknown."]
-        var comparison: Self?
-        var next: Int?
-        var nextPriceChange: Date?
-        if let role = scope.role {
-            if offset == 0 {
-                let progress = try reports(selected, arguments: arguments.filter { $0.key != "offset" }, history: false)
-                comparison = progress.first
-                sections.append("Planet progress\n" + progress.map(\.text).joined(separator: "\n"))
-                let roster = RosterComparison(for: role, in: selected, since: since?.instant)
-                sections.append("Neighbor lists\n" + (roster?.report(names: names) ?? "No two saved resident lists for this comparison."))
-            }
-            if let since {
-                let notes = try await CollectionTools.report(CollectionTools.list.name,
-                    arguments: ["since": .string(since.stamp), "offset": .int(offset),
-                                "limit": .int(LocalPlanetSession.collectionPageSize)], journal: journal, scope: scope, names: names)
-                sections.append("Player collection reports\n" + notes.text)
-                next = notes.nextOffset
-                if let next { sections.append("More player reports · since \(since.stamp) · offset \(next).") }
-            }
-        } else {
-            sections.append("Open a saved planet to include its progress, Neighbors and collection reports.")
-        }
-        if offset == 0 {
-            if let shop {
-                let bids = shop.bidChangeReport(since: since?.instant, at: now, names: names)
-                sections.append("Starmigo home shop · No planet ID\n" + bids.text)
-                let shelves = shop.shelfChanges(since: since?.instant, names: names)
-                sections.append("Seed and goods shelves\n" + shelves.map { $0.report(at: now) }.joined(separator: "\n\n")
-                                + "\n" + HomeShopReading.stockCoverage)
-                let checks = [bids.next] + shelves.flatMap { [$0.observedAt, $0.endsAt] }
-                nextPriceChange = checks.compactMap { $0 }.filter { $0 > now }.min()
-            } else if shopUnavailable {
-                sections.append("Couldn’t open the saved home shop. Reopen Saved data or read Starmigo to try again.")
+        let collection = scope.role != nil && since != nil ? try await journal.read(scope).collectionNotes : []
+        var report = try render(.tool)
+        if let passage { report.display = try render(.passage(passage)).text }
+        return report
+
+        func render(_ copy: AdviceLanguage) throws -> Self {
+            var sections = [copy.tools("Saved readings only. Each section uses its own dates. Events between readings are unknown.")]
+            var comparison: Self?
+            var next: Int?
+            var nextPriceChange: Date?
+            if let role = scope.role {
+                if offset == 0 {
+                    let progress = try reports(selected, arguments: arguments.filter { $0.key != "offset" }, history: false, copy: copy)
+                    comparison = progress.first
+                    sections.append(copy.tools("Planet progress") + "\n" + progress.map(\.text).joined(separator: "\n"))
+                    let roster = RosterComparison(for: role, in: selected, since: since?.instant)
+                    sections.append(copy.tools("Neighbor lists") + "\n" + (roster?.report(names: names, copy: copy) ?? copy.tools("No two saved resident lists for this comparison.")))
+                }
+                if let since {
+                    let options = try CollectionTools.selection(["since": .string(since.stamp), "offset": .int(offset),
+                        "limit": .int(LocalPlanetSession.collectionPageSize)])
+                    let notes = CollectionTools.savedReports(options, notes: collection, names: names, copy: copy)
+                    sections.append(copy.tools("Player collection reports") + "\n" + notes.text)
+                    next = notes.nextOffset
+                    if let next {
+                        sections.append(copy == .tool ? "More player reports · since \(since.stamp) · offset \(next)."
+                            : copy.tools("Ask Sprout for more of your collection reports."))
+                    }
+                }
             } else {
-                sections.append("No home shop display is saved. Read Starmigo to start comparing its bids and shelves.")
+                sections.append(copy.tools("Open a saved planet to include its progress, Neighbors and collection reports."))
             }
+            if offset == 0 {
+                if let shop {
+                    let bids = shop.bidChangeReport(since: since?.instant, at: now, names: names, copy: copy)
+                    sections.append(copy.tools("Starmigo home shop · No planet ID") + "\n" + bids.text)
+                    let shelves = shop.shelfChanges(since: since?.instant, names: names, copy: copy)
+                    sections.append(copy.tools("Seed and goods shelves") + "\n" + shelves.map { $0.report(at: now, copy: copy) }.joined(separator: "\n\n")
+                                    + "\n" + HomeShopReading.stockCoverage(copy: copy))
+                    let checks = [bids.next] + shelves.flatMap { [$0.observedAt, $0.endsAt] }
+                    nextPriceChange = checks.compactMap { $0 }.filter { $0 > now }.min()
+                } else if shopUnavailable {
+                    sections.append(copy.tools("Couldn’t open the saved home shop. Reopen Saved data or read Starmigo to try again."))
+                } else {
+                    sections.append(copy.tools("No home shop display is saved. Read Starmigo to start comparing its bids and shelves."))
+                }
+            }
+            return Self(text: sections.joined(separator: "\n\n"), earlierIndex: comparison?.earlierIndex,
+                        latestIndex: comparison?.latestIndex, nextOffset: next, nextPriceChange: nextPriceChange)
         }
-        return Self(text: sections.joined(separator: "\n\n"), earlierIndex: comparison?.earlierIndex,
-                    latestIndex: comparison?.latestIndex, nextOffset: next, nextPriceChange: nextPriceChange)
     }
 
     /// These displays have no planet ID. Never attach them to a resident's planet history.

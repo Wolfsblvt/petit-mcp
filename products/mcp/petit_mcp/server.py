@@ -19,8 +19,10 @@ from mcp.types import CallToolResult, ToolAnnotations
 from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 
 from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, outfits, planting, price_history, recipes, shop_stock, shopping, traveling_recipes, visits
+from .attachments import ChatAttachment
 from .journal import Journal
 from . import galaxy as galaxies
+from . import planet_deletion
 from . import creature_homes
 from . import goal_shopping
 from . import starboat
@@ -97,10 +99,12 @@ PLAYER_QUESTIONS = (
     "For a mystery, a nicknamed creature or anything they keep trying, look in list_goals first. Start one with save_goal under "
     "the player's own name for it, then add every attempt or guess with edit_goal story_entry, so the story stays together. "
     "For a keepsake they can keep, print or give, such as \"something I could keep\" or a little book of their planet, use make_journal_book "
-    "rather than a summary in chat, and make_journal_postcard for one or two pictures to send a friend. "
+    "rather than a summary in chat. For one book from all their pages, use all_journals=true without planet. "
+    "Use make_journal_postcard for one or two pictures to send a friend. "
     "For a recap to read in chat, use what_did_i_do, then search_journal_pages for more of the player's own words "
     "and get_progress_timeline for profile numbers. "
     "For how a named place changed, use revisit_journal_place. For a recipe dare to a friend, use make_traveling_recipe. "
+    "For forget my planet, use preview_forget_planet. Ask for confirmation only when it says review_required. "
     "Pass the confirmed game server or reported reset, and the player's time zone, in clock where a tool accepts it. "
     "Give the date of each reading you rely on. A missing count or mark is unknown, never zero or locked. "
     "For achievements give dated gaps and points, preserve bounds and say once that completion is unknown. "
@@ -303,13 +307,22 @@ def keep_journal_page_private(entry_id: UUID, expected_saved_at: AwareDatetime,
     Only the local player's journal controls can enable recall again."""
     receipt = pages.withdraw_recall(journal(), planet, entry_id, expected_saved_at)
     if receipt["status"] == "private":
-        books.drop("local", [str(entry_id)])
+        books.drop("local", [(pages.scope(planet), str(entry_id))])
     return receipt
 
 
-@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
-def correct_journal_page(entry_id: UUID, player_correction: str, planet: PlanetRole | None = None) -> dict[str, Any]:
-    """On the player's request replace the current correction with their exact words, keeping the original page."""
+@mcp.tool(description=pages.CORRECT_PAGE_DESCRIPTION, meta=pages.PICTURE_EDIT_FILE_META,
+          annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=True))
+def correct_journal_page(entry_id: UUID, player_correction: str | None = None, planet: PlanetRole | None = None, *,
+                         picture_edit: pages.PictureEdit | None = None,
+                         replacement_picture: ChatAttachment | None = None) -> dict[str, Any]:
+    pages.check_page_edit(player_correction, picture_edit, replacement_picture)
+    if picture_edit is not None:
+        replacement = picture_edit.replacement(replacement_picture)
+        receipt = pages.edit_picture(journal(), planet, entry_id, picture_edit, replacement)
+        if receipt["status"] in {"removed", "replaced"}:
+            books.drop("local", [(pages.scope(planet), str(entry_id))])
+        return receipt
     return pages.correct(journal(), planet, entry_id, player_correction)
 
 
@@ -319,7 +332,7 @@ def forget_journal_page(entry_id: UUID, planet: PlanetRole | None = None) -> dic
     Earlier conversations, other pages and exported copies remain separate."""
     receipt = pages.forget(journal(), planet, entry_id)
     if receipt["status"] == "removed":
-        books.drop("local", [str(entry_id)])
+        books.drop("local", [(pages.scope(planet), str(entry_id))])
     return receipt
 
 
@@ -330,7 +343,7 @@ def undo_journal_save(entry_id: UUID, undo_id: UUID, expected_saved_at: AwareDat
     Never substitute forget_journal_page if this refuses an old, changed or copied page."""
     receipt = pages.undo_save(journal(), planet, entry_id, undo_id, expected_saved_at)
     if receipt["status"] == "removed":
-        books.drop("local", [str(entry_id)])
+        books.drop("local", [(pages.scope(planet), str(entry_id))])
     return receipt
 
 
@@ -442,24 +455,42 @@ book_folder: Path | None = None
 @mcp.tool(title="Make a little book to keep", meta=BOOK_META, annotations=MAKE_FILE, description=book.BOOK_DESCRIPTION)
 async def make_journal_book(title: book.Title, planet: PlanetRole | None = None, since: AwareDatetime | None = None,
                             before: AwareDatetime | None = None, voice: pages.Voice = "all",
-                            pages_in_order: Annotated[list[UUID], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
-                            leave_out: Annotated[list[UUID], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
-                            first_page: UUID | None = None, last_page: UUID | None = None,
+                            pages_in_order: Annotated[list[book.PageReference], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
+                            leave_out: Annotated[list[book.PageReference], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
+                            first_page: book.PageReference | None = None, last_page: book.PageReference | None = None,
                             opening_words: book.Words = "", assistant_words: book.Words = "",
-                            assistant_name: book.AssistantName = "", time_zone: book.TimeZone | None = None) -> CallToolResult:
+                            assistant_name: book.AssistantName = "", time_zone: book.TimeZone | None = None,
+                            all_journals: bool = False, language: book.BookLanguage = "en") -> CallToolResult:
+    book.validate_scope(all_journals, planet, opening_words, assistant_words)
+
     def make():
         began = books.begin()
         source = journal()
-        selection = book.select_book(pages.book_rows(source, planet), voice, since=since, before=before,
+        rows = (book.combined_rows(pages.combined_book_rows(source), language) if all_journals
+                else pages.book_rows(source, planet))
+        selection = book.select_book(rows, voice, since=since, before=before,
                                      order=pages_in_order, leave_out=leave_out,
                                      first_page=first_page, last_page=last_page, time_zone_name=time_zone)
-        also_in = {} if pages_in_order else pages.other_journals(
+        also_in = {} if all_journals or pages_in_order else pages.other_journals(
             pages.recallable_everywhere(source), planet, "", voice, book.OTHER_JOURNALS_NOTE, since=since, before=before)
-        draft = book.BookDraft(selection, title, voice, opening_words, assistant_words, assistant_name, also_in)
+        draft = book.BookDraft(selection, title, voice, opening_words, assistant_words, assistant_name, also_in,
+                               language=language)
         mode = draft.picture_mode()
         if mode == "volumes":
             return draft.volumes(books, "local", began)
-        if mode == "originals":
+        if all_journals:
+            pictures = {}
+            with source.open() as db:
+                for picture in selection.pictures():
+                    data = pages.combined_book_picture(db, picture)
+                    if mode == "originals":
+                        pictures[book.picture_key(picture)] = book.original(picture, data)
+                    elif not draft.add_copy(picture, data):
+                        return draft.volumes(books, "local", began)
+                    del data
+            if mode == "copies":
+                pictures = draft.copies
+        elif mode == "originals":
             pictures = pages.book_pictures(source, planet, selection.picture_ids)
         else:
             with source.open() as db:
@@ -531,6 +562,32 @@ def remember_my_planet(planet: starting.ToldPlanet) -> dict:
 def forget_told_planet(uid: PlanetUid, server: Region) -> dict:
     """Forget a planet the player named, for example a mistyped UID. Saved counts and readings for it stay."""
     return journal().forget_told_planet(uid, server)
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+def forget_planet_readings(uid: PlanetUid, server: Region) -> dict:
+    """Permanently delete every saved Planet Card and Battle Chronicle reading of one planet: name, level, resident Neighbors
+    and their history. Use only for a readings-only request. Confirm with the player first. There is no undo.
+    For a request to forget the whole saved planet, use preview_forget_planet."""
+    return journal().forget_planet_readings(uid, server)
+
+
+@mcp.tool(title="Review Delete this planet", annotations=READ_LOCAL, description=planet_deletion.PREVIEW_TOOL)
+def preview_forget_planet(uid: PlanetUid, server: Region, delete_pages: StrictBool = False) -> dict[str, Any]:
+    receipt, _ = journal().delete_saved_planet(PlanetRole(uid=uid, server=server), delete_pages)
+    return receipt
+
+
+@mcp.tool(title="Delete this planet", description=planet_deletion.DELETE_TOOL,
+          annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
+def forget_planet(uid: PlanetUid, server: Region, reviewed_revision: planet_deletion.Revision, confirmed: StrictBool,
+                  delete_pages: StrictBool = False) -> dict[str, Any]:
+    if not confirmed:
+        return planet_deletion.NEEDS_YES.copy()
+    receipt, deleted_pages = journal().delete_saved_planet(PlanetRole(uid=uid, server=server), delete_pages, reviewed_revision)
+    if deleted_pages:
+        books.drop("local", deleted_pages)
+    return receipt
 
 
 @mcp.tool(title="Check your connected readings", annotations=READ_LOCAL, meta={"ui": {"resourceUri": CONNECTION_VIEW}})
@@ -1749,7 +1806,7 @@ async def find_dishes_from_my_bag(uid: PlanetUid | None = None, server: Region |
     if uid is None and said_counts is None:
         if used:
             return {"status": "choose_planet", **used}
-        raise ValueError("Pass the counts the player said as said_counts, or choose a planet with list_planets.")
+        return dict(week.NO_BAG_YET)
     starting.check_only(only_said_counts, said_counts)
     states = book.recipe_planning_evidence(uid, server) if uid else {}
     records = book.ingredient_counts(uid, server) if uid else None
@@ -2745,12 +2802,13 @@ def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
 
 @mcp.tool(name="find_crop_buyers", title="Compare crop bids", annotations=READ_SOURCE, meta={"ui": {"resourceUri": CROP_QUOTE_VIEW}})
 async def crop_buyers_and_weeks(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
-                                limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
+                                limit: Annotated[int, Field(ge=1, le=20)] = 5, language: Language = "eng") -> dict[str, Any]:
     """Compare current Starmigo home and board bids. When the board cannot be compared, use a returned
     home_estimate as a home-only quote through its own deadline. Check the board again before choosing a trip.
     For "sell now or wait?", greenmarket_weeks tells when the published calendar features this crop next,
     and price_updates when today's prices change.
     To judge a bid the player mentions, place it in published_price: the normal price and Greenmarket range of that grade."""
+    # CompactMCP reads language from the call and names the money in it. The bids themselves need no translation.
     weeks, price = await asyncio.gather(market_weeks.featured({crop: [crop]}), crop_prices.published(crop))
     crop = await crop_prices.market_name(crop, _market_rows())
     return {**find_crop_buyers(crop, quantity, limit), **weeks, **price, **market_weeks.price_updates()}
@@ -2956,6 +3014,14 @@ def get_crop_alert_history(limit: Annotated[int, Field(ge=1, le=100)] = 20) -> d
     return {"alerts": journal().alert_history(limit), "coverage": "Collector-local receipts. Device display is unknown."}
 
 
+# A saved target reads like a promise to call. Say who can keep it.
+WATCH_NOTIFICATIONS = (
+    "This chat can't message the player first. The collector on the companion's computer can: it sends a phone notification "
+    "when a price it reads meets a saved target, once whoever runs the companion has set that up "
+    "(https://github.com/Wolfsblvt/petit-mcp/blob/main/docs/DEVELOPMENT.md#crop-price-notifications). "
+    "If get_crop_alert_history is empty, treat it as not set up yet. Tell the player this option exists.")
+
+
 def list_crop_watches(crop: Annotated[str, Field(min_length=1, max_length=100)] | None = None,
                       minimum_unit_bid: price_history.MinimumBid | None = None) -> dict[str, Any]:
     """Check saved targets, or try one, against the latest home shop and paired buyers."""
@@ -2979,7 +3045,8 @@ async def crop_watches_in_any_language(crop: Annotated[str, Field(min_length=1, 
     crop (prefer the exact grade ID) and minimum_unit_bid together. The preview leaves saved watches unchanged."""
     if crop is not None:
         crop = await crop_prices.market_name(crop, _market_rows())
-    return list_crop_watches(crop, minimum_unit_bid)
+    result = list_crop_watches(crop, minimum_unit_bid)
+    return result if "preview" in result else {**result, "notifications": WATCH_NOTIFICATIONS}
 
 
 def watch_crop_price(crop: Annotated[str, Field(min_length=1, max_length=100)],
@@ -2993,7 +3060,7 @@ def watch_crop_price(crop: Annotated[str, Field(min_length=1, max_length=100)],
 async def watch_crop_in_any_language(crop: Annotated[str, Field(min_length=1, max_length=100)],
                                      minimum_unit_bid: price_history.MinimumBid) -> dict[str, Any]:
     """Remember or update the minimum unit price you want for a crop. Evaluated when you ask for a plan or watches."""
-    return watch_crop_price(await crop_prices.market_name(crop), minimum_unit_bid)
+    return {**watch_crop_price(await crop_prices.market_name(crop), minimum_unit_bid), "notifications": WATCH_NOTIFICATIONS}
 
 
 def forget_crop_watch(crop: str) -> dict[str, Any]:

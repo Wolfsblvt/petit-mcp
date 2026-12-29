@@ -17,7 +17,7 @@ from .gathering import SavedSetup
 from .planning import PlayPreferences
 from .recipes import CraftingList
 from .visits import DayGift, GiftReports, Visit, compare_rosters, days_begun, gifts_since, later_days, latest_gifts
-from . import bag_changes, catch_log, cooking_progress, crop_breeding, museum, neighbor_reports, omnidex_rewards, recipe_book, wallet
+from . import bag_changes, catch_log, cooking_progress, crop_breeding, museum, neighbor_reports, omnidex_rewards, planet_deletion, recipe_book, wallet
 
 
 def utc_instant(stamp: str) -> str:
@@ -248,7 +248,8 @@ class Journal:
                 """)
                 # Recheck under the write lock in case another connection upgraded the journal first.
                 for table, column in (("journal_pages", "undo_id"), ("journal_pages", "place"),
-                                      ("journal_pages", "page_kind"), ("told_planets", "galaxy")):
+                                      ("journal_pages", "page_kind"), ("journal_pages", "picture_revision"),
+                                      ("told_planets", "galaxy")):
                     info = f"PRAGMA table_info({table})"
                     if column not in {row["name"] for row in db.execute(info)}:
                         db.execute("BEGIN IMMEDIATE")
@@ -1162,6 +1163,38 @@ class Journal:
         with self.open() as db:
             removed = db.execute("DELETE FROM told_planets WHERE uid=? AND server=?", (uid, server)).rowcount
         return {"uid": uid, "server": server, "removed": bool(removed)}
+
+    def forget_planet_readings(self, uid: str, server: str) -> dict:
+        """Delete the planet's readings. A source that stays signed in can save a new one."""
+        with self.open() as db:
+            removed = db.execute("DELETE FROM observations WHERE uid=? AND server=?", (uid, server)).rowcount
+        return {"uid": uid, "server": server, "removed_readings": removed,
+                "next_step": "The next refresh or import saves a new reading. To prevent that, stop refreshing and sign the "
+                             "collector out of HoYoLAB."}
+
+    def delete_saved_planet(self, planet: PlanetRole, delete_pages: bool,
+                            reviewed_revision: str | None = None) -> tuple[dict, list[tuple[str, str]]]:
+        """Review or delete one planet. Return page keys only after their deletion commits."""
+        review = planet_deletion.Review(planet, delete_pages, str(self.path.resolve()), hosted=False)
+        selections = planet_deletion.selections(planet, delete_pages)
+        with self.open() as db:
+            db.execute("BEGIN" if reviewed_revision is None else "BEGIN IMMEDIATE")
+            for selection in selections:
+                review.record(selection, db.execute(selection.select, selection.args))
+            for selection in planet_deletion.retained_selections():
+                review.retain(selection, db.execute(selection.select, selection.args).fetchone()["total"])
+            if reviewed_revision is None:
+                return review.receipt("review_required"), []
+            if not review.matches(reviewed_revision):
+                return planet_deletion.CHANGED.copy(), []
+            if delete_pages:
+                db.execute("""INSERT INTO journal_taken_back(scope,id)
+                    SELECT scope,id FROM journal_pages WHERE scope=? AND recall=0 ON CONFLICT DO NOTHING""",
+                           (f"{planet.server}/{planet.uid}",))
+            for selection in selections:
+                if selection.remove and not selection.cascades:
+                    db.execute(selection.delete, selection.args)
+        return review.receipt("deleted"), review.deleted_pages
 
     def remember(self, snap: dict):
         role = snap["role"]

@@ -43,7 +43,7 @@ extension CatchGuide.Answer {
                           actions: [.openCatchGuide])
     }
 
-    private var cardConditions: [String] {
+    var cardConditions: [String] {
         let kind: String? = switch question.kind {
         case .fish: String(localized: "Fish", bundle: .module)
         case .bug: String(localized: "Bugs", bundle: .module)
@@ -60,7 +60,7 @@ extension CatchGuide.Answer {
                 season, time, question.weather?.cardLabel].compactMap { $0 }
     }
 
-    private func catchCardRow(_ row: CatchGuide.Row, names: GameNames?) -> AnswerCard.Row {
+    func catchCardRow(_ row: CatchGuide.Row, names: GameNames?) -> AnswerCard.Row {
         var details = [row.place].compactMap { $0 }.map { AnswerCard.Detail($0) }
         let fit: String? = switch row.fit {
         case .listed: String(localized: "Matches a listed window", bundle: .module)

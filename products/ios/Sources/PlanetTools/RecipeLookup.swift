@@ -163,7 +163,7 @@ enum RecipeLookup {
             recipe = saved
             savedGoal = id
             lines = [copy.tools("Saved on this device: %@", copy.stamp(recipe.savedAt))] + recipe.instructions(copy: copy, names: names)
-            if goal.batchSize > 1 { lines.append(copy.tools("Saved batch: %@ crafts.", goal.batchSize)) }
+            if goal.batchSize > 1 { lines.append(copy.toolsCount("Saved batch: %1$lld crafts.", goal.batchSize)) }
             guard scope.role != nil else { return (lines.joined(separator: "\n"), [AnswerCard.recipe(recipe, savedGoal: id, names: names, copy: copy)]) }
             orders.insert((id, requestedCrafts ?? goal.batchSize), at: 0)
             packing = plan.packRecipes(orders, giftGoals: visits, names: names, copy: copy)

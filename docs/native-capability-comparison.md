@@ -63,6 +63,7 @@ Five abilities players meet most were closed or corrected together. The offline 
 
 - **What can I catch**: the phone accepts “tonight” and “by day” and ranks time and weather matches alongside seasonal ones. Both support `best_paid_first` for listed one-star sell prices, with unconfirmed windows last. The time filter change is in [#330](https://github.com/Wolfsblvt/petit-mcp/pull/330). “Listed”, “open” and “unconfirmed” keep their server meaning, and a creature with no saved mark stays unknown. The question takes no description of a sighting and returns no descriptions, so a hint-first mystery stays unspoiled. The open planet's collection notes and gallery marks join on the device; there is no planet argument. Creature names follow the selected game language.
 - **Who would like this**: same reactions and reasons for the same evidence. An exact gift listing and a liked or disliked trait stay labelled apart, a Neighbor with both is mixed, a Neighbor with no listed reaction is unknown, and shopkeepers are left out. The open planet's roster comes first with Card favor, and `clock` checks the gifts reported this game day. Item names match in the game language or English. English plurals work and close names come back as choices. The phone reads the whole Neighbor list, name index and item table, so no item, Neighbor or roster name reaches the source.
+- **What should I catch tonight, and who would love it?** Sprout and **Planet questions** use the same local answer. It compares all matching catches with public gift preferences before choosing the first page. It names saved residents first within each catch, accounts for gifts recorded since reset and labels exact listings and likely matches separately. When the gift table is unavailable, catch windows are still useful.
 - **Varied gift dishes**: the phone's gift round already reserved each suggested dish's ingredients for the stops after it, so it never suggested one dish to everyone. It now also names a dish that only fits if an earlier stop's dish is dropped, as one the player could cook, with the stop it competes for ingredients with and nothing set aside for it.
 - **Cook a Dish Footprint**: this was never a gap. A task on the phone's board always carries its objective from the English public task table, so recognising an open “Cook a Dish” task never depends on a display language. Fish or seafood cooking tasks still get no dish.
 
@@ -128,11 +129,12 @@ A phone without a language model reaches these answers from the Almanac and from
 | Ability | Servers | Phone | Standing |
 | --- | --- | --- | --- |
 | Read dated bag counts | `list_ingredient_counts` | `get_crop_bag` | Same ability |
+| Find what’s rarest or worth most in the counted bag | `review_bag_space` | Same name | Both use listed creature rarity and normal Dough per item. Prices can still be known when a count needs checking |
 | Record or forget counts | `record_bag_counts`, `record_ingredient_count`, `forget_ingredient_count` | `change_crop_bag`, Backpack screen | Same ability |
 | Keep the bag up to date after gaining or using items | `change_bag_by_name`, `undo_bag_change` | Same names | Both use one change ID for the whole report. Uncounted stacks stay unknown. A gain preserves a pending gift recount. Undo leaves later edits alone. Receipts stay local to the journal and are omitted from exports |
 | Record counts by displayed name | `record_named_bag_counts` | Same name, plus the Backpack screenshot importer | A count the player reports is recorded as of now, so a screenshot needs its capture time. A newer count already on the planet is kept and reported instead of failing the whole batch |
 | Gathering trip | `plan_gathering_trip` | Same name | Same |
-| Vignettes | `discover_vignettes`, `plan_vignette` | Same names, plus `save_vignette_goal` | Same; the phone can also keep the checklist as a goal |
+| Vignettes | `discover_vignettes`, `plan_vignette` | Same names, plus `save_vignette_goal` | The phone can keep the checklist as a goal. Player wording follows the app language, and bag comparisons run on the device |
 | Wallet | `get_recorded_wallet` | Same name | Same |
 
 ### Market, shop and crops
@@ -168,7 +170,7 @@ A phone without a language model reaches these answers from the Almanac and from
 | Fresh Planet Card | `refresh_player_data` | `refresh_planet_card` | Same ability |
 | Battle Chronicle profile through the SDK | `get_planet_snapshot` | Planet Card and account readers | No phone meaning: the phone reads its own sources and does not ship the Python SDK |
 | Compare readings | `get_observed_changes` | `compare_planet_readings` | Same ability |
-| Progress timeline, coverage, returning brief | `get_progress_timeline`, `get_reading_coverage`, `get_returning_player_brief` | Same names | Both add a separate game recap with `away_days` or `include_game`, even without a comparison reading. The phone uses `offset` for more collection reports |
+| Progress timeline, coverage, returning brief | `get_progress_timeline`, `get_reading_coverage`, `get_returning_player_brief` | Same names | When no reading covers the requested start, both can preview up to four recallable pages from the selected planet and personal journal, with up to two picture references and a count of the older pages. The phone opens the original pages from progress history. Both add a separate game recap with `away_days` or `include_game`. The phone uses `offset` for more collection reports |
 | Sources and refresh options | `get_connection_status` | `get_reading_coverage` and the account screen | Same ability |
 | Residents and favor | `get_observed_neighbors` | `get_resident_roster`, `compare_neighbor_rosters` | Same ability |
 | Achievement tiers | `plan_achievements` | Same name | Both use the dated Omnidex count and saved recipe and donation marks. Home Rating is available from a local record card or a count you give the assistant. The hosted card omits Home Rating |

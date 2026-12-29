@@ -5,6 +5,7 @@ from collections import Counter
 from difflib import unified_diff
 import json
 from pathlib import Path
+import plistlib
 import re
 import tempfile
 import uuid
@@ -451,6 +452,75 @@ def package_table(package: str, language: str) -> Path:
     return Path('Sources') / package / 'Resources' / f'{language}.lproj/Localizable.strings'
 
 
+def package_plurals(package: str, language: str) -> Path:
+    return package_table(package, language).with_suffix('.stringsdict')
+
+
+def read_plurals(path: Path) -> dict:
+    with path.open('rb') as resource:
+        entries = plistlib.load(resource)
+    if not isinstance(entries, dict):
+        raise ValueError(f'{path}: use a dictionary of plural entries.')
+    return entries
+
+
+def check_package_plurals(path: Path, language: str, terms: GameTerms,
+                          categories: tuple[str, ...], target_path: Path) -> tuple[int, list[str]]:
+    source_path = path.parent.parent / 'en.lproj/Localizable.stringsdict'
+    source = read_plurals(source_path)
+    translated = read_plurals(target_path) if target_path.exists() else {}
+    errors = [f'{key!r}: remove the {language} key or add its English plural source.'
+              for key in translated.keys() - source.keys()]
+    for key, entry in source.items():
+        target = translated.get(key, {})
+        if (not isinstance(target, dict) or target.get('NSStringLocalizedFormatKey') != '%#@count@'
+                or set(target) != {'NSStringLocalizedFormatKey', 'count'}):
+            errors.append(f'{key!r}: use one %#@count@ plural rule.')
+            if not isinstance(target, dict):
+                continue
+        forms = target.get('count', {})
+        if (not isinstance(forms, dict) or forms.get('NSStringFormatSpecTypeKey') != 'NSStringPluralRuleType'
+                or forms.get('NSStringFormatValueTypeKey') != 'lld'):
+            errors.append(f'{key!r}: keep the count rule type (NSStringPluralRuleType, lld).')
+            if not isinstance(forms, dict):
+                continue
+        metadata = {'NSStringFormatSpecTypeKey', 'NSStringFormatValueTypeKey'}
+        for category in forms.keys() - metadata - set(categories):
+            errors.append(f'{key!r}: remove the unexpected {language} {category!r} plural.')
+        for category in categories:
+            form = forms.get(category)
+            if not isinstance(form, str) or not form.strip():
+                errors.append(f'{key!r}: add the {language} {category!r} plural.')
+                continue
+            if '%' in PLACEHOLDER.sub('', form):
+                errors.append(f'{key!r} ({category}): escape literal percent signs as %%.')
+                continue
+            try:
+                # The count selects a form even when its rendered sentence spells it out.
+                # Every other argument must retain its index and type.
+                expected = signature(key)
+                actual = signature(form)
+                del expected[1, 'lld']
+                del actual[1, 'lld']
+                if expected != actual:
+                    errors.append(f'{key!r} ({category}): keep argument indexes and types, using %1$lld for the count.')
+                    continue
+            except ValueError as error:
+                errors.append(f'{key!r} ({category}): {error}.')
+                continue
+            if language != 'en':
+                english = entry['count'].get(category, entry['count']['other'])
+                errors.extend(f'{error} ({category})' for error in terms.check(path, key, english, form))
+    if language == 'en':
+        for swift in sorted(path.parent.parent.parent.glob('*.swift')):
+            for number, line in enumerate(swift.read_text(encoding='utf-8').splitlines(), 1):
+                for match in re.finditer(r'\.(?:coreCount|toolsCount)\(\s*', line):
+                    literal = swift_literal(line, match.end())
+                    if literal and literal[0] not in source:
+                        errors.append(f'{swift.name}:{number}: add {literal[0]!r} to the English plural table.')
+    return len(source), errors
+
+
 def shortcut_table(language: str) -> Path:
     return Path('App') / f'{language}.lproj/AppShortcuts.strings'
 
@@ -731,6 +801,14 @@ def prepare_language(language: str, categories: list[str], project: str, draft: 
     for path, keys in sources.items():
         rows = (f'{json.dumps(key, ensure_ascii=False)} = "";\n' for key in keys)
         files[path] = '// Empty values are open translations.\n' + ''.join(rows)
+    for name in PACKAGES:
+        plurals = read_plurals(IOS / package_plurals(name, 'en'))
+        for entry in plurals.values():
+            forms = entry['count']
+            for category in PLURAL_ORDER:
+                forms.pop(category, None)
+            forms.update(dict.fromkeys(categories, ''))
+        files[package_plurals(name, language)] = plistlib.dumps(plurals, sort_keys=False).decode('utf-8')
     files[Path('project.patch')] = ''.join(unified_diff(
         project.splitlines(keepends=True), planned_project.splitlines(keepends=True), str(PROJECT), str(PROJECT),
     ))
@@ -754,7 +832,8 @@ def enable_language(language: str, project: str, draft: Path) -> None:
         for key, entry in data['strings'].items():
             entry.setdefault('localizations', {})[language] = translated[key]['localizations'][language]
         files[Path(name)] = json_text(data)
-    for path in [language_file(language), shortcut_table(language)] + [package_table(name, language) for name in PACKAGES]:
+    package_files = [table(name, language) for name in PACKAGES for table in (package_table, package_plurals)]
+    for path in [language_file(language), shortcut_table(language), *package_files]:
         files[path] = (draft / path).read_text(encoding='utf-8')
     files[PROJECT] = changed_project
     # Every changed file is tracked or new, so Git undoes an interrupted write.
@@ -786,12 +865,14 @@ def check_language(language: str, draft: Path | None) -> bool:
     for name in PACKAGES:
         table = package_table(name, language)
         checks.append((table, check_package, ((IOS / table).parent.parent, language, terms, root / table)))
+        plurals = package_plurals(name, language)
+        checks.append((plurals, check_package_plurals, (IOS / plurals, language, terms, categories, root / plurals)))
     table = shortcut_table(language)
     checks.append((table, check_shortcut_phrases, (IOS / 'App', language, terms, root / table)))
     for label, check, arguments in checks:
         try:
             count, errors = check(*arguments)
-        except (OSError, ValueError, KeyError, TypeError) as error:
+        except (OSError, ValueError, KeyError, TypeError, plistlib.InvalidFileException, ET.ParseError) as error:
             count, errors = 0, [str(error)]
         if errors:
             passed = False
@@ -841,6 +922,18 @@ def main() -> int:
     for error in project_errors:
         print(error)
     failed = bool(project_errors)
+    english_terms = GameTerms(IOS / 'game-terms.json', 'en')
+    for package in PACKAGES:
+        path = IOS / package_plurals(package, 'en')
+        try:
+            count, errors = check_package_plurals(path, 'en', english_terms, ('one', 'other'), path)
+        except (OSError, ValueError, KeyError, TypeError, plistlib.InvalidFileException, ET.ParseError) as error:
+            count, errors = 0, [str(error)]
+        if not errors:
+            print(f'{path.relative_to(IOS)}: {count} keys checked for en.')
+        for error in errors:
+            print(f'{path.relative_to(IOS)}: {error}')
+        failed |= bool(errors)
     for tag in [language] if language else sorted(languages - {'en'}):
         failed |= not check_language(tag, None if tag in languages else draft)
     if not failed:

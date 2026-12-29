@@ -183,9 +183,9 @@ struct JournalOutingView: View {
         let retry: Int
     }
 
-    private func suggestion(_ context: Context) -> JournalOuting {
+    private func suggestion(_ context: Context, copy: AdviceLanguage = .player) -> JournalOuting {
         .suggest(mood: mood, minutes: minutes, pages: context.pages, plan: context.plan, reroll: round, day: today,
-                 longAgo: longAgo)
+                 longAgo: longAgo, copy: copy)
     }
 
     private func invitation(_ context: Context) -> some View {
@@ -219,8 +219,9 @@ struct JournalOutingView: View {
                 if !sample {
                     NavigationLink("Make a traveling invitation") {
                         let general = outing.pageID == nil && outing.sighting == nil
+                        let source = suggestion(context, copy: .tool)
                         TravelingInvitationView(scope: context.scope, seedTitle: "\(mood.title) · \(minutes) min",
-                                                 seedPrompt: general ? [outing.opening, outing.optionalStep].compactMap { $0 }.joined(separator: "\n") : "")
+                                                 seedPrompt: general ? [source.opening, source.optionalStep].compactMap { $0 }.joined(separator: "\n") : "")
                     }
                 }
             } else {

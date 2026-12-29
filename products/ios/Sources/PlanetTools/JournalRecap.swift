@@ -7,6 +7,18 @@ enum JournalRecap {
     private enum Section: String, CaseIterable {
         case pages, giftsAndVisits = "gifts_and_visits", cooking, donations, discoveries, goalsFinished = "goals_finished", profile
 
+        func title(_ copy: AdviceLanguage) -> String {
+            switch self {
+            case .pages: copy.tools("Journal pages")
+            case .giftsAndVisits: copy.tools("Gifts and Neighbor visits")
+            case .cooking: copy.tools("Cooking")
+            case .donations: copy.tools("Donations")
+            case .discoveries: copy.tools("Discoveries")
+            case .goalsFinished: copy.tools("Finished goals")
+            case .profile: copy.tools("Profile comparison")
+            }
+        }
+
         var empty: String {
             switch self {
             case .pages: "No recallable pages saved"
@@ -32,10 +44,15 @@ enum JournalRecap {
     private struct Event {
         let date: Date
         let text: String
-        init(_ date: Date, _ text: String, happened: Bool = false, day: String? = nil) {
+        let sortText: String
+
+        init(_ date: Date, happened: Bool = false, timing: NeighborReportTime? = nil, copy: AdviceLanguage,
+             _ body: (AdviceLanguage) -> String) {
             self.date = date
-            let time = day ?? PlanetReading.exportTimestamp(date)
-            self.text = "\(time) · \(happened ? "Happened" : "Only written down") · \(text)"
+            let marker = happened ? "Happened" : "Only written down"
+            let timestamp = PlanetReading.exportTimestamp(date)
+            sortText = "\(timing?.description ?? timestamp) · \(marker) · \(body(.tool))"
+            text = copy == .tool ? sortText : "\(timing?.label(copy: copy) ?? copy.stamp(date)) · \(copy.tools(marker)) · \(body(copy))"
         }
     }
 
@@ -57,67 +74,141 @@ enum JournalRecap {
         return DateInterval(start: since, end: before)
     }
 
-    private static func pageEvent(_ page: MemoryPage) -> Event {
+    private static func pageEvent(_ page: MemoryPage, copy: AdviceLanguage) -> Event {
+        Event(page.date, happened: page.happenedAt != nil, copy: copy) { wording in
+            pageText(page, copy: wording, pictureCount: page.pictures.count) + " · " + page.id.uuidString
+        }
+    }
+
+    private static func pageText(_ page: MemoryPage, copy: AdviceLanguage, pictureCount: Int) -> String {
         let words = page.correction ?? page.playerText
         var parts = [page.title]
         if let place = page.place { parts.append(place) }
-        if !words.isEmpty { parts.append((page.correction == nil ? "Your words" : "Your correction") + ": " + excerpt(words, 240)) }
-        if !page.agentNote.isEmpty { parts.append((page.agentName ?? "Agent") + ": " + excerpt(page.agentNote, 160)) }
-        if !page.pictures.isEmpty { parts.append("\(page.pictures.count) picture(s)") }
-        if page.happenedAt != nil { parts.append("Saved \(PlanetReading.exportTimestamp(page.recordedAt))") }
-        parts.append(page.id.uuidString)
-        return Event(page.date, parts.joined(separator: " · "), happened: page.happenedAt != nil)
+        if !words.isEmpty { parts.append((page.correction == nil ? copy.tools("Your words") : copy.tools("Your correction")) + ": " + excerpt(words, 240)) }
+        if !page.agentNote.isEmpty { parts.append((page.agentName ?? copy.tools("Agent")) + ": " + excerpt(page.agentNote, 160)) }
+        if pictureCount > 0 { parts.append(copy.tools("%@ picture(s)", pictureCount)) }
+        if page.happenedAt != nil { parts.append(copy.tools("Saved %@", stamp(page.recordedAt, copy))) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Keep a link to the book that owns each page, even when two books have the same page ID.
+    struct EarlierPages {
+        struct Entry {
+            let page: MemoryPage
+            let scope: PlayGoalScope
+        }
+
+        let entries: [Entry]
+        let pictured: Set<Int>
+        let total: Int
+
+        func text(copy: AdviceLanguage) -> String {
+            let guidance = copy.tools("No saved reading reaches back that far. These pages give you a glimpse of how it was.")
+            let count = copy.tools("Older journal pages: %@ · Shown here: %@", copy.number(total), copy.number(entries.count))
+            let lines = entries.enumerated().map { index, entry in
+                let page = entry.page
+                let timing = copy.tools(page.happenedAt == nil ? "Only written down" : "Happened")
+                let picture = pictured.contains(index)
+                var line = "\(stamp(page.date, copy)) · \(timing) · "
+                    + pageText(page, copy: copy, pictureCount: 0)
+                if picture { line += " · " + copy.tools("A picture is on this page.") }
+                if copy == .tool {
+                    let book = entry.scope == .personal ? "personal" : "planet"
+                    line += " · Journal: \(book) · Page ID: \(page.id.uuidString)"
+                    if picture { line += " · Picture 1" }
+                }
+                return line
+            }
+            return ([guidance, count] + lines).joined(separator: "\n")
+        }
+    }
+
+    /// Prefer two pictured memories, then fill the preview with the nearest pages as on the server.
+    static func earlierPages(near since: Date?, before: Date, scope: PlayGoalScope,
+                             memories: MemoryBook) async throws -> EarlierPages? {
+        let scopes = scope == .personal ? [scope] : [scope, .personal]
+        var candidates: [EarlierPages.Entry] = []
+        for book in scopes {
+            let pages = try await memories.recall("", in: book)
+            candidates += pages.filter { $0.date < before }.map { EarlierPages.Entry(page: $0, scope: book) }
+        }
+        guard !candidates.isEmpty else { return nil }
+        let near = candidates.sorted { left, right in
+            let leftDistance = since.map { abs(left.page.date.timeIntervalSince($0)) } ?? 0
+            let rightDistance = since.map { abs(right.page.date.timeIntervalSince($0)) } ?? 0
+            return (leftDistance, left.page.date, left.scope == .personal ? 0 : 1, left.page.id.uuidString)
+                < (rightDistance, right.page.date, right.scope == .personal ? 0 : 1, right.page.id.uuidString)
+        }
+        let pictured = Set(near.indices.lazy.filter { !near[$0].page.pictures.isEmpty }.prefix(2))
+        let chosen = (pictured.sorted() + near.indices.filter { !pictured.contains($0) }).prefix(4)
+        let chronological = chosen.sorted { (near[$0].page.date, $0) < (near[$1].page.date, $1) }
+        let picturedRows = Set(chronological.indices.filter { pictured.contains(chronological[$0]) })
+        return EarlierPages(entries: chronological.map { near[$0] }, pictured: picturedRows, total: near.count)
     }
 
     /// The book already orders pages by date. Format just this reply, including any ties across its edges.
-    private static func pageBatch(_ oldestFirst: [MemoryPage], offset: Int, limit: Int) -> [Event] {
+    private static func pageBatch(_ oldestFirst: [MemoryPage], offset: Int, limit: Int, copy: AdviceLanguage) -> [Event] {
         guard offset < oldestFirst.count else { return [] }
         let end = offset + min(limit, oldestFirst.count - offset)
         var first = offset
         var afterLast = end
         while first > 0, oldestFirst[first - 1].date == oldestFirst[offset].date { first -= 1 }
         while afterLast < oldestFirst.count, oldestFirst[afterLast].date == oldestFirst[end - 1].date { afterLast += 1 }
-        let ordered = oldestFirst[first..<afterLast].map(pageEvent).sorted { ($0.date, $0.text) < ($1.date, $1.text) }
+        let ordered = oldestFirst[first..<afterLast].map { pageEvent($0, copy: copy) }.sorted { ($0.date, $0.sortText) < ($1.date, $1.sortText) }
         return Array(ordered.dropFirst(offset - first).prefix(limit))
     }
 
-    private static func append(_ batch: [Event], total: Int, offset: Int, section: Section, to lines: inout [String]) {
-        guard total > 0 else { lines.append(section.empty + " for these days."); return }
-        lines.append("\(section.rawValue) · \(total) saved")
+    private static func stamp(_ date: Date, _ copy: AdviceLanguage) -> String {
+        copy == .tool ? PlanetReading.exportTimestamp(date) : copy.stamp(date)
+    }
+
+    private static func heading(_ section: Section, count: Int, copy: AdviceLanguage) -> String {
+        copy.tools("%@ · %@ saved", copy == .tool ? section.rawValue : section.title(copy), count)
+    }
+
+    private static func more(_ section: Section, offset: Int, copy: AdviceLanguage) -> String {
+        if copy == .tool { return "see_more · section \(section.rawValue), offset \(offset)" }
+        return copy.tools("Ask Sprout for more about: %@.", section.title(copy))
+    }
+
+    private static func append(_ batch: [Event], total: Int, offset: Int, section: Section,
+                               copy: AdviceLanguage, to lines: inout [String]) {
+        guard total > 0 else { lines.append(copy.tools(section.empty) + copy.tools(" for these days.")); return }
+        lines.append(heading(section, count: total, copy: copy))
         lines += batch.map(\.text)
-        if offset < total - batch.count {
-            lines.append("see_more · section \(section.rawValue), offset \(offset + batch.count)")
-        }
+        if offset < total - batch.count { lines.append(more(section, offset: offset + batch.count, copy: copy)) }
     }
 
     private static func excerpt(_ text: String, _ limit: Int) -> String {
         text.count > limit ? String(text.prefix(limit)) + "…" : text
     }
 
-    private static func batches(_ rows: [(Date, String)], verb: String) -> [Event] {
+    private static func batches(_ rows: [(Date, String)], verb: String, copy: AdviceLanguage) -> [Event] {
         Dictionary(grouping: rows, by: { $0.0 }).map { date, entries in
             let names = entries.map { $0.1 }.sorted()
-            let more = names.count > 8 ? " and \(names.count - 8) more" : ""
-            return Event(date, verb + " · " + names.prefix(8).joined(separator: ", ") + more)
+            return Event(date, copy: copy) { wording in
+                let remaining = names.count > 8 ? wording.tools(" and %@ more", names.count - 8) : ""
+                return wording.tools(verb) + " · " + names.prefix(8).joined(separator: ", ") + remaining
+            }
         }
     }
 
-    private static func profile(_ readings: [PlanetReading], window: DateInterval) throws -> String {
+    private static func profile(_ readings: [PlanetReading], window: DateInterval, copy: AdviceLanguage) throws -> String {
         guard let latest = readings.firstIndex(where: { $0.observedAt < window.end }) else {
-            return "No profile reading saved before the end of this stretch."
+            return copy.tools("No profile reading saved before the end of this stretch.")
         }
         guard let start = readings.firstIndex(where: { $0.observedAt <= window.start }) else {
-            return "No baseline reading saved by the start of this stretch."
+            return copy.tools("No baseline reading saved by the start of this stretch.")
         }
         guard readings[latest].observedAt > readings[start].observedAt else {
-            return "No newer reading saved during this stretch."
+            return copy.tools("No newer reading saved during this stretch.")
         }
-        let comparison = try ReadingReport.compare(readings, from: start, to: latest, detailed: false)
-        return "Only written down · Two saved readings. What happened between them is unknown.\n" + comparison.text
+        let comparison = try ReadingReport.compare(readings, from: start, to: latest, detailed: false, copy: copy)
+        return copy.tools("Only written down · Two saved readings. What happened between them is unknown.") + "\n" + comparison.text
     }
 
     static func run(_ args: [String: Value], scope: PlayGoalScope, goals: PlayGoalJournal, readings: [PlanetReading],
-                    memories: MemoryBook?, reader: CatalogueReader) async throws -> String {
+                    memories: MemoryBook?, reader: CatalogueReader, showPlayer: Bool = false) async throws -> (text: String, display: String?) {
         guard args.keys.allSatisfy(["period", "since", "before", "section", "offset", "limit"].contains),
               case .int(let offset) = args["offset"] ?? .int(0), offset >= 0,
               case .int(let limit) = args["limit"] ?? .int(args["section"] == nil ? 6 : 10),
@@ -137,108 +228,123 @@ enum JournalRecap {
         let plan = needsPlan ? try await goals.read(scope) : PlayGoals()
         let names = needsPlan ? await reader.displayNames() : GameNames()
         func includes(_ time: Date) -> Bool { time >= window.start && time < window.end }
-        var lines = ["\(PlanetReading.exportTimestamp(window.start)) to before \(PlanetReading.exportTimestamp(window.end)) · Open journal",
-                     "Nothing saved for a stretch doesn’t mean nothing happened."]
-        for section in sections {
-            if scope.role == nil && section != .pages && section != .goalsFinished {
-                lines.append("Open a planet journal for \(section.rawValue).")
-                continue
-            }
-            var events: [Event] = []
-            switch section {
-            case .pages:
-                guard let memories else {
-                    lines.append("Journal pages are unavailable in this conversation.")
+        let pages = sections.contains(.pages)
+            ? try await memories?.recall("", in: scope).filter { includes($0.date) } : nil
+        let passage = showPlayer ? PlayerPassage.begin() : nil
+        let text = try render()
+        let display = try passage.flatMap { try $0.finish(render(copy: .passage($0))) }
+        return (text, display)
+
+        func render(copy: AdviceLanguage = .tool) throws -> String {
+            var lines = [copy.tools("%@ to before %@ · Open journal", stamp(window.start, copy), stamp(window.end, copy)),
+                         copy.tools("Nothing saved for a stretch doesn’t mean nothing happened.")]
+            for section in sections {
+                if scope.role == nil && section != .pages && section != .goalsFinished {
+                    lines.append(copy.tools("Open a planet journal for %@.", copy == .tool ? section.rawValue : section.title(copy)))
                     continue
                 }
-                let pages = try await memories.recall("", in: scope).filter { includes($0.date) }
-                let places = Dictionary(grouping: pages.compactMap(\.place), by: ReportedVisit.nameKey)
-                if !places.isEmpty {
-                    let names = places.values.sorted { (-$0.count, $0[0]) < (-$1.count, $1[0]) }.prefix(10)
-                    let summaries = names.map { entries in
-                        "\(entries[0]) (\(entries.count) \(entries.count == 1 ? "page" : "pages"))"
+                var events: [Event] = []
+                switch section {
+                case .pages:
+                    guard let pages else {
+                        lines.append(copy.tools("Journal pages are unavailable in this conversation."))
+                        continue
                     }
-                    lines.append("Places · " + summaries.joined(separator: ", "))
-                }
-                let oldestFirst = Array(pages.reversed())
-                if args["section"] == nil, oldestFirst.count > limit {
-                    lines += overview(oldestFirst.map(\.date), section: section, limit: limit) { pageEvent(oldestFirst[$0]).text }
+                    let places = Dictionary(grouping: pages.compactMap(\.place), by: ReportedVisit.nameKey)
+                    if !places.isEmpty {
+                        let names = places.values.sorted { (-$0.count, $0[0]) < (-$1.count, $1[0]) }.prefix(10)
+                        let summaries = names.map { entries in
+                            copy.toolsCount("%2$@ (%1$lld pages)", entries.count, entries[0], one: "%2$@ (%1$lld page)")
+                        }
+                        lines.append(copy.tools("Places · %@", summaries.joined(separator: ", ")))
+                    }
+                    let oldestFirst = Array(pages.reversed())
+                    if args["section"] == nil, oldestFirst.count > limit {
+                        lines += overview(oldestFirst.map(\.date), section: section, limit: limit, copy: copy) { pageEvent(oldestFirst[$0], copy: copy).text }
+                        continue
+                    }
+                    append(pageBatch(oldestFirst, offset: offset, limit: limit, copy: copy),
+                           total: pages.count, offset: offset, section: section, copy: copy, to: &lines)
+                    continue
+                case .giftsAndVisits:
+                    events = plan.visits.filter { includes($0.reportedAt) }.map {
+                        let visit = $0
+                        return Event(visit.reportedAt, happened: true, copy: copy) { wording in
+                            wording.tools("Visit · %@", names.neighbor(named: visit.name)) + (visit.note.map { " · " + excerpt($0, 160) } ?? "")
+                        }
+                    }
+                    for gift in plan.giftReports {
+                        guard let time = gift.timing.earliest, time < window.end,
+                              gift.timing.dayBounds.map({ $0.end > window.start }) ?? includes(time) else { continue }
+                        let note = gift.note.isEmpty ? "" : " · " + excerpt(gift.note, 160)
+                        events.append(Event(time, happened: true, timing: gift.timing, copy: copy) { wording in
+                            wording.tools("Gift to %@ · %@", names.neighbor(named: gift.name), gift.gift) + note
+                        })
+                    }
+                case .cooking:
+                    for report in plan.cookingReports {
+                        guard let date = report.instant, includes(date) else { continue }
+                        events.append(Event(date, copy: copy) { wording in
+                            let details = [report.chefLevel.map { wording.tools("Chef Level %@", $0) }, report.chefXP.map { wording.tools("%@ XP", $0) },
+                                           report.learnedTotal.map { wording.tools("%@ learned", $0) }, report.cookedTotal.map { wording.tools("%@ cooked", $0) },
+                                           report.proficientTotal.map { wording.tools("%@ proficient", $0) }, report.gameDay,
+                                           report.dishes.map { wording.toolsCount("%1$lld dishes with progress", $0.count) }, report.milestoneNotes].compactMap { $0 }
+                            return ([wording.tools("Cooking report")] + details).joined(separator: " · ")
+                        })
+                    }
+                    events += batches(plan.recipeBookEntries.compactMap { row in
+                        guard row.mark == .learned, let date = row.instant, includes(date) else { return nil }
+                        return (date, names.name(row.recipeID, fallback: row.name))
+                    }, verb: "Marked learned", copy: copy)
+                case .donations:
+                    events = batches(plan.museumDonations.compactMap { row in
+                        guard row.mark == .donated, let date = row.instant, includes(date) else { return nil }
+                        return (date, names.name(row.id, fallback: row.name))
+                    }, verb: "Marked donated", copy: copy)
+                case .discoveries:
+                    events = batches(plan.collectionNotes.compactMap { row in
+                        let date = row.screenshotCapturedAt ?? row.reportedAt
+                        return row.state == .discovered && includes(date) ? (date, names.note(row)) : nil
+                    }, verb: "Marked discovered", copy: copy)
+                case .goalsFinished:
+                    let undated = plan.goals.filter { $0.completed && $0.finishDate == nil }.count
+                    if undated > 0 { lines.append(copy.tools("%@ finished goal(s) have no saved finish date and can’t be placed in a stretch.", undated)) }
+                    events = plan.goals.compactMap { goal in
+                        guard let date = goal.finishDate, includes(date) else { return nil }
+                        return Event(date, copy: copy) { $0.tools("Marked finished · %@", names.goal(goal)) }
+                    }
+                case .profile:
+                    lines.append(try profile(readings, window: window, copy: copy))
                     continue
                 }
-                append(pageBatch(oldestFirst, offset: offset, limit: limit),
-                       total: pages.count, offset: offset, section: section, to: &lines)
-                continue
-            case .giftsAndVisits:
-                events = plan.visits.filter { includes($0.reportedAt) }.map {
-                    Event($0.reportedAt, "Visit · " + names.neighbor(named: $0.name) + ($0.note.map { " · " + excerpt($0, 160) } ?? ""), happened: true)
+                let ordered = events.sorted { ($0.date, $0.sortText) < ($1.date, $1.sortText) }
+                if args["section"] == nil, ordered.count > limit {
+                    lines += overview(ordered.map(\.date), section: section, limit: limit, copy: copy) { ordered[$0].text }
+                    continue
                 }
-                for gift in plan.giftReports {
-                    guard let time = gift.timing.earliest, time < window.end,
-                          gift.timing.dayBounds.map({ $0.end > window.start }) ?? includes(time) else { continue }
-                    let note = gift.note.isEmpty ? "" : " · " + excerpt(gift.note, 160)
-                    events.append(Event(time, "Gift to \(names.neighbor(named: gift.name)) · \(gift.gift)" + note,
-                                        happened: true, day: gift.timing.description))
-                }
-            case .cooking:
-                for report in plan.cookingReports {
-                    guard let date = report.instant, includes(date) else { continue }
-                    let details = [report.chefLevel.map { "Chef Level \($0)" }, report.chefXP.map { "\($0) XP" },
-                                   report.learnedTotal.map { "\($0) learned" }, report.cookedTotal.map { "\($0) cooked" },
-                                   report.proficientTotal.map { "\($0) proficient" }, report.gameDay,
-                                   report.dishes.map { "\($0.count) dishes with progress" }, report.milestoneNotes].compactMap { $0 }
-                    events.append(Event(date, (["Cooking report"] + details).joined(separator: " · ")))
-                }
-                events += batches(plan.recipeBookEntries.compactMap { row in
-                    guard row.mark == .learned, let date = row.instant, includes(date) else { return nil }
-                    return (date, names.name(row.recipeID, fallback: row.name))
-                }, verb: "Marked learned")
-            case .donations:
-                events = batches(plan.museumDonations.compactMap { row in
-                    guard row.mark == .donated, let date = row.instant, includes(date) else { return nil }
-                    return (date, names.name(row.id, fallback: row.name))
-                }, verb: "Marked donated")
-            case .discoveries:
-                events = batches(plan.collectionNotes.compactMap { row in
-                    let date = row.screenshotCapturedAt ?? row.reportedAt
-                    return row.state == .discovered && includes(date) ? (date, names.note(row)) : nil
-                }, verb: "Marked discovered")
-            case .goalsFinished:
-                let undated = plan.goals.filter { $0.completed && $0.finishDate == nil }.count
-                if undated > 0 { lines.append("\(undated) finished goal(s) have no saved finish date and can’t be placed in a stretch.") }
-                events = plan.goals.compactMap { goal in
-                    guard let date = goal.finishDate, includes(date) else { return nil }
-                    return Event(date, "Marked finished · " + names.goal(goal))
-                }
-            case .profile:
-                lines.append(try profile(readings, window: window))
-                continue
+                append(Array(ordered.dropFirst(offset).prefix(limit)), total: events.count, offset: offset, section: section, copy: copy, to: &lines)
             }
-            let ordered = events.sorted { ($0.date, $0.text) < ($1.date, $1.text) }
-            if args["section"] == nil, ordered.count > limit {
-                lines += overview(ordered.map(\.date), section: section, limit: limit) { ordered[$0].text }
-                continue
-            }
-            append(Array(ordered.dropFirst(offset).prefix(limit)), total: events.count, offset: offset, section: section, to: &lines)
+            return lines.joined(separator: "\n")
         }
-        return lines.joined(separator: "\n")
     }
 
     /// A busy section opens with entries from its first to its last, so a season isn't told from its first weeks.
     /// Years of pages can qualify, so only the chosen entries are written out.
-    private static func overview(_ dates: [Date], section: Section, limit: Int, text: (Int) -> String) -> [String] {
+    private static func overview(_ dates: [Date], section: Section, limit: Int, copy: AdviceLanguage, text: (Int) -> String) -> [String] {
         let last = dates.count - 1
         let chosen = limit > 1 ? (0..<limit).map { Int((Double($0 * last) / Double(limit - 1)).rounded()) } : [last]
-        var lines = ["\(section.rawValue) · \(dates.count) saved",
-                     "\(limit) of \(dates.count), picked from across the whole stretch. Tell the player so. "
-                     + "These can’t show what came most often, first or last, or how things changed."]
+        let note = copy == .tool ? "\(limit) of \(dates.count), picked from across the whole stretch. Tell the player so. "
+            + "These can’t show what came most often, first or last, or how things changed."
+            : copy.tools("%@ of %@ across this stretch. This sample can’t show frequency, order or how things changed.", limit, dates.count)
+        var lines = [heading(section, count: dates.count, copy: copy), note]
         let calendar = Calendar(identifier: .gregorian)
         let months = Dictionary(grouping: dates) { date -> String in
             let day = calendar.dateComponents([.year, .month], from: date)
             return String(format: "%04d-%02d", day.year ?? 0, day.month ?? 0)
         }
         if months.count > 1 {
-            lines.append("By month · " + months.keys.sorted().map { "\($0): \(months[$0]?.count ?? 0)" }.joined(separator: ", "))
+            lines.append(copy.tools("By month · %@", months.keys.sorted().map { "\($0): \(months[$0]?.count ?? 0)" }.joined(separator: ", ")))
         }
-        return lines + chosen.map(text) + ["see_more · section \(section.rawValue), offset 0"]
+        return lines + chosen.map(text) + [more(section, offset: 0, copy: copy)]
     }
 }

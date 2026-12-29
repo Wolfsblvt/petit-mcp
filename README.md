@@ -16,9 +16,9 @@ Dear Little Planet is an independent, open-source companion for Petit Planet. It
 
 <p align="center">
   <a href="docs/private-origin.md#read-a-play-plan"><img src="docs/images/assistant-play-plan.png" width="300" alt="The play card puts watering first, leaves five minutes free and shows the fishing note."></a>
-  <a href="docs/images/iphone-sample-planet.png"><img src="docs/images/iphone-sample-planet.png" width="223" alt="The sample planet shows seven of eight dishes recorded and offers Discover a dish below the dated reading."></a>
+  <a href="docs/images/iphone-first-visit.png"><img src="docs/images/iphone-first-visit.png" width="223" alt="The first screen of the app: a small planet at night with a cottage, and the choice between Find my planet, Sample planet and Write a page."></a>
 </p>
-<p align="center"><em>Assistant card preview and iPhone simulator, both using sample data.</em></p>
+<p align="center"><em>An assistant card with sample data, and the app’s first screen on an iPhone simulator.</em></p>
 
 ## Try a short play session
 

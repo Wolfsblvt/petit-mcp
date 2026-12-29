@@ -6,11 +6,14 @@ extension CatalogueReader {
 
     /// Display names are separate from the original observations used to detect a possible gift.
     public func backpackReport(_ plan: PlayGoals, language: String) async throws -> String {
+        plan.backpackReport(names: try await backpackNames(for: plan, language: language))
+    }
+
+    public func backpackNames(for plan: PlayGoals, language: String) async throws -> GameNames {
         guard let code = GameLanguage(rawValue: language) else { throw Failure.invalidQuery }
-        guard !plan.recordedIngredients.isEmpty || !plan.cropBag.isEmpty else { return plan.backpackReport }
-        if let saved = savedNames(code) { return plan.backpackReport(names: saved) }
-        let names = try await gameNames(code)
-        return plan.backpackReport(names: names)
+        guard !plan.recordedIngredients.isEmpty || !plan.cropBag.isEmpty else { return GameNames() }
+        if let saved = savedNames(code) { return saved }
+        return try await gameNames(code)
     }
 
     /// Name the stacks a plan holds only by catalogue ID, such as counts brought in from a portable file.

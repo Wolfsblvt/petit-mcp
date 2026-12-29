@@ -100,12 +100,17 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertEqual(closed.destinations.first?.access, .seasonEnded)
         XCTAssertEqual(closed.destinations.first?.seasonEnd, Snowfall.end)
 
-        let session = try await LocalPlanetSession.openGuides(gradeReader: reader)
+        let session = try await LocalPlanetSession.openGuides(gradeReader: reader, displayAdviceCards: true)
         let tools = try await session.catalogue()
-        let answer = try await tools.perform("plan_starsea_voyage", argumentsJSON: #"{"report":{"anchors":0,"destination":"Moon Ore Islet","companions":["Nim"]}}"#)
+        let reply = try await tools.reply("plan_starsea_voyage", argumentsJSON: #"{"report":{"anchors":0,"destination":"Moon Ore Islet","companions":["Nim"]}}"#)
+        let answer = reply.text
         XCTAssertTrue(answer.contains("Find 1 more Star Anchor"), answer)
         XCTAssertTrue(answer.contains("Nim · Enthusiast"), answer)
         XCTAssertFalse(answer.contains("Vale · Expert"), answer)
+        XCTAssertFalse(reply.displayText.contains("plan_snowfall_invitation"), reply.displayText)
+        for value in ["Moon Ore Islet", "Nim"] {
+            XCTAssertTrue(reply.displayText.contains(value), reply.displayText)
+        }
         await session.close()
     }
 
@@ -293,7 +298,7 @@ final class PublicGuideTests: XCTestCase {
         let estimate = try await catalogue.perform("plan_seed_shopping", argumentsJSON: #"{"crops":{"Sunbean":2}}"#)
         XCTAssertTrue(estimate.contains("short by 14"), estimate)
         XCTAssertFalse(estimate.contains("plan_bag_sale"))
-        XCTAssertTrue(estimate.contains(count), estimate)
+        XCTAssertTrue(estimate.contains("0 Dough · player count · 1970-01-01T00:00:00Z"), estimate)
         XCTAssertFalse(estimate.contains("Skip Sunbean"))
         let other = try await journal.read(.init(journalID: UUID(), role: role))
         XCTAssertNil(other.dough)
@@ -356,7 +361,7 @@ final class PublicGuideTests: XCTestCase {
     }
 
     func testFlowerQuestionShowsSeedChoicesAndTracesSharedParentsLocally() async throws {
-        let session = try await LocalPlanetSession.openGuides(gradeReader: fixtureReader())
+        let session = try await LocalPlanetSession.openGuides(gradeReader: fixtureReader(), displayAdviceCards: true)
         let tools = try await session.catalogue()
         let name = "plan_flower_breeding"
         XCTAssertTrue(tools.contains(name))
@@ -367,12 +372,16 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(choices.contains("2 Dough each") && choices.contains("Uncounted"), choices)
         XCTAssertFalse(choices.contains("breed "), choices)
         XCTAssertTrue(choices.contains("grows only from seeds") && choices.contains("their source is unknown"), choices)
-        let path = try await tools.perform(name, argumentsJSON: #"{"target":"Samtblume","language":"deu"}"#)
+        let answer = try await tools.reply(name, argumentsJSON: #"{"target":"Samtblume","language":"deu"}"#)
+        let path = answer.text
         XCTAssertTrue(path.contains("2 × Weiße Lilie") && path.contains("several tries"), path)
         XCTAssertEqual(path.components(separatedBy: "Korallenlilie [forage.3]").count, 2)
         let coral = try XCTUnwrap(path.range(of: "Korallenlilie [forage.3]"))
         let pink = try XCTUnwrap(path.range(of: "Rosa Lilie [forage.4]"))
         XCTAssertLessThan(coral.lowerBound, pink.lowerBound)
+        XCTAssertTrue(answer.displayText.contains("2 × Weiße Lilie"), answer.displayText)
+        XCTAssertFalse(answer.displayText.contains("forage."), answer.displayText)
+        await session.close()
     }
 
     func testFlowerPairsUseOnlyThisPlanAndKeepASetupReservation() async throws {
@@ -585,6 +594,33 @@ final class PublicGuideTests: XCTestCase {
         } catch PlayGoalJournal.InputError.supersededCount {}
         let current = try await journal.read(scope)
         XCTAssertEqual(current.dough, newer.dough)
+    }
+
+    func testHousePricesUseTheSavedPace() async throws {
+        let upgrades = #"""
+        {"sections":[{"id":"my-house","rows":[
+          {"house":{"eng":"Starter"},"cost":null},
+          {"house":{"eng":"Small Cottage","deu":"Kleines Häuschen"},"cost":[{"qty":1200,"name":{"eng":"Dough"}}]},
+          {"house":{"eng":"Big Cottage","deu":"Großes Häuschen"},"unlock":{"eng":"Reach a Home Rating of 350"},"cost":[{"qty":5000,"name":{"eng":"Dough"}}]}
+        ]}]}
+        """#
+        let reader = CatalogueReader(sampleTables: ["datasets/upgrades": Data(upgrades.utf8)])
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
+        let latest = Date(timeIntervalSince1970: floor(Date.now.timeIntervalSince1970))
+        let first = try await journal.recordDough(1000, replacing: nil, in: scope, now: latest.addingTimeInterval(-86_400))
+        _ = try await journal.recordDough(2000, replacing: first.dough, in: scope, now: latest)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: reader)
+        let tools = try await session.catalogue()
+        let questions = try await session.questions()
+        XCTAssertTrue(questions.contains { $0.id == "get_recorded_wallet" })
+        let answer = try await tools.reply("get_recorded_wallet", argumentsJSON: #"{"language":"deu"}"#)
+        XCTAssertTrue(answer.text.contains("Kleines Häuschen · 1200 Moneten · no Home Rating needed · The last count covered"), answer.text)
+        XCTAssertTrue(answer.text.contains("Großes Häuschen · 5000 Moneten · Home Rating 350 · About \(latest.addingTimeInterval(3 * 86_400).ISO8601Format())"), answer.text)
+        XCTAssertFalse(answer.text.contains("Starter"), answer.text)
+        let offline = try await HouseAffordability.load(using: CatalogueReader(sampleTables: [:]), language: "eng")
+        XCTAssertTrue(offline.lines(counts: [], language: "eng", at: latest, copy: .tool).first?.contains("house prices") == true)
+        await session.close()
     }
 
     func testDoughHistoryPlansInSproutAndSurvivesBothPhoneExports() async throws {

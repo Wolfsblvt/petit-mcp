@@ -4,6 +4,47 @@ import PlanetTools
 import XCTest
 
 final class LocalPlanetSessionTests: XCTestCase {
+    func testPackagePluralUsesAppLanguageAndKeepsCanonicalToolText() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "PackagePlurals", withExtension: "bundle",
+                                                 subdirectory: "Fixtures"))
+        let bundle = try XCTUnwrap(Bundle(url: url))
+        let key = "%1$lld pages since %2$@"
+        let countText = { (count: Int) in
+            PlayerPassage.render(identifier: "fr", locale: Locale(identifier: "en_US")) { passage in
+                AdviceLanguage.passage(passage).countedMessage(key, count, ["mercredi"], one: nil, in: bundle)
+            }
+        }
+        XCTAssertEqual(countText(0), "Depuis mercredi : 0 page")
+        XCTAssertEqual(countText(1), "Depuis mercredi : 1 page")
+        XCTAssertEqual(countText(2), "Depuis mercredi : 2 pages")
+        XCTAssertEqual(AdviceLanguage.tool.countedMessage(key, 1, ["Wednesday"],
+                                                          one: "%1$lld page since %2$@", in: bundle),
+                       "1 page since Wednesday")
+        XCTAssertNil(PlayerPassage.render(identifier: "fr", locale: Locale(identifier: "fr")) {
+            AdviceLanguage.passage($0).countedMessage("%1$lld unknown entries", 2, [], one: nil, in: bundle)
+        })
+    }
+
+    func testPlayerWordingLeavesOutToolNamesAndItemReferences() throws {
+        let source = "%@ [%@] · %@ counted"
+        XCTAssertEqual(AdviceLanguage.tool.core(source, "Pear", "crop.1", 3), "Pear [crop.1] · 3 counted")
+        for (language, counted) in [("en", "Pear · 3 counted"), ("de", "Pear · 3 gezählt")] {
+            XCTAssertEqual(PlayerPassage.render(identifier: language, locale: Locale(identifier: language)) {
+                AdviceLanguage.passage($0).core(source, "Pear", "crop.1", 3)
+            }, counted)
+        }
+        let voyage = "%@ only on Starsea islets. Use plan_starsea_voyage to choose one."
+        let english = try XCTUnwrap(PlayerPassage.render(identifier: "en", locale: Locale(identifier: "en")) {
+            AdviceLanguage.passage($0).core(voyage, "Star Cod")
+        })
+        XCTAssertEqual(english, "Star Cod only on Starsea islets. Ask Sprout about a voyage there.")
+        XCTAssertEqual(AssistantReference.hide(in: "%2$@ [%3$@] · %1$lld listings", ["Loomix", "mart"], first: 2).first, "Loomix")
+        let shelf = PlayerPassage.render(identifier: "en", locale: Locale(identifier: "en")) {
+            AdviceLanguage.passage($0).coreCount("%2$@ [%3$@] · %1$lld listings · %4$@", 2, "Loomix", "mart", "Dough")
+        }
+        XCTAssertEqual(shelf, "Loomix · 2 listings · Dough")
+    }
+
     func testMissingTranslationFallsBackForTheWholePassage() throws {
         let german = Locale(identifier: "de")
         let available = try XCTUnwrap(PlayerPassage.render(identifier: "de", locale: german) { $0.core("Furniture") })
@@ -210,8 +251,8 @@ final class LocalPlanetSessionTests: XCTestCase {
         let reply = try await catalogue.reply("get_reading_coverage", argumentsJSON: "{}")
         XCTAssertEqual(reply.observations.map(\.latest), [cards[1], cards[0]])
         XCTAssertTrue(reply.observations.allSatisfy { $0.earlier == nil })
-        XCTAssertTrue(reply.text.contains("Synthetic Chronicle · 2026-01-03T10:30:00Z\nProfile, Record card, Omnidex summary, Omnidex categories"), reply.text)
-        XCTAssertTrue(reply.text.contains("Synthetic Planet Card · 2026-01-03T10:00:00Z\nNeighbor list"), reply.text)
+        XCTAssertTrue(reply.text.contains("Sample Chronicle · 2026-01-03T10:30:00Z\nProfile, Record card, Omnidex summary, Omnidex categories"), reply.text)
+        XCTAssertTrue(reply.text.contains("Sample Planet Card · 2026-01-03T10:00:00Z\nNeighbor list"), reply.text)
         XCTAssertTrue(reply.text.contains("1 entry had no name."))
         XCTAssertTrue(reply.text.contains("No saved data for Account activity"))
         XCTAssertFalse(reply.text.contains("Different server"))
@@ -354,18 +395,70 @@ final class LocalPlanetSessionTests: XCTestCase {
         await session.close()
     }
 
+    func testProgressTimelineAddsOlderRecallablePagesAndKeepsTheirBookLinks() async throws {
+        let role = PlanetReading.Role(uid: "1", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let other = PlayGoalScope(journalID: UUID(), role: .init(uid: "2", server: "fixture"))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let goals = PlayGoalJournal()
+        let asked = Date(timeIntervalSince1970: 1_767_225_600)
+        let picture = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+
+        func save(_ title: String, on day: Int, in journal: PlayGoalScope, pictured: Bool = false,
+                  recall: Bool = true) async throws -> MemoryPage {
+            try await book.save(id: UUID(), in: journal, title: title, playerText: title,
+                                pictures: pictured ? [picture] : [], happenedAt: asked.addingTimeInterval(Double(day) * 86_400),
+                                allowsRecall: recall)
+        }
+
+        let bridge = try await save("Bare riverbank", on: -5, in: scope, pictured: true)
+        let bench = try await save("Bench before the trees", on: -1, in: .personal)
+        let path = try await save("First path", on: 2, in: scope)
+        let orchard = try await save("Orchard in snow", on: 6, in: .personal, pictured: true)
+        _ = try await save("Farther picture", on: 7, in: scope, pictured: true)
+        _ = try await save("Farther page", on: -8, in: scope)
+        _ = try await save("Private page", on: 0, in: scope, pictured: true, recall: false)
+        _ = try await save("Different planet", on: 0, in: other)
+        _ = try await save("After the first reading", on: 31, in: scope)
+        let first = PlanetReading(role: role, source: "Card", observedAt: asked.addingTimeInterval(30 * 86_400),
+                                  counters: ["profile.level": 8])
+        let session = try await LocalPlanetSession.open(in: scope, readings: [first], goals: goals,
+                                                        historyMemories: book, displayAdviceCards: true)
+        let reply = try await session.progressTimeline(since: asked)
+        XCTAssertEqual(reply.journalPageLinks.map(\.pageID), [bridge.id, bench.id, path.id, orchard.id])
+        XCTAssertEqual(reply.journalPageLinks.map(\.scope), [scope, .personal, scope, .personal])
+        XCTAssertEqual(reply.journalPageLinks.map(\.previewFirstPicture), [true, false, false, true])
+        XCTAssertTrue(reply.text.contains("Older journal pages: 6 · Shown here: 4"), reply.text)
+        XCTAssertTrue(reply.text.contains(bridge.id.uuidString), reply.text)
+        for excluded in ["Private page", "Different planet", "After the first reading", "Farther picture", "Farther page"] {
+            XCTAssertFalse(reply.text.contains(excluded), reply.text)
+        }
+        XCTAssertTrue(reply.displayText.contains("Bare riverbank"), reply.displayText)
+        XCTAssertFalse(reply.displayText.contains(bridge.id.uuidString), reply.displayText)
+        XCTAssertFalse(reply.displayText.contains("get_progress_timeline"), reply.displayText)
+
+        let covered = try await session.progressTimeline(since: first.observedAt)
+        XCTAssertTrue(covered.journalPageLinks.isEmpty)
+        XCTAssertFalse(covered.text.contains(bridge.id.uuidString))
+        let next = try await session.progressTimeline(since: asked, offset: 1)
+        XCTAssertTrue(next.journalPageLinks.isEmpty)
+        await session.close()
+    }
+
     func testDiscoverAndCallQuestionsForTheSelectedPlanet() async throws {
         let fixture = try XCTUnwrap(Bundle.module.url(forResource: "progress", withExtension: "json", subdirectory: "Fixtures"))
         let cards = try JSONDecoder().decode([PlanetReading].self, from: Data(contentsOf: fixture))
         let role = try XCTUnwrap(cards.first?.role)
         let session = try await LocalPlanetSession.open(for: role, readings: cards)
         let choices = try await session.questions()
-        XCTAssertEqual(Set(choices.map(\.id)), ["plan_play_session", "list_play_goals", "list_saved_tasks", "list_collection_entries", "next_collection_visit", "get_collection_progress", "compare_planet_readings", "get_returning_player_brief", "get_progress_timeline", "get_reading_coverage", "latest_planet_reading", "get_resident_roster", "compare_neighbor_rosters", "plan_neighbor_round", "get_crop_bag", "get_recorded_wallet", "get_launch_reward_rules", "list_museum_donations", "list_cooking_reports", "list_snowfall_reports", "list_neighbor_gifts", "plan_neighbor_chats", "list_neighbor_requests", "list_crop_field_reports", "list_neighbor_chats", "get_play_preferences", "list_neighbor_visits", "list_neighbor_bonds"])
+        XCTAssertEqual(Set(choices.map(\.id)), ["plan_play_session", "list_play_goals", "list_saved_tasks", "list_collection_entries", "next_collection_visit", "get_collection_progress", "compare_planet_readings", "get_returning_player_brief", "get_progress_timeline", "get_reading_coverage", "latest_planet_reading", "get_resident_roster", "compare_neighbor_rosters", "plan_neighbor_round", "get_crop_bag", "get_recorded_wallet", "get_launch_reward_rules", "list_museum_donations", "list_cooking_reports", "list_snowfall_reports", "list_neighbor_gifts", "plan_neighbor_chats", "list_neighbor_requests", "list_crop_field_reports", "list_neighbor_chats", "get_play_preferences", "list_neighbor_visits", "list_neighbor_bonds", "plan_catch_and_give", "plan_goal_shopping"])
         let rewards = try await session.answer("get_launch_reward_rules")
         XCTAssertTrue(rewards.contains("A Letter to Planet Tenders"))
         XCTAssertTrue(rewards.contains("HoYoLAB web check-in is separate."))
         let residents = try await session.answer("get_resident_roster")
-        XCTAssertTrue(residents.contains("Synthetic Planet Card · 2026-01-03T10:00:00Z"))
+        XCTAssertTrue(residents.contains("Sample Planet Card · 2026-01-03T10:00:00Z"))
         XCTAssertTrue(residents.contains("Orchard Friend"))
         XCTAssertTrue(residents.contains("1 entry had no name."))
         let empty = PlanetReading(role: role, source: "Newer card", observedAt: .distantFuture, counters: [:], roster: .init(names: [], unnamedCount: 0))
@@ -380,20 +473,20 @@ final class LocalPlanetSessionTests: XCTestCase {
         await updated.close()
         let latestReply = try await session.reply("latest_planet_reading")
         XCTAssertNil(latestReply.observations.first?.earlier)
-        XCTAssertEqual(latestReply.observations.first?.latest.source, "Synthetic Chronicle")
+        XCTAssertEqual(latestReply.observations.first?.latest.source, "Sample Chronicle")
         let latest = latestReply.text
-        XCTAssertTrue(latest.contains("Synthetic Chronicle · 2026-01-03T10:30:00Z"))
+        XCTAssertTrue(latest.contains("Sample Chronicle · 2026-01-03T10:30:00Z"))
         XCTAssertTrue(latest.contains("Profile · Level: 5"))
         XCTAssertTrue(latest.contains("Record Card · Residents: 0"))
         XCTAssertTrue(latest.contains("Record card · Omnidex progress: 16/25"))
         XCTAssertFalse(latest.contains("Plants · Total"))
         let answer = try await session.answer("next_collection_visit")
         XCTAssertTrue(answer.contains("7 of 8"))
-        XCTAssertTrue(answer.contains("Synthetic Chronicle"))
+        XCTAssertTrue(answer.contains("Sample Chronicle"))
         let change = try await session.answer("compare_planet_readings")
         XCTAssertTrue(change.contains("profile.active_days: 0 → 1"))
         XCTAssertTrue(change.contains("Record card · Omnidex progress: Not reported → 16/25"))
-        let same = try await session.answer("compare_planet_readings", source: "Synthetic Planet Card")
+        let same = try await session.answer("compare_planet_readings", source: "Sample Planet Card")
         XCTAssertTrue(same.contains("Plants · 3 of 8"), same)
         XCTAssertTrue(same.contains("omnidex.categories.dishes.collected: 6 → 7"), same)
         await session.close()
@@ -456,7 +549,7 @@ final class LocalPlanetSessionTests: XCTestCase {
         try await journal.save(PlayGoal(title: "Check my shopping list", minutes: 2), in: .personal)
         let personal = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
         let choices = try await personal.questions()
-        XCTAssertEqual(Set(choices.map(\.id)), ["plan_play_session", "list_play_goals", "list_saved_tasks", "get_returning_player_brief", "check_price_watches", "get_reading_coverage", "get_launch_reward_rules", "get_play_preferences"])
+        XCTAssertEqual(Set(choices.map(\.id)), ["plan_play_session", "list_play_goals", "list_saved_tasks", "get_returning_player_brief", "check_price_watches", "get_reading_coverage", "get_launch_reward_rules", "get_play_preferences", "plan_catch_and_give", "plan_goal_shopping"])
         let coverage = try await personal.reply("get_reading_coverage")
         XCTAssertTrue(coverage.text.contains("No home shop open"))
         XCTAssertTrue(coverage.observations.isEmpty)
@@ -475,7 +568,7 @@ final class LocalPlanetSessionTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: file) }
         let role = PlanetReading.Role(uid: "1", server: "fixture")
         let scope = PlayGoalScope(journalID: UUID(), role: role)
-        let card = PlanetReading(role: role, source: "Synthetic Chronicle", observedAt: Date(timeIntervalSince1970: 0), counters: [
+        let card = PlanetReading(role: role, source: "Sample Chronicle", observedAt: Date(timeIntervalSince1970: 0), counters: [
             "omnidex.categories.dishes.collected": 7, "omnidex.categories.dishes.total": 8,
             "omnidex.categories.creatures.collected": 1, "omnidex.categories.creatures.total": 20,
             "omnidex.categories.plants.collected": 4,

@@ -59,6 +59,17 @@ struct ShopGuideView: View {
     @State private var attempt = 0
     @FocusState private var typing: Bool
 
+    init(journal: PlayGoalJournal, scope: PlayGoalScope, shelf: ShopAnswer.Shelf? = nil,
+         initialItem: (id: String, name: String)? = nil) {
+        self.journal = journal
+        self.scope = scope
+        self.shelf = shelf
+        if let initialItem {
+            _itemDraft = State(initialValue: initialItem.name)
+            _asked = State(initialValue: Asked(item: initialItem.name, itemID: initialItem.id))
+        }
+    }
+
     private var run: Run { Run(asked: asked, language: gameNames.code, attempt: attempt) }
 
     var body: some View {

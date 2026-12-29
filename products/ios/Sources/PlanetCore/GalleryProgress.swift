@@ -87,7 +87,7 @@ public struct GalleryProgress: Sendable {
                 summary.append(copy.core("Unmarked · %@", copy.names(counts.unknown.sorted())))
             }
         }
-        if withoutExhibit > 0 { summary.append(copy.core("%@ directory entries have no published exhibit.", withoutExhibit)) }
+        if withoutExhibit > 0 { summary.append(copy.coreCount("%1$lld directory entries have no published exhibit.", withoutExhibit)) }
         lines = summary + details
         targets = pending
     }

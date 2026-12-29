@@ -78,7 +78,7 @@ final class NeighborChatTests: XCTestCase {
             XCTFail("A v4 backup cannot declare a chat history.")
         } catch PlayPlanFileError.unreadable {}
         let transfer = try await receiver.exportPortablePlayer(in: scope, at: now)
-        XCTAssertTrue(transfer.included.contains { $0.contains("Neighbor chat reports") })
+        XCTAssertTrue(transfer.included.contains { $0 == "1 Neighbor chat report" })
 
         _ = try await run(NeighborChatLookup.forget, ["id": .string(id)])
         let after = try await journal.read(scope)

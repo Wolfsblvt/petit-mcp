@@ -167,7 +167,8 @@ final class MoveInTests: XCTestCase {
     }
 
     func testFreshPhoneAndWholePublicTables() async throws {
-        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), gradeReader: reader())
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(),
+            gradeReader: reader(), displayAdviceCards: true)
         let tools = try await session.catalogue()
         let first = try await tools.perform("plan_neighbor_invitation", argumentsJSON: "{}")
         XCTAssertTrue(first.hasPrefix(MoveIn.warning))
@@ -183,6 +184,11 @@ final class MoveInTests: XCTestCase {
         for word in ["Tal · Matches", "Bond 4 · Concert", "First song", "2 × Wood", "120 Moneten", "Fishing", "1 more Bond level"] {
             XCTAssertTrue(answer.contains(word), answer)
         }
+        let native = try await tools.reply("plan_neighbor_invitation", argumentsJSON: #"{"favorite":"Vale"}"#)
+        XCTAssertEqual(native.text, vale)
+        XCTAssertTrue(native.displayText.contains("Meet at the dock."), native.displayText)
+        XCTAssertFalse(native.displayText.contains("neighbor.1"), native.displayText)
+        XCTAssertFalse(native.displayText.contains("Use favorite"), native.displayText)
         await session.close()
     }
 

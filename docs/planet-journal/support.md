@@ -4,6 +4,16 @@
 
 Get help with Dear Little Planet, an independent companion for Petit Planet on iPhone and iPad. It’s still in development. Earlier development builds use the name Planet Journal. [Start with the player guide](README.md)
 
+## Is this official, and is my game account safe?
+
+Dear Little Planet is an independent fan project from [Wolfsblvt Works](https://wolfsblvt.works/). It has no affiliation with HoYoverse, and HoYoverse has not reviewed or approved it. We don’t know how HoYoverse would judge a companion app, so we can’t promise that signing in carries no risk. You don’t have to: the sample planet, your journal pages and the Almanac work without a game account. If you do sign in, you do it on HoYoverse’s own page inside the app. [What the app receives when it connects](privacy.md#when-the-app-connects)
+
+## Can I ask ChatGPT, Claude or another assistant about my planet?
+
+Yes, but for now you need a computer and some technical know-how. A separate companion for assistants runs on that computer and can answer things like “What can I catch tonight?”. There is no ready-made connection you can switch on from a phone. It also keeps its own journal, so it doesn’t see the pages on your iPhone. [Connect an assistant](https://github.com/Wolfsblvt/petit-mcp#connect-an-assistant)
+
+Inside the app, you can chat with Sprout without setting up an assistant. [Choose how to chat with Sprout](README.md#chat-on-this-device)
+
 ## Find an answer
 
 - **Try the app without an account.** Open **Explore a sample planet** and choose a first move, or choose **Open my journal** and save a page. [Try a first visit offline](README.md#try-a-first-visit-offline)

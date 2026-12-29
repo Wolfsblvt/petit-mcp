@@ -14,7 +14,8 @@ enum CreatureHomesLookup {
             "language": CatalogueLanguage.schema
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func report(_ arguments: [String: Value], plan: PlayGoals?, reader: CatalogueReader, sample: Bool) async throws -> String {
+    static func report(_ arguments: [String: Value], plan: PlayGoals?, reader: CatalogueReader, sample: Bool, showPlayer: Bool) async throws
+        -> (text: String, display: String?) {
         guard arguments.keys.allSatisfy(["kind", "creature", "language"].contains) else {
             throw MCPError.invalidParams("Use kind, creature or language.")
         }
@@ -34,7 +35,13 @@ enum CreatureHomesLookup {
             }
             creature = value
         }
-        if sample { return "The sample planet doesn’t include creature home listings. " + CreatureHomes.petNote }
-        return try await CreatureHomes.load(kind: kind, creature: creature, language: language, plan: plan, using: reader).text
+        if sample {
+            return PlayerPassage.answer(showPlayer: showPlayer) { copy in
+                copy.tools("The sample planet doesn’t include creature home listings.") + " "
+                    + CreatureHomes.petNote(copy: copy)
+            }
+        }
+        return try await CreatureHomes.answer(kind: kind, creature: creature, language: language, plan: plan,
+                                             using: reader, showPlayer: showPlayer)
     }
 }

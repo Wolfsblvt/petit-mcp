@@ -166,9 +166,7 @@ public struct GameNames: Codable, Sendable {
 
     /// Format the watch for the app without exposing a known grade's locator.
     public func playerWatch(_ watch: PriceWatch) -> String {
-        let copy = AdviceLanguage.player
-        return copy.core("%@ · target %@ Dough per unit",
-                         playerMarket(watch.itemID, fallback: watch.name), copy.number(watch.minimum))
+        watch.label(names: self, copy: .player)
     }
 
     public func requirement(_ slot: RecipeRequirement) -> String {
@@ -256,6 +254,13 @@ public struct GameNames: Codable, Sendable {
         if let visit = goal.giftVisit, goal.title == "Visit " + visit.neighborName {
             let name = playerName(slugs["neighbor/" + visit.neighborSlug], fallback: visit.neighborName)
             return String(localized: "Visit \(name)", bundle: .module)
+        }
+        if goal.moveIn != nil, goal.title == "Plan a move-in" {
+            return AdviceLanguage.player.core("Plan a move-in")
+        }
+        if let sighting = goal.sighting, goal.title == "Revisit a sighting · " + CreatureGuide.habitatTitle(sighting.habitat) {
+            let habitat = CreatureGuide.habitatTitle(sighting.habitat, copy: .player)
+            return AdviceLanguage.player.core("Revisit a sighting · %@", habitat)
         }
         return goal.title
     }

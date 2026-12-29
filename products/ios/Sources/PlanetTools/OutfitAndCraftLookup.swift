@@ -62,7 +62,7 @@ enum OutfitAndCraftLookup {
 
     static func run(_ tool: String, _ args: [String: Value], reader: CatalogueReader,
                     journal: PlayGoalJournal, scope: PlayGoalScope,
-                    copy: AdviceLanguage = .tool) async throws -> String {
+                    copy: AdviceLanguage = .tool, showPlayer: Bool = false) async throws -> (text: String, display: String?) {
         let fields = tool == outfit.name ? outfitFields : craftFields
         guard args.keys.allSatisfy({ fields[$0] != nil }),
               case .bool(let saved) = args["use_saved"] ?? .bool(false) else {
@@ -92,7 +92,7 @@ enum OutfitAndCraftLookup {
                 }
                 question.budget = (amount, try text(currency))
             }
-            return try await OutfitGuide.report(question, using: reader, plan: plan, copy: copy)
+            return (try await OutfitGuide.report(question, using: reader, plan: plan, copy: copy), nil)
         }
         var question = CraftGuide.Question()
         question.language = language
@@ -137,10 +137,9 @@ enum OutfitAndCraftLookup {
                 question.said.append((try text(name), quantity))
             }
         }
-        if forDough { return try await CraftGuide.sales(question, using: reader, plan: plan).text }
-        guard plan != nil || !question.said.isEmpty || question.item != nil else {
+        guard forDough || plan != nil || !question.said.isEmpty || question.item != nil else {
             throw MCPError.invalidParams("Name a design, give materials or choose the open planet’s bag.")
         }
-        return try await CraftGuide.report(question, using: reader, plan: plan)
+        return try await CraftGuide.bagAnswer(question, using: reader, plan: plan, forDough: forDough, showPlayer: showPlayer)
     }
 }

@@ -285,7 +285,7 @@ The phone makes one HTML file offline. Open it in a browser to read or print it.
 
 <figure>
   <div class="sample-screens">
-    <a href="../images/iphone-first-visit.png"><img src="../images/iphone-first-visit.png" width="216" alt="The Your planet screen shows Today, Ask Sprout, Explore a sample planet, and Market."></a>
+    <a href="../images/iphone-first-visit.png"><img src="../images/iphone-first-visit.png" width="216" alt="The first screen of the app: a small planet at night with a cottage, and the choice between Find my planet, Sample planet and Write a page."></a>
     <a href="../images/iphone-sample-planet.png"><img src="../images/iphone-sample-planet.png" width="216" alt="The sample planet suggests Dishes and offers Discover a dish beneath its count of seven out of eight."></a>
   </div>
   <figcaption>First launch and a sample planet in the iPhone simulator.</figcaption>
@@ -406,6 +406,8 @@ Choose **Add goal** at the top of **Today** or **First move** to start a plan. I
 In development builds with **A step of your own** in Today, tap **Add your own** for something like “Rearrange the porch.” Choose a duration or leave it untimed, then choose just today, daily, or weekly. The plan reserves the time for your open steps before fitting suggested goals. Tap a circle to check off that occurrence. Use **Change the plan** to edit or remove your steps.
 
 Finish the first goal directly from its recommendation. With a time budget, the button shows how much time will remain after subtracting that goal’s estimate. Adjust **Minutes for this visit** if it took longer or less time. Your usual budget stays the same. **Undo finish** reopens the most recent goal and restores the previous visit time unless you’ve changed it. You can also reopen completed goals from the play plan.
+
+Open **Shopping list** in **Play plan** to see what your open recipe and setup goals still need. The list shares your recorded bag across those goals. Check uncounted items before buying, and use the totals by currency as estimates at the listed prices. A row can take you to the recipe and bag, the saved goal or the public shop offers. **Planet questions** can answer the same question without a chat model. You can also ask Sprout with **Include this journal** enabled. Public tables and saved public recipe pages supply reference information. The calculation uses your counts, wallet and plans on your device.
 
 After you finish a saved goal, tap **Keep this moment** to write a page, add pictures, or both. The page goes in the same journal as the goal. Turn on **Just for you** to keep it out of Sprout’s recall. Find it again under **Story so far** on the goal or follow **Play goals for this page** from the journal. You can also carry on playing. The offer itself creates no draft, and reopening the goal keeps any page you saved.
 

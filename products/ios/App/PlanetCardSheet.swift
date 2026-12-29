@@ -830,8 +830,8 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
                            String(localized: "The live web check-in read was interrupted."))
         #if targetEnvironment(simulator)
         if qualificationFactory == nil, ProcessInfo.processInfo.environment["JOURNAL_TEST_PLANET_CARD"] != nil {
-            return ("Live check-in is unavailable for this synthetic Card.",
-                    String(localized: "Live check-in is unavailable for this synthetic Card."))
+            return ("Live check-in is unavailable for this sample Card.",
+                    String(localized: "Live check-in is unavailable for this sample Card."))
         }
         #endif
         // A status request during a Card read can use the document as soon as the read finishes.

@@ -89,6 +89,25 @@ class CompactAnswerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(next(iter(json.loads(german[0].text))), "money_names")
         self.assertNotIn("money_names", json.loads(english[0].text))
 
+    async def test_every_spelling_of_a_language_names_the_money(self):
+        for spelling in ("deu", "de", "de-DE", "German"):
+            with self.subTest(language=spelling), \
+                    patch.object(server, "compare_harvest_sale", return_value={"total_dough": 540}):
+                answer = await server.mcp.call_tool("plan_harvest_sale", {"harvest": [
+                    {"crop": "Weizen", "quantity": 2}], "language": spelling})
+                self.assertEqual(json.loads(answer[0].text)["money_names"], {"Dough": "Moneten"})
+
+    async def test_a_crop_price_says_what_the_player_calls_the_money(self):
+        price = {"published_price": {"normal_price": 24, "currency": "Dough"}}
+        with patch.object(server.market_weeks, "featured", AsyncMock(return_value={})), \
+                patch.object(server.crop_prices, "published", AsyncMock(return_value=price)), \
+                patch.object(server.crop_prices, "market_name", AsyncMock(return_value="Strawberry")), \
+                patch.object(server, "_market_rows", return_value=[]), \
+                patch.object(server, "find_crop_buyers", return_value={}):
+            text, card = await server.mcp.call_tool("find_crop_buyers", {"crop": "Erdbeere", "language": "de"})
+        self.assertEqual(json.loads(text[0].text)["money_names"], {"Dough": "Moneten"})
+        self.assertEqual(card["published_price"], price["published_price"])  # The price card draws from this copy.
+
     async def test_structured_answers_carry_the_same_names_as_their_text(self):
         with patch.object(server.shopping, "browse", AsyncMock(return_value={"price_dough": 5})), \
                 patch.object(server, "get_market_observation", return_value=None):

@@ -7,7 +7,7 @@ extension PlayGoals {
                                calendar: Calendar = .current, names: GameNames = .init()) -> HomeScreenPlan {
         let agenda = forVisit(estimates: estimates)
             .agenda(skipping: skipped, firstGoalID: firstGoalID, on: date, calendar: calendar)
-        let steps = agenda.selected.map { HomeScreenPlan.Step(title: names.goal($0), minutes: $0.minutes) }
+        let steps = agenda.selected.map { HomeScreenPlan.Step(title: names.playerGoal($0), minutes: $0.minutes) }
             + agenda.personalSteps.map { HomeScreenPlan.Step(title: $0.title, minutes: $0.minutes > 0 ? $0.minutes : nil) }
         let reset = BeforeResetGuide(now: date, server: server, localZone: calendar.timeZone, reportedReset: nil).reset
         return HomeScreenPlan(planetName: name, steps: steps, hasOpenGoals: goals.contains(where: \.isOpen),

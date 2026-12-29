@@ -115,11 +115,8 @@ public struct AnswerCard: Codable, Hashable, Sendable {
         public var untimedNote: String? { untimedNote(language: .tool) }
 
         public func untimedNote(language: AdviceLanguage) -> String? {
-            switch untimed {
-            case 0: nil
-            case 1: language.core("1 step has no time estimate")
-            default: language.core("%@ steps have no time estimate", untimed)
-            }
+            guard untimed > 0 else { return nil }
+            return language.coreCount("%1$lld steps have no time estimate", untimed, one: "%1$lld step has no time estimate")
         }
     }
 
