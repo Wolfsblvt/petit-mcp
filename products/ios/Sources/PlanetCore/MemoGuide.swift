@@ -182,7 +182,9 @@ public struct MemoGuide: Decodable, Sendable {
         let appliances = Self.appliances(in: query, language: GameLanguage(rawValue: language) ?? .eng)
         let wanted = appliances.isEmpty ? [key] : appliances.map { Self.key($0.memo) }
         func matches(_ row: Row) -> Bool {
-            wanted.contains { $0.isEmpty || Self.key(row.title).contains($0) || Self.key(row.title(in: language)).contains($0) }
+            wanted.contains {
+                $0.isEmpty || GameNames.finds($0, in: [row.title(in: language)], aliases: [row.title])
+            }
         }
         let person = Self.key(neighbor)
         let features = sections.filter { $0.id == "feature-unlocks" }.flatMap(\.rows)

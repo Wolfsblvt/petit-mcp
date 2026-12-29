@@ -367,11 +367,9 @@ extension CatalogueReader {
             return .unsold(name: names(entry).first ?? item, id: entry.row.id)
         }
         let words = key.split(separator: " ")
-        let close = key.count > 2 ? index.compactMap { entry in
-            names(entry).first { name in
-                let known = RecipeGuide.catalogueNameKey(name)
-                return words.allSatisfy { known.contains($0) }
-            }
+        let close = key.count > 2 ? index.compactMap { entry -> String? in
+            let own = entry.row.displayName, other = entry.english?.displayName
+            return words.allSatisfy { GameNames.finds(String($0), in: [own], aliases: [other]) } ? own ?? other : nil
         } : []
         if !close.isEmpty {
             return .similar(Array(close.sorted { ($0.count, $0) < ($1.count, $1) }.prefix(3)))

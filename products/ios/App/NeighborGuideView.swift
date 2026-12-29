@@ -1360,7 +1360,7 @@ private struct NeighborGiftComparisonView: View {
                 Text("An unlisted reaction is unknown. Comparing a gift leaves your counts and visit plan as they were.")
                     .font(.footnote).foregroundStyle(.secondary)
                 if !sample {
-                    Text("Miracle Parade receives the search names and selected public item IDs.")
+                    Text("Names are matched on this device. Miracle Parade may receive selected public item IDs.")
                         .font(.footnote).foregroundStyle(.secondary)
                     Link("Catalogue details and item pictures from Miracle Parade", destination: URL(string: "https://miracleparade.com/developers")!)
                         .font(.footnote)

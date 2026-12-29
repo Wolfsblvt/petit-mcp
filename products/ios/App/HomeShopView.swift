@@ -537,7 +537,7 @@ private struct HomeBidAssessmentView: View {
     private var matches: [HomeBidReference] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return (references ?? []).filter {
-            term.isEmpty || $0.itemID == term || $0.name.localizedCaseInsensitiveContains(term) || gameNames.matchesMarket($0.itemID, query: term)
+            term.isEmpty || $0.itemID == term || GameNames.finds(term, in: [$0.name]) || gameNames.matchesMarket($0.itemID, query: term)
         }
     }
 

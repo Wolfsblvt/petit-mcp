@@ -198,7 +198,9 @@ public enum CraftGuide {
                 .compactMap { $0 }.map(RecipeGuide.catalogueNameKey)
             if names.contains(key) { return 3 }
             let terms = [key] + (question.language == "eng" ? GiftFinder.singularForms(key) : [])
-            if terms.contains(where: { term in names.contains { $0.contains(term) } }) { return 2 }
+            let own = [name, piece?.name, card["name"]?.localized(question.language)]
+            let other = [piece?.english, card["name"]?.label, card["slug"]?.string]
+            if terms.contains(where: { GameNames.finds($0, in: own, aliases: other) }) { return 2 }
             let kinds = [piece?.kind ?? ""] + card.facts(["Type"], language: question.language)
             return kinds.contains { kind in
                 let normalized = RecipeGuide.catalogueNameKey(kind)
@@ -253,7 +255,8 @@ public enum CraftGuide {
                 continue
             }
             if matches.isEmpty {
-                matches = keys.filter { aliases[$0]?.contains(where: { $0.contains(key) }) == true }
+                matches = keys.filter { id in
+                    GameNames.finds(key, in: [stacks[id]?.name], aliases: (aliases[id] ?? []).map(Optional.some)) }
             }
             let choices = matches.compactMap { id in stacks[id].map { copy.isTool ? "\($0.name) [\(id)]" : $0.name } }
             let amount = reading.quantity.map(String.init) ?? copy.core("some")

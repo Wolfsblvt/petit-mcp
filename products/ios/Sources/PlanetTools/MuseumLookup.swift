@@ -184,7 +184,7 @@ enum MuseumLookup {
         let gallery = GalleryProgress(directory: guide.directory, saved: saved.museumDonations,
                                       reports: reports, language: language, nameUnmarked: names, copy: copy)
         let targets = gallery.targets.filter {
-            filters.query.isEmpty || [$0.title, $0.english].contains { $0.localizedStandardContains(filters.query) } || $0.id == filters.query
+            filters.query.isEmpty || GameNames.finds(filters.query, in: [$0.title], aliases: [$0.english]) || $0.id == filters.query
         }
         let outing = guide.outing(targets: targets, conditions: filters.conditions)
         var lines = [report(saved, names: copy.usesLocalizedProse ? await reader.displayNames() : .init(), copy: copy)] + gallery.lines

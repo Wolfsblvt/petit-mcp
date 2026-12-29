@@ -12,7 +12,6 @@ private final class GiftCatalogue: URLProtocol, @unchecked Sendable {
         let url = request.url!
         let fields = URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems ?? []
         let query = Dictionary(uniqueKeysWithValues: fields.map { ($0.name, $0.value ?? "") })
-        let identity = #"{"id":"neighbor.1","slug":"orchard-friend","name":{"eng":"Orchard Friend"}}"#
         let body: String
         let code: Int
         switch (url.path, query) {
@@ -27,10 +26,7 @@ private final class GiftCatalogue: URLProtocol, @unchecked Sendable {
             ]
             """#
             code = 200
-        case ("/v1/neighbor", ["q": "Orchard Friend", "locale": "eng", "limit": "12", "langs": "eng"]):
-            body = "[" + identity + "]"; code = 200
-        case ("/v1/neighbor", ["q": "Heyu", "locale": "eng", "limit": "12", "langs": "eng"]),
-             ("/v1/neighbor/heyu", ["langs": "eng"]):
+        case ("/v1/neighbor/heyu", ["langs": "eng"]):
             body = ""; code = 503
         case ("/v1/neighbor/orchard-friend", ["langs": "eng"]):
             body = #"{"id":"neighbor.1","kind":"neighbor","slug":"orchard-friend","name":{"eng":"Orchard Friend"},"birthday":{"value":{"day":22,"month":2}},"lovedGifts":[{"id":"sample.1"},{"id":"sample.2"}],"likedGifts":[{"id":"sample.3"}],"dislikedGifts":[{"id":"sample.2"}],"galaxy":{"value":"sample-galaxy"},"unlock":{"value":{"eng":"Meet during the sample event"}},"extra":[{"label":{"eng":"Also likes"},"value":{"eng":"White"}},{"label":{"eng":"Voyage skills"},"value":{"eng":"Expert: Harvesting"}}]}"#

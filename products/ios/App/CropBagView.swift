@@ -731,7 +731,7 @@ private struct ScreenshotGradePicker: View {
             }
         }
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return known.filter { term.isEmpty || $0.name.localizedStandardContains(term) || $0.id == term || gameNames.matchesMarket($0.id, query: term) }
+        return known.filter { term.isEmpty || GameNames.finds(term, in: [$0.name]) || $0.id == term || gameNames.matchesMarket($0.id, query: term) }
     }
 
     var body: some View {

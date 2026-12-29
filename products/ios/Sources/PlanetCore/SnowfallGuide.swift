@@ -202,7 +202,7 @@ public struct SnowfallGuide: Decodable, Sendable {
     public func search(_ query: String, neighbor: String?) -> [Reward] {
         rewards.filter {
             (neighbor == nil || neighbor == $0.neighbor) &&
-                (query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) || $0.englishTitle?.localizedCaseInsensitiveContains(query) == true)
+                (query.isEmpty || GameNames.finds(query, in: [$0.title], aliases: [$0.englishTitle]))
         }
     }
 

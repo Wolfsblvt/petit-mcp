@@ -18,9 +18,7 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
         let recipe = #"{"id":"recipe.1","slug":"orchard-soup","name":{"eng":"Orchard Soup"},"extra":[{"label":{"eng":"Cooked in"},"value":{"eng":"Cooking Pot"}}],"dish":{"slots":[{"label":{"eng":"Fruit (Rare)"},"qty":2,"options":[{"fits":[{"name":{"eng":"Golden Pear"}}]}]}]}}"#
         let body: String
         let status: Int
-        if url.path == "/v1/recipe", fields == ["q": "Soup & fruit", "limit": "12", "locale": "eng", "langs": "eng"] {
-            body = "[" + recipe + "]"; status = 200
-        } else if url.path == "/v1/datasets/cooking", fields == ["langs": "eng"] || fields == ["langs": "deu,eng"] {
+        if url.path == "/v1/datasets/cooking", fields == ["langs": "eng"] || fields == ["langs": "deu,eng"] {
             body = """
             {"sections":[{"id":"dishes","rows":[
                 {"dish":[{"ref":"recipe.1","name":{"eng":"Orchard Soup"}}]},
@@ -73,11 +71,12 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
             body = #"""
             [{"id":"recipe.9","kind":"recipe","slug":"fruit-tart","name":"Pear Tart"},
              {"id":"crop.001","kind":"crop","slug":"pear","name":"Pear"},
-             {"id":"forage.77","kind":"forage","slug":"pear-share","name":"Pear"}]
+             {"id":"forage.77","kind":"forage","slug":"pear-share","name":"Pear"},
+             {"id":"material.2","kind":"material","slug":"reeds","name":"Reeds"}]
             """#
             status = 200
-        } else if url.path == "/v1/search", fields == ["langs": "eng", "lang": "eng", "q": "Reeds", "limit": "8"] {
-            body = #"{"groups":[{"results":[{"id":"material.2","kind":"material","slug":"reeds","name":"Reeds"}]}]}"#
+        } else if url.path == "/v1/entities", fields == ["langs": "eng", "ids": "material.2"] {
+            body = #"[{"id":"material.2","icon":"https://cdn.miracleparade.com/icons/reeds.png"}]"#
             status = 200
         } else if url.path == "/v1/retrieve", fields == ["langs": "eng", "lang": "eng", "q": "how to earn Dough", "limit": "4"] {
             body = #"{"chunks":[{"title":"Sample sale guide","path":"/guides/how-to-earn-dough","text":"Compare today's offers."}]}"#
@@ -1240,6 +1239,7 @@ final class RecipeGuideTests: XCTestCase {
     func testCatalogueLinkedIconUpdatesAGatheringTargetWithoutASavedGoal() async throws {
         let guide = guide()
         let matches = try await guide.reader.searchEntries("Reeds")
+        XCTAssertNotNil(matches.first?.iconURL)
         let item = try await guide.reader.backpackItem(XCTUnwrap(matches.first))
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
         let journal = PlayGoalJournal()
@@ -1647,7 +1647,7 @@ final class RecipeGuideTests: XCTestCase {
             do { _ = try await catalogue.recipe(slug); XCTFail("Expected this recipe route to wait") }
             catch RecipeGuide.Failure.rateLimited(let until) { XCTAssertNotNil(until) }
         }
-        let matches = try await catalogue.search("Soup & fruit")
+        let matches = try await catalogue.search("Soup")
         XCTAssertEqual(matches.map(\.title), ["Orchard Soup"])
     }
 }

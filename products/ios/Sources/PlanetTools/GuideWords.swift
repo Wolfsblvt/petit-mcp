@@ -1,8 +1,27 @@
-/// Words the phone may send to the public guide search. Everything else in a chat question stays on this device,
+import PlanetCore
+
+/// Words the phone may send to the public guide search. Everything else in a question stays on this device,
 /// so keep names, amounts and anything about one player out of these lists.
-extension CatalogueLookup {
+extension CatalogueReader {
+    /// Convert a locally entered question into a query drawn from the published gameplay vocabulary.
+    public static func publicGuideTopic(_ query: String) -> String? {
+        if asksToEarn(query) { return "how to earn Dough" }
+        let words = query.lowercased().split { !$0.isLetter }.map(String.init)
+        guard words.contains(where: guideTopics.contains) else { return nil }
+        return words.filter { guideTopics.contains($0) || joiningWords.contains($0) }.joined(separator: " ")
+    }
+
+    static func asksToEarn(_ query: String) -> Bool {
+        let text = query.lowercased()
+        let currencies = languageCodes.map { GameMoney.name("Dough", language: $0).lowercased() }
+        guard text.contains("money") || currencies.contains(where: { text.contains($0) }) else { return false }
+        // What something costs is an ordinary guide question.
+        let words = Set(text.split { !$0.isLetter }.map(String.init))
+        return words.isDisjoint(with: ["cost", "costs", "price", "need", "pay", "spend", "unlock", "upgrade"])
+    }
+
     /// A question needs at least one of these.
-    static let guideTopics = Set("""
+    private static let guideTopics = Set("""
         achievement achievements activities activity animal animals appliance appliances arbor autumn backpack bag
         bait banquet banquets beach bee bees begin beginner beginners birds birthday birthdays blender blueprint
         blueprints board bond breed breeding bug bugs build building buy camera catch chat chef chop chore chores
@@ -26,7 +45,7 @@ extension CatalogueLookup {
         """.split(whereSeparator: \.isWhitespace).map(String.init))
 
     /// These keep the question readable for the search without saying anything on their own.
-    static let joiningWords = Set("""
+    private static let joiningWords = Set("""
         a about and are at be before best between bigger can choose do does during fast faster first for from get
         have how i in into is it last long make many more most much my need next no not of on or out play quickly
         raise should slow start the them this to today tonight up use what when where which who why with without

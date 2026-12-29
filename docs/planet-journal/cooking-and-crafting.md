@@ -91,7 +91,7 @@ On a planet, the latest open bookmark and a goal search in **Ask the journal** w
 
 To try this offline, add a goal and a bookmark on the sample planet. Choose **Sample Garden Loaf** and save. Check the bookmark for the four Wheat you need.
 
-Open **Recipe guide** to search Miracle Parade by a recipe name. Select a match to see the listed ingredients, quantities, ingredient options and cooking station when the catalogue supplies them. The lookup sends the search term or recipe slug to the community service. It works before connecting a planet. In chat, Sprout checks the whole recipe list on the device and sends only the public slug when you open a card.
+Open **Recipe guide** and enter a dish or part of its name in your game language. Whole English words work too. The app searches a public recipe list on your device. Select a match to see the listed ingredients, quantities, ingredient options and cooking station. The app can request the public recipe card by its slug. It works before connecting a planet.
 
 On a planet, tap **Check before saving** on the recipe or in the goal editor. Try a quantity against your recorded counts. Turn on **Also pack for my usual visit** to include one of each other recipe and gift in your usual schedule. To check something outside that schedule, open **Keep ingredients or gifts for later** and choose individual goals. The preview lists everything it includes. Temporary choices on other screens stay there. When you replace a goal’s recipe, its old ingredients stay out of the comparison. If a smaller batch fits, tap the suggestion. **Find gathering stops** looks for missing items. Go back to keep browsing. Neither your goals nor your counts change, and the trial quantity only applies to this preview.
 

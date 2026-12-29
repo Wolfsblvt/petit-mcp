@@ -551,27 +551,9 @@ enum CatalogueLookup {
         return lines.joined(separator: "\n")
     }
 
-    /// Chat text stays on the phone. The catalogue receives only the plain game words found in it, never names,
-    /// amounts or other journal details. A question about earning uses one fixed search.
-    static func publicQuery(_ query: String) -> String? {
-        if asksToEarn(query) { return "how to earn Dough" }
-        let words = query.lowercased().split { !$0.isLetter }.map(String.init)
-        guard words.contains(where: guideTopics.contains) else { return nil }
-        return words.filter { guideTopics.contains($0) || joiningWords.contains($0) }.joined(separator: " ")
-    }
-
     static func isEarningQuestion(_ arguments: [String: Value]?) -> Bool {
         guard case .string(let query) = arguments?["query"] else { return false }
-        return asksToEarn(query)
-    }
-
-    private static func asksToEarn(_ query: String) -> Bool {
-        let text = query.lowercased()
-        let currencies = CatalogueReader.languageCodes.map { GameMoney.name("Dough", language: $0).lowercased() }
-        guard text.contains("money") || currencies.contains(where: { text.contains($0) }) else { return false }
-        // What something costs is an ordinary guide question.
-        let words = Set(text.split { !$0.isLetter }.map(String.init))
-        return words.isDisjoint(with: ["cost", "costs", "price", "need", "pay", "spend", "unlock", "upgrade"])
+        return CatalogueReader.asksToEarn(query)
     }
 
     static func guideReport(_ arguments: [String: Value], reader: CatalogueReader, plan: PlayGoals?,
@@ -605,7 +587,7 @@ enum CatalogueLookup {
         if let server = ServerQuestion.answer(query) { clues.append((server, nil)) }
         if let dyeing = try await reader.dyeingAnswer(query, language: language) { clues.append((dyeing, nil)) }
         if let beacon = try await reader.popularityAnswer(query, language: language) { clues.append((beacon, nil)) }
-        guard let topic = currency.map({ "\($0) shop redemption prices" }) ?? publicQuery(query) else {
+        guard let topic = currency.map({ "\($0) shop redemption prices" }) ?? CatalogueReader.publicGuideTopic(query) else {
             let message = "Ask again in English with plain game words, such as Bond, cooking or events. Names and other words stay on this phone."
             return clues.isEmpty ? report(message, display: player.tools(message)) : report()
         }

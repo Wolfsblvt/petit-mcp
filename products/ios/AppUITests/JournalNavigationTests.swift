@@ -1670,6 +1670,54 @@ final class JournalNavigationTests: XCTestCase {
         add(page)
     }
 
+    func testRecipeSearchMatchesWholeNamesInBothLanguages() {
+        continueAfterFailure = false
+        executionTimeAllowance = 180
+        for german in [false, true] {
+            let app = isolatedPhoneApp()
+            app.launchArguments += [
+                "-AppleLanguages", german ? "(de)" : "(en)",
+                "-AppleLocale", german ? "de_DE" : "en_US",
+                "-gameLanguage", german ? "deu" : "eng",
+                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"
+            ]
+            app.launchEnvironment["JOURNAL_TEST_GUIDE_TABLES"] = """
+                {"recipe":[
+                    {"id":"recipe.1","slug":"orchard-bread","name":{"deu":"Obstgartenlaib","eng":"Orchard Bread"}},
+                    {"id":"recipe.2","slug":"mushroom-and-fish-broth","name":{"deu":"Pilz-Fisch-Brühe","eng":"Mushroom and Fish Broth"}},
+                    {"id":"recipe.3","slug":"crab-broth","name":{"deu":"Krabbenbrühe","eng":"Crab Broth"}}
+                ]}
+                """
+            app.launch()
+            openJournalRow(german ? "Almanach" : "Almanac", in: app)
+            openAlmanacGuide(german ? "Rezeptführer" : "Recipe guide", in: app)
+            let field = app.textFields[german ? "Rezeptname" : "Recipe name"]
+            revealVisitRow(field, in: app)
+            let query = german ? "Brot" : "Bread"
+            field.tap()
+            field.typeText(query + "\n")
+            let bread = app.buttons["recipe-search-result-recipe.1"]
+            let broth = app.buttons["recipe-search-result-recipe.2"]
+            let crab = app.buttons["recipe-search-result-recipe.3"]
+            if german {
+                let miss = app.staticTexts["Keine passenden Rezepte. Probier einen anderen Namen."]
+                XCTAssertTrue(miss.waitForExistence(timeout: 10), app.debugDescription)
+            } else {
+                XCTAssertTrue(bread.waitForExistence(timeout: 10), app.debugDescription)
+            }
+            XCTAssertFalse(broth.exists, app.debugDescription)
+            XCTAssertFalse(crab.exists, app.debugDescription)
+            photographGuidePage("Recipe results for \(query)")
+
+            revealVisitRow(field, in: app, towardStart: true)
+            field.tap()
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: query.count) + "Crab Broth\n")
+            XCTAssertTrue(crab.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertFalse(bread.exists, app.debugDescription)
+            app.terminate()
+        }
+    }
+
     func testNormalSellPriceFromMarketAndAlmanacInEnglishAndGerman() {
         continueAfterFailure = false
         executionTimeAllowance = 240

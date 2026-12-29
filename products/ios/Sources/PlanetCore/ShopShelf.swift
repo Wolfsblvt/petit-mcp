@@ -80,7 +80,7 @@ public struct SeedBoard: Codable, Equatable, Sendable {
         }
 
         public func matches(_ query: String, names: GameNames = .init()) -> Bool {
-            query.isEmpty || itemID == query || name?.localizedCaseInsensitiveContains(query) == true
+            query.isEmpty || itemID == query || GameNames.finds(query, in: [name])
                 || names.matches(itemID, query: query) || names.matchesMarket(itemID, query: query)
         }
     }
@@ -315,7 +315,7 @@ extension HomeShopReading {
 
     private func shelfMatches(_ shelf: ShopShelf, query: String, names: GameNames) -> [ShopShelf.Item] {
         shelf.items.filter {
-            query.isEmpty || $0.id == query || $0.name?.localizedCaseInsensitiveContains(query) == true || names.matches($0.id, query: query)
+            query.isEmpty || $0.id == query || GameNames.finds(query, in: [$0.name]) || names.matches($0.id, query: query)
         }
     }
 

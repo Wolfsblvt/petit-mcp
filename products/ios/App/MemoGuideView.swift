@@ -1,4 +1,5 @@
 import PlanetCore
+import PlanetTools
 import SwiftUI
 
 struct MemoGuideView: View {
@@ -108,6 +109,7 @@ struct MemoGuideView: View {
 struct GameGuidesView: View {
     private struct Search: Equatable {
         let query: String
+        let publicTopic: String
         let id = UUID()
     }
 
@@ -190,7 +192,7 @@ struct GameGuidesView: View {
                 }
                 Link("Community guides by Miracle Parade", destination: URL(string: "https://miracleparade.com/guides/life-guide")!)
                     .font(.footnote)
-                Text("Your search sends public gameplay terms to Miracle Parade. Keep personal details out of the search.")
+                Text("Miracle Parade receives only recognized gameplay terms. Your full search stays on this device.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             .frame(maxWidth: 720, alignment: .leading)
@@ -202,7 +204,7 @@ struct GameGuidesView: View {
         .task(id: request) {
             guard let request else { return }
             do {
-                let matches = try await CatalogueReader.shared.searchGuides(request.query)
+                let matches = try await CatalogueReader.shared.searchGuides(request.publicTopic)
                 try Task.checkCancellation()
                 passages = matches
                 completedQuery = request.query
@@ -221,9 +223,13 @@ struct GameGuidesView: View {
             failure = String(localized: "Use at most 200 characters for a gameplay search.")
             return
         }
+        guard let topic = suggestions.first(where: { $0 == term }) ?? CatalogueReader.publicGuideTopic(term) else {
+            failure = String(localized: "Try a gameplay topic in English, such as Bond, cooking, or events.")
+            return
+        }
         failure = nil
         loading = true
-        request = Search(query: term)
+        request = Search(query: term, publicTopic: topic)
     }
 }
 

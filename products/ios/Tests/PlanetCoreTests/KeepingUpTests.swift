@@ -55,7 +55,9 @@ private final class KeepingUpCatalogue: URLProtocol, @unchecked Sendable {
             [{"id":"recipe.1","slug":"breakfast","name":{"eng":"Breakfast","deu":"Frühstück"},
               "extra":[{"label":{"eng":"Ingredients"},"value":{"eng":"Egg + Vegetable","deu":"Ei + Gemüse"}},
                        {"label":{"eng":"Cooked in"},"value":{"eng":"Pan","deu":"Pfanne"}}]},
-             {"id":"recipe.2","slug":"eggplant","name":{"eng":"Eggplant"},"extra":[{"label":{"eng":"Ingredients"},"value":{"eng":"Vegetable"}}]}]
+             {"id":"recipe.2","slug":"eggplant","name":{"eng":"Eggplant"},"extra":[{"label":{"eng":"Ingredients"},"value":{"eng":"Vegetable"}}]},
+             {"id":"recipe.4","slug":"orchard-bread","name":{"eng":"Orchard Bread","deu":"Brot aus dem Obstgarten"}},
+             {"id":"recipe.5","slug":"crab-broth","name":{"eng":"Crab Broth","deu":"Krabbenbrühe"}}]
             """#
         case "/v1/recipe/breakfast?langs=eng", "/v1/recipe/breakfast?langs=deu,eng":
             body = #"{"id":"recipe.1","slug":"breakfast","name":{"eng":"Breakfast"},"dish":{"slots":[]}}"#
@@ -90,6 +92,26 @@ final class KeepingUpTests: XCTestCase {
             XCTAssertTrue(result.contains(language == "deu" ? "Birne" : "Egg"), result)
         }
         await session.close()
+    }
+
+    func testOwnNamesMatchOnAnyPartAndAliasesOnWholeWords() {
+        XCTAssertTrue(GameNames.finds("Erdbe", in: ["Erdbeere"], aliases: ["Strawberry"]))
+        XCTAssertTrue(GameNames.finds("brot", in: ["Weizenbrot"], aliases: ["Wheat Bread"]))
+        XCTAssertTrue(GameNames.finds("strawberry", in: ["Erdbeere"], aliases: ["Strawberry"]))
+        XCTAssertFalse(GameNames.finds("Brot", in: ["Krabbenbrühe"], aliases: ["Crab Broth"]))
+        XCTAssertFalse(GameNames.finds("", in: ["Erdbeere"]))
+    }
+
+    func testRecipeSearchReadsOnlyPublicTables() async throws {
+        let recipes = RecipeGuide(session: transport())
+        let german = try await recipes.search("Brot", language: "deu")
+        let alias = try await recipes.search("Crab Broth", language: "deu")
+        let english = try await recipes.search("Bread", language: "eng")
+        let miss = try await recipes.search("Private words", language: "eng")
+        XCTAssertEqual(german.map(\.slug), ["orchard-bread"])
+        XCTAssertEqual(alias.map(\.slug), ["crab-broth"])
+        XCTAssertEqual(english.map(\.slug), ["orchard-bread"])
+        XCTAssertTrue(miss.isEmpty)
     }
 
     func testGameNamesAndEnglishAliasesShareOneStackAndKeepCollisionsOpen() async throws {
