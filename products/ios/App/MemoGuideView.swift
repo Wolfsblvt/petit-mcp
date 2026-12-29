@@ -876,7 +876,8 @@ private struct VignetteAcquisitionView: View {
             if comparisonError != nil || craftError != nil { Button("Try again") { attempt += 1 } }
             Text("Flexible categories need a player-confirmed choice. No counts or progress changed.").font(.footnote)
         }
-        .task(id: [String(attempt), gameNames.code]) {
+        // A new language can start without names. Compare again once they have been downloaded.
+        .task(id: [String(attempt), gameNames.code, String(gameNames.isEmpty)]) {
             comparisonError = nil
             craftError = nil
             do {
