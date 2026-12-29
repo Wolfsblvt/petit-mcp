@@ -165,6 +165,146 @@
       "id": "plant",
       "eng": "You have free beds and wonder what to put in.",
       "deu": "Du hast freie Beete und überlegst, was du reinsetzen sollst."
+    },
+    {
+      "id": "dye",
+      "eng": "Your sofa has a color you can't stand.",
+      "deu": "Dein Sofa hat eine Farbe, die du nicht ausstehen kannst."
+    },
+    {
+      "id": "snow",
+      "eng": "There's snow everywhere and you saw a snowman on somebody else's planet.",
+      "deu": "Überall liegt Schnee, und auf einem anderen Planeten hast du einen Schneemann gesehen."
+    },
+    {
+      "id": "flower",
+      "eng": "A neighbor raves about blue flowers. The shop only has red and white ones.",
+      "deu": "Ein Nachbar schwärmt von blauen Blumen. Im Laden gibt es nur rote und weiße."
+    },
+    {
+      "id": "starsea",
+      "eng": "Everybody talks about leaving the planet for a trip among the stars and you have never done it.",
+      "deu": "Alle reden davon, vom Planeten aus zu einer Reise zwischen den Sternen aufzubrechen, und du hast das noch nie gemacht."
+    },
+    {
+      "id": "museum",
+      "eng": "You caught a beetle and somebody mentioned a place that collects such animals.",
+      "deu": "Du hast einen Käfer gefangen, und jemand hat einen Ort erwähnt, der solche Tiere sammelt."
+    },
+    {
+      "id": "tree",
+      "eng": "You planted a tree days ago and it's still a tiny stick.",
+      "deu": "Du hast vor Tagen einen Baum gepflanzt, und er ist immer noch ein winziges Stöckchen."
+    },
+    {
+      "id": "swap",
+      "eng": "A friend who plays too has an item you'd love, and you have one they'd love.",
+      "deu": "Eine Freundin, die auch spielt, hat einen Gegenstand, den du gern hättest, und du hast einen für sie."
+    },
+    {
+      "id": "rain",
+      "eng": "It's raining on your planet and you heard some animals only show up then.",
+      "deu": "Auf deinem Planeten regnet es, und du hast gehört, dass manche Tiere nur dann auftauchen."
+    },
+    {
+      "id": "luca",
+      "eng": "There's a special big tree on your planet and you don't know what it's for.",
+      "deu": "Auf deinem Planeten steht ein besonderer großer Baum, und du weißt nicht, wozu er da ist."
+    },
+    {
+      "id": "broke",
+      "eng": "You have almost no money left in the game and want lots of things.",
+      "deu": "Du hast im Spiel kaum noch Geld und willst eine Menge Sachen."
+    },
+    {
+      "id": "shop",
+      "eng": "You want a lamp for your house and don't know where they're sold.",
+      "deu": "Du willst eine Lampe für dein Haus und weißt nicht, wo es welche gibt."
+    },
+    {
+      "id": "waterfall",
+      "eng": "You'd love a waterfall behind your house.",
+      "deu": "Du hättest gern einen Wasserfall hinter deinem Haus."
+    },
+    {
+      "id": "beach",
+      "eng": "You walk along the shore and see things lying in the sand.",
+      "deu": "Du gehst am Strand entlang und siehst Sachen im Sand liegen."
+    },
+    {
+      "id": "marry",
+      "eng": "You have a crush on one of the neighbors and wonder how far that can go.",
+      "deu": "Du bist in einen der Nachbarn verknallt und fragst dich, wie weit das gehen kann."
+    },
+    {
+      "id": "fert",
+      "eng": "Your vegetables turn out ordinary and you've seen a bin next to somebody's beds that seems to help.",
+      "deu": "Dein Gemüse wird nur gewöhnlich, und neben den Beeten von jemandem stand eine Tonne, die zu helfen scheint."
+    },
+    {
+      "id": "rude",
+      "eng": "One of the neighbors gets on your nerves and you'd rather have the spot free.",
+      "deu": "Einer der Nachbarn geht dir auf die Nerven, und du hättest den Platz lieber frei."
+    },
+    {
+      "id": "eat",
+      "eng": "Your character is out of breath all the time and can't swing any tool.",
+      "deu": "Deine Figur ist ständig außer Puste und kann kein Werkzeug mehr schwingen."
+    },
+    {
+      "id": "hill",
+      "eng": "There's a cliff on your planet and something shiny on top of it.",
+      "deu": "Auf deinem Planeten ist eine Klippe, und oben glitzert etwas."
+    },
+    {
+      "id": "cozy",
+      "eng": "Your house looks bare and visitors rate it badly.",
+      "deu": "Dein Haus sieht kahl aus, und es wird schlecht bewertet."
+    },
+    {
+      "id": "dish2",
+      "eng": "You have potatoes and mushrooms and wonder what they could become.",
+      "deu": "Du hast Kartoffeln und Pilze und fragst dich, was daraus werden könnte."
+    },
+    {
+      "id": "seeds",
+      "eng": "You want to grow something but have nothing to put in the ground.",
+      "deu": "Du willst etwas anbauen, hast aber nichts, was du in die Erde stecken kannst."
+    },
+    {
+      "id": "hair",
+      "eng": "You're bored with your character's haircut.",
+      "deu": "Die Frisur deiner Figur langweilt dich."
+    },
+    {
+      "id": "missed",
+      "eng": "You haven't played for three weeks.",
+      "deu": "Du hast drei Wochen nicht gespielt."
+    },
+    {
+      "id": "start",
+      "eng": "You just installed the game yesterday and feel lost.",
+      "deu": "Du hast das Spiel erst gestern installiert und fühlst dich verloren."
+    },
+    {
+      "id": "letter",
+      "eng": "A neighbor hasn't talked to you for days and you want them to like you again.",
+      "deu": "Eine Nachbarin redet seit Tagen nicht mit dir, und du möchtest, dass sie dich wieder mag."
+    },
+    {
+      "id": "night",
+      "eng": "You only have time to play late in the evening and wonder what swims around then.",
+      "deu": "Du kannst nur spätabends spielen und fragst dich, was dann so herumschwimmt."
+    },
+    {
+      "id": "pay",
+      "eng": "A cousin pays more for your tomatoes on their planet than your own shop does, someone said.",
+      "deu": "Jemand meinte, bei deinem Cousin auf dem Planeten bekommt man mehr für Tomaten als im eigenen Laden."
+    },
+    {
+      "id": "pet",
+      "eng": "You wish the game had a cat you could keep in your house.",
+      "deu": "Du wünschst dir eine Katze, die du im Haus halten kannst."
     }
   ]
 }

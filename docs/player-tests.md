@@ -70,6 +70,8 @@ uv run tools/player_tests/typed.py tools/player_tests/situations.json --out ../t
 
 The answers land in two halves. `learn.jsonl` may be read while improving the field. `check.jsonl` comes from other people and is only counted, once the work is done. Whoever improves the field doesn't see it. If the first half does much better than the second, the field learned sentences instead of the language.
 
+New people alone aren't enough. In the first round here, new people got the right answer for 227 of 240 questions about situations the field knew, and for 8 of 112 about situations it didn't. So add situations of your own before each count, and decide beforehand which answer is right for each. Count wrong answers apart from missing ones: a wrong answer sends people the wrong way, while a missing one can still offer a choice. Two rounds of changes are enough. After that, it's time to try the app itself.
+
 ## What it can't show
 
-Models read small print, don't get tired and know a lot about apps. They miss what a real thumb, a noisy bus or a slow phone does. The simulator also has no camera, notifications from outside or on-device model. A quiet wave means that these goals worked for these testers.
+Models read small print, don't get tired and know a lot about apps. They miss what a real thumb, a noisy bus or a slow phone does. The simulator also has no camera, notifications from outside or on-device model. It also spends several seconds loading iOS before the app’s own code starts, so a dark first screen says nothing about the app. A quiet wave means that these goals worked for these testers.
