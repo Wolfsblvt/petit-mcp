@@ -37,7 +37,7 @@ def fingerprint(changes: list[Change]) -> str:
 
 
 def _spellings(name: str) -> list[str]:
-    """The name as said, then its other English number: players say "3 pumpkins" for the item "Pumpkin"."""
+    """The name as said, then its other English number: players say "3 strawberries" for the item "Strawberry"."""
     said = " ".join(name.split())
     forms = [said, *catalogue.singular_forms(said)]
     if said.casefold().endswith("y") and len(said) > 2:
@@ -191,7 +191,7 @@ def stored_stack(outcome: dict, written_at: str, before: dict) -> dict:
 
 CHANGE_TOOL = (
     "Keep the saved bag in step with what the player just did, without asking for totals. Use it for “my friend gave me "
-    "3 pumpkins, add that to my stuff”, “I picked 12 wheat”, “I used two eggs”, “ich habe 5 Eier verbraucht”. List every item "
+    "3 strawberries, add that to my stuff”, “I picked 12 wheat”, “I used two eggs”, “ich habe 5 Eier verbraucht”. List every item "
     "said in changes, each with the name as the player says it, gained or used, and the amount. The saved bag "
     "only mirrors the game and can't bring a sold item back: “I accidentally sold 20 wheat, fix my bag” is used 20. Give a new UUID as change_id "
     "for each new request and the same one for a retry, so repeating the call never changes the bag twice. Each saved stack "
