@@ -14,6 +14,10 @@ The inline card can display the saved original and both voices. **Keep just for 
 
 Workspace MCP export includes recallable words, corrections and numbered picture references. Withheld pages contribute a count to the reviewed workspace, but their IDs, words and picture references are excluded from MCP exports and search. Retrieve each recallable original with `open_journal_picture` and its `picture_number`; use the independent owner route below for withheld originals. A reviewed workspace clear includes withheld pages. Undo and clearing a withheld page retain only the scoped UUID needed to prevent delayed saves from recreating it. Hosted journal writes and reviewed clear serialize within the authenticated workspace. If a privacy withdrawal changes the reviewed data while clear is waiting, review the new revision before clearing again.
 
+### Take a picture off one page
+
+A write connection can [remove or replace one picture](private-origin.md#take-a-picture-off-one-page) in its own hosted workspace. The same confirmation and copy limits apply. The connected private companion and phone keep their own copies.
+
 ### Keep a page with a goal
 
 Ask “Save a goal from that page about the pond” or “Add today’s page to my greenhouse goal.” [The same goal tools](private-origin.md#remember-why-you-made-a-goal) work in your workspace. Saving and adding pages require `planet.write`. With `planet.read`, `list_goals` shows the current words and corrections from your recallable pages. Workspace export keeps their links alongside the page records. Withdrawing a page hides its link and title from both answers.

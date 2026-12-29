@@ -248,7 +248,8 @@ class Journal:
                 """)
                 # Recheck under the write lock in case another connection upgraded the journal first.
                 for table, column in (("journal_pages", "undo_id"), ("journal_pages", "place"),
-                                      ("journal_pages", "page_kind"), ("told_planets", "galaxy")):
+                                      ("journal_pages", "page_kind"), ("journal_pages", "picture_revision"),
+                                      ("told_planets", "galaxy")):
                     info = f"PRAGMA table_info({table})"
                     if column not in {row["name"] for row in db.execute(info)}:
                         db.execute("BEGIN IMMEDIATE")

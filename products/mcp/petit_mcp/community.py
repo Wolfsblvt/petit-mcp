@@ -253,6 +253,7 @@ class CommunityJournal:
             await conn.execute("ALTER TABLE petit_journal_pages ADD COLUMN IF NOT EXISTS undo_id text")
             await conn.execute("ALTER TABLE petit_journal_pages ADD COLUMN IF NOT EXISTS recall boolean NOT NULL DEFAULT true")
             await conn.execute("ALTER TABLE petit_journal_pages ADD COLUMN IF NOT EXISTS place text")
+            await conn.execute("ALTER TABLE petit_journal_pages ADD COLUMN IF NOT EXISTS picture_revision text")
 
             await conn.execute(community_pages.CREATE_PICTURES)
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_play_preferences (

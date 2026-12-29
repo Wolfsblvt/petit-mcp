@@ -8,6 +8,7 @@ import json
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
+from anyio import CancelScope
 from mcp.server.fastmcp import FastMCP, Image
 from mcp.types import CallToolResult, ToolAnnotations
 from pydantic import AwareDatetime, Field
@@ -45,6 +46,32 @@ async def is_taken_back(conn, key) -> bool:
     result = await conn.execute("""SELECT 1 FROM petit_journal_taken_back
         WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s""", key)
     return bool(await result.fetchone())
+
+
+async def edit_picture(conn, key: tuple[str, str, str, str], edit: pages.PictureEdit,
+                       replacement: pages.Original | None) -> dict:
+    """Read and, if confirmed, rewrite the pictures under the caller's workspace lock."""
+    row = await (await conn.execute("""SELECT * FROM petit_journal_pages
+        WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s AND recall""", key)).fetchone()
+    extras = await (await conn.execute("""SELECT image,image_format,image_sha256 FROM petit_journal_page_pictures
+        WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s ORDER BY position""", key)).fetchall() if row else []
+    receipt, originals = pages.prepare_picture_edit(row, extras, ("hosted_workspace", *key), edit, replacement)
+    if originals is not None:
+        await conn.execute("""UPDATE petit_journal_pages SET image=%s,image_format=%s,image_sha256=%s,request_hash=%s,
+            picture_revision=%s,undo_id=NULL WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s""",
+                           (*pages.edited_picture_fields(row, originals), *key))
+        await conn.execute("""DELETE FROM petit_journal_page_pictures
+            WHERE issuer=%s AND player=%s AND scope=%s AND entry_id=%s""", key)
+        await insert_extra_pictures(conn, key, originals[1:])
+    return receipt
+
+
+async def insert_extra_pictures(conn, key: tuple[str, str, str, str], originals: list[pages.Original]) -> None:
+    if originals:
+        async with conn.cursor() as cursor:
+            await cursor.executemany("INSERT INTO petit_journal_page_pictures VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                                     [(*key, number, *original) for number, original in enumerate(originals, 2)])
+
 
 CREATE_PICTURES = """CREATE TABLE IF NOT EXISTS petit_journal_page_pictures (
     issuer text NOT NULL, player text NOT NULL, scope text NOT NULL, entry_id text NOT NULL,
@@ -229,11 +256,8 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
             row = await result.fetchone()
             if not row or row["request_hash"] != fingerprint:
                 raise ValueError("This page ID could not be reused. Check the existing page before retrying.")
-            if created.rowcount and len(originals) > 1:
-                async with conn.cursor() as cursor:
-                    await cursor.executemany("""INSERT INTO petit_journal_page_pictures
-                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
-                        [(*key, number, *original) for number, original in enumerate(originals[1:], 2)])
+            if created.rowcount:
+                await insert_extra_pictures(conn, key, originals[1:])
         return {"status": "saved" if created.rowcount else "already_saved", "scope": pages.scope(planet),
                 "entry_id": str(entry_id), "recorded_at": row["recorded_at"].astimezone(UTC).isoformat(), "happened_at": event,
                 "image_saved": image is not None, "image_sha256": digest,
@@ -351,11 +375,24 @@ def register(app: FastMCP, journal, player_subject) -> book.Shelf:
             return pages.private_receipt(key[2], key[3], "hosted_workspace")
         return {"status": "not_current", "scope": key[2], "entry_id": key[3]}
 
-    @app.tool(annotations=edit)
-    async def correct_journal_page(entry_id: UUID, player_correction: str,
-                                   planet: PlanetRole | None = None) -> dict[str, Any]:
-        """On request replace the player's current correction while retaining the historical page."""
+    @app.tool(description=pages.CORRECT_PAGE_DESCRIPTION, meta=pages.PICTURE_EDIT_FILE_META,
+              annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=True))
+    async def correct_journal_page(entry_id: UUID, player_correction: str | None = None,
+                                   planet: PlanetRole | None = None, *, picture_edit: pages.PictureEdit | None = None,
+                                   replacement_picture: ChatAttachment | None = None) -> dict[str, Any]:
         key = (*owner(write=True), pages.scope(planet), str(entry_id))
+        pages.check_page_edit(player_correction, picture_edit, replacement_picture)
+        if picture_edit is not None:
+            replacement = await asyncio.to_thread(picture_edit.replacement, replacement_picture)
+            # A cancelled MCP request must not strand waiting copies after a successful commit.
+            with CancelScope(shield=picture_edit.confirmed):
+                async with journal.connect() as conn:
+                    await lock_journal(conn, key[:2])
+                    receipt = await edit_picture(conn, key, picture_edit, replacement)
+                    if receipt["status"] in {"removed", "replaced"}:
+                        await conn.commit()
+                        shelf.drop(key[:2], [key[2:]])
+            return receipt
         if not player_correction.strip():
             raise ValueError("Supply the player's correction.")
         async with journal.connect() as conn:

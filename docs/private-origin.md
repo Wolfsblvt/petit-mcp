@@ -22,6 +22,14 @@ The HTTP test saves against a simulated file service, closes the session and ope
 
 In a compatible MCP App, the kept page opens the saved original beside the player's words and the companion's note. **Keep just for me** keeps that page on the connected private server and withdraws its text and picture from future assistant recall. The current card may still display the words and original it already received. The earlier ChatGPT conversation and copies already provided to the host may remain. Read the withheld page, copy its original or allow recall again through the [local journal commands](DEVELOPMENT.md#recall-a-picture-in-a-fresh-conversation) on the server's state directory. A native journal kept on the phone stays on that device unless the player separately shares it. The inline card has been exercised in a compatible-client fixture. Actual ChatGPT rendering, permission prompts and picture delivery still need a live client test.
 
+### Take a picture off one page
+
+Ask “Take the second picture off my River bench page” or attach a PNG or JPEG and say “Use this instead.” The assistant uses **Remove picture** or **Replace picture** through `correct_journal_page`. Check the page and the picture it names, then say yes to that exact change. If the page changed while you were deciding, review it again.
+
+Both voices, any correction, and the save date stay on the same page. Other pictures stay in order. If removing the picture would leave an empty page, keep it or supply a replacement. Pages kept just for you stay out of reach from chat.
+
+You can't undo this from the companion. Waiting books and postcards made from the page lose their download links. Make them again to get the current pictures. Copies in other pages, earlier conversations, on your phone, in backups or in files you already saved stay where they are.
+
 ## Remember why you made a goal
 
 Ask “Save a goal to move the bench from that page about the pond.” Your assistant finds the page with `search_journal_pages` and passes its `scope` and `entry_id` as `journal_page` to `save_goal`. Give the goal its own title. The reason stays on the page.
