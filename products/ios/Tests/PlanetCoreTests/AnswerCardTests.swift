@@ -9,7 +9,7 @@ final class AnswerCardTests: XCTestCase {
         return try HomeShopJournal.latestDisplay(in: Data(contentsOf: url))
     }
 
-    private let harvest = [HarvestStack(crop: "wheat", quantity: 2), HarvestStack(crop: "sample-turnip", quantity: 8)]
+    private let harvest = [HarvestStack(crop: "wheat", quantity: 2), HarvestStack(crop: "sample-potato", quantity: 8)]
 
     func testHarvestAnswerCarriesItsCardBesideUnchangedWords() async throws {
         let shop = try sampleShop()
@@ -37,7 +37,7 @@ final class AnswerCardTests: XCTestCase {
         XCTAssertEqual(card.picture, .choice(.init([
             .init("Split · home and Sample Hill", amount: "130 Dough",
                   notes: ["1 stack with the buyer", "1 stack at home"], badge: "Most Dough"),
-            // Turnip has no home bid, so home is not "everything" and no difference is claimed.
+            // Potato has no home bid, so home is not "everything" and no difference is claimed.
             .init("At home", amount: "34 Dough", notes: ["1 stack without a home bid", "No trip"]),
         ])))
         XCTAssertNil(card.sections.first { $0.heading == "Compared with" })
@@ -76,7 +76,7 @@ final class AnswerCardTests: XCTestCase {
         let journal = PlayGoalJournal()
         let planet = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "a"))
         _ = try await journal.recordCrop(itemID: "sample-wheat", name: "Wheat", quantity: 6, in: planet, now: read)
-        let bag = try await journal.recordCrop(itemID: "sample-turnip", name: "Turnip", quantity: 8, in: planet, now: read)
+        let bag = try await journal.recordCrop(itemID: "sample-potato", name: "Potato", quantity: 8, in: planet, now: read)
 
         let advice = bag.bagSaleAdvice(using: shop, keep: ["sample-wheat": 4], at: read, targetDough: 40)
 
