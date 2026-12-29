@@ -444,6 +444,10 @@ struct GameEventCalendarView: View {
             Text(event.title).font(.headline)
             Text(ending.map { String(localized: "Ends \($0)", locale: PlayerLanguage.locale) } ?? event.endingLabel(copy: .player))
                 .font(.subheadline.weight(.semibold))
+            if let own = event.end.flatMap({ PlayerLanguage.ownClock($0) }) {
+                Text("That’s \(own) where you are.").font(.subheadline)
+                    .accessibilityIdentifier("event-own-clock")
+            }
             if let timing = event.supplementalTiming { Text(timing).font(.subheadline) }
             if let reward = event.rewardSummary { Text(reward).font(.subheadline) }
             if let link = event.announcementURL { Link("Read announcement", destination: link).font(.subheadline) }

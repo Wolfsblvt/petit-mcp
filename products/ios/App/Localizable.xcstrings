@@ -43876,6 +43876,17 @@
           }
         }
       }
+    },
+    "That’s %@ where you are.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist bei dir am %@."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
