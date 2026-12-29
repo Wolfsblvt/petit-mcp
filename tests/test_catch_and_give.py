@@ -269,6 +269,13 @@ class WhatCanICatch(FixtureJournal):
                          [("Winter Eel", 90), ("River Minnow", 60), ("Frost Trout", 35), ("Odd Carp", 500)])
         self.assertEqual(answer["creatures"][0]["sell_price_by_stars"], "★ 90")
 
+        with patch.dict(self.catalogue.tables, {"/critter": [*priced[:2], CREATURES[2]]}):
+            answer = await self.call("find_what_to_catch", {
+                "kind": "fish", "season": "winter", "best_paid_first": True, "limit": 1})
+        self.assertEqual(answer["ranked_by"], "normal_shop_price")
+        self.assertEqual(answer["creatures"][0]["name"], "Winter Eel")
+        self.assertEqual(answer["unknown_prices"], {"count": 1, "examples": ["River Minnow"]})
+
     async def test_hour_weather_region_and_kind_narrow_the_list(self):
         night = await self.call("find_what_to_catch", {"season": "winter", "planet_hour": 22, "region": "hexia"})
         listed = [row["name"] for row in night["creatures"] if row["fit"] == "listed"]
