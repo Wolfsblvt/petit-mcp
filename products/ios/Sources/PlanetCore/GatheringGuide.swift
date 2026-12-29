@@ -146,6 +146,25 @@ extension RecipeGuide {
     /// Group interchangeable choices by requirement, so two substitutes never count as two needs.
     public func gathering(for packing: RecipePacking, sample: Bool = false, copy: AdviceLanguage = .tool,
                           names: GameNames = .init()) async throws -> GatheringGuide {
+        let (items, places) = try await gatheringSources(for: packing, sample: sample)
+        return gathering(for: packing, sample: sample, items: items, stopNames: places, copy: copy, names: names)
+    }
+
+    /// Share the possible stops between the crafting session's two answer renderings.
+    public func gatheringReports(for packing: RecipePacking, playerPacking: RecipePacking?, sample: Bool,
+                                 player: PlayerPassage?) async throws -> (text: String, display: String?) {
+        let (items, places) = try await gatheringSources(for: packing, sample: sample)
+        let original = gathering(for: packing, sample: sample, items: items, stopNames: places, copy: .tool, names: .init())
+        let shown = player.flatMap { passage in
+            playerPacking.map {
+                gathering(for: $0, sample: sample, items: items, stopNames: places, copy: .passage(passage), names: .init()).report
+            }
+        }
+        return (original.report, shown)
+    }
+
+    private func gatheringSources(for packing: RecipePacking, sample: Bool) async throws
+        -> (items: [String: PlaceEntry], places: [String: String]) {
         let itemIDs = Set(packing.gaps.flatMap { $0.slot.gatheringChoices.map(\.id) }.filter(Self.isGatheringItemID))
         let items: [String: PlaceEntry]
         if sample {
@@ -154,6 +173,13 @@ extension RecipeGuide {
         } else {
             items = try await entities(itemIDs)
         }
+        let choices = Set(packing.gaps.flatMap { $0.slot.gatheringChoices.map(\.id) })
+        let locations = Set(choices.flatMap { items[$0]?.locations?.map(\.id) ?? [] })
+        return (items, try await placeNames(locations, sample: sample))
+    }
+
+    private func gathering(for packing: RecipePacking, sample: Bool, items: [String: PlaceEntry],
+                           stopNames: [String: String], copy: AdviceLanguage, names: GameNames) -> GatheringGuide {
         // Several grades can grow from the same seed. Show that clue once per slot.
         func summary(_ choices: [RecipeIngredient]) -> String {
             let groups = Dictionary(grouping: choices) { item in
@@ -189,7 +215,6 @@ extension RecipeGuide {
                 other.append(label + " — " + summary(unplaced))
             }
         }
-        let stopNames = try await placeNames(Set(options.keys), sample: sample)
         var stops: [GatheringGuide.Stop] = []
         for (id, lines) in options {
             stops.append(GatheringGuide.Stop(id: id, name: stopNames[id] ?? id, options: lines))

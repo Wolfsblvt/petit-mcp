@@ -60,6 +60,8 @@ public struct LocalPlanetSession: Sendable {
         FarmingLookup.shopping.name, FarmingLookup.planting.name, FarmingLookup.tool.name,
         CropBreedingLookup.tool.name, FarmingLookup.homeBidAssessment.name, "get_crop_price_history", "check_price_watches",
         FarmingLookup.compareCrops.name, ShoppingLookup.weeks.name, CropBagTools.normalPrices.name,
+        CropBagTools.list.name, BagReviewLookup.tool.name, OutfitAndCraftLookup.crafts.name,
+        CraftingSessionLookup.tool.name, CatalogueLookup.uses.name,
     ]
     /// Changes write once. Their receipt is worded from that one result and never by running them again.
     static let playerWordedChanges: Set<String> = [
@@ -1246,12 +1248,15 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == OutfitAndCraftLookup.outfit.name || request.name == OutfitAndCraftLookup.crafts.name {
                 let report = try await OutfitAndCraftLookup.run(request.name, request.arguments ?? [:],
-                                                               reader: gradeReader, journal: goals, scope: scope)
+                                                               reader: gradeReader, journal: goals, scope: scope,
+                                                               showPlayer: showTranslatedCards)
                 if showTranslatedCards, request.name == OutfitAndCraftLookup.outfit.name {
                     presentation.text = try await OutfitAndCraftLookup.run(request.name, request.arguments ?? [:],
-                                                                        reader: gradeReader, journal: goals, scope: scope, copy: .player)
+                                                                        reader: gradeReader, journal: goals, scope: scope, copy: .player).text
+                } else if request.name == OutfitAndCraftLookup.crafts.name {
+                    presentation.setPlayerText(report.display, requested: showTranslatedCards)
                 }
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == ShoppingLookup.tool.name {
                 let report = try await ShoppingLookup.report(request.arguments ?? [:], reader: gradeReader, journal: goals,
@@ -1424,8 +1429,9 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == CatalogueLookup.uses.name {
-                let report = try await CatalogueLookup.usesReport(request.arguments ?? [:], reader: gradeReader)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                let report = try await CatalogueLookup.usesReport(request.arguments ?? [:], reader: gradeReader, showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == OmnidexLookup.record.name {
                 let report = try await OmnidexLookup.save(request.arguments ?? [:], journal: goals, scope: scope)
@@ -1546,8 +1552,9 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == CraftingSessionLookup.tool.name {
                 let report = try await CraftingSessionLookup.run(request.arguments ?? [:], guide: recipes, goals: goals,
-                                                                 scope: scope, sample: samplePrices)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                                                                 scope: scope, sample: samplePrices, showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == PlayPreferenceTools.read.name {
                 guard request.arguments?.isEmpty != false else { throw MCPError.invalidParams("No arguments needed.") }
@@ -1853,8 +1860,9 @@ public struct LocalPlanetSession: Sendable {
             if request.name == BagReviewLookup.tool.name {
                 let plan: PlayGoals? = scope.role == nil ? nil : try await goals.read(scope)
                 let report = try await BagReviewLookup.report(request.arguments ?? [:], reader: gradeReader,
-                                                              plan: plan, card: rosterCard)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                                                              plan: plan, card: rosterCard, showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if request.name == PantryLookup.tool.name || request.name == PantryLookup.discover.name {
                 let plan = try await goals.read(scope)
@@ -1935,6 +1943,12 @@ public struct LocalPlanetSession: Sendable {
                 presentation.cards = sale.displayCards
                 let metadata = Self.replyMetadata(priceChange: nextChange(), cards: sale.cards)
                 return .init(content: [.text(text: sale.text, annotations: nil, _meta: metadata)])
+            }
+            if request.name == CropBagTools.list.name, bagTools.contains(where: { $0.name == request.name }) {
+                let report = try await CropBagTools.backpack(request.arguments ?? [:], journal: goals, scope: scope, reader: gradeReader,
+                                                            showPlayer: showTranslatedCards)
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: nil)])
             }
             if bagTools.contains(where: { $0.name == request.name }) {
                 let report = try await CropBagTools.report(request.name, arguments: request.arguments ?? [:], journal: goals,

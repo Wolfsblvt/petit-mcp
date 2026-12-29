@@ -24,9 +24,9 @@ struct BagDish {
     let exact: Bool
 
     /// A cooking link alone is a lead. Each dish competes against the same spare units.
-    func suggestion(for id: String, linked: Bool, spare: [String: Int]) -> (rank: Int, label: String)? {
+    func suggestion(for id: String, linked: Bool, spare: [String: Int], copy: AdviceLanguage = .tool) -> (rank: Int, label: String)? {
         let choices = Set(slots.flatMap(\.choices).map(\.id))
-        guard choices.contains(id) else { return linked ? (4, name + " (link)") : nil }
+        guard choices.contains(id) else { return linked ? (4, copy.core("%@ (link)", name)) : nil }
         let needed = slots.map(\.quantity)
         let uses = allocate(slots, needed: needed, counts: spare.filter { choices.contains($0.key) }).used
         let covered = zip(needed, uses).allSatisfy { quantity, use in
@@ -34,8 +34,8 @@ struct BagDish {
         }
         let rank = (covered ? 0 : 2) + (learned ? 0 : 1)
         let complete = exact && slots.allSatisfy { !$0.partial && $0.requiresGradeCheck != true }
-        let evidence = covered ? (complete ? "counts fit" : "lead") : "check ingredients"
-        return (rank, name + " (" + evidence + (learned ? ", learned)" : ", check unlock)"))
+        let evidence = covered ? (complete ? copy.core("counts fit") : copy.core("lead")) : copy.core("check ingredients")
+        return (rank, copy.core(learned ? "%@ (%@, learned)" : "%@ (%@, check unlock)", name, evidence))
     }
 }
 
@@ -349,7 +349,7 @@ struct BagReview {
 
     func name(_ id: String) -> String? { items[id]?["name"]?.localized(language) }
 
-    private func gifts(for id: String) -> String? {
+    private func gifts(for id: String, copy: AdviceLanguage = .tool) -> String? {
         guard let item = items[id] else { return nil }
         let tags = GiftFinder.itemTags(item)
         var exact: [String] = []
@@ -362,8 +362,9 @@ struct BagReview {
         }
         let options = exact.isEmpty ? clues : exact
         guard !options.isEmpty else { return nil }
-        let label = exact.isEmpty ? "Trait clue " : "Gift "
-        return label + options.prefix(3).joined(separator: ", ") + (options.count > 3 ? " +\(options.count - 3)" : "")
+        let label = exact.isEmpty ? copy.core("Trait clue %@", copy.names(Array(options.prefix(3))))
+            : copy.core("Gift %@", copy.names(Array(options.prefix(3))))
+        return label + (options.count > 3 ? " +\(options.count - 3)" : "")
     }
 
     /// A stack that may have changed since it was counted is named, and stays out of the total.
@@ -520,53 +521,57 @@ struct BagReview {
         }
         let page = stacks.dropFirst(offset).prefix(12)
         let unit = GameMoney.name("Dough", language: language)
-        var lines = ["Bag · \(stacks.count) stacks · Miracle Parade. Spare after listed plans only. Never discard on this evidence.",
-                     "Check counts, grades, recipes and other uses. Gifts, dishes and normal prices are alternatives."]
-        if let card { lines.append("Neighbors · \(card.observedAt.ISO8601Format())") }
-        else { lines.append("No dated roster for gifts.") }
+        var lines = [copy.isTool ? "Bag · \(stacks.count) stacks · Miracle Parade. Spare after listed plans only. Never discard on this evidence."
+                     : copy.core("Your bag · %@ stacks. These are the units left after your saved plans. Check before giving away or selling anything.", copy.number(stacks.count)),
+                     copy.core("Check counts, grades, recipes and other uses. Gifts, dishes and normal prices are alternatives.")]
+        if let card { lines.append(copy.core("Neighbors · %@", copy.stamp(card.observedAt))) }
+        else { lines.append(copy.core("No dated roster for gifts.")) }
         lines += checks.prefix(5)
-        if checks.count > 5 { lines.append("\(checks.count - 5) more checks · review your goals and recipe book.") }
+        if checks.count > 5 { lines.append(copy.core("%@ more checks · review your goals and recipe book.", copy.number(checks.count - 5))) }
         var shown = Set<String>()
         for row in page {
             let id = row.catalogueItemID ?? row.itemID
             let label = name(id) ?? row.label
-            var parts = ["\(label) [\(id)] ×\(row.quantity) · \(row.observedAt.ISO8601Format())"]
-            if row.origin == .thisCheck { parts.append("said now, unsaved") }
-            else if row.origin != nil { parts.append(row.sourceLabel) }
+            var parts = [copy.core("%@ [%@] ×%@ · %@", label, id, copy.number(row.quantity), copy.stamp(row.observedAt))]
+            if row.origin == .thisCheck { parts.append(copy.core("said now, unsaved")) }
+            else if row.origin != nil { parts.append(row.sourceLabel(copy: copy)) }
             if let warning = recount[id] { parts.append(warning) }
             else if grouped[id]?.contains(where: { $0.observedAt > row.observedAt }) == true {
-                parts.append("older count")
+                parts.append(copy.core("older count"))
             } else if let amount = spare[id] {
                 let holds = reasons[id] ?? [:]
-                for reason in holds.keys.sorted().prefix(3) { parts.append("keep \(holds[reason] ?? 0) for \(reason)") }
+                for reason in holds.keys.sorted().prefix(3) { parts.append(copy.core("keep %@ for %@", copy.number(holds[reason] ?? 0), reason)) }
                 if holds.count > 3 {
                     let total = (counts[id] ?? 0) - amount
-                    parts.append("\(total) held across \(holds.count) plans · check remaining goals")
+                    parts.append(copy.core("%@ held across %@ plans · check remaining goals", copy.number(total), copy.number(holds.count)))
                 }
-                parts.append("\(amount) spare")
+                let remainder = copy.core("%@ spare", copy.number(amount))
+                parts.append(remainder)
                 if amount > 0 {
                     let item = items[id]
                     let price = item?["sellPrice"] ?? item?["sell_price"]
                     if let value = price?.listedPrice ?? price?["game"]?.listedPrice, value > 0 {
-                        parts.append("\(value.formatted()) \(unit) each, \((value * Double(amount)).formatted()) total")
+                        parts.append(copy.core("%@ %@ each, %@ total", value.formatted(), unit, (value * Double(amount)).formatted()))
                     }
-                    if let gift = gifts(for: id) { parts.append(gift) }
+                    if let gift = gifts(for: id, copy: copy) { parts.append(gift) }
                     let links = Set((item?["cooksInto"]?.array ?? []).compactMap { $0["id"]?.string })
                     let options = dishes.compactMap { key, dish -> (String, Int, String)? in
                         guard recipes[key]?.isMaterialCraft != true else { return nil }
                         return dish.suggestion(for: id, linked: links.contains(key), spare: spare).map { (key, $0.rank, $0.label) }
                     }.sorted { ($0.1, $0.2, $0.0) < ($1.1, $1.2, $1.0) }
                     for (key, _, detail) in options.prefix(3) {
-                        parts.append(shown.insert(key).inserted ? detail : dishes[key]?.name ?? key)
+                        let shownDetail = copy.isTool ? detail
+                            : (dishes[key]?.suggestion(for: id, linked: links.contains(key), spare: spare, copy: copy)?.label ?? detail)
+                        parts.append(shown.insert(key).inserted ? shownDetail : dishes[key]?.name ?? key)
                     }
-                    if options.count > 3 { parts.append("+\(options.count - 3) dishes") }
-                    if parts.last == "\(amount) spare" { parts.append("uses unknown") }
+                    if options.count > 3 { parts.append(copy.core("+%@ dishes", copy.number(options.count - 3))) }
+                    if parts.last == remainder { parts.append(copy.core("uses unknown")) }
                 }
             }
             lines.append(parts.joined(separator: " · "))
         }
-        if page.isEmpty { lines.append("No stacks at this offset. Start at offset 0.") }
-        else if offset + page.count < stacks.count { lines.append("More stacks · offset \(offset + page.count)") }
+        if page.isEmpty { lines.append(copy.isTool ? "No stacks at this offset. Start at offset 0." : copy.core("There are no more stacks on this page. Ask Sprout to start from the first stack.")) }
+        else if offset + page.count < stacks.count { lines.append(copy.isTool ? "More stacks · offset \(offset + page.count)" : copy.core("Ask Sprout for the rest of the bag.")) }
         return .review(text: lines.joined(separator: "\n"), display: nil)
     }
 }
