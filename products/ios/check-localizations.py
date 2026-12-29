@@ -681,6 +681,11 @@ def json_text(data: dict) -> str:
     return json.dumps(data, ensure_ascii=False, indent=2) + '\n'
 
 
+# The made-up Neighbors, dishes and places of the sample planet. Its Wheat has no catalogue ID.
+SAMPLE_NAMES = ('Orchard Friend', 'Cove Friend', 'Wheat', 'Plum Lantern', 'Sample Garden Loaf', 'Sample Wheat Crackers',
+                'Sample Garden', 'Sample Brook', 'Sample Hill', 'Sample stall')
+
+
 def language_file(language: str) -> Path:
     return package_table('PlanetCore', language).with_name('Language.json')
 
@@ -719,6 +724,11 @@ def language_rules(path: Path) -> tuple[str, ...]:
             if set(regex.groupindex) != names or regex.groups != len(names):
                 expected = ', '.join(sorted(names)) or 'no fields'
                 raise ValueError(f'reminders.{command} must capture {expected}.')
+    names = data.get('sampleNames') or {}
+    if missing := [name for name in SAMPLE_NAMES if not str(names.get(name, '')).strip()]:
+        raise ValueError(f'sampleNames needs a name for {", ".join(missing)}.')
+    if unknown := sorted(set(names) - set(SAMPLE_NAMES)):
+        raise ValueError(f'sampleNames has no such name on the sample planet: {", ".join(unknown)}.')
     return tuple(categories)
 
 
@@ -786,6 +796,7 @@ def prepare_language(language: str, categories: list[str], project: str, draft: 
         'pluralCategories': categories,
         'addressInstruction': None,
         'reminders': None,
+        'sampleNames': dict.fromkeys(SAMPLE_NAMES, ''),
     })}
     for name in CATALOGUES:
         data = read_json(IOS / name)

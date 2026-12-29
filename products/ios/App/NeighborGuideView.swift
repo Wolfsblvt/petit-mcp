@@ -94,7 +94,17 @@ struct NeighborGuideView: View {
         .task(id: request) {
             guard request != nil else { return }
             do {
-                let result = try await NeighborGuide.shared.search(query, language: gameNames.code)
+                let result: [NeighborGuide.Neighbor]
+                if sample {
+                    result = try NeighborGuide.sampleVisits(from: sampleCalendar()).filter { visit in
+                        SampleNames.matches(query, english: visit.neighbor.title,
+                                            language: GameLanguage(rawValue: gameNames.code) ?? .eng)
+                            || visit.gifts.contains { SampleNames.matches(query, english: $0.title,
+                                                                          language: GameLanguage(rawValue: gameNames.code) ?? .eng) }
+                    }.map(\.neighbor)
+                } else {
+                    result = try await NeighborGuide.shared.search(query, language: gameNames.code)
+                }
                 try Task.checkCancellation()
                 matches = result
                 if matches.isEmpty { notice = String(localized: "No matching Neighbors. Try another name.") }
@@ -124,7 +134,8 @@ struct NeighborGuideView: View {
             if !examples.isEmpty {
                 Section {
                     ForEach(examples, id: \.neighbor.id) { example in
-                        neighborLink(String(localized: "Try a gift for \(example.neighbor.title)"), neighbor: example.neighbor, example: example)
+                        neighborLink(String(localized: "Try a gift for \(displayName(example.neighbor))"),
+                                     neighbor: example.neighbor, example: example)
                     }
                 } header: { GuideHeading("Sample planet") } footer: {
                     Text("Practice offline with fictional gifts. Both friends like Wheat from the sample recipes.")
@@ -142,7 +153,7 @@ struct NeighborGuideView: View {
             if !matches.isEmpty {
                 GuideSection("Matches for “\(query)”") {
                     ForEach(matches) { neighbor in
-                        neighborLink(gameNames.name(neighbor.id, fallback: neighbor.title(in: gameNames.code)), neighbor: neighbor)
+                        neighborLink(displayName(neighbor), neighbor: neighbor)
                     }
                 }
             }
@@ -191,6 +202,12 @@ struct NeighborGuideView: View {
         notice = nil
         loading = true
         request = UUID()
+    }
+
+    private func displayName(_ neighbor: NeighborGuide.Neighbor) -> String {
+        let name = gameNames.name(neighbor.id, fallback: neighbor.title(in: gameNames.code))
+        guard sample else { return name }
+        return SampleNames.display(name, language: GameLanguage(rawValue: gameNames.code) ?? .eng)
     }
 }
 
@@ -849,7 +866,8 @@ struct NeighborGiftView: View {
     }
 
     var body: some View {
-        let title = gameNames.name(neighbor.id, fallback: neighbor.title)
+        let name = gameNames.name(neighbor.id, fallback: neighbor.title)
+        let title = sample ? SampleNames.display(name, language: GameLanguage(rawValue: gameNames.code) ?? .eng) : name
         // Beside the list of Neighbors on iPad, the sky card carries the name and that list keeps the title bar.
         GuidePage(.neighbors, title: title, besideIndex: inline) {
             if scope.role != nil, !sample {

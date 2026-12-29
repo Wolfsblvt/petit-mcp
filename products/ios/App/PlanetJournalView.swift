@@ -2784,11 +2784,20 @@ private struct SamplePlanetView: View {
     var exitSample: ((FirstMoveView.SampleExit) -> Void)?
     @State private var goals = PlayGoalJournal()
     @State private var journalID = UUID()
+
+    private static func localized(_ card: PlanetReading) -> PlanetReading {
+        switch card.source {
+        case "Sample Planet Card": card.named(source: String(localized: "Sample Planet Card"))
+        case "Sample Chronicle": card.named(source: String(localized: "Sample Chronicle"))
+        default: card
+        }
+    }
+
     var body: some View {
         Group {
             if let url = Bundle.main.url(forResource: "progress", withExtension: "json"),
                let bytes = try? Data(contentsOf: url), let cards = try? JSONDecoder().decode([PlanetReading].self, from: bytes) {
-                PlanetTimeline(cards: cards.sorted { $0.observedAt > $1.observedAt }, goals: goals, journalID: journalID,
+                PlanetTimeline(cards: cards.map(Self.localized).sorted { $0.observedAt > $1.observedAt }, goals: goals, journalID: journalID,
                                sample: true, exitSample: exitSample)
             } else { Text("Sample readings are unavailable.") }
         }

@@ -575,17 +575,22 @@ public enum GiftFinder {
 
     /// The practice calendar already contains the two fictional Neighbors' exact gift lists.
     /// Use those listings with the same comparison and never ask for a real catalogue table.
+    /// Names from the player's game language are shown and accepted beside the English ones.
     public static func sampleLookup(_ text: String, visits: [NeighborGuide.Visit], planet: Planet?,
-                                    copy: AdviceLanguage = .tool) -> Answer {
+                                    names: GameNames = GameNames(), copy: AdviceLanguage = .tool) -> Answer {
         let gifts = visits.flatMap(\.gifts)
         let key = RecipeGuide.catalogueNameKey(text)
-        let options = gifts.filter { $0.id == text || RecipeGuide.catalogueNameKey($0.title).contains(key) }
+        let options = gifts.filter { gift in
+            gift.id == text || [gift.title, names.name(gift.id, fallback: gift.title)].contains {
+                RecipeGuide.catalogueNameKey($0).contains(key)
+            }
+        }
         let ids = Set(options.map(\.id))
         guard let gift = options.first else { return Answer(outcome: .notFound, notice: nil) }
         if ids.count > 1 {
             let entries = ids.sorted().compactMap { id -> NameMatching.Entry? in
                 guard let title = options.first(where: { $0.id == id })?.title else { return nil }
-                return .init(id: id, name: title, alt: nil, kind: nil, slug: nil, catalogueNumber: nil)
+                return .init(id: id, name: names.name(id, fallback: title), alt: nil, kind: nil, slug: nil, catalogueNumber: nil)
             }
             return Answer(outcome: .choose(entries), notice: nil)
         }

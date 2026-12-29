@@ -1,10 +1,12 @@
 import Foundation
 
-/// Editorial instructions and optional reminder vocabulary shipped with a language.
+/// Editorial instructions, the sample planet's names and the optional reminder vocabulary shipped with a language.
 public enum PlayerLanguageText {
     struct Profile: Decodable, Sendable {
         let addressInstruction: String?
         let reminders: ReminderRequest.Phrases?
+        /// The sample planet's made-up names, by their English spelling.
+        let sampleNames: [String: String]?
     }
 
     public static func addressInstruction(for identifier: String) -> String? {
