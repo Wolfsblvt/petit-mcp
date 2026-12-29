@@ -1,6 +1,50 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Larger houses": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Größere Häuser"
+          }
+        }
+      }
+    },
+    "Looking up house prices…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hauspreise werden nachgeschlagen …"
+          }
+        }
+      }
+    },
+    "More catches": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weitere Fänge"
+          }
+        }
+      }
+    },
+    "Previous catches": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorherige Fänge"
+          }
+        }
+      }
+    },
     "\nThe published date moved from %@ to %@.": {
       "extractionState": "manual",
       "localizations": {
@@ -36900,13 +36944,13 @@
         }
       }
     },
-    "These questions use saved readings and plans. They work without Apple Intelligence or a network connection.": {
+    "These questions work without Apple Intelligence. Catch windows, gift preferences and house prices use public tables when available.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Antworten nutzen gespeicherte Spieldaten und Pläne. Dafür brauchst du weder Apple Intelligence noch eine Internetverbindung."
+            "value": "Diese Fragen funktionieren ohne Apple Intelligence. Fangzeiten, Geschenkvorlieben und Hauspreise stammen aus öffentlichen Tabellen, soweit sie verfügbar sind."
           }
         }
       }

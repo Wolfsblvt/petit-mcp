@@ -6,7 +6,8 @@ import PlanetCore
 /// The open planet's marks, roster and gift reports join on the device; only whole public tables are requested.
 enum CatchAndGiveLookup {
     static let catchTool = Tool(name: "find_what_to_catch", title: "What can I catch?",
-        description: "Which missing fish share one spot tonight? Welche fehlenden Fische kann ich gleichzeitig am selben Ort fangen? "
+        description: "For what to catch and who would like it, use plan_catch_and_give. "
+            + "Which missing fish share one spot tonight? Welche fehlenden Fische kann ich gleichzeitig am selben Ort fangen? "
             + "Use same_spot true, kind fish, planet_hour tonight. Rank needed kinds and name what leaves. "
             + "Season defaults to the current calendar. Use year for all seasons. For rain use weather rain. "
             + "Use galaxy for a one-question choice. Otherwise use the saved galaxy or last reading. Say which. "
@@ -49,6 +50,20 @@ enum CatchAndGiveLookup {
             "language": CatalogueLanguage.schema, "item": ["type": "string", "minLength": 1, "maxLength": 300],
             "clock": ["type": "object", "additionalProperties": false, "properties": .object(BeforeResetLookup.clockFields)]
         ]], annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    private static let outingFields: Set<String> = ["language", "kind", "season", "planet_hour", "weather", "region", "galaxy", "habitat", "limit", "offset"]
+
+    static let outingTool: Tool = {
+        var properties: [String: Value] = [:]
+        if case .object(let schema) = catchTool.inputSchema, case .object(let fields) = schema["properties"] {
+            properties = fields.filter { outingFields.contains($0.key) }
+        }
+        properties["clock"] = ["type": "object", "additionalProperties": false, "properties": .object(BeforeResetLookup.clockFields)]
+        return Tool(name: "plan_catch_and_give", title: "What should I catch tonight, and who would love it?",
+            description: "Find fish, insects or shore creatures to catch tonight and who would like each. Was fange ich heute Abend und wem schenke ich es? Use planet_hour now for the game server’s current hour, or tonight for 22:00. Use the planet’s saved roster and gifts since reset. Separate listed gifts from likely trait matches. Other Neighbors are public matches whose residence is unconfirmed.",
+            inputSchema: ["type": "object", "additionalProperties": false, "properties": .object(properties)],
+            annotations: .init(readOnlyHint: true, openWorldHint: true))
+    }()
 
     static let galaxyField: Value = ["type": "string", "enum": ["Hexia", "Taffeh"],
                                      "description": "Use only for this question. Otherwise use the saved galaxy."]
@@ -187,6 +202,48 @@ enum CatchAndGiveLookup {
                 display ? [asked.clock?.line(copy: .player), answer.text(copy: .player, names: displayNames)]
                     .compactMap { $0 }.joined(separator: "\n") : nil,
                 display ? answer.card(offset: offset, sample: sample, names: displayNames) : nil)
+    }
+
+    static func outingReport(_ arguments: [String: Value], plan: PlayGoals?, card: PlanetReading?, reader: CatalogueReader,
+                             sample: Bool, readings: [PlanetReading], role: PlanetReading.Role?, at now: Date = .now,
+                             display: Bool) async throws -> (text: String, display: String?, card: AnswerCard?, nextOffset: Int?) {
+        guard Set(arguments.keys).isSubset(of: outingFields.union(["clock"])),
+              case .int(let limit) = arguments["limit"] ?? .int(CatchGuide.pageSize), (1...50).contains(limit),
+              case .int(let offset) = arguments["offset"] ?? .int(0), offset >= 0 else {
+            throw MCPError.invalidParams("Choose catch conditions, a limit from 1 to 50 and a nonnegative offset.")
+        }
+        let withClock = BeforeResetLookup.homeClock(arguments, role: role)
+        guard case .object(let clockFields) = withClock["clock"] ?? .object([:]) else {
+            throw MCPError.invalidParams("Give a game server or the next reset in clock.")
+        }
+        let clock = try BeforeResetLookup.clockPlan(clockFields, at: now)
+        var asked = arguments.filter { outingFields.contains($0.key) }
+        asked["planet_hour"] = asked["planet_hour"] ?? .string("tonight")
+        asked["game_server"] = clockFields["game_server"]
+        if display && asked["language"] == nil { asked["language"] = .string(GameLanguage.selected.rawValue) }
+        let player = AdviceLanguage.player
+        if case .string(let hour) = asked["planet_hour"], hour.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "now",
+           try gameClock(asked["game_server"], role: role, readings: readings, at: now) == nil {
+            let message = "Choose your game server to see what’s out right now, or ask about tonight."
+            return (message, display ? player.tools(message) : nil, nil, nil)
+        }
+        let search = try question(asked, plan: plan, readings: readings, role: role, at: now)
+        let resolved = await search.resolvingSeason(using: reader, sample: sample)
+        let planet = role == nil ? nil : plan.map { GiftFinder.Planet(card: card, plan: $0, giftCutoff: clock.gameDayStart, now: now) }
+        let outing: CatchGiftOuting
+        do {
+            outing = try await CatchGiftOuting.load(resolved, using: reader, sample: sample, planet: planet, limit: limit, offset: offset)
+        } catch {
+            try Task.checkCancellation()
+            let message = "Couldn’t open public catch windows. Check the game for what’s out and where to look."
+            return (message, display ? player.tools(message) : nil, nil, nil)
+        }
+        func text(_ copy: AdviceLanguage) -> String {
+            let resetBasis = copy.tools(clock.usedReportedReset ? "reported reset" : "published server schedule")
+            let giftDay = planet?.giftCutoff.map { copy.tools("Game day started %@ · %@.", copy.stamp($0), resetBasis) }
+            return [search.clock?.line(copy: copy), giftDay, outing.text(copy: copy)].compactMap { $0 }.joined(separator: "\n")
+        }
+        return (text(.tool), display ? text(player) : nil, outing.card(), outing.nextOffset)
     }
 
     static func giftReport(_ arguments: [String: Value], role: PlanetReading.Role?, plan: PlayGoals, card: PlanetReading?,

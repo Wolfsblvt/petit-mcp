@@ -210,6 +210,11 @@ public enum GiftFinder {
         if row["kind"]?.string == "critter", let category = row["category"]?.string, let tag = creatureTags[category] {
             add(tag, "its kind of creature", copy.core("from its creature group"))
         }
+        if row["kind"]?.string == "critter", row["category"]?.string == "bug",
+           let name = row["name"]?.english, RecipeGuide.catalogueNameKey(name).split(separator: " ").contains("beetle") {
+            let source = "the catalogue names it as a beetle"
+            add("creature:beetle", source, copy.core(source))
+        }
         return tags
     }
 
@@ -298,7 +303,7 @@ public enum GiftFinder {
         try await neighborTable(using: reader, language: language).rows
     }
 
-    private static func neighborTable(using reader: CatalogueReader, language: String) async throws -> (rows: [Neighbor], savedAt: Date?) {
+    static func neighborTable(using reader: CatalogueReader, language: String) async throws -> (rows: [Neighbor], savedAt: Date?) {
         let (rows, savedAt) = try await reader.wholeTable([CatalogueValue].self, path: "neighbor", route: "neighbor-list", language: language)
         guard !rows.isEmpty, rows.allSatisfy({ $0["kind"]?.string == "neighbor" }) else { throw CatalogueReader.Failure.unavailable }
         return (rows.map { Neighbor(row: $0, language: language) }, savedAt)

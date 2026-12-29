@@ -30,6 +30,7 @@ public struct LocalPlanetSession: Sendable {
         "plan_play_session", "get_home_crop_bids", CropBagTools.sale.name, BeforeResetLookup.tool.name, "plan_neighbor_round",
         NeighborGiftRoundLookup.tool.name, NeighborGiftHistory.list.name, NeighborChatLookup.plan.name,
         NeighborChatLookup.history.name, "get_recorded_wallet", CatchAndGiveLookup.catchTool.name, ShoppingLookup.tool.name,
+        CatchAndGiveLookup.outingTool.name,
         "next_collection_visit", MuseumLookup.list.name, MuseumLookup.plan.name, DecoratingLookup.tool.name,
         OutfitAndCraftLookup.outfit.name, CollectionTools.list.name, BagReviewLookup.earnings.name, RecipeLookup.tool.name,
         RecipeLookup.gathering.name, PlayGoalTools.list.name, PantryLookup.tool.name, PantryLookup.discover.name,
@@ -157,9 +158,10 @@ public struct LocalPlanetSession: Sendable {
 
     private static func replyMetadata(_ category: String? = nil, wanted: CollectionNote.Category? = nil,
                                       priceChange: Date? = nil, links: [PlayGoal] = [], names: GameNames = .init(),
-                                      cards: [AnswerCard] = []) -> Metadata? {
+                                      cards: [AnswerCard] = [], nextOffset: Int? = nil) -> Metadata? {
         var fields: [String: Value] = [:]
         if let encoded = AnswerCard.encoded(cards) { fields[cardKey] = .string(encoded) }
+        if let nextOffset { fields[nextOffsetKey] = .int(nextOffset) }
         func entry(_ goal: PlayGoal) -> Value {
             var saved: [String: Value] = ["id": .string(goal.id.uuidString), "title": .string(names.goal(goal)),
                                           "open": .bool(goal.isOpen)]
@@ -324,7 +326,7 @@ public struct LocalPlanetSession: Sendable {
         /// A question must work on its first tap. Tools needing input stay in the full catalogue.
         public var questions: [Question] {
             // This check needs a named Neighbor or a saved report, so it can't answer from a tap alone.
-            readQuestions { _ in true }.filter { $0.id != SnowfallLookup.invitation.name && $0.id != JournalRecap.tool.name }
+            readQuestions(includeCatchAndGive: true) { _ in true }.filter { $0.id != SnowfallLookup.invitation.name && $0.id != JournalRecap.tool.name }
         }
 
         /// Offer a compact typed read only when the reply adapter can pass its full argument set.
@@ -344,13 +346,15 @@ public struct LocalPlanetSession: Sendable {
             }
         }
 
-        /// These read public pages only when asked to add selling weeks or game news. A plain question stays on this device.
-        private static let localUntilAsked: Set<String> = ["plan_play_session", "get_home_crop_bids", CropBagTools.sale.name, ReadingReport.returning.name]
+        /// These have a useful local answer even if optional public reference is unavailable.
+        private static let localUntilAsked: Set<String> = ["plan_play_session", "get_home_crop_bids", CropBagTools.sale.name,
+                                                         ReadingReport.returning.name, "get_recorded_wallet"]
 
-        private func readQuestions(accepting accept: ([String: Value]) -> Bool) -> [Question] {
+        private func readQuestions(includeCatchAndGive: Bool = false, accepting accept: ([String: Value]) -> Bool) -> [Question] {
             tools.filter { tool in
+                let publicQuestion = includeCatchAndGive && tool.name == CatchAndGiveLookup.outingTool.name
                 guard tool.annotations.readOnlyHint == true,
-                      tool.annotations.openWorldHint == false || Self.localUntilAsked.contains(tool.name),
+                      tool.annotations.openWorldHint == false || Self.localUntilAsked.contains(tool.name) || publicQuestion,
                       case .object(let schema) = tool.inputSchema, accept(schema) else { return false }
                 if case .array(let required) = schema["required"] { return required.isEmpty }
                 return true
@@ -411,6 +415,9 @@ public struct LocalPlanetSession: Sendable {
     public func questions() async throws -> [Question] {
         let copy = AdviceLanguage.player
         return try await catalogue().questions.map {
+            if $0.id == "get_recorded_wallet" {
+                return Question(id: $0.id, title: copy.tools("When could I afford the next house?"), detail: $0.detail)
+            }
             let title = $0.title == $0.id ? "Journal question" : $0.title
             return Question(id: $0.id, title: copy.tools(title), detail: $0.detail)
         }
@@ -848,10 +855,10 @@ public struct LocalPlanetSession: Sendable {
                  inputSchema: planSchema, annotations: .init(readOnlyHint: true, openWorldHint: true))
         let planetTools = NeighborChatLookup.tools + [NeighborRequestLookup.list, NeighborRequestLookup.record,
             Tool(name: "get_recorded_wallet", title: "How much Dough did I count?",
-                 description: "Read this planet’s dated Dough history and its net change after spending. For an affordability date, give the full cost as target_dough.",
+                 description: "Read this planet’s dated Dough history and net change after spending. For ‘When could I afford the next house?’ or ‘Wann kann ich mir das nächste Haus leisten?’, give each larger house’s listed cost, Home Rating and date at the saved pace. For another target give its full cost as target_dough.",
                  inputSchema: ["type": "object", "additionalProperties": false, "properties": [
                     "language": CatalogueLanguage.schema, "target_dough": ["type": "integer", "minimum": 0]]],
-                 annotations: .init(readOnlyHint: true, openWorldHint: false)),
+                 annotations: .init(readOnlyHint: true, openWorldHint: true)),
             CollectionTools.catchNames, CollectionTools.page, CollectionTools.undoCatch,
             OmnidexLookup.record, OmnidexLookup.list, CollectionTools.list, CollectionTools.record, CollectionTools.addNames, CollectionTools.listBook,
             CollectionTools.recordBook, CollectionTools.compareBook, CollectionTools.forgetBook, CollectionTools.forget,
@@ -920,7 +927,7 @@ public struct LocalPlanetSession: Sendable {
                       FarmingLookup.shopping, FarmingLookup.planting, FarmingLookup.compareBids,
                       CatalogueLookup.entry, CatalogueLookup.matchNames, CatalogueLookup.chefProgress, ShoppingLookup.tool, ShoppingLookup.weeks,
                       CatalogueLookup.tool, CatalogueLookup.uses, CatalogueLookup.guides, CatalogueLookup.calendar, CatalogueLookup.events, CatalogueLookup.news, CatalogueLookup.redeemCodes, CatalogueLookup.reference, RecipeLookup.tool, FurnitureLookup.tool, DecoratingLookup.tool, NeighborLookup.tool, OmnidexLookup.tool, CreatureOutingTool.sighting,
-                      CatchAndGiveLookup.catchTool, CatchAndGiveLookup.giftTool, CreatureHomesLookup.tool,
+                      CatchAndGiveLookup.catchTool, CatchAndGiveLookup.giftTool, CatchAndGiveLookup.outingTool, CreatureHomesLookup.tool,
                       OutfitAndCraftLookup.outfit, OutfitAndCraftLookup.crafts, BagReviewLookup.tool, BagReviewLookup.earnings, FriendVisitLookup.tool,
                       BiggerProjectLookup.tool, MyWeekLookup.tool, FoundThingLookup.tool]
             + (guidesOnly ? [ReadingReport.returning] : [])
@@ -1794,6 +1801,16 @@ public struct LocalPlanetSession: Sendable {
                 let metadata = Self.replyMetadata(cards: report.card.map { [$0] } ?? [])
                 return .init(content: [.text(text: report.text, annotations: nil, _meta: metadata)])
             }
+            if request.name == CatchAndGiveLookup.outingTool.name {
+                let plan = guidesOnly ? nil : try await goals.read(scope)
+                let report = try await CatchAndGiveLookup.outingReport(request.arguments ?? [:], plan: plan, card: rosterCard,
+                    reader: gradeReader, sample: samplePrices, readings: selected, role: scope.role, display: showTranslatedCards)
+                let cards = [report.card].compactMap { $0 }
+                presentation.setPlayerText(report.display, requested: showTranslatedCards)
+                presentation.cards = cards
+                let metadata = Self.replyMetadata(cards: cards, nextOffset: report.nextOffset)
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: metadata)])
+            }
             if request.name == FoundThingLookup.tool.name {
                 let plan = guidesOnly ? nil : try await goals.read(scope)
                 let report = try await FoundThingLookup.run(request.arguments ?? [:], plan: plan, reader: gradeReader, sample: samplePrices,
@@ -2092,22 +2109,27 @@ public struct LocalPlanetSession: Sendable {
                     }
                     target = amount
                 }
-                let currency = GameMoney.name("Dough", language: try CatalogueLanguage.read(args["language"]))
+                let language = try CatalogueLanguage.read(args["language"])
                 let plan = try await goals.read(scope)
                 let now = Date.now
                 let counts = plan.doughCounts
-                func wallet(copy: AdviceLanguage, unit: String) -> String {
+                let houses = try await HouseAffordability.load(using: gradeReader, language: language)
+                func wallet(copy: AdviceLanguage) -> String {
+                    let unit = GameMoney.name("Dough", language: language)
+                    let history: [String]
                     if target == nil, counts.count == 1, let last = plan.dough {
-                        return FarmingLookup.balanceReport(last, currency: unit, copy: copy)
+                        history = [FarmingLookup.balanceReport(last, currency: unit, copy: copy)]
+                    } else {
+                        let outlook = DoughOutlook(counts: counts, target: target, at: now, currency: unit,
+                                                   dateLabel: copy.stamp, copy: copy)
+                        history = [outlook.report] + counts.map { FarmingLookup.balanceReport($0, currency: unit, copy: copy) }
                     }
-                    let outlook = DoughOutlook(counts: counts, target: target, at: now, currency: unit,
-                                               dateLabel: copy.stamp, copy: copy)
-                    return ([outlook.report] + counts.map { FarmingLookup.balanceReport($0, currency: unit, copy: copy) })
-                        .joined(separator: "\n")
+                    let upgrades = houses.lines(counts: counts, language: language, at: now, copy: copy)
+                    return history.joined(separator: "\n") + "\n\n" + upgrades.joined(separator: "\n")
                 }
-                answer = wallet(copy: .tool, unit: currency)
+                answer = wallet(copy: .tool)
                 if showTranslatedCards {
-                    presentation.text = wallet(copy: .player, unit: GameMoney.name("Dough", language: GameLanguage.selected.rawValue))
+                    presentation.text = wallet(copy: .player)
                 }
             case "check_price_watches":
                 func samplePrefix(_ copy: AdviceLanguage) -> String {

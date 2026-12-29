@@ -3552,7 +3552,7 @@ struct PlanetQuestions: View {
                         .foregroundStyle(.secondary)
                 }
             } footer: {
-                Text("These questions use saved readings and plans. They work without Apple Intelligence or a network connection.")
+                Text("These questions work without Apple Intelligence. Catch windows, gift preferences and house prices use public tables when available.")
             }
             if let failure {
                 Text(failure).foregroundStyle(.secondary)
@@ -3651,6 +3651,7 @@ private struct JournalAnswer: View {
     @State private var matchingBag: LocalPlanetSession.BagLink?
     @State private var answerCards: [AnswerCard] = []
     private var isTimeline: Bool { question.id == "get_progress_timeline" }
+    private var isCatchAndGive: Bool { question.id == "plan_catch_and_give" }
 
     private var usesMarket: Bool {
         guard !sample, goalID == nil else { return false }
@@ -3756,7 +3757,7 @@ private struct JournalAnswer: View {
             reserveGoalIDs: visit?.reserveGoalIDs,
             goalQuery: question.id == "list_play_goals" ? options.goalQuery : nil, travel: travel,
             lowestFavorFirst: question.id == "plan_play_session" && visit?.lowestFavorFirst == true ? true : nil,
-            reportOffset: question.id == "get_returning_player_brief" && options.reportOffset > 0 ? options.reportOffset : nil,
+            reportOffset: (question.id == "get_returning_player_brief" || isCatchAndGive) && options.reportOffset > 0 ? options.reportOffset : nil,
             prioritizeReward: question.id == "plan_play_session" ? visit?.prioritizeReward : nil)
     }
 
@@ -3837,11 +3838,13 @@ private struct JournalAnswer: View {
                     }
                     else { ProgressView("Reading…") }
                     if let nextOffset {
-                        Button(isTimeline ? String(localized: "Older comparisons") : String(localized: "Next reports")) { options.reportOffset = nextOffset }
+                        Button(isCatchAndGive ? String(localized: "More catches") : isTimeline ? String(localized: "Older comparisons") : String(localized: "Next reports")) {
+                            options.reportOffset = nextOffset
+                        }
                     }
                     if options.reportOffset > 0 {
-                        Button(isTimeline ? String(localized: "Newer comparisons") : String(localized: "Previous reports")) {
-                            let step = isTimeline ? LocalPlanetSession.timelinePageSize : LocalPlanetSession.collectionPageSize
+                        Button(isCatchAndGive ? String(localized: "Previous catches") : isTimeline ? String(localized: "Newer comparisons") : String(localized: "Previous reports")) {
+                            let step = isCatchAndGive ? CatchGuide.pageSize : isTimeline ? LocalPlanetSession.timelinePageSize : LocalPlanetSession.collectionPageSize
                             options.reportOffset = max(0, options.reportOffset - step)
                         }
                     }
