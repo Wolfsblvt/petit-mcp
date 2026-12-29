@@ -1239,7 +1239,7 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
                                        "facts": {"neighbors": {"entries": [{"name": n} for n in residents],
                                                                "returned_count": len(residents) + 1}}})
             server.record_ingredient_count("42", "one", "item.1", 1, datetime.fromisoformat(stamp))
-            result = await server.plan_resident_birthdays("42", "one", date(2026, 12, 31), 2)
+            result = await server.plan_resident_birthdays(date(2026, 12, 31), uid="42", server="one", days=2)
             self.assertEqual([(r["name"], r["days_until"]) for r in result["suggestions"]], [("Willow", 0), ("Birch", 1)])
             self.assertEqual(result["suggestions"][1]["birthday_on"], "2027-01-01")
             self.assertNotIn("sample islet", str(result))
@@ -1255,7 +1255,7 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             early = await server.what_should_i_do_next(birthdays_on=day)
             self.assertEqual(early["birthday_plan"]["future_counts"][0]["item_id"], "item.1")
             self.assertEqual(early["birthday_plan"]["packing_list"], [])
-            week = await server.plan_resident_birthdays("42", "one", day)
+            week = await server.plan_resident_birthdays(day, uid="42", server="one")
             self.assertEqual(week["future_counts"], early["birthday_plan"]["future_counts"])
             self.assertEqual(week["packing_list"], [])
             self.assertEqual(week["status"], "roster_observation_pending")
@@ -1308,11 +1308,11 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             missing_roster = await server.what_should_i_do_next(birthdays_on=day, uid="43", server="two")
             self.assertEqual(missing_roster["birthday_plan"]["status"], "no_neighbor_observation")
             self.assertEqual(fetch.await_count, before)
-            leap = await server.plan_resident_birthdays("42", "one", date(2028, 2, 28), 2)
+            leap = await server.plan_resident_birthdays(date(2028, 2, 28), uid="42", server="one", days=2)
             self.assertEqual([r["birthday_on"] for r in leap["suggestions"]], ["2028-02-29"])
-            ordinary = await server.plan_resident_birthdays("42", "one", date(2027, 2, 28), 2)
+            ordinary = await server.plan_resident_birthdays(date(2027, 2, 28), uid="42", server="one", days=2)
             self.assertEqual(ordinary["suggestions"], [])
-            missing = await server.plan_resident_birthdays("42", "other", date(2027, 1, 1))
+            missing = await server.plan_resident_birthdays(date(2027, 1, 1), uid="42", server="other")
             self.assertEqual(missing["status"], "no_neighbor_observation")
 
     async def test_gift_round_shares_stacks_across_stops_and_keeps_private_names_local(self):
@@ -1408,7 +1408,7 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             server.record_ingredient_count("42", "one", "item.1", 1, at)
             server.record_ingredient_count("42", "one", "item.2", 1, at)
             server.record_neighbor_visit("42", "one", "Cove", at.replace(hour=11), gift="item.1")
-            single = await server.plan_neighbor_gift_from_journal("42", "one", "vale")
+            single = await server.plan_neighbor_gift_from_journal("vale", uid="42", server="one")
             self.assertEqual(single["suggestion"]["id"], "item.2")
             self.assertIn("recount", single["recorded_choices"][1])
             solo = await server.plan_neighbor_gift_round("42", "one", ["Vale"])
@@ -1674,7 +1674,7 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             for item, amount in (("forage.1", 0), ("forage.2", 7), ("forage.4", 2), ("local.private-note", 4)):
                 server.record_ingredient_count("42", "one", item, amount, at)
             server.record_ingredient_count("42", "two", "forage.3", 5, at)
-            gift = await server.plan_neighbor_gift_from_journal("42", "one", "fixture")
+            gift = await server.plan_neighbor_gift_from_journal("fixture", uid="42", server="one")
             self.assertEqual(gift["suggestion"], {"id": "forage.4", "reaction": "liked", "quantity": 2,
                                                  "counted_at": at.isoformat(timespec="microseconds"),
                                                  "reserved_quantity": 0, "usable_quantity": 2,
@@ -1684,8 +1684,8 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([r["id"] for r in gift["recorded_choices"]], ["forage.4"])
             self.assertNotIn("local.private-note", str(lookup.await_args))
             server.record_ingredient_count("42", "one", "forage.1", 1, at)
-            self.assertEqual((await server.plan_neighbor_gift_from_journal("42", "one", "fixture"))["suggestion"]["reaction"], "liked")
-            reserved = await server.plan_neighbor_gift_from_journal("42", "one", "fixture", keep_in_bag={"forage.4": 2})
+            self.assertEqual((await server.plan_neighbor_gift_from_journal("fixture", uid="42", server="one"))["suggestion"]["reaction"], "liked")
+            reserved = await server.plan_neighbor_gift_from_journal("fixture", uid="42", server="one", keep_in_bag={"forage.4": 2})
             self.assertEqual(reserved["suggestion"]["reaction"], "loved")
 
     async def test_only_offer_a_positive_match_from_supplied_items(self):

@@ -2056,7 +2056,8 @@ def application(settings: CommunitySettings, keys=None):
         return await crop_breeding.plan_saved(rows, target_grade, language)
 
     @app.tool(annotations=READ_LOCAL)
-    async def list_crop_field_reports(uid: PlanetUid, server: Region, report_id: UUID | None = None) -> dict:
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def list_crop_field_reports(uid: PlanetUid | None = None, server: Region | None = None, report_id: UUID | None = None) -> dict:
         """Find confirmed Crown beds on this planet. Read an exact report by ID before correcting or forgetting it."""
         rows = await journal.crop_fields(player_subject(), uid, server, str(report_id) if report_id is not None else None)
         return crop_breeding.report_list(PlanetRole(uid=uid, server=server), rows)
@@ -2286,7 +2287,8 @@ def application(settings: CommunitySettings, keys=None):
         return await journal.record_visit(player, report)
 
     @app.tool(annotations=READ_LOCAL)
-    async def list_neighbor_visits(uid: PlanetUid, server: Region, name: Name | None = None,
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def list_neighbor_visits(uid: PlanetUid | None = None, server: Region | None = None, name: Name | None = None,
                                    limit: Annotated[int, Field(ge=1, le=100)] = 20, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
         """Read visit notes and date-only gifts for this planet, optionally for one Neighbor.
         With a name, journal_pages also lists the newest pages that mention them.
@@ -2311,7 +2313,8 @@ def application(settings: CommunitySettings, keys=None):
         raise ValueError("Identify the report by its exact timestamp, or by its gift date and time zone.")
 
     @app.tool(annotations=READ_LOCAL)
-    async def list_neighbor_reports(uid: PlanetUid, server: Region, report_type: neighbor_reports.ReportKind | None = None,
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def list_neighbor_reports(uid: PlanetUid | None = None, server: Region | None = None, report_type: neighbor_reports.ReportKind | None = None,
                                     report_id: UUID | None = None, name: Name | None = None) -> dict:
         """Read confirmed chats, requests, Bond levels and Snowfall progress. Read by ID before correcting."""
         rows = await journal.list_neighbor_reports(player_subject(), uid, server)
@@ -2351,7 +2354,8 @@ def application(settings: CommunitySettings, keys=None):
         return {"reports": await journal.record_neighbor_reports(player, reports)}
 
     @app.tool(annotations=READ_LOCAL)
-    async def plan_neighbor_chats(uid: PlanetUid, server: Region, clock: before_reset.ClockReport | None = None,
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def plan_neighbor_chats(uid: PlanetUid | None = None, server: Region | None = None, clock: before_reset.ClockReport | None = None,
                                   candidates: visits.Candidates | None = None) -> dict:
         """Check confirmed chats since a known game reset. A date which spans the reset needs a recheck."""
         player = player_subject()
@@ -2360,7 +2364,8 @@ def application(settings: CommunitySettings, keys=None):
         return neighbor_reports.chats_for_round(rows, roster, candidates, before_reset.clock_for(clock, server) or before_reset.ClockReport())
 
     @app.tool(annotations=READ_LOCAL)
-    async def plan_neighbor_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def plan_neighbor_round(uid: PlanetUid | None = None, server: Region | None = None, candidates: visits.Candidates | None = None,
                                   since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 10,
                                   keep_order: bool = False, lowest_favor_first: bool = False,
                                   gifted_since: AwareDatetime | None = None) -> dict:
@@ -2381,7 +2386,8 @@ def application(settings: CommunitySettings, keys=None):
         return route
 
     @app.tool(annotations=READ_SOURCE)
-    async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def plan_neighbor_gift_round(uid: PlanetUid | None = None, server: Region | None = None, candidates: visits.Candidates | None = None,
                                        since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] | None = None,
                                        language: Language = "eng", keep_order: bool = False,
                                        lowest_favor_first: bool = False, gifted_since: AwareDatetime | None = None,
@@ -2434,7 +2440,8 @@ def application(settings: CommunitySettings, keys=None):
                                            keep_in_bag=keep_in_bag, goal_ids=goal_ids)
 
     @app.tool(annotations=READ_SOURCE)
-    async def plan_resident_birthdays(uid: PlanetUid, server: Region, starting: date,
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def plan_resident_birthdays(starting: date, uid: PlanetUid | None = None, server: Region | None = None,
                                       days: Annotated[int, Field(ge=1, le=366)] = 7, language: Language = "eng") -> dict[str, Any]:
         """Find birthdays on a shared roster and pack gifts from this planet's bag. Count the supplied in-game
         date as the first day. Confirm the event and gift eligibility in game."""
@@ -2458,7 +2465,8 @@ def application(settings: CommunitySettings, keys=None):
         return await journal.record_recipe_book(player_subject(write=True), entries, confirm_conflicts)
 
     @app.tool(annotations=READ_LOCAL)
-    async def list_recipe_book(uid: PlanetUid, server: Region, mark: recipe_book.Mark | None = None) -> dict[str, Any]:
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def list_recipe_book(uid: PlanetUid | None = None, server: Region | None = None, mark: recipe_book.Mark | None = None) -> dict[str, Any]:
         """Read the selected planet's dated recipe-book marks, optionally filtered by learned or locked."""
         return await journal.list_recipe_book(player_subject(), uid, server, mark)
 
@@ -2469,7 +2477,8 @@ def application(settings: CommunitySettings, keys=None):
         return await journal.record_cooking_report(player_subject(write=True), report, correct)
 
     @app.tool(annotations=READ_LOCAL)
-    async def list_cooking_reports(uid: PlanetUid, server: Region) -> dict[str, Any]:
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def list_cooking_reports(uid: PlanetUid | None = None, server: Region | None = None) -> dict[str, Any]:
         """Read dated cooking reports for this planet."""
         return {"reports": await journal.cooking_reports(player_subject(), uid, server)}
 
@@ -2479,7 +2488,8 @@ def application(settings: CommunitySettings, keys=None):
         return await journal.forget_cooking_report(player_subject(write=True), uid, server, report_id)
 
     @app.tool(annotations=READ_SOURCE)
-    async def plan_cooking_progress(uid: PlanetUid, server: Region, game_day: Name | None = None,
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def plan_cooking_progress(uid: PlanetUid | None = None, server: Region | None = None, game_day: Name | None = None,
                                     target_level: Annotated[int, Field(ge=1, le=10)] = 8, language: Language = "eng",
                                     set_aside: BagCounts | None = None, offset: Annotated[int, Field(ge=0)] = 0, *,
                                     clock: before_reset.ClockReport | None = None,
@@ -2496,7 +2506,8 @@ def application(settings: CommunitySettings, keys=None):
             clock=clock if game_day else before_reset.clock_for(clock, server), previous_game_day_start=previous_game_day_start)
 
     @app.tool(annotations=READ_SOURCE)
-    async def resolve_quest_dish(uid: PlanetUid, server: Region, dish_clue: Name, memo_query: Name | None = None,
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def resolve_quest_dish(dish_clue: Name, uid: PlanetUid | None = None, server: Region | None = None, memo_query: Name | None = None,
                                  ingredient_clue: cooking_progress.IngredientClue | None = None, set_aside: BagCounts | None = None,
                                  language: Language = "eng", order_reward_dough: ItemCount | None = None,
                                  ingredient_grade: Name | None = None,
@@ -2529,7 +2540,8 @@ def application(settings: CommunitySettings, keys=None):
         return await journal.record_museum_donations(player_subject(write=True), entries, confirm_conflicts)
 
     @app.tool(annotations=READ_LOCAL)
-    async def list_museum_donations(uid: PlanetUid, server: Region, mark: museum.Mark | None = None) -> dict[str, Any]:
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def list_museum_donations(uid: PlanetUid | None = None, server: Region | None = None, mark: museum.Mark | None = None) -> dict[str, Any]:
         """Read the selected planet's dated Omni-Gallery marks, optionally filtered by donated or not_donated."""
         return await journal.list_museum_donations(player_subject(), uid, server, mark)
 
@@ -2603,7 +2615,8 @@ def application(settings: CommunitySettings, keys=None):
         return {**page, "category": category, "state": state, "offset": offset}
 
     @app.tool(title="Discover a dish", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
-    async def plan_dish_discoveries(uid: PlanetUid, server: Region, chef_level: recipes.ChefLevel | None = None,
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def plan_dish_discoveries(uid: PlanetUid | None = None, server: Region | None = None, chef_level: recipes.ChefLevel | None = None,
                                     cookware: recipes.Cookware | None = None, language: Language = "eng",
                                     limit: Annotated[int, Field(ge=1, le=25)] = 8, offset: Annotated[int, Field(ge=0)] = 0,
                                     ingredient_id: recipes.IngredientId | None = None,
@@ -2691,7 +2704,8 @@ def application(settings: CommunitySettings, keys=None):
         return {**await page(states, records, uid, server), **used}
 
     @app.tool(annotations=READ_SOURCE)
-    async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | None = None,
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def plan_creature_outing(uid: PlanetUid | None = None, server: Region | None = None, biome: ItemId | None = None,
                                   season: hunting.Season | None = None, planet_hour: catching.HourWord | None = None,
                                   language: Language = "eng", offset: Annotated[int, Field(ge=0)] = 0,
                                    weather: hunting.Weather | None = None, query: Name | None = None,
@@ -2897,7 +2911,8 @@ def application(settings: CommunitySettings, keys=None):
         return await journal.take_back_bag_change(player_subject(write=True), uid, server, change_id)
 
     @app.tool(annotations=READ_SOURCE)
-    async def list_ingredient_counts(uid: PlanetUid, server: Region, item_ids: BagItemIDs | None = None,
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def list_ingredient_counts(uid: PlanetUid | None = None, server: Region | None = None, item_ids: BagItemIDs | None = None,
                                      language: Language = "eng") -> dict[str, Any]:
         """Read dated bag counts for your planet, with public item names. Pass exact catalogue item IDs for a recipe or
         gift to check missing counts."""
@@ -3079,7 +3094,8 @@ def application(settings: CommunitySettings, keys=None):
                                   language, said_counts, keep_in_bag)
 
     @app.tool(annotations=READ_SOURCE)
-    async def get_recorded_wallet(uid: PlanetUid, server: Region, language: Language = "eng",
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def get_recorded_wallet(uid: PlanetUid | None = None, server: Region | None = None, language: Language = "eng",
                                   target_dough: ItemCount | None = None) -> dict:
         """Read dated currency counts and Dough history. For an affordability date, give the full cost as target_dough."""
         player = player_subject()
@@ -3087,14 +3103,16 @@ def application(settings: CommunitySettings, keys=None):
         return await wallet.recorded_wallet(records, await journal.dough_counts(player, uid, server), language, target_dough)
 
     @app.tool(annotations=READ_SOURCE)
-    async def plan_gathering_trip(uid: PlanetUid, server: Region, targets: gathering.Targets, language: Language = "eng") -> dict:
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def plan_gathering_trip(targets: gathering.Targets, uid: PlanetUid | None = None, server: Region | None = None, language: Language = "eng") -> dict:
         """Group items you still need by catalogue location, using the dated counts for this planet in your workspace."""
         player = player_subject()
         records = await journal.ingredient_counts(player, uid, server)
         return await gathering.plan(targets, records, language, reports=await journal.gift_reports(player, uid, server))
 
     @app.tool(title="Find Vignettes to try next", annotations=READ_SOURCE)
-    async def discover_vignettes(uid: PlanetUid, server: Region, language: Language = "eng",
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def discover_vignettes(uid: PlanetUid | None = None, server: Region | None = None, language: Language = "eng",
                                  creature: Name | None = None, reward: Name | None = None,
                                  observed_setups: vignettes.SetupStatuses | None = None,
                                  offset: ReportOffset = 0, limit: vignettes.CandidateLimit = 5) -> dict[str, Any]:
@@ -3110,7 +3128,8 @@ def application(settings: CommunitySettings, keys=None):
                                          creature=creature, reward=reward, observed_setups=observed_setups, offset=offset, limit=limit)
 
     @app.tool(title="Plan a Vignette", annotations=READ_SOURCE, meta={"ui": {"resourceUri": VIGNETTE_VIEW}})
-    async def plan_vignette(name: Name, uid: PlanetUid, server: Region, language: Language = "eng",
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def plan_vignette(name: Name, uid: PlanetUid | None = None, server: Region | None = None, language: Language = "eng",
                             include_crafting: bool = False, section: Name | None = None) -> dict[str, Any]:
         """Find a published Vignette and compare its specific items with the selected planet's dated bag counts and gathering sources.
         For missing furniture, use its acquisition clue. Giftarium budgets separate recorded shortages from the cost if
@@ -3127,7 +3146,8 @@ def application(settings: CommunitySettings, keys=None):
         return {**result, "requested_name": name, "role": {"uid": uid, "server": server}}
 
     @app.tool(title="Compare a setup with your bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SETUP_VIEW}})
-    async def plan_setup_requirements(uid: PlanetUid, server: Region, requirements: gathering.SetupRequirements,
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def plan_setup_requirements(requirements: gathering.SetupRequirements, uid: PlanetUid | None = None, server: Region | None = None,
                                       captured_at: AwareDatetime | None = None, language: Language = "eng",
                                       setup_name: Name | None = None, reference_read_at: AwareDatetime | None = None) -> dict[str, Any]:
         """Compare names and visible required quantities from a setup screenshot with the dated counts for this planet.
@@ -3148,7 +3168,8 @@ def application(settings: CommunitySettings, keys=None):
         return await journal.forget_ingredient(player_subject(write=True), uid, server, item_id, observed_at)
 
     @app.tool(annotations=READ_SOURCE, meta={"ui": {"resourceUri": GIFT_VIEW}})
-    async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: str, language: Language = "eng",
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def plan_neighbor_gift_from_journal(slug: str, uid: PlanetUid | None = None, server: Region | None = None, language: Language = "eng",
                                               include_cooking: bool = False,
                                               cooking_offset: Annotated[int, Field(ge=0)] = 0,
                                               learned_only: bool = False,
@@ -3251,7 +3272,8 @@ def application(settings: CommunitySettings, keys=None):
 
 
     @app.tool(title="Check a recipe from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
-    async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def plan_recipe_from_journal(slug: str, uid: PlanetUid | None = None, server: Region | None = None,
                                        crafts: Annotated[int, Field(ge=1)] = 1, language: Language = "eng",
                                        find_stops: bool = False, counts_for_this_check: BagCounts | None = None,
                                        set_aside: BagCounts | None = None) -> dict[str, Any]:
@@ -3280,7 +3302,8 @@ def application(settings: CommunitySettings, keys=None):
         return plan
 
     @app.tool(annotations=READ_SOURCE)
-    async def plan_crafting_session(uid: PlanetUid, server: Region, crafts_by_recipe: recipes.CraftingList | None = None,
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def plan_crafting_session(uid: PlanetUid | None = None, server: Region | None = None, crafts_by_recipe: recipes.CraftingList | None = None,
                                     language: Language = "eng", find_stops: bool = False,
                                     goal_ids: list[GoalId] | None = None) -> dict[str, Any]:
         """Check one bag for crafts_by_recipe, open goal_ids or both. Each goal counts once.
@@ -3492,7 +3515,8 @@ def application(settings: CommunitySettings, keys=None):
         return {**result, "galaxy_basis": home.note()}
 
     @app.tool(annotations=READ_LOCAL)
-    async def get_observed_neighbors(uid: PlanetUid, server: Region) -> dict:
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def get_observed_neighbors(uid: PlanetUid | None = None, server: Region | None = None) -> dict:
         """Read the latest shared Neighbor names and any reported favor levels for this planet."""
         return await journal.roster(player_subject(), uid, server)
 
@@ -3686,7 +3710,8 @@ def application(settings: CommunitySettings, keys=None):
         return {**result, **(before_reset.unchosen(choice) if choice else {})}
 
     @app.tool(annotations=READ_SOURCE, meta={"ui": {"resourceUri": HARVEST_SALE_VIEW}})
-    async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, label: ShopLabel | None = None, keep: BagCounts | None = None,
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def plan_recorded_harvest_sale(uid: PlanetUid | None = None, server: Region | None = None, label: ShopLabel | None = None, keep: BagCounts | None = None,
                                          language: Language = "eng", limit: Annotated[int, Field(ge=1, le=20)] = 5,
                                          crafts_by_recipe: recipes.CraftingList | None = None,
                                          target_dough: DoughTarget | None = None,
@@ -3887,7 +3912,8 @@ def application(settings: CommunitySettings, keys=None):
         return await journal.record_omnidex_count(player_subject(write=True), report)
 
     @app.tool(annotations=READ_LOCAL)
-    async def list_omnidex_counts(uid: PlanetUid, server: Region) -> dict:
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def list_omnidex_counts(uid: PlanetUid | None = None, server: Region | None = None) -> dict:
         """Read the latest player report for each track, separate from shared Planet Cards."""
         return {"source": "player report", "reports": await journal.omnidex_counts(player_subject(), uid, server)}
 
@@ -3955,7 +3981,8 @@ def application(settings: CommunitySettings, keys=None):
         return await omnidex_rewards.plan(latest, categories, subgroup_counts, language, reports)
 
     @app.tool(annotations=READ_LOCAL)
-    async def get_observed_changes(uid: PlanetUid, server: Region, since: AwareDatetime | None = None,
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def get_observed_changes(uid: PlanetUid | None = None, server: Region | None = None, since: AwareDatetime | None = None,
                                    source: ReadingSource | None = None, until: AwareDatetime | None = None) -> dict[str, Any]:
         """Compare shared counters. Each of since and until selects the last reading at or before that time.
         By default compare the latest reading with its predecessor. Filter by source and report the actual dates returned."""
@@ -4011,12 +4038,14 @@ def application(settings: CommunitySettings, keys=None):
                 "home_crop_bids": {**bids, "source": "player-shared Starmigo shop"}}
 
     @app.tool(annotations=READ_LOCAL)
-    async def get_reading_coverage(uid: PlanetUid, server: Region) -> dict[str, Any]:
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def get_reading_coverage(uid: PlanetUid | None = None, server: Region | None = None) -> dict[str, Any]:
         """Find the latest shared date and reported source per section, including separately shared Neighbor lists."""
         return await journal.coverage(player_subject(), uid, server)
 
     @app.tool(annotations=READ_LOCAL)
-    async def get_progress_timeline(uid: PlanetUid, server: Region, since: AwareDatetime | None = None,
+    @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))
+    async def get_progress_timeline(uid: PlanetUid | None = None, server: Region | None = None, since: AwareDatetime | None = None,
                                     limit: Annotated[int, Field(ge=1, le=50)] = 10, source: ReadingSource | None = None) -> dict[str, Any]:
         """Walk from the first shared reading or a chosen time. Continue with next_since as since and the same source."""
         return await journal.timeline(player_subject(), uid, server, since, limit, source)

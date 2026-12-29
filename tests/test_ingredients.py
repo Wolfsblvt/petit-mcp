@@ -634,7 +634,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
                              {"wood.1": 2, "shell.1": 17, "crop.1": 0})
             recipe = {"status": "ok", "requirements": [slot("Wood", 5, "wood.1")]}
             with patch("petit_mcp.recipes.plan", return_value=recipe):
-                result = await server.plan_recipe_from_journal("42", "one", "test-table")
+                result = await server.plan_recipe_from_journal("test-table", uid="42", server="one")
             comparison = result["stock_comparison"]
             self.assertEqual(comparison["slots"][0]["unfilled"], 3)
             self.assertEqual(comparison["batch_capacity"]["crafts_from_counted_stacks"], 0)

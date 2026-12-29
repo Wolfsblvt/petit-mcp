@@ -344,7 +344,7 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(public.await_args_list[1].kwargs, {"ids": "furniture.1,furniture.2", "langs": "eng"})
             server.record_neighbor_visit("42", "one", "Fixture neighbor", captured, gift="Garden Bench")
             public.side_effect = [{"status": "ok", "data": index}, {"status": "ok", "data": []}]
-            after_gift = await server.plan_setup_requirements("42", "one", requirements)
+            after_gift = await server.plan_setup_requirements(requirements, uid="42", server="one")
             bench_after = after_gift["gathering"]["items"][0]
             self.assertIsNone(bench_after["needed"])
             self.assertEqual(bench_after["recorded"], 1)
@@ -352,13 +352,13 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
             selected = [row.model_copy(update={"item_id": "furniture.4"}) if row.name == "Lantern" else row
                         for row in requirements]
             public.side_effect = [{"status": "ok", "data": index}, {"status": "ok", "data": []}]
-            chosen = await server.plan_setup_requirements("42", "one", selected)
+            chosen = await server.plan_setup_requirements(selected, uid="42", server="one")
             lantern = next(row for row in chosen["gathering"]["items"] if row["item_id"] == "furniture.4")
             self.assertEqual((lantern["recorded"], lantern["needed"]), (2, 0))
             self.assertNotIn("ambiguous", {row["reason"] for row in chosen["name_resolution"]["unresolved"]})
             selected[-1] = selected[-1].model_copy(update={"item_id": "furniture.999"})
             public.side_effect = [{"status": "ok", "data": index}, {"status": "ok", "data": []}]
-            refused = await server.plan_setup_requirements("42", "one", selected)
+            refused = await server.plan_setup_requirements(selected, uid="42", server="one")
             self.assertIn("selection_unavailable", {row["reason"] for row in refused["name_resolution"]["unresolved"]})
             self.assertNotIn("furniture.999", [row["item_id"] for row in refused["gathering"]["items"]])
 
@@ -371,7 +371,7 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
             server.record_bag_counts("42", "one", {"furniture.10": 4}, stamp)
             before = server.dated_ingredient_counts("42", "one")
             chosen = gathering.SetupRequirement(name="Flower Plant", quantity=4, item_id="furniture.10")
-            result = await server.plan_setup_requirements("42", "one", [chosen])
+            result = await server.plan_setup_requirements([chosen], uid="42", server="one")
             self.assertEqual(result["status"], "covered_by_recorded_counts")
             match = result["name_resolution"]["matched"][0]
             self.assertEqual((match["displayed_name"], match["name"], match["match_basis"]),
@@ -379,10 +379,10 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result["gathering"]["items"][0]["recorded"], 4)
             self.assertEqual(public.await_args.kwargs, {"lang": "eng"})
             invalid = chosen.model_copy(update={"item_id": "furniture.999"})
-            unavailable = await server.plan_setup_requirements("42", "one", [invalid])
+            unavailable = await server.plan_setup_requirements([invalid], uid="42", server="one")
             self.assertEqual(unavailable["name_resolution"]["unresolved"][0]["reason"], "selection_unavailable")
             conflict = chosen.model_copy(update={"name": "Garden Bench"})
-            refused = await server.plan_setup_requirements("42", "one", [conflict])
+            refused = await server.plan_setup_requirements([conflict], uid="42", server="one")
             self.assertEqual(refused["name_resolution"]["unresolved"][0]["reason"], "selection_unavailable")
             self.assertEqual(server.dated_ingredient_counts("42", "one"), before)
 
@@ -461,7 +461,7 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
                 patch("petit_mcp.catalogue.detail", return_value={"status": "ok", "data": tea}), \
                 patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": [pear]}):
             server.record_bag_counts("42", "one", {"forage.1": 1})
-            plan = await server.plan_recipe_from_journal("42", "one", "tea", find_stops=True)
+            plan = await server.plan_recipe_from_journal("tea", uid="42", server="one", find_stops=True)
         self.assertEqual([row["slot_index"] for row in plan["requirements"]], [0, 1])
         missing, = plan["gathering"]["without_location"]
         self.assertEqual(missing["label"], "Fruit")
@@ -530,7 +530,7 @@ class GatheringTrip(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(sum(row["unfilled"] for row in first["slots"]), 3)
             self.assertEqual(len(second["slots"]), 1)
             self.assertEqual(trip["stock_comparison"], usual["stock_comparison"])
-            one = await server.plan_recipe_from_journal("42", "one", "tart", find_stops=True)
+            one = await server.plan_recipe_from_journal("tart", uid="42", server="one", find_stops=True)
             self.assertEqual(one["gathering"]["places"][0]["slots"][0]["unfilled"], 1)
             with patch("petit_mcp.catalogue.fetch", return_value={"status": "source_unavailable"}):
                 offline = await server.plan_crafting_session("42", "one", basket, find_stops=True)
