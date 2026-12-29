@@ -44701,6 +44701,105 @@
           }
         }
       }
+    },
+    "Visit a friend": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einen Freund besuchen"
+          }
+        }
+      }
+    },
+    "Who visits?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wer kommt zu Besuch?"
+          }
+        }
+      }
+    },
+    "I’m going there": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich gehe hin"
+          }
+        }
+      }
+    },
+    "They’re coming here": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Besuch bei mir"
+          }
+        }
+      }
+    },
+    "How visits work": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "So funktionieren Besuche"
+          }
+        }
+      }
+    },
+    "Get ready": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorbereiten"
+          }
+        }
+      }
+    },
+    "What to bring": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was du mitbringen kannst"
+          }
+        }
+      }
+    },
+    "Miracle Parade · Visits and gifts": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Miracle Parade · Besuche und Geschenke"
+          }
+        }
+      }
+    },
+    "Couldn’t check what to bring. Try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was du mitbringen kannst, ließ sich nicht prüfen. Versuch es noch einmal."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

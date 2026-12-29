@@ -135,15 +135,23 @@ extension CatalogueReader {
     }
 
     public func friendVisit(hosting: Bool, plan: PlayGoals?, said: SaidStacks, keep: [String: Int],
-                            question: CatchGuide.Question, show: [String], showPlayer: Bool) async throws
+                            question: CatchGuide.Question, show: [String], showPlayer: Bool, onPage: Bool = false) async throws
         -> (text: String, display: String?) {
         var shared = await question.resolvingSeason(using: self)
         shared.sameSpot = true
         let result = try await readBag(plan: plan, card: nil, said: said, keep: keep, language: question.language, offset: 0,
                                        now: .now, earnings: nil,
-                                       visit: FriendVisit(hosting: hosting, question: shared, show: show, showPlayer: showPlayer))
+                                       visit: FriendVisit(hosting: hosting, question: shared, show: show, showPlayer: showPlayer,
+                                                          onPage: onPage))
         guard case .visit(let text, let display) = result else { throw Failure.unavailable }
         return (text, display)
+    }
+
+    /// What to bring or get ready, one line for each row of a page.
+    public func friendVisitPage(hosting: Bool, plan: PlayGoals?, question: CatchGuide.Question) async throws -> [String] {
+        let report = try await friendVisit(hosting: hosting, plan: plan, said: [], keep: [:], question: question,
+                                           show: [], showPlayer: true, onPage: true)
+        return (report.display ?? "").components(separatedBy: "\n").filter { !$0.isEmpty }
     }
 
     /// The same protected remainder at normal sell prices. A minimum is a total, so a dish may use part of it.

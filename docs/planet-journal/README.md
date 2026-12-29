@@ -350,6 +350,7 @@ Open **Tonight** in the **Almanac** for public guides, or on a planet to include
 - **Earn Dough tonight** shows what to keep for your plans and what you could sell, catch or gather. Open **Conditions and counts** to check one stack or change the game conditions. Compare a dish with selling its ingredients. Prices are per item. Catch rates and the evening’s total are unknown.
 - **Whose friendship first?** puts a suggested visit first and explains why. Open **Check Bond Levels or a Neighbor** to enter levels from Starcove and see the next listed unlock. Card favor alone leaves Bond unknown.
 - **Close achievements** uses dated counts and saved marks. A lower bound on progress gives an upper bound on what’s left. Enter a name and a count for one goal to check its next tier. Check earned tiers in game.
+- **Visit a friend** explains how visits work with a Star Code, for a trip to their planet or a guest on yours. It also shows what to bring or get ready. On a planet it uses the saved bag and keeps what your plans need.
 
 Check the two free introductory anchors during Travel Preparations. Loomix Mart sells up to three per day, and your bag holds ten. Check today’s remaining stock before planning a longer trip. [Star Anchor prices and limits](https://miracleparade.com/guides/star-anchors)
 
