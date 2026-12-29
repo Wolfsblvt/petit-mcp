@@ -168,6 +168,7 @@ extension CatalogueReader {
                          language: String, offset: Int, now: Date, earnings: Earnings?,
                          visit: FriendVisit? = nil, minimums: [String: Int]? = nil, player: PlayerPassage? = nil) async throws -> BagReport {
         var earning = earnings
+        var visit = visit
         // Both answers are still useful without a bag.
         let worksWithoutBag = earnings != nil || visit != nil
         var plan = stored ?? PlayGoals()
@@ -217,6 +218,7 @@ extension CatalogueReader {
             } catch {
                 try Task.checkCancellation()
                 warnings.append("Market grades unavailable. Check normal prices in game.")
+                visit?.incomplete = true
             }
         }
         let unsaved = named.filter { !plan.countedItemIDs.contains($0.key) }.values.sorted()
@@ -301,6 +303,7 @@ extension CatalogueReader {
         }
         if !missing.isEmpty {
             earning?.unavailable = Set(missing)
+            if !Set(missing).isDisjoint(with: ["crop", "forage", "critter", "recipe"]) { visit?.incomplete = true }
             warn { $0.core("Unavailable tables · %@", $0.names(missing)) }
         }
 
@@ -500,7 +503,9 @@ struct BagReview {
             }
         }
         for id in keep.keys.sorted() { hold(id, keep[id] ?? 0, copy.core("your reserve")) }
+        var unclear: [String] = []
         for goal in plan.goals where goal.isOpen {
+            let before = checks.count
             if let recipe = goal.recipe {
                 let id = recipe.recipeID ?? recipes.values.first(where: { $0.slug == recipe.slug })?.id
                 if let id { planned.insert(id) }
@@ -513,6 +518,7 @@ struct BagReview {
                 else { checks.append(copy.core("Check %@ · %@", item.name, goal.title)) }
             }
             for id in goal.decoratingLook?.pieces ?? [] { hold(id, 1, goal.title) }
+            if checks.count > before { unclear.append(goal.title) }
             if goal.recipe == nil && goal.giftVisit == nil && goal.setup == nil && goal.decoratingLook == nil {
                 checks.append(copy.core("No item list · %@", goal.title))
             }
@@ -564,9 +570,9 @@ struct BagReview {
             return .earnings(earningsReport(earnings, outing: outing, spare: spare, reasons: reasons, recount: recount, checks: checks))
         }
         if let visit {
-            let text = visitReport(visit, hasPlan: hasPlan, spare: spare, reasons: reasons, recount: recount, checks: checks)
+            let text = visitReport(visit, hasPlan: hasPlan, spare: spare, reasons: reasons, recount: recount, checks: checks, unclear: unclear)
             let display = visit.showPlayer ? PlayerPassage.render {
-                visitReport(visit, hasPlan: hasPlan, spare: spare, reasons: reasons, recount: recount, checks: checks, copy: $0)
+                visitReport(visit, hasPlan: hasPlan, spare: spare, reasons: reasons, recount: recount, checks: checks, unclear: unclear, copy: $0)
             } : nil
             return .visit(text: text, display: display)
         }

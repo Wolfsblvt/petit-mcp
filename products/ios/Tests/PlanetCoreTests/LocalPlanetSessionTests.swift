@@ -533,6 +533,41 @@ final class LocalPlanetSessionTests: XCTestCase {
         await session.close()
     }
 
+    func testReturningWithoutAPlanetKeepsTheSavedShopComparison() async throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-shop", withExtension: "json", subdirectory: "Fixtures"))
+        let shop = try HomeShopJournal.latestDisplay(in: Data(contentsOf: url))
+        let reader = CatalogueReader(sampleTables: ["datasets/events": Data(#"""
+        {"sections":[{"rows":[{"id":"orchard-fair","name":{"eng":"Orchard Fair"},"start":"2000-01-01"}]}]}
+        """#.utf8)])
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), homeShop: shop,
+                                                        gradeReader: reader, displayAdviceCards: true)
+        let returning = try await session.reply("get_returning_player_brief", since: "2026-02-28T12:00:00Z")
+        for text in [returning.text, returning.displayText] {
+            XCTAssertTrue(text.contains("Orchard Fair"), text)
+            XCTAssertTrue(text.contains("13 → 17"), text)
+        }
+        await session.close()
+    }
+
+    func testTodayMovesAnEventWhenItsPublishedTimePasses() async throws {
+        let reader = CatalogueReader(sampleTables: ["datasets/events": Data(#"""
+        {"sections":[{"rows":[
+            {"id":"orchard-fair","name":{"eng":"Orchard Fair"},"start":"2026-12-01","end":"2026-12-20T12:00:00Z"},
+            {"id":"lantern-walk","name":{"eng":"Lantern Walk"},"start":"2026-12-20T11:00:00Z"}]}]}
+        """#.utf8)])
+        let morning = try XCTUnwrap(PlanetReading.instant("2026-12-20T10:00:00Z"))
+        let noon = try XCTUnwrap(PlanetReading.instant("2026-12-20T12:00:00Z"))
+        let since = morning.addingTimeInterval(-3 * 86400)
+        let brief = await TodayBrief.load(using: reader, language: .eng, at: morning)
+        XCTAssertEqual(brief.returning(since: since).open.map(\.id), ["orchard-fair"])
+        XCTAssertEqual(brief.nextEventChange(after: morning), PlanetReading.instant("2026-12-20T11:00:00Z"))
+        XCTAssertEqual(brief.nextEventChange(after: noon.addingTimeInterval(-1)), noon)
+        let later = brief.reading(at: noon).returning(since: since)
+        XCTAssertEqual(later.ended.map(\.id), ["orchard-fair"])
+        XCTAssertEqual(later.open.map(\.id), ["lantern-walk"])
+        XCTAssertNil(brief.nextEventChange(after: noon))
+    }
+
     func testOneTimeBudgetUsesOnlyGoalsFromThisJournalAndPlanet() async throws {
         let journal = PlayGoalJournal()
         let role = PlanetReading.Role(uid: "1", server: "fixture")

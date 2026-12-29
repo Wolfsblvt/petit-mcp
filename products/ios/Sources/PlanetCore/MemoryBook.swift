@@ -135,7 +135,7 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
         if voice == .player && (pictures.isEmpty || keptCardText != nil) && player.allSatisfy({ $0.isEmpty }) { return false }
         if voice == .agent && agentNote.isEmpty { return false }
         if terms.isEmpty { return true }
-        var words = [title, place ?? ""] + (formerPlaceNames ?? [])
+        var words = [title, playerTitle, place ?? ""] + (formerPlaceNames ?? [])
         if voice != .player { words.append(agentNote) }
         if voice != .agent { words += player }
         if voice == .all, let keptCardText { words.append(keptCardText) }

@@ -170,7 +170,8 @@ struct NeighborGuideView: View {
                 GuideSection("Matches for “\(query)”") {
                     ForEach(matches) { neighbor in
                         neighborLink(displayName(neighbor), neighbor: neighbor,
-                                     visit: preview?.neighbor.id == neighbor.id ? preview : nil)
+                                     visit: preview?.neighbor.id == neighbor.id ? preview
+                                        : examples.first { $0.neighbor.id == neighbor.id })
                     }
                 }
             }
@@ -1052,7 +1053,7 @@ struct NeighborGiftView: View {
         .task(id: [String(attempt), gameNames.code]) {
             failure = nil
             do {
-                if let initialVisit, sample || attempt == 0 { visit = initialVisit }
+                if let initialVisit, sample || (attempt == 0 && initialVisit.language == gameNames.code) { visit = initialVisit }
                 else {
                     let result = try await NeighborGuide.shared.visit(neighbor.slug, language: gameNames.code)
                     try Task.checkCancellation()

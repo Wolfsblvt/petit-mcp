@@ -2256,7 +2256,7 @@ struct WriteMemoryPage: View {
                             .accessibilityIdentifier("memory-page-kind")
                         }
                         if idea {
-                            TextField("Place (optional)", text: $ideaPlace)
+                            TextField("Place (optional)", text: $ideaPlace).focused($typing)
                                 .accessibilityIdentifier("memory-idea-place")
                         } else if let place = resume?.place ?? startingPlace, place != name {
                             Text("Place · \(place)").foregroundStyle(.secondary)

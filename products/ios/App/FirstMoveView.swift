@@ -1312,7 +1312,8 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         let oldestCount = saved.flatMap { ($0.plan.cropBag + $0.plan.ingredientBag).map(\.observedAt).min() }
         let freshnessChanges = [saved?.readings.first?.observedAt, shop?.observedAt, oldestCount]
             .compactMap { $0?.addingTimeInterval(60) }
-        let nextUpdate = (priceUpdates + freshnessChanges + [dayChange].compactMap { $0 }).filter { $0 > now }.min()
+        let eventChange = publicBrief?.nextEventChange(after: now)
+        let nextUpdate = (priceUpdates + freshnessChanges + [dayChange, eventChange].compactMap { $0 }).filter { $0 > now }.min()
         Group {
             if inBook || sample {
                 GeometryReader { book in
@@ -1350,7 +1351,8 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
             guard let nextUpdate else { return }
             try? await Task.sleep(for: .seconds(max(0, nextUpdate.timeIntervalSinceNow)))
             guard !Task.isCancelled else { return }
-            visitClock = Date.now
+            visitClock = max(Date.now, nextUpdate)
+            publicBrief = publicBrief?.reading(at: visitClock)
         }
         .task(id: [ReminderOccasion.dayText(now), gameNames.code, String(phase == .active)]) {
             guard !sample, phase == .active else { return }

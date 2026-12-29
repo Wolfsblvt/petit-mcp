@@ -477,6 +477,23 @@ final class NativeToolParityTests: XCTestCase {
         }
     }
 
+    func testTheVisitPageNamesPlansItCannotCountYet() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "one"))
+        let journal = PlayGoalJournal()
+        var soup = PlayGoal(title: "Cook a picnic soup")
+        soup.recipe = try JSONDecoder().decode(SavedRecipe.self, from: Data(#"""
+        {"slug":"picnic-soup","title":"Picnic Soup","ingredients":[],"hasIngredientSlots":false,"savedAt":0}
+        """#.utf8))
+        _ = try await journal.save(soup, in: scope)
+        var plan = try await journal.read(scope)
+        plan.reportedIngredients = [BagCrop(itemID: "forage.9", name: "Veilchen", quantity: 3, observedAt: .now)]
+        var question = CatchGuide.Question()
+        question.language = "deu"
+        let lines = try await reader().friendVisitPage(hosting: false, plan: plan, question: question)
+        XCTAssertTrue(lines.contains { $0.hasPrefix("Flowers to give") }, lines.joined(separator: "\n"))
+        XCTAssertTrue(lines.contains { $0.hasPrefix("Not everything is known yet for Cook a picnic soup.") }, lines.joined(separator: "\n"))
+    }
+
     func testDaysOffSplitTheNextHouseAndPutTheOwnGoalFirst() async throws {
         let role = PlanetReading.Role(uid: "42", server: "one")
         let scope = PlayGoalScope(journalID: UUID(), role: role)

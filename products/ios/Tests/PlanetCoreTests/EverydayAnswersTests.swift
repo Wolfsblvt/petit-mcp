@@ -253,6 +253,9 @@ final class EverydayAnswersTests: XCTestCase {
         XCTAssertEqual(CatalogueReader.publicGuideTopic("Wie bekomme ich mehr Moneten für Rosalind?"), "how to earn Dough")
         XCTAssertEqual(CatalogueReader.publicGuideTopic("How much Dough does the next house upgrade cost?"),
                        "how much dough does the next house upgrade cost")
+        XCTAssertEqual(CatalogueReader.publicGuideTopic("How do I get luxury furniture?"), "how do i get furniture")
+        XCTAssertEqual(CatalogueReader.publicGuideTopic("Làm sao để có thêm Xu?"), "how to earn Dough")
+        XCTAssertEqual(CatalogueReader.publicGuideTopic("もっとコインがほしい"), "how to earn Dough")
         XCTAssertNil(CatalogueReader.publicGuideTopic("What did Rosalind say?"))
     }
 

@@ -1746,6 +1746,8 @@
 "Flowers to give · %@ · check whether a gift limit applies" = "Flowers to give · %@ · check whether a gift limit applies";
 "I know no counts. Name a few spare stacks or flowers and I’ll check them." = "I know no counts. Name a few spare stacks or flowers and I’ll check them.";
 "Keep for your plans · " = "Keep for your plans · ";
+"Not everything is known yet for %@. Check there before you give something away or sell it." = "Not everything is known yet for %@. Check there before you give something away or sell it.";
+"Some public tables couldn’t be read. This list may be incomplete." = "Some public tables couldn’t be read. This list may be incomplete.";
 "Recount before offering · " = "Recount before offering · ";
 "Bag checks (original wording)" = "Bag checks (original wording)";
 "Crop prices refresh at 12:00 and 20:00 server time." = "Crop prices refresh at 12:00 and 20:00 server time.";
