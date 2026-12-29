@@ -235,12 +235,16 @@ public struct DailyGuide: Decodable, Sendable {
     }
 
     public func bazaarProgress(completed: Int, in passage: PlayerPassage) -> String {
-        guard !milestones.isEmpty else { return passage.core("No first Bazaar milestones listed.") }
+        bazaarProgress(completed: completed, copy: .passage(passage))
+    }
+
+    public func bazaarProgress(completed: Int, copy: AdviceLanguage) -> String {
+        guard !milestones.isEmpty else { return copy.core("No first Bazaar milestones listed.") }
         guard let next = milestones.keys.filter({ $0 > completed }).min(), let prize = milestones[next] else {
-            return passage.core("You’ve reached the last listed first Bazaar milestone.")
+            return copy.core("You’ve reached the last listed first Bazaar milestone.")
         }
-        return passage.core("First Bazaar tasks · %@ more to reach %@", passage.number(next - completed), passage.number(next))
-            + "\n" + passage.core("Listed reward: %@", prize)
+        return copy.core("First Bazaar tasks · %@ more to reach %@", copy.number(next - completed), copy.number(next))
+            + "\n" + copy.core("Listed reward: %@", prize)
     }
 
     private func selection(_ ids: [Int]) -> [Entry] {

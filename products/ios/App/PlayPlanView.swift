@@ -1197,11 +1197,11 @@ struct PlayGoalEditor: View {
                 ForEach(goal.storyEntries.reversed()) { entry in
                     VStack(alignment: .leading, spacing: 4) {
                         let savedAt = entry.savedAt.formatted(date: .abbreviated, time: .shortened)
-                        Text("\(entry.kind.title) · \(savedAt)")
+                        Text("\(entry.kind.title(copy: .player)) · \(savedAt)")
                             .font(.footnote).foregroundStyle(.secondary)
                         Text(entry.text)
                     }
-                    Button("Remove \(entry.kind.title.lowercased())", role: .destructive) {
+                    Button(entry.kind == .attempt ? "Remove attempt" : "Remove guess", role: .destructive) {
                         goal.removeStoryEntry(entry.id)
                     }
                     .accessibilityLabel("Remove entry: \(entry.text)")
@@ -1378,7 +1378,7 @@ private struct AddGoalStoryEntry: View {
         Form {
             Picker("Entry", selection: $kind) {
                 ForEach(PlayGoal.StoryEntry.Kind.allCases) { kind in
-                    Text(kind.title).tag(kind)
+                    Text(kind.title(copy: .player)).tag(kind)
                 }
             }
             TextField(kind == .attempt ? String(localized: "What did you try?") : String(localized: "What did you think it was?"), text: $text, axis: .vertical)

@@ -347,3 +347,8 @@ struct ReadingReport {
         return Self(text: lines.joined(separator: "\n"), earlierIndex: from, latestIndex: to)
     }
 }
+
+extension PlanetProgress {
+    /// The comparison warning in the player's language.
+    public var playerComparisonNote: String? { comparisonNote.map { AdviceLanguage.player.tools($0) } }
+}

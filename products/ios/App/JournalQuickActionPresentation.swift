@@ -86,9 +86,9 @@ private struct QuickJournalPage: View {
         Group {
             switch action {
             case .screenshots:
-                ScreenshotInbox(scope: .personal, name: "Personal journal", shared: nil, screenshotsOnly: true, close: close)
+                ScreenshotInbox(scope: .personal, name: String(localized: "Personal journal"), shared: nil, screenshotsOnly: true, close: close)
             case .note:
-                WriteMemoryPage(scope: .personal, name: "Personal journal", close: close) { _ in }
+                WriteMemoryPage(scope: .personal, name: String(localized: "Personal journal"), close: close) { _ in }
             case .catches:
                 NavigationStack {
                     PlanetShortcutDestination(route: .init(page: .catches))

@@ -501,7 +501,7 @@ struct JournalMessageRow: View {
         }
         .sheet(isPresented: $writingPage) {
             let mine = message.speaker == "You"
-            WriteMemoryPage(scope: scope, name: scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? "Personal journal",
+            WriteMemoryPage(scope: scope, name: scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? String(localized: "Personal journal"),
                             agentNote: mine ? "" : message.noteForJournal, agentName: message.speaker,
                             startingPicture: message.originalPicture, sourceMessageID: message.id,
                             onSave: { page in savedFromMessage = page.id }, words: mine ? message.text : "")
@@ -1130,10 +1130,10 @@ private struct AppleChatProvider {
     let unavailable: () -> String?
     let makeSession: ([any FoundationModels.Tool], String, Transcript?) -> LanguageModelSession
 
-    static let device = Self(name: "Apple Intelligence · On this device", isCloud: false, unavailable: {
+    static let device = Self(name: String(localized: "Apple Intelligence · On this device"), isCloud: false, unavailable: {
         switch SystemLanguageModel.default.availability {
         case .unavailable(.deviceNotEligible): return String(localized: "This device doesn’t support Apple Intelligence. You can still use Planet questions.")
-        case .unavailable(.appleIntelligenceNotEnabled): return "Turn on Apple Intelligence in Settings to chat on this device."
+        case .unavailable(.appleIntelligenceNotEnabled): return String(localized: "Turn on Apple Intelligence in Settings to chat on this device.")
         case .unavailable(.modelNotReady): return String(localized: "Apple’s on-device model is still getting ready. Planet questions are available now.")
         case .available: return nil
         default: return String(localized: "Apple Intelligence is currently unavailable. Planet questions are still available.")
@@ -1147,16 +1147,16 @@ private struct AppleChatProvider {
     @available(iOS 27, *)
     static func cloud(_ model: PrivateCloudComputeLanguageModel) -> Self {
         Self(name: "Apple · Private Cloud Compute", isCloud: true, unavailable: {
-            let limit = "You’ve reached Apple’s daily cloud limit. Try another provider or come back later."
+            let limit = String(localized: "You’ve reached Apple’s daily cloud limit. Try another provider or come back later.")
             #if targetEnvironment(simulator)
             if ProcessInfo.processInfo.environment["JOURNAL_TEST_CLOUD_LIMIT"] == "1" { return limit }
             #endif
             switch model.availability {
             case .available:
                 return model.quotaUsage.isLimitReached ? limit : nil
-            case .unavailable(.deviceNotEligible): return "Private Cloud Compute isn’t available on this device."
-            case .unavailable(.systemNotReady): return "Private Cloud Compute isn’t ready yet. Try again later."
-            default: return "Private Cloud Compute is unavailable. You can still use the journal."
+            case .unavailable(.deviceNotEligible): return String(localized: "Private Cloud Compute isn’t available on this device.")
+            case .unavailable(.systemNotReady): return String(localized: "Private Cloud Compute isn’t ready yet. Try again later.")
+            default: return String(localized: "Private Cloud Compute is unavailable. You can still use the journal.")
             }
         }, makeSession: { tools, instructions, transcript in
             if let transcript { return LanguageModelSession(model: model, tools: tools, transcript: transcript) }
@@ -1374,7 +1374,7 @@ private struct ApplePlanetChat: View {
             if let response { Button("Stop response") { response.cancel() } }
             else if canKeepJournalPage {
                 JournalChatCapture(scope: scope, catalogue: catalogue, words: $draft, busy: $captureBusy,
-                                   sendTitle: needsFreshQuestion ? "Send as new question" : "Send", send: send) { question, answer, revision in
+                                   sendTitle: needsFreshQuestion ? String(localized: "Send as new question") : String(localized: "Send"), send: send) { question, answer, revision in
                     if let revision {
                         if let previous = memoryRevision, revision != previous.opened {
                             contextStart = messages.count

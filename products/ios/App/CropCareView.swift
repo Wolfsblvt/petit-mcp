@@ -68,10 +68,11 @@ struct CropCareView: View {
                                            prose: .player).joined(separator: "\n"))
                     }
                     Button("Plan a plot check") {
-                        let name = crop.isEmpty ? "the plot" : "the \(crop) plot"
-                        var goal = PlayGoal(title: "Check \(name) for \(grade.label) growth")
+                        let growth = grade.title(.player)
+                        var goal = PlayGoal(title: crop.isEmpty ? String(localized: "Check the plot for \(growth) growth")
+                                                : String(localized: "Check the \(crop) plot for \(growth) growth"))
                         // Water and pest reports can be obsolete by the time the player starts the visit.
-                        let source = sample ? "Sample plot" : "Miracle Parade · Check the current growth stage in game."
+                        let source = sample ? String(localized: "Sample plot") : String(localized: "Miracle Parade · Check the current growth stage in game.")
                         let savedTarget = guide.plan(grade: grade, skill: level, watered: watered, pests: pests, crop: crop).target
                         goal.setNote((savedTarget + [source]).joined(separator: "\n"))
                         draft = goal
@@ -165,6 +166,7 @@ struct CropCareView: View {
 
 /// Also opened from the shop page, which reads the seed table itself.
 struct SeedShoppingView: View {
+    @Environment(\.gameNames) private var gameNames
     let table: CropTable
     let sample: Bool
     let journal: PlayGoalJournal
@@ -180,14 +182,15 @@ struct SeedShoppingView: View {
         if !budget.isEmpty && (funds ?? -1) < 0 { return .init(lines: [String(localized: "Enter a whole Dough budget of zero or more.")]) }
         var order: [String: Int] = [:]
         for (crop, text) in counts where !text.isEmpty {
-            guard let count = Int(text), count > 0 else { return .init(lines: ["Use a positive whole number for \(crop) or clear the field."]) }
+            guard let count = Int(text), count > 0 else { return .init(lines: [String(localized: "Use a positive whole number for \(crop) or clear the field.")]) }
             order[crop] = count
         }
         if order.isEmpty { return .init(lines: [String(localized: "Enter seed quantities below. Leave other crops blank.")]) }
         let saved = plan?.dough.flatMap { $0.observedAt <= Date.now ? $0 : nil }
         return table.seedEstimate(order, availableDough: funds ?? saved?.quantity,
+                                  currency: GameMoney.name("Dough", language: gameNames.code),
                                   doughCounts: budget.isEmpty ? plan?.doughCounts ?? [] : [],
-                                  dateLabel: { $0.formatted() })
+                                  dateLabel: { $0.formatted() }, copy: .player)
     }
 
     var body: some View {
@@ -219,7 +222,7 @@ struct SeedShoppingView: View {
             if !result.options.isEmpty {
                 GuideSection("Change one quantity to fit") {
                     ForEach(result.options, id: \.crop) { option in
-                        Button(option.label) {
+                        Button(result.label(for: option, copy: .player)) {
                             typing = false
                             counts[option.crop] = option.quantity == 0 ? nil : String(option.quantity)
                         }
@@ -228,7 +231,7 @@ struct SeedShoppingView: View {
             }
             if let mix = result.mix {
                 GuideSection("Keep the most crop types") {
-                    Text(mix.summary)
+                    Text(result.summary(of: mix, copy: .player))
                     Button("Try this smaller list") {
                         typing = false
                         counts = mix.crops.mapValues { String($0) }
