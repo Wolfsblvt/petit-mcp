@@ -4,6 +4,27 @@ import PlanetTools
 import XCTest
 
 final class LocalPlanetSessionTests: XCTestCase {
+    func testPackagePluralUsesAppLanguageAndKeepsCanonicalToolText() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "PackagePlurals", withExtension: "bundle",
+                                                 subdirectory: "Fixtures"))
+        let bundle = try XCTUnwrap(Bundle(url: url))
+        let key = "%1$lld pages since %2$@"
+        let countText = { (count: Int) in
+            PlayerPassage.render(identifier: "fr", locale: Locale(identifier: "en_US")) { passage in
+                AdviceLanguage.passage(passage).countedMessage(key, count, ["mercredi"], one: nil, in: bundle)
+            }
+        }
+        XCTAssertEqual(countText(0), "Depuis mercredi : 0 page")
+        XCTAssertEqual(countText(1), "Depuis mercredi : 1 page")
+        XCTAssertEqual(countText(2), "Depuis mercredi : 2 pages")
+        XCTAssertEqual(AdviceLanguage.tool.countedMessage(key, 1, ["Wednesday"],
+                                                          one: "%1$lld page since %2$@", in: bundle),
+                       "1 page since Wednesday")
+        XCTAssertNil(PlayerPassage.render(identifier: "fr", locale: Locale(identifier: "fr")) {
+            AdviceLanguage.passage($0).countedMessage("%1$lld unknown entries", 2, [], one: nil, in: bundle)
+        })
+    }
+
     func testMissingTranslationFallsBackForTheWholePassage() throws {
         let german = Locale(identifier: "de")
         let available = try XCTUnwrap(PlayerPassage.render(identifier: "de", locale: german) { $0.core("Furniture") })

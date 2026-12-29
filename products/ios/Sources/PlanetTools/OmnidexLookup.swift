@@ -138,11 +138,10 @@ enum OmnidexLookup {
         let categories = nearest.map { CollectionVisit.playerCategory($0.id) }
         let list = categories.formatted(.list(type: .or).locale(PlayerLanguage.locale))
         var shown = [copy.tools("Look for an undiscovered entry in your Omnidex · %@", list),
-                     gap == 1 ? copy.tools("Your closest known reward needs 1 new discovery.")
-                        : copy.tools("Your closest known reward needs %@ new discoveries.", gap)]
+                     copy.toolsCount("Your closest known reward needs %1$lld new discoveries.", gap, one: "Your closest known reward needs %1$lld new discovery.")]
         for track in nearest {
             if let next = track.next {
-                shown.append(copy.tools("%@ · %@ of %@ discoveries", CollectionVisit.playerCategory(track.id), track.current, next))
+                shown.append(copy.toolsCount("%2$@ · %3$@ of %1$lld discoveries", next, CollectionVisit.playerCategory(track.id), track.current))
             }
             shown += [track.prizes, track.source].filter { !$0.isEmpty }
         }

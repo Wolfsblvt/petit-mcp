@@ -209,8 +209,7 @@ public struct BiggerProject: Sendable {
             }
             let each = (minutes + question.days - 1) / question.days
             if let copy {
-                let needed = question.minutes.map { copy.core(" · %@ days at %@ min per day",
-                                                                copy.number((minutes + $0 - 1) / $0), copy.number($0)) } ?? ""
+                let needed = question.minutes.map { copy.coreCount(" · %1$lld days at %2$@ min per day", (minutes + $0 - 1) / $0, copy.number($0)) } ?? ""
                 large.append(copy.core("%@ · Your saved goal · %@ min · about %@ min a day",
                                        goal.title, copy.number(minutes), copy.number(each)) + needed)
                 continue
@@ -295,7 +294,7 @@ public struct BiggerProject: Sendable {
             projects += rest.filter { known[$0] == nil }.map(idea)
             projects += own.large.dropFirst()
 
-            var lines = [copy.map { $0.core("A plan for %@ days from %@", $0.number(question.days), question.label(0)) }
+            var lines = [copy.map { $0.coreCount("A plan for %1$lld days from %2$@", question.days, question.label(0)) }
                          ?? "Over \(question.days) days from \(question.label(0))"]
             lines += projects.prefix(3).enumerated().map { "\($0.offset + 1) · \($0.element)" }
             let beside = own.small + (omnidex?.small ?? [])

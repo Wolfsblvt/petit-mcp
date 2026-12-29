@@ -189,7 +189,7 @@ enum PantryLookup {
                                     mealEffect: mealEffect, dishType: type, bestPaidFirst: paid, at: now, groupRecipes: group?.ids)
             let page = ideas.dropFirst(offset).prefix(8)
             let source = sample ? copy.tools("Sample menu") : "Miracle Parade"
-            var lines = [copy.tools("%@ · %@ dish ideas across all pages.", source, ideas.count),
+            var lines = [copy.toolsCount("%2$@ · %1$lld dish ideas across all pages.", ideas.count, source),
                          copy.tools("Matched to dated recipe-book observations and legacy Dishes notes. Unrecorded dishes may already be known. Check conditions and stock in game.")]
             if let group { lines += group.notes }
             if let evidence { lines.append(evidence.line(copy: copy)) }
@@ -227,8 +227,8 @@ enum PantryLookup {
         }
         else { menu = .saved(in: plan) }
         if let choices = menu.effectChoices { return choices }
-        var lines = [browse ? copy.tools("Miracle Parade · %@ possible dishes across all pages.", menu.total)
-                            : copy.tools("Offline · %@ saved cooking goals, including completed ones.", menu.total)]
+        var lines = [browse ? copy.toolsCount("Miracle Parade · %1$lld possible dishes across all pages.", menu.total)
+                            : copy.toolsCount("Offline · %1$lld saved cooking goals, including completed ones.", menu.total)]
         lines.append(copy.tools("Compare these alternatives separately. Confirm your unlocks, Chef Level and cookware in game. Missing conditions are unconfirmed."))
         if let group { lines += group.notes }
         if paid {
@@ -281,13 +281,12 @@ enum PantryLookup {
         case .guidance(let message): return message
         case .matches(let groups, let level):
             let total = groups.reduce(0) { $0 + $1.dishes.count + $1.aboveChefLevel.count }
-            var lines = [copy.tools("Miracle Parade · %@ dishes one ingredient away across the whole menu.", total), OneIngredientAway.coverage(copy: copy)]
+            var lines = [copy.toolsCount("Miracle Parade · %1$lld dishes one ingredient away across the whole menu.", total), OneIngredientAway.coverage(copy: copy)]
             if let level { lines.append(level.line(copy: copy)) }
             if groups.isEmpty { lines.append(copy.tools("No dishes are exactly one ingredient away with these counts.")) }
             var dishes: [String] = []
             for group in groups {
-                var summary = group.dishes.count == 1 ? copy.tools("%@ · Opens 1 dish", group.ingredient)
-                    : copy.tools("%@ · Opens %@ dishes", group.ingredient, group.dishes.count)
+                var summary = copy.toolsCount("%2$@ · Opens %1$lld dishes", group.dishes.count, group.ingredient, one: "%2$@ · Opens %1$lld dish")
                 if !group.aboveChefLevel.isEmpty { summary += copy.tools(" · %@ above your saved Chef Level", group.aboveChefLevel.count) }
                 lines.append(summary)
                 let dishesShown = group.dishes.prefix(8).map { dish in

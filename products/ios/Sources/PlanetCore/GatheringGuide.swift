@@ -198,7 +198,7 @@ extension RecipeGuide {
         for (index, gap) in packing.gaps.enumerated() {
             // A full ingredient group can hold dozens of items. Show the card's own examples and count the rest.
             let more = gap.slot.choices.count - gap.slot.gatheringChoices.count
-            let label = "\(gap.goal) · \(gap.remaining) × \(gap.slot.label)" + (more > 0 ? copy.core(" (%@ more items fit)", more) : "")
+            let label = "\(gap.goal) · \(gap.remaining) × \(gap.slot.label)" + (more > 0 ? copy.coreCount(" (%1$lld more items fit)", more) : "")
             var byPlace: [String: [RecipeIngredient]] = [:]
             var unplaced: [RecipeIngredient] = []
             for choice in gap.slot.gatheringChoices {

@@ -19,7 +19,7 @@ public struct CropBoard: Codable, Equatable, Sendable {
     public var coverage: String { coverage(language: .tool) }
 
     func coverage(language: AdviceLanguage) -> String {
-        language.core("Displayed crop board · %@ listings · ", rowsSeen) + observedAt.ISO8601Format()
+        language.coreCount("Displayed crop board · %1$lld listings · ", rowsSeen) + observedAt.ISO8601Format()
             + (endsAt.map { language.core(" · Board ends ") + $0.ISO8601Format() } ?? "")
             + (filterItemID.map { language.core(" · Requested item filter %@", $0) } ?? "")
     }

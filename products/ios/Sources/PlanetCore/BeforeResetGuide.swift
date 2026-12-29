@@ -304,9 +304,7 @@ public struct BeforeResetGuide: Sendable {
         }
         let possible = min(remaining, free)
         let count = possible.formatted(.number.locale(PlayerLanguage.locale))
-        let step = possible == 1
-            ? language.core("Try building up to 1 small snowman for Pure Snowflakes if the open ground is snowy.")
-            : language.core("Try building up to %@ small snowmen for Pure Snowflakes if the open ground is snowy.", String(possible))
+        let step = language.coreCount("Try building up to %1$lld small snowmen for Pure Snowflakes if the open ground is snowy.", possible, one: "Try building up to %1$lld small snowman for Pure Snowflakes if the open ground is snowy.")
         return (detail, .init(step, by: reset,
             cardTitle: String(localized: "Build on open snowy ground · Up to \(count)", bundle: .module)))
     }

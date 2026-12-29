@@ -94,7 +94,7 @@ public enum CraftGuide {
             } else {
                 line += copy.core(" · count and shortfall open")
                 if let ifConfirmed, let ifConfirmedCrafts {
-                    line += copy.core(" · if confirmed, %@ would cover %@ crafts of this stack", ifConfirmed, ifConfirmedCrafts)
+                    line += copy.coreCount(" · if confirmed, %2$@ would cover %1$lld crafts of this stack", ifConfirmedCrafts, ifConfirmed)
                 }
             }
             if !evidence.isEmpty { line += " · " + evidence }
@@ -128,7 +128,7 @@ public enum CraftGuide {
                          copy.core("Inspo Card · %@", unlocks.isEmpty ? copy.core("unlock unknown") : unlocks.joined(separator: " · "))]
             guard complete else { return lines + [copy.core("Incomplete recipe · check the card in game.")] }
             lines += materials.map { $0.line(copy: copy) }
-            lines.append(maximum.map { copy.core("Maximum from these counts: %@ crafts", $0) } ?? copy.core("Maximum crafts open"))
+            lines.append(maximum.map { copy.coreCount("Maximum from these counts: %1$lld crafts", $0) } ?? copy.core("Maximum crafts open"))
             return lines
         }
     }
@@ -418,7 +418,7 @@ public enum CraftGuide {
                 let total = abs(sale.gain) * Double(countedMaximum)
                 let change = sale.gain > 0 ? copy.core("%@ %@ more in total", total.formatted(), currency)
                     : copy.core("%@ %@ less in total", total.formatted(), currency)
-                summary += copy.core(" · %@ crafts from free stock, %@", copy.number(countedMaximum), change)
+                summary += copy.coreCount(" · %1$lld crafts from free stock, %2$@", countedMaximum, change)
             } else {
                 summary += countedMaximum == nil ? copy.core(" · count to check") : copy.core(" · free stock falls short")
             }

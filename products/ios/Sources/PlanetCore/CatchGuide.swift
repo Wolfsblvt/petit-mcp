@@ -362,8 +362,8 @@ public enum CatchGuide {
         }
         return { [groups] copy in
             groups.keys.sorted().map {
-                copy.core("%@ · %@ named discoveries", copy.isTool ? $0 : CollectionVisit.playerCategory($0, copy: copy),
-                          copy.number(groups[$0]?.count ?? 0))
+                copy.coreCount("%2$@ · %1$lld named discoveries",
+                    groups[$0]?.count ?? 0, copy.isTool ? $0 : CollectionVisit.playerCategory($0, copy: copy))
             }
         }
     }
@@ -410,8 +410,7 @@ public enum CatchGuide {
                 let names = leaving(after: season, rows: table.rows, names: gameNames)
                 guard !names.isEmpty else { return [copy.core("No listed creatures leave at the end of this season.")] }
                 let count = names.values.reduce(0) { $0 + $1.count }
-                let headline = count == 1 ? copy.core("One listed creature leaves at the end of this season.")
-                    : copy.core("%@ listed creatures leave at the end of this season.", count)
+                let headline = copy.coreCount("%1$lld listed creatures leave at the end of this season.", count, one: "One listed creature leaves at the end of this season.")
                 let groups = Kind.allCases.compactMap { kind in names[kind].map { "\(kind.label(copy: copy)) · \(copy.names($0))" } }
                 let source = table.date.map { copy.core("Creatures · Saved reference from %@. Check catches in game.", copy.stamp($0)) }
                 return [headline] + groups + [source].compactMap { $0 }
@@ -420,7 +419,9 @@ public enum CatchGuide {
             guard !names.isEmpty else { return ["No listed creature leaves when \(word) ends."] }
             let count = names.values.reduce(0) { $0 + $1.count }
             let lines = Kind.allCases.compactMap { kind in names[kind].map { "\(kind.rawValue.capitalized) · " + $0.joined(separator: ", ") } }
-            return [(count == 1 ? "1 creature leaves" : "\(count) creatures leave") + " when \(word) ends"] + lines + [table.notice].compactMap { $0 }
+            let headline = copy.coreCount("%1$lld creatures leave when %2$@ ends", count, word,
+                                          one: "%1$lld creature leaves when %2$@ ends")
+            return [headline] + lines + [table.notice].compactMap { $0 }
         } catch {
             try Task.checkCancellation()
             if copy.usesLocalizedProse { return [copy.core("Couldn’t read the creature table. Which creatures leave after this season is unknown.")] }

@@ -290,7 +290,7 @@ extension PlayGoals {
             return ([], lines.joined(separator: "\n"))
         }
         let packing = packOneEach(matches, names: names, copy: copy)
-        lines.append(matches.count == 1 ? copy.core("For this goal alone") : copy.core("One bag for %@ matching goals", matches.count))
+        lines.append(copy.coreCount("One bag for %1$lld matching goals", matches.count, one: "For this goal alone"))
         lines.append(copy.core("Each recipe at its saved batch and one item per gift. This check doesn’t reserve anything."))
         if let crop, packing.covered, packing.unresolvedMarketItems.isEmpty, !needsRecount(crop) {
             let uses = packing.marketUses[id] ?? [:]

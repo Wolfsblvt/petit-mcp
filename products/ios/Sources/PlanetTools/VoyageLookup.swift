@@ -105,7 +105,7 @@ enum VoyageLookup {
             }
         }
         if report.destination != nil && plan.destinations.count > 6 {
-            lines.append(copy.tools("Showing 6 of %@ matches. Tell me the islet or resource to narrow the list.", plan.destinations.count))
+            lines.append(copy.toolsCount("Showing 6 of %1$lld matches. Tell me the islet or resource to narrow the list.", plan.destinations.count))
         }
         if !guide.skillsAvailable {
             lines.append(copy.tools("The companion skills table was unavailable. Check abilities in the game’s crew picker."))

@@ -167,7 +167,7 @@ public enum FoundThing {
             parts.append(copy.core("from %@", place))
         }
         if let price = row["sellPrice"]?.listedPrice { parts.append(copy.core("sells for %@ %@", price.formatted(), currency)) }
-        if let dishes = row["cooksInto"]?.array?.count, dishes > 0 { parts.append(copy.core("used in %@ dishes", dishes)) }
+        if let dishes = row["cooksInto"]?.array?.count, dishes > 0 { parts.append(copy.coreCount("used in %1$lld dishes", dishes)) }
         return parts.joined(separator: " · ")
     }
 }

@@ -2419,8 +2419,8 @@ public struct LocalPlanetSession: Sendable {
                     extras.note("“\(visitNames.goal(option.goal))” needs \(option.minutes) minutes total to fit\(keep).", in: &moves)
                     let label = visitNames.playerGoal(option.goal)
                     shown.notes.append(agenda.selected.isEmpty
-                        ? player.tools("“%@” fits if you have %@ minutes in all.", label, String(option.minutes))
-                        : player.tools("Keep the scheduled goals and add “%@” with %@ minutes in all.", label, String(option.minutes)))
+                        ? player.toolsCount("“%2$@” fits if you have %1$lld minutes in all.", option.minutes, label)
+                        : player.toolsCount("Keep the scheduled goals and add “%2$@” with %1$lld minutes in all.", option.minutes, label))
                 }
                 if scope == .personal, let homeShop, !plan.watches.isEmpty {
                     let matches = homeShop.watchReport(plan.watches, at: priceTime, matchesOnly: true, names: visitNames)
@@ -2618,9 +2618,8 @@ public struct LocalPlanetSession: Sendable {
                     collection = visit
                     answer = Self.describe(visit) + " Focus: " + focus.title + "."
                     if showTranslatedCards {
-                        presentation.text = AdviceLanguage.player.tools("Open %@ in your Omnidex. You have %@ of %@ discoveries. Observed: %@, %@. Focus: %@.",
-                            CollectionVisit.playerCategory(visit.category), visit.collected, visit.total, visit.source,
-                            AdviceLanguage.player.stamp(visit.observedAt), focus.playerTitle)
+                        presentation.text = AdviceLanguage.player.toolsCount("Open %2$@ in your Omnidex. You have %3$@ of %1$lld discoveries. Observed: %4$@, %5$@. Focus: %6$@.",
+                            visit.total, CollectionVisit.playerCategory(visit.category), visit.collected, visit.source, AdviceLanguage.player.stamp(visit.observedAt), focus.playerTitle)
                     }
                 } else if let progress, progress.categories.isEmpty {
                     answer = "\(progress.source) · \(progress.observedAt.ISO8601Format())\n" + OmnidexProgress.emptyListNotice
@@ -2881,7 +2880,7 @@ public struct LocalPlanetSession: Sendable {
             let note = PlayGoalTools.playerNotes(goal, interactive: interactiveRows, language: language)
             let setupDetail = goal.setup.map { setup in
                 "\n" + (interactiveRows
-                    ? language.tools("Check the %@ saved setup requirements before starting.", String(setup.items.count))
+                    ? language.toolsCount("Check the %1$lld saved setup requirements before starting.", setup.items.count)
                     : setup.comparisonReport(in: plan, copy: written, names: written == .player ? names : .init()))
             } ?? ""
             var details = note + setupDetail + gift
@@ -2901,8 +2900,8 @@ public struct LocalPlanetSession: Sendable {
                 return written.tools("You added: %@.", step.title)
             }
             if agenda.personalOverage > 0 {
-                lines.append(written.tools("Your own steps stay in today’s plan and need %@ more minutes than the budget.",
-                                           written.number(agenda.personalOverage)))
+                lines.append(written.toolsCount("Your own steps stay in today’s plan and need %1$lld more minutes than the budget.",
+                    agenda.personalOverage))
             }
             if let task { lines.append(task) }
             if let wanted { lines.append(wanted.wantedAdvice(names: names, copy: written)) }
@@ -2911,9 +2910,8 @@ public struct LocalPlanetSession: Sendable {
         if includeCollectionLine, let visit {
             let line: String
             if playerFacing {
-                line = language.tools("Open %@ in your Omnidex. You have %@ of %@ discoveries. Observed: %@, %@. Time needed is unknown. Focus: %@.",
-                    CollectionVisit.playerCategory(visit.category), visit.collected, visit.total,
-                    visit.source, written.stamp(visit.observedAt), focus.playerTitle)
+                line = language.toolsCount("Open %2$@ in your Omnidex. You have %3$@ of %1$lld discoveries. Observed: %4$@, %5$@. Time needed is unknown. Focus: %6$@.",
+                    visit.total, CollectionVisit.playerCategory(visit.category), visit.collected, visit.source, written.stamp(visit.observedAt), focus.playerTitle)
             } else {
                 line = Self.describe(visit) + " Time needed is unknown. Focus: " + focus.title + "."
             }
@@ -2952,18 +2950,11 @@ public struct LocalPlanetSession: Sendable {
         }
         if let longer = agenda.longerVisit {
             let title = playerFacing ? names.playerGoal(longer.goal) : names.goal(longer.goal)
-            if longer.extra == 1 {
-                lines.append(language.tools("With 1 more minute, “%@” would be your first scheduled goal (%@ min total).",
-                                            title, String(longer.minutes)))
-            } else {
-                lines.append(language.tools("With %@ more minutes, “%@” would be your first scheduled goal (%@ min total).",
-                                            String(longer.extra), title, String(longer.minutes)))
-            }
+            lines.append(language.toolsCount("With %1$lld more minutes, “%2$@” would be your first scheduled goal (%3$@ min total).", longer.extra, title, longer.minutes, one: "With %1$lld more minute, “%2$@” would be your first scheduled goal (%3$@ min total)."))
         }
         if let addition = agenda.addingGoal {
             let title = playerFacing ? names.playerGoal(addition.goal) : names.goal(addition.goal)
-            lines.append(language.tools("With %@ minutes in total, keep all scheduled goals and add “%@”.",
-                                        String(addition.minutes), title))
+            lines.append(language.toolsCount("With %1$lld minutes in total, keep all scheduled goals and add “%2$@”.", addition.minutes, title))
         }
         let remainingLine = agenda.remainingMinutes.map { remaining in
             playerFacing ? String(localized: "\(remaining) min left after planned goals.", bundle: .module)

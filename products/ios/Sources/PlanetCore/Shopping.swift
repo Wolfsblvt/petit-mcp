@@ -118,8 +118,7 @@ struct ShopListing: Sendable {
             let shelves = Dictionary(grouping: added, by: \.price.shop).map { (count: $0.value.count, shop: $0.key) }
                 .sorted { (-$0.count, $0.shop) < (-$1.count, $1.shop) }
             let breakdown = copy.names(shelves.map { "\($0.shop) \($0.count)" })
-            lines.append(added.count == 1 ? copy.core("Shop level %@ · 1 more item · %@", level, breakdown)
-                : copy.core("Shop level %@ · %@ more items · %@", level, added.count, breakdown))
+            lines.append(copy.coreCount("Shop level %2$@ · %1$lld more items · %3$@", added.count, level, breakdown, one: "Shop level %2$@ · %1$lld more item · %3$@"))
             let fresh = Set(added.filter { opensAt[$0.shelf] == level }.map(\.price.shop)).sorted()
             if !fresh.isEmpty { lines.append(copy.core("  New shelves · %@", copy.names(fresh))) }
         }
@@ -178,8 +177,7 @@ public struct ShopAnswer: Sendable {
         public let cheapest: [Lowest]
 
         func lines(copy: AdviceLanguage) -> [String] {
-            [listings == 1 ? copy.core("%@ [%@] · 1 listing · %@", shop, id, copy.names(currencies)) :
-                copy.core("%@ [%@] · %@ listings · %@", shop, id, listings, copy.names(currencies))] + cheapest.map { $0.line(copy: copy) }
+            [copy.coreCount("%2$@ [%3$@] · %1$lld listings · %4$@", listings, shop, id, copy.names(currencies), one: "%2$@ [%3$@] · %1$lld listing · %4$@")] + cheapest.map { $0.line(copy: copy) }
         }
     }
 

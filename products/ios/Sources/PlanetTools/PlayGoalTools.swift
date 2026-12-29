@@ -72,8 +72,7 @@ enum PlayGoalTools {
             guard let restored else { return copy.tools("This deletion can’t be undone in this plan. Nothing changed.") }
             let links: String
             if restored.skipped == 0 { links = "" }
-            else if copy.usesLocalizedProse && restored.skipped == 1 { links = copy.tools(" Skipped one unavailable journal page link.") }
-            else { links = copy.tools(" Skipped %@ unavailable journal page links.", restored.skipped) }
+            else { links = copy.toolsCount(" Skipped %1$lld unavailable journal page links.", restored.skipped) }
             let title = copy == .player ? names.playerGoal(restored.goal) : restored.goal.title
             return copy.tools("Brought back “%@” with its original details.", title) + links
         }
@@ -283,7 +282,7 @@ enum PlayGoalTools {
     static func describe(_ goal: PlayGoal, names: GameNames = .init(), copy: AdviceLanguage = .tool) -> String {
         let estimate = goal.minutes.map { "\($0) min" } ?? copy.tools("no estimate")
         let status = goal.isPutAway ? copy.tools("put away · excluded from visits and packing") : (goal.completed ? copy.tools("completed") : copy.tools("open"))
-        let batch = goal.batchSize > 1 ? copy.tools(" × %@ crafts", goal.batchSize) : ""
+        let batch = goal.batchSize > 1 ? copy.toolsCount(" × %1$lld crafts", goal.batchSize) : ""
         let dish = goal.recipe.map { recipe in
             let title = copy == .player ? names.playerRecipe(recipe) : names.recipe(recipe)
             return copy.tools(" · saved recipe: %@%@", title, batch)

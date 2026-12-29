@@ -31,8 +31,7 @@ extension MarketAdvice {
         }
         var evidence = [AnswerCard.Evidence(language.core("Home shop read"), sale.homeTime)]
         if let board = sale.boardTime {
-            let label = sale.listings == 1 ? language.core("Crop board read · 1 listing")
-                : language.core("Crop board read · %@ listings", String(sale.listings))
+            let label = language.coreCount("Crop board read · %1$lld listings", sale.listings, one: "Crop board read · %1$lld listing")
             evidence.append(.init(label, board))
         }
         if let oldest = counts.values.map(\.observedAt).min() { evidence.append(.init(language.core("Oldest bag count"), oldest)) }
@@ -63,8 +62,8 @@ extension HarvestBreakdown.Routes {
     ///   - boardRead: Whether a crop board took part in the comparison.
     ///   - recounts: Priced stacks whose count a later recipe or gift may have changed.
     func choice(boardRead: Bool, recounts: Int, language: AdviceLanguage = .tool) -> AnswerCard.Choice {
-        func stacks(_ count: Int) -> String { count == 1 ? language.core("1 stack") : language.core("%@ stacks", count) }
-        func units(_ count: Int) -> String { count == 1 ? language.core("1 unit") : language.core("%@ units", count) }
+        func stacks(_ count: Int) -> String { language.coreCount("%1$lld stacks", count, one: "%1$lld stack") }
+        func units(_ count: Int) -> String { language.coreCount("%1$lld units", count, one: "%1$lld unit") }
         // Toward a target only enough is sold, and a stack without a home bid stays unsold. Neither is "everything".
         func homeTitle(_ route: HarvestBreakdown.Route) -> String {
             target == nil && route.unpriced == 0 ? language.core("Everything at home") : language.core("At home")
@@ -87,9 +86,7 @@ extension HarvestBreakdown.Routes {
         if let progress = progress(chosen) { notes.append(progress) }
         if chosen.unpriced > 0 { notes.append(language.core("Known subtotal · ") + stacks(chosen.unpriced) + language.core(" without a bid")) }
         var first = AnswerCard.Choice.Option(title, amount: language.core("%@ Dough", chosen.dough), notes: notes)
-        let doubts = if recounts == 0 { [String]() }
-            else if recounts == 1 { [language.core("1 stack needs a recount. These totals assume the old count.")] }
-            else { [language.core("%@ stacks need a recount. These totals assume the old count.", String(recounts))] }
+        let doubts = recounts == 0 ? [] : [language.coreCount("%1$lld stacks need a recount. These totals assume the old count.", recounts, one: "%1$lld stack needs a recount. These totals assume the old count.")]
 
         if let home {
             var other = AnswerCard.Choice.Option(homeTitle(home))
@@ -128,8 +125,7 @@ extension HarvestBreakdown.Routes {
             reason = chosen.dough >= target ? language.core("No buyer compared reaches %@ Dough with fewer units", target)
                 : language.core("No buyer compared raises more toward %@ Dough", target)
         } else {
-            reason = buyers == 1 ? language.core("The 1 buyer compared pays no more for these stacks")
-                : language.core("None of the %@ buyers compared pays more for these stacks", buyers)
+            reason = language.coreCount("None of the %1$lld buyers compared pays more for these stacks", buyers, one: "The %1$lld buyer compared pays no more for these stacks")
         }
         first.badge = language.core("No trip needed")
         return .init([first, .init(language.core("With a buyer"), amount: language.core("No gain"), notes: [reason])], doubts: doubts)
@@ -206,11 +202,8 @@ extension NeighborGuide.GiftRoundPlan {
         let cooked = stops.filter { $0.step.readiness == .cook }.count
         let open = stops.count + needsGiftCheck.count - packed - cooked
         let ready = packed + cooked
-        let headline = switch ready {
-        case 0: copy.core("No gift is confirmed yet")
-        case 1: copy.core("1 gift is ready to bring")
-        default: copy.core("%@ gifts are ready to bring", ready)
-        }
+        let headline = ready == 0 ? copy.core("No gift is confirmed yet")
+            : copy.coreCount("%1$lld gifts are ready to bring", ready, one: "%1$lld gift is ready to bring")
         let tally = [packed > 0 ? copy.core("%@ from the bag", packed) : nil, cooked > 0 ? copy.core("%@ to cook", cooked) : nil,
                      open > 0 ? copy.core("%@ to check", open) : nil].compactMap { $0 }.joined(separator: " · ")
         var evidence = [AnswerCard.Evidence(standing.rosterSource.map { copy.core("Roster · %@", $0) } ?? copy.core("Roster"), standing.rosterReadAt)]

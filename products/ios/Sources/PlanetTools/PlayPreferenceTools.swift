@@ -54,7 +54,7 @@ enum PlayPreferenceTools {
     private static func playerLines(_ preferences: PlayPreferences, scope: PlayGoalScope) -> [String] {
         let copy = AdviceLanguage.player
         var lines = [copy.tools(heading(scope))]
-        lines.append(preferences.minutes.map { copy.tools("Usual visit: %@ minutes · saved", copy.number($0)) }
+        lines.append(preferences.minutes.map { copy.toolsCount("Usual visit: %1$lld minutes · saved", $0) }
             ?? copy.tools("Usual visit: no saved length"))
         if scope.role != nil {
             lines.append(preferences.collectionFocus.map { copy.tools("Collection focus: %@ · saved", $0.playerTitle) }

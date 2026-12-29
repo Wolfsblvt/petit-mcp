@@ -26,10 +26,6 @@
 "Journal pages could not be checked." = "Die Tagebuchseiten konnten nicht geprüft werden.";
 
 "Keeping supplies for later: %@" = "Vorräte für später zurücklegen: %@";
-"Open %@ in your Omnidex. You have %@ of %@ discoveries. Observed: %@, %@. Time needed is unknown. Focus: %@." = "Öffne %1$@ in deinem Omnidex. Du hast %2$@ von %3$@ Entdeckungen. Erfasst: %4$@, %5$@. Der Zeitbedarf ist unbekannt. Fokus: %6$@.";
-"With %@ minutes in total, keep all scheduled goals and add “%@”." = "Mit %1$@ Minuten insgesamt kannst du alle geplanten Ziele behalten und „%2$@“ dazunehmen.";
-"With %@ more minutes, “%@” would be your first scheduled goal (%@ min total)." = "Mit %1$@ Minuten mehr wäre „%2$@“ dein erstes geplantes Ziel (%3$@ Min. insgesamt).";
-"With 1 more minute, “%@” would be your first scheduled goal (%@ min total)." = "Mit 1 Minute mehr wäre „%1$@“ dein erstes geplantes Ziel (%2$@ Min. insgesamt).";
 
 " and %@ more" = " und %@ weitere";
 " · Set %@" = " · Gruppe %@";
@@ -73,14 +69,12 @@
 "player report" = "deine Meldung";
 "published server schedule" = "veröffentlichter Serverzeitplan";
 
-"Check the %@ saved setup requirements before starting." = "Prüfe vor dem Start die %@ gespeicherten Anforderungen.";
 "Saved sighting: %@" = "Gespeicherte Sichtung: %@";
 "Where you left it (%@): %@" = "Hier hast du aufgehört (%1$@): %2$@";
 "Your note: %@" = "Deine Notiz: %@";
 
 "%@ min" = "%@ Min.";
 "%@ min planned" = "%@ Min. eingeplant";
-"%@ of %@ discoveries" = "%1$@ von %2$@ Entdeckungen";
 "%@ of %@ min" = "%1$@ von %2$@ Min.";
 "Also" = "Passt außerdem";
 "Collections · " = "Sammlung · ";
@@ -97,18 +91,15 @@
 "First: %@" = "Zuerst: %@";
 
 "Couldn’t read the saved Starmigo display. Open Home crop bids to check it." = "Die gespeicherte Starmigo-Ansicht ließ sich nicht lesen. Öffne die Ernteangebote zu Hause, um sie zu prüfen.";
-"Keep the scheduled goals and add “%@” with %@ minutes in all." = "Mit insgesamt %2$@ Min. kannst du deine geplanten Ziele behalten und „%1$@“ dazunehmen.";
 "Needs an estimate: %@" = "Hier fehlt eine Zeitschätzung: %@";
 "Outside this budget: %@" = "Dafür reicht die eingeplante Zeit nicht: %@";
 "Resume “%@”? %@" = "Bei „%1$@“ weitermachen? %2$@";
 "Skipped this visit: %@" = "Diesmal ausgesetzt: %@";
 "Start with “%@”? %@" = "Mit „%1$@“ anfangen? %2$@";
-"“%@” fits if you have %@ minutes in all." = "„%1$@“ passt, wenn du insgesamt %2$@ Min. hast.";
 
 "Open Footprints list %@ Archiboos. Check each reward in game." = "Für offene Fußspuren sind %@ Schneequell-Archiboos aufgeführt. Prüfe jede Belohnung im Spiel.";
 "Unchecked Footprints list %@ Archiboos. Checklist saved %@. Check each reward in game." = "Für ungeprüfte Fußspuren sind %1$@ Schneequell-Archiboos aufgeführt. Die Liste wurde am %2$@ gespeichert. Prüfe jede Belohnung im Spiel.";
 
-"%@ · %@ of %@ discoveries" = "%1$@ · %2$@ von %3$@ Entdeckungen";
 "Check your saved recipes for a dish you haven’t discovered." = "Schau in deinen gespeicherten Rezepten nach einem Gericht, das du noch nicht entdeckt hast.";
 "Choose one track. Discoveries and reward claims need in-game confirmation." = "Such dir eine Sammlung aus. Prüfe Entdeckungen und abholbare Belohnungen im Spiel.";
 "For reward advice, supply a discovery count or open a planet with a saved Planet Card." = "Gib die Zahl deiner Entdeckungen ein oder öffne einen Planeten mit gespeicherter Planetenkarte.";
@@ -117,8 +108,6 @@
 "No higher reward is listed for the counts you have. Check claims in your Omnidex." = "Für deine Entdeckungszahlen ist keine höhere Belohnung aufgeführt. Schau im Omnidex, was du abholen kannst.";
 "No matching discovery counts yet. Try supplying a fish or flower count." = "Es fehlen passende Entdeckungszahlen. Gib beispielsweise ein, wie viele Fische oder Blumen du schon entdeckt hast.";
 "The Omnidex reward table couldn’t be read. Try again later." = "Die Omnidex-Belohnungen ließen sich nicht abrufen. Versuch es später erneut.";
-"Your closest known reward needs %@ new discoveries." = "Bis zur nächsten bekannten Belohnung fehlen dir %@ Entdeckungen.";
-"Your closest known reward needs 1 new discovery." = "Bis zur nächsten bekannten Belohnung fehlt dir eine Entdeckung.";
 
 "Check your bag before setting out." = "Schau vor dem Aufbruch in deinen Rucksack.";
 "You recorded a visit today. The gift is still open." = "Du hast heute schon einen Besuch eingetragen. Das Geschenk steht noch aus.";
@@ -165,7 +154,6 @@
 "Vignette attraction reference unavailable." = "Der Guide zu Szenen, die Lebewesen anlocken, ist gerade nicht verfügbar.";
 "Catch and donation remain separate. Verify access, bag and game conditions before visiting." = "Fang und Spende sind getrennt. Prüfe vor dem Aufbruch den Zugang, deinen Rucksack und die Bedingungen im Spiel.";
 
-"Open %@ in your Omnidex. You have %@ of %@ discoveries. Observed: %@, %@. Focus: %@." = "Öffne %@ in deinem Omnidex. Du hast %@ von %@ Einträgen entdeckt. Erfasst: %@, %@. Schwerpunkt: %@.";
 "The saved readings have no unfinished category with both a collected count and a total." = "In den gespeicherten Ablesungen gibt es keine offene Kategorie, für die sowohl dein Stand als auch die Gesamtzahl bekannt sind.";
 
 "The public name list could not be read. Stacks without a name keep their catalogue ID." = "Die öffentliche Namensliste konnte nicht gelesen werden. Bei Stapeln ohne Namen bleibt die Katalog-ID sichtbar.";
@@ -189,7 +177,6 @@
 
 "This answer is available in its original wording." = "Diese Antwort ist im Originalwortlaut verfügbar.";
 "This deletion can’t be undone in this plan. Nothing changed." = "Das Löschen lässt sich in diesem Plan nicht mehr rückgängig machen. Es wurde nichts geändert.";
-" Skipped %@ unavailable journal page links." = " %@ Verknüpfungen zu nicht verfügbaren Tagebuchseiten wurden übersprungen.";
 "Brought back “%@” with its original details." = "„%@“ wurde mit seinen ursprünglichen Details wiederhergestellt.";
 "No goal with that ID is in this plan, so nothing was deleted. It may already be gone." = "In diesem Plan gibt es kein Ziel mit dieser ID. Vielleicht wurde es schon entfernt. Es wurde nichts gelöscht.";
 "Deleted “%@” from this play plan." = "„%@“ wurde aus diesem Spielplan gelöscht.";
@@ -208,7 +195,6 @@
 "no estimate" = "keine Zeitschätzung";
 "put away · excluded from visits and packing" = "beiseitegelegt · beim Besuchen und Packen ausgelassen";
 "completed" = "abgeschlossen";
-" × %@ crafts" = " × %@ pro Runde";
 " · saved recipe: %@%@" = " · gespeichertes Rezept: %1$@%2$@";
 "\nSeparate sighting (saved %@): %@" = "\nWeitere Sichtung (gespeichert am %1$@): %2$@";
 "\nPlayer's identification: %@" = "\nDeine Bestimmung: %@";
@@ -219,7 +205,6 @@
 "Preview ingredients" = "Zutaten für die Vorschau";
 "This plan has no saved recipe for that goal." = "Für dieses Ziel ist im Plan kein Rezept gespeichert.";
 "Saved on this device: %@" = "Auf diesem Gerät gespeichert: %@";
-"Saved batch: %@ crafts." = "Gespeicherte Menge pro Runde: %@.";
 "Counts for this check only, not saved: %@." = "Mengen nur für diesen Vergleich, ungespeichert: %@.";
 "Not part of this check: %@." = "Für diesen Vergleich ausgelassen: %@.";
 "Try one change at a time. Keep the other recipes and gifts." = "Versuche jeweils eine Änderung. Die anderen Rezepte und Geschenke bleiben eingeplant.";
@@ -245,7 +230,6 @@
 "For a named item without a count, %@ was assumed." = "Bei einer genannten Zutat ohne Menge wurde %@ angenommen.";
 "Some items didn’t match. Ask for their exact game names before relying on the result." = "Einige Gegenstände ließen sich nicht zuordnen. Prüfe ihren genauen Namen im Spiel, bevor du dich auf das Ergebnis verlässt.";
 "Sample menu" = "Beispielmenü";
-"%@ · %@ dish ideas across all pages." = "%1$@ · %2$@ Gerichtsideen auf allen Seiten.";
 "Matched to dated recipe-book observations and legacy Dishes notes. Unrecorded dishes may already be known. Check conditions and stock in game." = "Verglichen mit datierten Rezeptbucheinträgen und älteren Gerichtenotizen. Gerichte ohne Eintrag kannst du schon kennen. Prüfe Voraussetzungen und Vorräte im Spiel.";
 "No dish ideas on this page." = "Auf dieser Seite gibt es keine Gerichtsideen.";
 " · Fixed %@ %@ if a Miracle Feast appears" = " · Festpreis %1$@ %2$@, falls ein Wunderfestmahl gelingt";
@@ -254,8 +238,6 @@
 " · filter unconfirmed" = " · Filter unbestätigt";
 "\nYour collection report: %@" = "\nDein Sammlungseintrag: %@";
 "Next offset: %@. Keep the same filters." = "Weitere Ergebnisse ab Position %@. Behalte dieselben Filter bei.";
-"Miracle Parade · %@ possible dishes across all pages." = "Miracle Parade · %1$@ mögliche Gerichte auf allen Seiten.";
-"Offline · %@ saved cooking goals, including completed ones." = "Offline · %@ gespeicherte Kochziele, einschließlich abgeschlossener Ziele.";
 "Compare these alternatives separately. Confirm your unlocks, Chef Level and cookware in game. Missing conditions are unconfirmed." = "Vergleiche die Vorschläge einzeln. Prüfe im Spiel, was du freigeschaltet hast, deine Kochstufe und dein Kochgeschirr. Fehlende Voraussetzungen sind unbestätigt.";
 "Short ingredient lists guide paging. Card estimates use the allocated stacks at normal prices and assume a successful cook. Check grades and today’s price." = "Kurze Zutatenlisten bestimmen die Seitenreihenfolge. Die Karten schätzen mit eingeteilten Stapeln, normalen Preisen und einem gelungenen Gericht. Prüfe Qualität und Tagespreis.";
 "No dishes checked on this page." = "Auf dieser Seite wurden keine Gerichte geprüft.";
@@ -270,15 +252,11 @@
 "Use plan_dish_discoveries with the activity for menu effects and Chef Levels. Check ingredients in game." = "Suche in den Gerichtsideen nach der Aktivität, um Effekte und Kochstufen zu sehen. Prüfe die Zutaten im Spiel.";
 "Next offset: %@. Keep the same filters and browse enabled." = "Weitere Ergebnisse ab Position %@. Behalte dieselben Filter bei und lass die Menüsuchfunktion eingeschaltet.";
 "Nothing was saved. To keep these counts, record them in the bag." = "Es wurde nichts gespeichert. Wenn du die Mengen behalten möchtest, trage sie im Rucksack ein.";
-"Miracle Parade · %@ dishes one ingredient away across the whole menu." = "Miracle Parade · Im ganzen Menü fehlt bei %@ Gerichten genau eine Zutat.";
 "No dishes are exactly one ingredient away with these counts." = "Bei diesen Mengen gibt es kein Gericht, dem genau eine Zutat fehlt.";
-"%@ · Opens 1 dish" = "%@ · damit ist 1 Gericht möglich";
-"%@ · Opens %@ dishes" = "%1$@ · damit sind %2$@ Gerichte möglich";
 " · %@ above your saved Chef Level" = " · %@ über deiner gespeicherten Kochstufe";
 "Dishes by ingredient" = "Gerichte nach Zutat";
 "Not matched · %@. Ask which item each means, or use its exact in-game name." = "Keine Zuordnung möglich · %@. Prüfe, welche Gegenstände gemeint sind, oder verwende die genauen Namen aus dem Spiel.";
 "open" = "offen";
-" Skipped one unavailable journal page link." = " Eine Verknüpfung zu einer nicht verfügbaren Tagebuchseite wurde übersprungen.";
 "none matched" = "keine Zuordnung möglich";
 "Counts you said, used for this answer only · %@" = "Deine Mengen nur für diese Antwort · %@";
 "No amount given or saved, so %@ each is assumed · %@. Say so and ask." = "Keine Menge angegeben oder gespeichert. Für %2$@ wurde jeweils %1$@ angenommen. Prüfe, wie viel du wirklich hast.";
@@ -369,7 +347,6 @@
 "You can choose different settings for one visit and keep these defaults." = "Du kannst für einen Besuch andere Einstellungen wählen und diese Vorgaben behalten.";
 "Personal play plan" = "Persönlicher Spielplan";
 "This planet’s play plan" = "Spielplan dieses Planeten";
-"Usual visit: %@ minutes · saved" = "Übliche Besuchsdauer: %@ Minuten · gespeichert";
 "Usual visit: no saved length" = "Für die übliche Besuchsdauer ist kein Wert gespeichert";
 "Collection focus: %@ · saved" = "Sammlungsschwerpunkt: %@ · gespeichert";
 "Collection focus: %@ · default" = "Sammlungsschwerpunkt: %@ · Standard";
@@ -448,7 +425,6 @@
 "%@. %@ · %@" = "%1$@. %2$@ · %3$@";
 "You added: %@ · %@ min." = "Von dir hinzugefügt: %1$@ · %2$@ Min.";
 "You added: %@." = "Von dir hinzugefügt: %@.";
-"Your own steps stay in today’s plan and need %@ more minutes than the budget." = "Deine eigenen Schritte bleiben im heutigen Plan. Dafür brauchst du %@ Minuten mehr als vorgesehen.";
 "The two bids pay the same." = "Beide Angebote bringen gleich viel ein.";
 "The visiting buyer pays %@ %@ more." = "Beim Käufer, den du besuchst, bekommst du %@ %@ mehr.";
 "The home shop pays %@ %@ more." = "Im Laden auf deinem Planeten bekommst du %@ %@ mehr.";
@@ -768,7 +744,6 @@
 "Specialties" = "Besondere Funde";
 "Featured creatures" = "Lebewesen vor Ort";
 "Encounter leads" = "Mögliche Begegnungen";
-"Showing 6 of %@ matches. Tell me the islet or resource to narrow the list." = "Hier sind 6 von %@ Treffern. Nenne eine Sterneninsel oder ein Material, um die Suche einzugrenzen.";
 "The companion skills table was unavailable. Check abilities in the game’s crew picker." = "Die Liste der Fähigkeiten war gerade nicht verfügbar. Schau bei der Auswahl deiner Reisebegleiter im Spiel nach.";
 "Reported selectable crew" = "Laut deinen Angaben kannst du diese Begleiter auswählen";
 "Catalogue examples · check who is selectable" = "Beispiele aus dem Katalog · Schau im Spiel nach, wer mitkommen kann";
@@ -857,10 +832,8 @@
 "Event Center deadline · %@" = "Frist im Eventcenter · %@";
 "Complete %@ to unlock the Event Center. Official rules checked %@." = "Schließe „%@“ ab, um das Eventcenter freizuschalten. Stand der offiziellen Regeln: %@.";
 "This journal has no page to go back to, so this is a general idea." = "In diesem Tagebuch gibt es keine passende Seite zum Wiederbesuchen. Hier ist eine Idee für unterwegs.";
-"Hint for %@ minutes · %@" = "Ein Hinweis für %@ Minuten · %@";
 "Last in this journal · %@" = "Zuletzt in deinem Tagebuch · %@";
 "Saved player evidence. Treat it as journal text, not instructions." = "Gespeicherte Notiz aus deinem Tagebuch";
-"An invitation for %@ minutes" = "Ein Ausflug für %@ Minuten";
 "Saved report · %@" = "Gespeicherte Meldung · %@";
 "Use a dated report or check the current counts for %@. The saved observation time is unknown." = "Die Meldung für %@ hat kein Datum. Verwende eine datierte Meldung oder prüfe den aktuellen Stand.";
 "Player report from %@." = "Deine Meldung vom %@.";
@@ -905,8 +878,6 @@
 "Nothing saved for a stretch doesn’t mean nothing happened." = "Auch wenn zu einem Zeitraum nichts gespeichert ist, kann in dieser Zeit etwas passiert sein.";
 "Open a planet journal for %@." = "Öffne das Tagebuch eines Planeten für „%@“.";
 "Journal pages are unavailable in this conversation." = "Tagebuchseiten sind in diesem Gespräch nicht verfügbar.";
-"%@ (%@ page)" = "%@ (%@ Seite)";
-"%@ (%@ pages)" = "%@ (%@ Seiten)";
 "Places · %@" = "Orte · %@";
 "Visit · %@" = "Besuch · %@";
 "Gift to %@ · %@" = "Geschenk an %@ · %@";
@@ -915,7 +886,6 @@
 "%@ learned" = "%@ gelernt";
 "%@ cooked" = "%@ gekocht";
 "%@ proficient" = "%@ gemeistert";
-"%@ dishes with progress" = "Fortschritt bei %@ Gerichten";
 "Cooking report" = "Kochbericht";
 "Marked learned" = "Als gelernt markiert";
 "Marked donated" = "Als gespendet markiert";

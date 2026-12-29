@@ -525,7 +525,7 @@ struct FurniturePriceView: View {
                         ForEach(options) { option in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(option.title).font(.headline)
-                                Text(option.yieldNote(quantity: plan.quantity)).font(.subheadline)
+                                Text(option.yieldNote(quantity: plan.quantity, copy: .player)).font(.subheadline)
                             }
                         }
                     } else {
