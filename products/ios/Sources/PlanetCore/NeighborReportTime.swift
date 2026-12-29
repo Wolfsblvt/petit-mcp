@@ -25,7 +25,7 @@ public enum NeighborReportTime: Codable, Hashable, Sendable {
     public func label(copy: AdviceLanguage) -> String {
         switch self {
         case .instant(let date): copy.stamp(date)
-        case .day(let date, let timeZone): copy.core("%@ (%@, time unknown)", date, timeZone)
+        case .day(let date, let timeZone): copy.core("%@ (%@, time unknown)", copy.publishedTime(date), timeZone)
         }
     }
 

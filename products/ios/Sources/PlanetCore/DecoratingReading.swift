@@ -140,47 +140,50 @@ struct DecoratingReading {
         return key.count > 1 && feel.contains(key)
     }
 
-    func match(_ theme: String, pieces: [FurniturePiece]) -> Match {
+    func match(_ theme: String, pieces: [FurniturePiece], copy: AdviceLanguage) -> Match {
         var result = Match()
-        if names(theme) { result.add(4, "you named this set") }
+        if names(theme) { result.add(4, copy.core("you named this set")) }
         let name = Self.tokens(theme)
         let hints = words.filter { Self.mentions($0, in: name) }
-        if !hints.isEmpty { result.add(Double(hints.count * 2), "its name suggests " + Self.spoken(hints)) }
+        if !hints.isEmpty { result.add(Double(hints.count * 2), copy.core("its name suggests %@", Self.spoken(hints))) }
         let count = pieces.count
         for (traits, field) in [(colors, \FurniturePiece.colors), (materials, \FurniturePiece.materials)] {
             for trait in traits {
                 let hits = pieces.filter { $0[keyPath: field].contains(trait) }.count
                 if hits * 3 >= count {
-                    result.add(Double(hits) / Double(count), "\(hits) of \(count) pieces are " + Self.spoken([trait]))
+                    result.add(Double(hits) / Double(count), copy.core("%@ of %@ pieces are %@", hits, count, Self.spoken([trait])))
                 }
             }
         }
         for word in own {
             let hits = pieces.filter { Self.mentions(word, in: Self.tokens($0.name)) }.count
-            if hits > 0 { result.add(2 * Double(hits) / Double(count), "\(hits) of \(count) pieces have “\(word)” in their name") }
+            if hits > 0 { result.add(2 * Double(hits) / Double(count), copy.core("%@ of %@ pieces have “%@” in their name", hits, count, word)) }
         }
         if hints.isEmpty && !words.isEmpty {
             let hits = pieces.filter { piece in
                 let text = Self.tokens(piece.name + " " + piece.description)
                 return words.contains { Self.mentions($0, in: text) }
             }.count
-            if hits > 0 { result.add(Double(hits) / Double(count), "\(hits) of \(count) names or descriptions suggest this feel") }
+            if hits > 0 { result.add(Double(hits) / Double(count), copy.core("%@ of %@ names or descriptions suggest this feel", hits, count)) }
         }
         return result
     }
 
     /// `asked` holds the kinds the player named, such as “reading chair”.
-    func match(_ piece: FurniturePiece, asked: [String] = []) -> Match {
+    func match(_ piece: FurniturePiece, asked: [String] = [], copy: AdviceLanguage) -> Match {
         var result = Match()
         let name = Self.tokens(piece.name)
         let carried = asked.map(ItemKind.headWord).filter { !own.contains($0) && ItemKind.names(piece, $0) }
-        if !carried.isEmpty { result.add(4, "its name has " + carried.map { "“\($0)”" }.joined(separator: " and ")) }
-        for word in own where Self.mentions(word, in: name) { result.add(4, "its name has “\(word)”") }
+        if !carried.isEmpty {
+            let words = carried.map { "“\($0)”" }
+            result.add(4, copy.core("its name has %@", copy.usesLocalizedProse ? copy.names(words) : words.joined(separator: " and ")))
+        }
+        for word in own where Self.mentions(word, in: name) { result.add(4, copy.core("its name has %@", "“\(word)”")) }
         let traits = colors.filter(piece.colors.contains) + materials.filter(piece.materials.contains)
         if !traits.isEmpty { result.add(Double(traits.count), Self.spoken(traits)) }
         let text = name + Self.tokens(piece.description)
         let hints = words.filter { Self.mentions($0, in: text) }
-        if !hints.isEmpty { result.add(1.5 * Double(hints.count), "its name or description suggests " + Self.spoken(hints)) }
+        if !hints.isEmpty { result.add(1.5 * Double(hints.count), copy.core("its name or description suggests %@", Self.spoken(hints))) }
         return result
     }
 

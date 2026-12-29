@@ -296,7 +296,40 @@ def compatible(source: str, translated: str) -> str | None:
     return None
 
 
-def check_catalogue(path: Path, language: str) -> tuple[int, list[str]]:
+class GameTerms:
+    """Check terminology in the selected language using the repository's offline glossary."""
+
+    def __init__(self, path: Path, language: str) -> None:
+        data = json.loads(path.read_text(encoding='utf-8'))
+        self.terms = []
+        for name, term in data['terms'].items():
+            target = term['translations'].get(language)
+            if target:
+                word = target['word']
+                self.terms.append((
+                    name, re.compile(term['english'], re.IGNORECASE), word,
+                    re.compile(target.get('match', rf'\b{re.escape(word)}\b'), re.IGNORECASE),
+                ))
+        self.exceptions = {
+            (entry['file'], entry['key'], entry['term'])
+            for entry in data.get('exceptions', [])
+            if entry['language'] == language and entry['reason'].strip()
+        }
+
+    def check(self, path: Path, key: str, source: str, target: str) -> list[str]:
+        """Report missing preferred words for a single source and translation pair."""
+        file = path.relative_to(IOS).as_posix()
+        source = re.sub(r'https?://\S+', '', source)
+        target = re.sub(r'https?://\S+', '', target)
+        return [
+            f'{key!r}: use {word!r} for {name} (game terminology).'
+            for name, english, word, preferred in self.terms
+            if english.search(source) and not preferred.search(target)
+            and (file, key, name) not in self.exceptions
+        ]
+
+
+def check_catalogue(path: Path, language: str, terms: GameTerms) -> tuple[int, list[str]]:
     data = json.loads(path.read_text(encoding='utf-8'))
     if data['sourceLanguage'] != 'en' or not data['strings']:
         return 0, ['Set the catalogue source language to en and include its English keys.']
@@ -319,10 +352,16 @@ def check_catalogue(path: Path, language: str) -> tuple[int, list[str]]:
                 original = source_value
                 if source_plural is not None:
                     original = source_plural.get(category, source_plural['other'])['stringUnit']['value']
-                check_unit(errors, f'{key!r} ({category})', language, original, variant.get('stringUnit', {}))
+                unit = variant.get('stringUnit', {})
+                check_unit(errors, f'{key!r} ({category})', language, original, unit)
+                if unit.get('value'):
+                    errors.extend(f'{error} ({category})' for error in terms.check(path, key, original, unit['value']))
         else:
             original = source.get('stringUnit', {}).get('value', key)
-            check_unit(errors, repr(key), language, original, target.get('stringUnit', {}))
+            unit = target.get('stringUnit', {})
+            check_unit(errors, repr(key), language, original, unit)
+            if unit.get('value'):
+                errors.extend(terms.check(path, key, original, unit['value']))
     return len(data['strings']), errors
 
 
@@ -349,9 +388,10 @@ def read_strings(path: Path) -> dict[str, str]:
     return result
 
 
-def check_package(path: Path, language: str) -> tuple[int, list[str]]:
+def check_package(path: Path, language: str, terms: GameTerms) -> tuple[int, list[str]]:
     source = read_strings(path / 'en.lproj/Localizable.strings')
-    translated = read_strings(path / f'{language}.lproj/Localizable.strings')
+    table_path = path / f'{language}.lproj/Localizable.strings'
+    translated = read_strings(table_path)
     errors = [f'{key!r}: remove the {language} key or add its English source.' for key in translated.keys() - source.keys()]
     for key, value in source.items():
         target = translated.get(key, '')
@@ -359,6 +399,8 @@ def check_package(path: Path, language: str) -> tuple[int, list[str]]:
             errors.append(f'{key!r}: add the {language} translation in {language}.lproj/Localizable.strings.')
         elif problem := compatible(value, target):
             errors.append(f'{key!r} ({language}): {problem}.')
+        else:
+            errors.extend(terms.check(table_path, key, value, target))
     return len(source), errors
 
 
@@ -415,7 +457,7 @@ def check_static_copy() -> tuple[int, list[str]]:
     return count, errors
 
 
-def check_shortcut_phrases(path: Path, language: str) -> tuple[int, list[str]]:
+def check_shortcut_phrases(path: Path, language: str, terms: GameTerms) -> tuple[int, list[str]]:
     """Read App Shortcuts utterances and validate the iOS 16-compatible phrase table."""
     app_source = (path / 'PlanetCompanionApp.swift').read_text(encoding='utf-8')
     expected = {}
@@ -439,6 +481,8 @@ def check_shortcut_phrases(path: Path, language: str) -> tuple[int, list[str]]:
             errors.append(f'{location}: {key!r}: add the phrase to {table_path.relative_to(IOS)}.')
         elif problem := compatible(key, target):
             errors.append(f'{location}: {key!r}: {problem}.')
+        else:
+            errors.extend(f'{location}: {error}' for error in terms.check(table_path, key, key, target))
     for key in translated.keys() - expected.keys():
         errors.append(f'{table_path.relative_to(IOS)}: {key!r}: remove the phrase or restore its Swift source.')
     return len(expected), errors
@@ -479,6 +523,10 @@ def main() -> int:
     args = parser.parse_args()
     if not re.fullmatch(r'[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*', args.language):
         parser.error('use a language tag such as de, fr or zh-Hant')
+    try:
+        terms = GameTerms(IOS / 'game-terms.json', args.language)
+    except (OSError, ValueError, KeyError, re.error) as error:
+        parser.exit(1, f'game-terms.json: {error}\n')
     failed = False
     inputs = [(IOS / path, check_catalogue) for path in CATALOGUES] + [
         (IOS / 'Sources' / target / 'Resources', check_package) for target in PACKAGES
@@ -486,7 +534,7 @@ def main() -> int:
     for path, check in inputs:
         label = path.relative_to(IOS)
         try:
-            count, errors = check(path, args.language)
+            count, errors = check(path, args.language, terms)
         except (OSError, ValueError, KeyError) as error:
             count, errors = 0, [str(error)]
         if errors:

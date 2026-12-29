@@ -77,7 +77,8 @@ enum CatalogueLookup {
                                      "limit": ["type": "integer", "minimum": 1, "maximum": 30]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func eventReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
+    static func eventReport(_ arguments: [String: Value], reader: CatalogueReader, showTranslation: Bool) async throws
+        -> (text: String, display: String?) {
         guard arguments.keys.allSatisfy(["starting", "limit"].contains), case .string(let day) = arguments["starting"],
               NeighborGuide.BirthdayCalendar.gameDate(day) != nil,
               case .int(let limit) = arguments["limit"] ?? .int(20), (1...30).contains(limit) else {
@@ -97,7 +98,31 @@ enum CatalogueLookup {
             if let url = event.announcementURL { lines.append(url.absoluteString) }
         }
         lines.append("Published timing only. Date-only endings have no exact cutoff time. Check the original notice and in-game eligibility, progress and claims.")
-        return lines.joined(separator: "\n")
+        let text = lines.joined(separator: "\n")
+        guard showTranslation else { return (text, nil) }
+        let language = GameLanguage.selected
+        let published = language == .eng ? calendar : try await reader.eventCalendar(starting: day, limit: limit, language: language.rawValue)
+        let copy = AdviceLanguage.player
+        var display = [
+            copy.tools("Miracle Parade · Published events · %@", ReferenceTable.source("events").absoluteString),
+            copy.tools("From %@ · %@ matching events", copy.publishedTime(day), published.totalMatching),
+            copy.tools("Published deadlines in the next 7 game days: %@", published.weekDeadlineCount),
+        ]
+        if published.events.isEmpty { display.append(copy.tools("No published events match this date.")) }
+        for event in published.events {
+            let status = if event.upcoming(on: day) { copy.tools("Upcoming") }
+                else if event.end == nil && !event.continuesUntilClaimed { copy.tools("End unknown") }
+                else { copy.tools("Listed current") }
+            let end: String
+            if let date = event.end { end = copy.tools("Ends %@", copy.publishedTime(date)) }
+            else { end = event.continuesUntilClaimed ? copy.tools("Until claimed · check eligibility") : copy.tools("End date unknown") }
+            display.append(copy.tools("%@ · %@ · Starts %@ · %@", event.playerTitle(in: language), status, copy.publishedTime(event.start), end))
+            if let timing = event.supplementalTiming { display.append(copy.tools("Published timing (original wording): %@", timing)) }
+            if let reward = event.rewardSummary { display.append(copy.tools("Published rewards (original wording): %@", reward)) }
+            if let url = event.announcementURL { display.append(url.absoluteString) }
+        }
+        display.append(copy.tools("Published timing only. Date-only endings have no exact cutoff time. Check the original notice and in-game eligibility, progress and claims."))
+        return (text, display.joined(separator: "\n"))
     }
 
     static let news = Tool(name: "get_game_news", title: "What new official announcements are available?",
@@ -341,7 +366,7 @@ enum CatalogueLookup {
         return lines.joined(separator: "\n")
     }
 
-    static func calendarReport(_ arguments: [String: Value], reader: CatalogueReader) async throws -> String {
+    static func calendarReport(_ arguments: [String: Value], reader: CatalogueReader, copy: AdviceLanguage = .tool) async throws -> String {
         guard arguments.keys.allSatisfy({ $0 == "starting" || $0 == "windows" }),
               case .string(let starting) = arguments["starting"],
               NeighborGuide.BirthdayCalendar.gameDate(starting) != nil,
@@ -349,6 +374,32 @@ enum CatalogueLookup {
             throw MCPError.invalidParams("Give the in-game date as YYYY-MM-DD and optionally 1 to 8 windows.")
         }
         let schedule = try await reader.gameCalendar(starting: starting, windows: windows)
+        if copy.usesLocalizedProse {
+            let names = await reader.displayNames()
+            var display = [copy.tools("Miracle Parade calendar · from %@ · https://miracleparade.com/calendar", copy.publishedTime(starting))]
+            for season in schedule.seasons {
+                let label: String = switch season.season?.lowercased() {
+                case "spring": copy.tools("Spring")
+                case "summer": copy.tools("Summer")
+                case "autumn", "fall": copy.tools("Autumn")
+                case "winter": copy.tools("Winter")
+                default: copy.tools("Unknown season")
+                }
+                display.append(copy.tools("%@ · %@ – %@", label, copy.publishedTime(season.start), copy.publishedTime(season.end)))
+            }
+            if let running = schedule.seasons.first?.season {
+                display += try await CatchGuide.leavingReport(after: running, using: reader, copy: copy)
+            }
+            for market in schedule.market {
+                let crops = copy.names(market.featuredCrops.map(names.playerCropLabel))
+                display.append(copy.tools("Featured crops: %@ · %@ – %@", crops, copy.publishedTime(market.start), copy.publishedTime(market.end)))
+            }
+            if schedule.seasons.isEmpty || schedule.market.isEmpty {
+                display.append(copy.tools("Some schedule windows are unavailable for this date."))
+            }
+            display.append(copy.tools("Times use the game server clock. Featured crops are reference rotations, and live bids require current market readings."))
+            return display.joined(separator: "\n")
+        }
         var lines = ["Miracle Parade calendar · from \(starting) · https://miracleparade.com/calendar"]
         for season in schedule.seasons {
             lines.append("\(season.season ?? "Unknown season") · \(season.start) – \(season.end)")

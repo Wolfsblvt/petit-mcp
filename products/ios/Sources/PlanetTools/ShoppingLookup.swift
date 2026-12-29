@@ -84,7 +84,7 @@ enum ShoppingLookup {
                                            language: CatalogueLanguage.read(args["language"]))
         let names = display ? await reader.displayNames() : nil
         return (answer.text, answer.card(offset: offset), display ? answer.text(copy: .player, names: names) : nil,
-                display ? answer.card(offset: offset, names: names) : nil)
+                display ? answer.card(offset: offset, names: names, copy: .player) : nil)
     }
 
     static func weekReport(_ args: [String: Value], reader: CatalogueReader, role: PlanetReading.Role?) async throws -> String {

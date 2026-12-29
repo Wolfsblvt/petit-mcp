@@ -28,6 +28,11 @@ public enum AdviceLanguage: Sendable {
         guard usesLocalizedProse else { return date.ISO8601Format() }
         return date.formatted(.dateTime.year().month().day().hour().minute().locale(PlayerLanguage.locale))
     }
+
+    /// Localize a published game-clock value for display while preserving the original tool value.
+    public func publishedTime(_ source: String) -> String {
+        usesLocalizedProse ? PlayerLanguage.publishedTime(source) : source
+    }
 }
 
 extension AdviceLanguage {

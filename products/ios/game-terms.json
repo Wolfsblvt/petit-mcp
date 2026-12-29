@@ -1,0 +1,293 @@
+{
+  "terms": {
+    "Bag": {
+      "english": "\\b(?:bags?|backpacks?)\\b",
+      "source": "Companion editorial choice. In the Miracle Parade quests table, several Backpack instructions use Inventar.",
+      "translations": {
+        "de": {
+          "word": "Rucksack",
+          "match": "\\b[^\\W\\d_]*Rucks(?:ack|äck)(?:e|en|s|es)?[^\\W\\d_]*\\b"
+        }
+      }
+    },
+    "Starcove": {
+      "english": "\\b(?:Starcove)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/quests?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Sternenbucht",
+          "match": "\\bSternenbucht[^\\W\\d_]*\\b"
+        }
+      }
+    },
+    "Travel Pass": {
+      "english": "\\b(?:(?:Wonder )?Travel Pass(?:es)?|Travel or Wonder pass)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/season-of-snowfall?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Reisekarte",
+          "match": "\\bReisekarten?[^\\W\\d_]*\\b"
+        }
+      }
+    },
+    "Wonder Travel Pass": {
+      "english": "\\b(?:Wonder Travel Pass(?:es)?|Travel or Wonder pass)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/season-of-snowfall?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Wunder-Reisekarte",
+          "match": "\\bWunder-Reisekarten?[^\\W\\d_]*\\b"
+        }
+      }
+    },
+    "Season of Snowfall": {
+      "english": "\\b(?:Season of Snowfall|Snowfall (?:reports?|progress|voyage|window|Keepsakes|Footprint))\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/season-of-snowfall?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Schneefall-Saison",
+          "match": "\\bSchneefall-Saisons?[^\\W\\d_]*\\b"
+        }
+      }
+    },
+    "Luca Arbor": {
+      "english": "\\b(?:Luca Arbor)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/quests?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Luca-Baum",
+          "match": "\\bLuca-Baum(?:s|es)?[^\\W\\d_]*\\b"
+        }
+      }
+    },
+    "Islet": {
+      "english": "\\b(?:islets?)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/islets?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Sterneninsel",
+          "match": "\\bSterneninseln?[^\\W\\d_]*\\b"
+        }
+      }
+    },
+    "Creature": {
+      "english": "\\b(?:creatures?)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/creature-sizes?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Lebewesen",
+          "match": "\\b[^\\W\\d_]*Lebewesen(?:s)?[^\\W\\d_]*\\b"
+        }
+      }
+    },
+    "Beach creature": {
+      "english": "\\b(?:(?:beach|shore) creatures?)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/farming?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Strandlebewesen",
+          "match": "\\bStrandlebewesen[^\\W\\d_]*\\b"
+        }
+      }
+    },
+    "Vignette": {
+      "english": "\\b(?:vignettes?)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/vignettes?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Szene",
+          "match": "\\b[^\\W\\d_]*Szenen?[^\\W\\d_]*\\b"
+        }
+      }
+    },
+    "Bond Level": {
+      "english": "\\b(?:Bond Levels?)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/bond-levels?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Vertrautheitsstufe",
+          "match": "\\bVertrautheitsstufen?[^\\W\\d_]*\\b"
+        }
+      }
+    },
+    "Trading Rack": {
+      "english": "\\b(?:Trading Racks?)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/neighbor-services?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Handelsregal",
+          "match": "\\bHandelsregal(?:e|en|s)?[^\\W\\d_]*\\b"
+        }
+      }
+    },
+    "Glenn’s Goods": {
+      "english": "\\b(?:Glenn['’]s Goods)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/shops?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Glenns Glänzende Güter"
+        }
+      }
+    },
+    "Keepsake": {
+      "english": "\\b(?:(?:Snowfall|Neighbor|Wonder) Keepsakes?|Keepsake (?:redemption|progress))\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/season-of-snowfall?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Andenken",
+          "match": "\\b[^\\W\\d_]*Andenken[^\\W\\d_]*\\b"
+        }
+      }
+    },
+    "Loomix Mart": {
+      "english": "\\b(?:Loomix Mart)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/shops?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Loomix-Teleshopping"
+        }
+      }
+    },
+    "Giftarium": {
+      "english": "\\b(?:Giftarium)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/quests?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Geschenkepavillon",
+          "match": "\\bGeschenkepavillon[^\\W\\d_]*\\b"
+        }
+      }
+    },
+    "Home Rating": {
+      "english": "\\b(?:Home Ratings?)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/home-rating?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Hauswertung",
+          "match": "\\bHauswertung(?:en)?[^\\W\\d_]*\\b"
+        }
+      }
+    },
+    "Miracle Feast": {
+      "english": "\\b(?:Miracle Feasts?)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/cooking?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Wunderfestmahl",
+          "match": "\\bWunderfestmahl(?:e|en|s)?[^\\W\\d_]*\\b"
+        }
+      }
+    },
+    "Inspo Card": {
+      "english": "\\b(?:Inspo Cards?)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/quests?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Ideenkarte",
+          "match": "\\bIdeenkarten?[^\\W\\d_]*\\b"
+        }
+      }
+    },
+    "Daily Footprints": {
+      "english": "\\b(?:Daily Footprints)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/daily-tasks?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Tägliche Fußspuren",
+          "match": "\\btägliche[nr]?\\s+Fußspuren\\b"
+        }
+      }
+    },
+    "Crown": {
+      "english": "\\b(?:Crowns?)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/crop-grades?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Königsfrucht / Königsfrüchte",
+          "match": "\\bKönigs(?:frucht|früchte|ananas|aubergine|chili|drachenfrucht|erdbeere|gurke|heidelbeere|kartoffel|kohl|mais|melone|möhre|passionsfrucht|reis|tomate|weizen)[^\\W\\d_]*\\b"
+        }
+      }
+    },
+    "Radiant Crown": {
+      "english": "\\b(?:Radiant Crown)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/crop-grades?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Schillernde Königsfrucht",
+          "match": "\\bschillernde[rmns]?\\s+Königsfr(?:ucht|üchte[n]?)\\b"
+        }
+      }
+    },
+    "Dreamcrown": {
+      "english": "\\b(?:Dreamcrown)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/crop-grades?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Traumhaft",
+          "match": "\\bTraumhaft(?:e[rmns]?)?\\b"
+        }
+      }
+    },
+    "Dish proficiency": {
+      "english": "\\b(?:(?:dish )?proficiency)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/cooking?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Kochkunst",
+          "match": "\\bKochkunst[^\\W\\d_]*\\b"
+        }
+      }
+    },
+    "Mining": {
+      "english": "\\b(?:Mining)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/voyage-companions?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Erzabbau",
+          "match": "\\bErzabbau[^\\W\\d_]*\\b"
+        }
+      }
+    },
+    "Bug-Catching": {
+      "english": "\\b(?:Bug[- ]Catching)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/voyage-companions?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Insektenfang",
+          "match": "\\bInsektenfang[^\\W\\d_]*\\b"
+        }
+      }
+    },
+    "Beachcombing": {
+      "english": "\\b(?:Beachcombing)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/voyage-companions?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Strandgutsammeln",
+          "match": "\\bStrandgutsammeln[^\\W\\d_]*\\b"
+        }
+      }
+    },
+    "Omnidex": {
+      "english": "\\b(?:Omnidex)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/omnidex?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Omnidex",
+          "match": "\\bOmnidex[^\\W\\d_]*\\b"
+        }
+      }
+    },
+    "Omni-Gallery": {
+      "english": "\\b(?:Omni[- ]Gallery)\\b",
+      "source": "https://api.miracleparade.com/v1/datasets/quests?langs=eng,deu",
+      "translations": {
+        "de": {
+          "word": "Omni-Galerie",
+          "match": "\\bOmni-Galerie[^\\W\\d_]*\\b"
+        }
+      }
+    }
+  },
+  "exceptions": []
+}

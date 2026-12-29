@@ -184,6 +184,7 @@ public actor CatalogueReader {
                 var seen = Set<String>()
                 return (groups ?? []).flatMap(\.crops).compactMap { $0["eng"] }.filter { seen.insert($0).inserted }
             }
+
         }
         public let seasons, market: [Window]
 
@@ -224,6 +225,10 @@ public actor CatalogueReader {
         private let href, untilClaimed: String?
         public var title: String { name?.eng ?? "" }
         func title(in language: String) -> String { name?.localized(language) ?? title }
+        public func playerTitle(in language: GameLanguage) -> String {
+            if language == .eng { return title }
+            return name?.names[language.rawValue] ?? AdviceLanguage.player.core("%@ (game name unconfirmed)", title)
+        }
         public var timing: String? { when?.eng }
         /// The structured start and end already communicate a plain published date range.
         public var supplementalTiming: String? {
@@ -261,11 +266,11 @@ public actor CatalogueReader {
     }
 
     /// Keep the source's date and timezone. Count the week's deadlines before limiting the list.
-    public func eventCalendar(starting: String, limit: Int = 20) async throws -> EventCalendar {
+    public func eventCalendar(starting: String, limit: Int = 20, language: String = "eng") async throws -> EventCalendar {
         guard let startDay = NeighborGuide.BirthdayCalendar.gameDate(starting), (1...30).contains(limit),
               let nextWeek = Calendar(identifier: .gregorian).date(byAdding: .day, value: 7, to: startDay)
         else { throw Failure.invalidQuery }
-        let rows = try await eventWindows(language: "eng")
+        let rows = try await eventWindows(language: language)
         var ranked: [(priority: Int, day: Date, event: EventWindow)] = []
         var weekDeadlineCount = 0
         for (row, start, end) in rows {

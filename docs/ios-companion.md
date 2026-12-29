@@ -279,7 +279,7 @@ Public release also needs accurate privacy/support pages, source attribution, a 
 
 ### App Store product page draft
 
-This English copy is for the first native listing. Check it against the submission build. The selected subtitle needs the same third-party name and metadata review as the rest of the listing.
+The English copy is for the first native listing. Check it against the submission build. The selected subtitle needs the same third-party name and metadata review as the rest of the listing.
 
 | Field | Draft |
 | --- | --- |
@@ -299,6 +299,27 @@ Bring game screenshots from Photos or Files. Keep a photo with friends, turn a q
 On supported devices, ask Sprout about a place you kept and open the saved page behind the answer. You choose which pages stay just for you. The journal and visit planner work offline, and optional online features explain their connection when you use them.
 
 Dear Little Planet is an independent, open-source companion for Petit Planet, built by Wolfsblvt Works.
+
+**German listing**
+
+The same limits apply: 30 characters for the subtitle, 170 for the promotional text and 100 for the keywords. Wolf reviews this copy before it is used.
+
+| Field | Draft |
+| --- | --- |
+| Name | Dear Little Planet |
+| Subtitle | Begleiter für Petit Planet |
+| Promotional text | Jede kleine Welt hat etwas zu erzählen. Plane einen kurzen Besuch, halte deine Lieblingsecke im Bild fest und nimm Sprout für die Erinnerungen mit. |
+| Keywords | tagebuch,planer,sammelalbum,ernte,fotobuch,rezepte,markt,garten,andenken,erinnerungen |
+
+Gib deinem nächsten Besuch in Petit Planet eine kleine Richtung und behalte die Momente, zu denen du zurückkehren möchtest.
+
+Plane, was in deine Zeit passt. Führe eine Ernteliste, schlag ein Rezept nach oder sieh nach, was eine Feldfrucht zuletzt eingebracht hat und von wann der Preis stammt. Probier alles auf einem Beispielplaneten aus, bevor du ein Spielkonto verbindest.
+
+Hol Screenshots aus Fotos oder Dateien dazu. Behalte ein Bild mit Freunden, mach aus einem Quest-Screenshot ein Ziel oder übernimm bestätigte Rucksackbestände für deinen Planeten. Finde Erinnerungen nach Datum, Ort oder einem Satz, den du geschrieben hast. Druck deine liebsten Seiten als Album oder verschick eine Postkarte als Bild.
+
+Auf unterstützten Geräten kannst du Sprout nach einem Ort fragen und die Seite öffnen, aus der die Antwort kommt. Du entscheidest, welche Seiten nur für dich bleiben. Tagebuch und Besuchsplaner funktionieren offline. Funktionen mit Internet erklären ihre Verbindung, wenn du sie benutzt.
+
+Dear Little Planet ist ein unabhängiger Open-Source-Begleiter für Petit Planet von Wolfsblvt Works.
 
 **Screenshot order**
 

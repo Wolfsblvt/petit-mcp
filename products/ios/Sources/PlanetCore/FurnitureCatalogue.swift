@@ -7,6 +7,7 @@ public struct FurniturePrice: Sendable {
     public let amount: Int
     public let temporary: Bool
     public let restocks: String?
+    var localizedRestocks: [String: String]? = nil
     public let level, limit: Int?
 
     /// The currency name in the player's game language where the table gives one.
@@ -43,10 +44,21 @@ public struct FurniturePrice: Sendable {
         let amount = self.amount.formatted(.number.locale(PlayerLanguage.locale))
         var lines = [copy.core("%@ %@ each", amount, unit)]
         if temporary { lines.append(copy.core("Temporary offer · check in game")) }
-        if let restocks { lines.append(restocks) }
+        if let schedule = schedule(copy: copy) { lines.append(schedule) }
         if let level, level > 1 { lines.append(copy.core("Shop level %@", level)) }
         if let limit, limit > 0 { lines.append(copy.core("Up to %@ per purchase", limit)) }
         return lines.joined(separator: " · ")
+    }
+
+    func schedule(copy: AdviceLanguage) -> String? {
+        guard let restocks else { return nil }
+        guard copy.usesLocalizedProse else { return restocks }
+        let code = GameLanguage.preferred([PlayerLanguage.identifier]).rawValue
+        if let text = localizedRestocks?[code], !text.isEmpty { return copy.publishedTime(text) }
+        let translated = copy.core(restocks)
+        if translated != restocks { return translated }
+        let time = copy.publishedTime(restocks)
+        return time != restocks ? time : copy.core("Published shelf note (original wording): %@", restocks)
     }
 
     static func read(_ table: CatalogueValue, language: String = "eng") -> [String: [FurniturePrice]] {

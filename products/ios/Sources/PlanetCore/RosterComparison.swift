@@ -31,22 +31,22 @@ public struct RosterComparison: Sendable {
 
     public var report: String { report(names: .init()) }
 
-    public func report(names: GameNames) -> String {
-        var lines = ["\(earlier.source) (\(earlier.observedAt.ISO8601Format())) → \(latest.source) (\(latest.observedAt.ISO8601Format()))"]
-        if !newlyListed.isEmpty { lines.append("Newly listed: " + newlyListed.map(names.neighbor(named:)).joined(separator: ", ")) }
-        if !noLongerListed.isEmpty { lines.append("No longer listed: " + noLongerListed.map(names.neighbor(named:)).joined(separator: ", ")) }
-        if newlyListed.isEmpty && noLongerListed.isEmpty { lines.append("The displayed names stayed the same.") }
+    public func report(names: GameNames, copy: AdviceLanguage = .tool) -> String {
+        var lines = ["\(earlier.source) (\(copy.stamp(earlier.observedAt))) → \(latest.source) (\(copy.stamp(latest.observedAt)))"]
+        if !newlyListed.isEmpty { lines.append(copy.core("Newly listed: %@", copy.names(newlyListed.map(names.neighbor(named:))))) }
+        if !noLongerListed.isEmpty { lines.append(copy.core("No longer listed: %@", copy.names(noLongerListed.map(names.neighbor(named:))))) }
+        if newlyListed.isEmpty && noLongerListed.isEmpty { lines.append(copy.core("The displayed names stayed the same.")) }
         if let before = earlier.roster, let after = latest.roster {
             for name in after.names {
                 guard let old = before.favorLevel(for: name), let new = after.favorLevel(for: name),
                       old != new else { continue }
-                lines.append("\(names.neighbor(named: name)) · Favor \(old) → \(new)")
+                lines.append(copy.core("%@ · Favor %@ → %@", names.neighbor(named: name), old, new))
             }
         }
         if earlierUnnamed > 0 || latestUnnamed > 0 {
-            lines.append("Unnamed entries: \(earlierUnnamed) earlier, \(latestUnnamed) latest.")
+            lines.append(copy.core("Unnamed entries: %@ earlier, %@ latest.", earlierUnnamed, latestUnnamed))
         }
-        lines.append("The cards show who was listed on those dates. Move-in and move-out dates are unknown.")
+        lines.append(copy.core("The cards show who was listed on those dates. Move-in and move-out dates are unknown."))
         return lines.joined(separator: "\n")
     }
 }

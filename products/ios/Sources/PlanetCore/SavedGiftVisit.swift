@@ -13,6 +13,12 @@ public struct SavedGiftVisit: Codable, Equatable, Sendable {
     }
     public var packingNote: String { "Bring \(giftName) to \(neighborName). Catalogue reaction: \(reaction.rawValue)." }
 
+    /// Word a saved visit for display without rewriting the saved gift or names.
+    public func packingNote(copy: AdviceLanguage) -> String {
+        guard copy.usesLocalizedProse else { return packingNote }
+        return copy.core("Bring %@ to %@. Catalogue reaction: %@.", giftName, neighborName, reaction.label(copy: copy))
+    }
+
     func isFor(_ visit: NeighborGuide.Visit) -> Bool {
         neighborSlug == visit.neighbor.slug && (syntheticExample ?? false) == visit.syntheticExample
     }

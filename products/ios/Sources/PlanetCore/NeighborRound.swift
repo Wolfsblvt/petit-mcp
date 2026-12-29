@@ -10,6 +10,7 @@ public struct ReportedVisit: Codable, Equatable, Sendable {
     /// A day-only report uses the start of its local day for ordering, never as an observed time.
     public internal(set) var day: NeighborReportTime? = nil
     public var dateLabel: String { day?.description ?? reportedAt.ISO8601Format() }
+    public func dateLabel(copy: AdviceLanguage) -> String { day?.label(copy: copy) ?? copy.stamp(reportedAt) }
     /// The same report for a screen, in the player's own date format.
     public var displayDate: String {
         reportedAt.formatted(date: .abbreviated, time: day == nil ? .shortened : .omitted)
@@ -106,7 +107,7 @@ public struct NeighborRound: Sendable {
     }
 
     private func advice(for next: Stop, names: GameNames, copy: AdviceLanguage) -> String {
-        let reason = next.lastVisit.map { copy.core("Your last recorded visit was %@.", $0.dateLabel) }
+        let reason = next.lastVisit.map { copy.core("Your last recorded visit was %@.", $0.dateLabel(copy: copy)) }
             ?? copy.core("Your journal has no visit recorded for them.")
         let favor = card.roster?.favorLevel(for: next.name).map { copy.core(" Card favor level: %@.", $0) } ?? ""
         let requests = next.requestGoals.isEmpty ? "" : copy.core(" Open requests in your play plan: %@.", copy.names(next.requestGoals.map(names.goal)))

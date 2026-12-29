@@ -1315,6 +1315,7 @@ struct PantryView: View {
 
 /// A quick look at what one more ingredient would make possible, below the regular menu.
 private struct OneIngredientAwaySection: View {
+    @Environment(\.gameNames) private var gameNames
     let answer: OneIngredientAway?
     let failure: String?
     let journal: PlayGoalJournal

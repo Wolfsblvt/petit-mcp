@@ -256,7 +256,7 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
 
     /// Only list alternatives that have a confirmed link to this market grade.
     public func ingredientMatch(marketID: String, names: GameNames = .init(), copy: AdviceLanguage = .tool) -> String? {
-        ingredientMatch(names: names) { marketIDs?[$0.id] == marketID }
+        ingredientMatch(names: names, copy: copy) { marketIDs?[$0.id] == marketID }
     }
 
     private func ingredientMatch(names: GameNames, copy: AdviceLanguage, _ matches: (RecipeIngredient) -> Bool) -> String? {

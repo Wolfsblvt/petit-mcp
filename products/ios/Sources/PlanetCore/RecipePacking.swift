@@ -226,19 +226,20 @@ extension PlayGoals {
     }
 
     /// Keep the player's extra reserve first, then protect each competing recipe's batch and one gift per goal.
-    func giftReserves(keeping requested: [String: Int], otherGifts: [SavedGiftVisit], at now: Date = .now)
+    func giftReserves(keeping requested: [String: Int], otherGifts: [SavedGiftVisit], at now: Date = .now,
+                      copy: AdviceLanguage = .tool)
         -> (reserves: [String: Int], checks: [String]) {
         let batches = openPackingGoals.compactMap { goal in goal.recipe.map { (recipe: $0, crafts: goal.batchSize) } }
         let recipes = batches.map { $0.recipe }
         let known = batches.filter { $0.recipe.requirements?.isEmpty == false }
         var reserves = requested
-        var checks = reserveChecks(requested, at: now)
+        var checks = reserveChecks(requested, at: now, copy: copy)
         if !known.isEmpty || !otherGifts.isEmpty {
             let held = RecipePacking.cooking(known, holding: otherGifts, in: self, reserving: reserves)
             for (id, amount) in held.ingredientUses { reserves[id, default: 0] += amount }
-            if !held.covered { checks.append("Some open recipes or other gifts need a stock check. Their allocated recorded units are held.") }
+            if !held.covered { checks.append(copy.core("Some open recipes or other gifts need a stock check. Their allocated recorded units are held.")) }
         }
-        if known.count < recipes.count { checks.append("Some open recipes have no exact ingredient list. Check their supplies before gifting.") }
+        if known.count < recipes.count { checks.append(copy.core("Some open recipes have no exact ingredient list. Check their supplies before gifting.")) }
         return (reserves, checks)
     }
 
@@ -408,7 +409,9 @@ extension RecipePacking {
         func itemName(_ id: String, _ fallback: String) -> String {
             copy == .player ? gameNames.playerName(id, fallback: fallback) : gameNames.name(id, fallback: fallback)
         }
-        let recipeName: (SavedRecipe) -> String = copy == .player ? gameNames.playerRecipe : gameNames.recipe
+        func recipeName(_ recipe: SavedRecipe) -> String {
+            copy == .player ? gameNames.playerRecipe(recipe) : gameNames.recipe(recipe)
+        }
         var requirements: [RecipeRequirement] = []
         var needed: [Int?] = []
         var groupIndices: [Int] = []

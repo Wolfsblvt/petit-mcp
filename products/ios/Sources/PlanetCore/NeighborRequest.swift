@@ -43,6 +43,19 @@ public struct NeighborRequest: Codable, Equatable, Sendable {
     public var provenance: String { (source == .screenshot ? "Screenshot" : "Player report") + " · " + (observedAt ?? "Observation time unknown") }
     public var summary: String { "\(kind.label) · \(goalTitle) · \(status.label) · \(provenance)\n\(objective)" }
 
+    public func provenance(copy: AdviceLanguage) -> String {
+        guard copy.usesLocalizedProse else { return provenance }
+        let origin = source == .screenshot ? copy.core("Screenshot") : copy.core("Player report")
+        return origin + " · " + (instant.map(copy.stamp) ?? observedAt ?? copy.core("Observation time unknown"))
+    }
+
+    public func summary(copy: AdviceLanguage) -> String {
+        guard copy.usesLocalizedProse else { return summary }
+        let request = kind == .bondMemo ? copy.core("Bond Memo") : copy.core("Neighbor request")
+        let standing = status == .open ? copy.core("Reported open") : copy.core("Reported complete")
+        return "\(request) · \(goalTitle) · \(standing) · \(provenance(copy: copy))\n\(objective)"
+    }
+
     public var valid: Bool {
         func text(_ value: String, upTo limit: Int) -> Bool {
             (1...limit).contains(value.count) && value == value.trimmingCharacters(in: .whitespacesAndNewlines)

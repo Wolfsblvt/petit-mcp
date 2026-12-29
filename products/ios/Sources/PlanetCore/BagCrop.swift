@@ -54,7 +54,7 @@ extension PlayGoals {
 
     public func backpackReport(names: GameNames) -> String {
         let crops = cropBag.map { crop in
-            stackReport(crop, displayName: copy == .player ? names.playerStack(crop) : names.stack(crop), copy: copy)
+            stackReport(crop, displayName: names.stack(crop))
         }
         var lines = [crops.isEmpty ? "No crop counts recorded for this planet." :
                      (["Player-reported crop bag"] + crops).joined(separator: "\n")]

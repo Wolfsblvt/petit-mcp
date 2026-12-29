@@ -41,7 +41,8 @@ enum NeighborGiftHistory {
         throw MCPError.invalidParams("Give an exact gift time with its offset, or a valid local gift date and IANA time zone.")
     }
 
-    static func save(_ args: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
+    static func save(_ args: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope,
+                     showTranslation: Bool) async throws -> (text: String, display: String?) {
         guard args.keys.allSatisfy({ identity[$0] != nil || ["gift", "gift_source", "note"].contains($0) }),
               case .string(let name) = args["name"], case .string(let gift) = args["gift"],
               case .string(let origin) = args["gift_source"] ?? .string("player_report"), let source = ReportedGift.Source(rawValue: origin),
@@ -51,7 +52,8 @@ enum NeighborGiftHistory {
         let report = ReportedGift(name: name, gift: gift, timing: try timing(args), source: source, note: note)
         do { try await journal.recordGift(report, in: scope) }
         catch PlayGoalJournal.InputError.invalidVisit { throw MCPError.invalidParams("Choose a planet and a valid date for a gift already given.") }
-        return "Recorded gift · " + report.report
+        let display = showTranslation ? AdviceLanguage.player.tools("Recorded gift · %@", report.report(copy: .player)) : nil
+        return ("Recorded gift · " + report.report, display)
     }
 
     static func history(_ args: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope,
@@ -70,19 +72,21 @@ enum NeighborGiftHistory {
         return (remaining > page.count ? lines + [copy.tools("Next offset: %@", offset + page.count)] : lines).joined(separator: "\n")
     }
 
-    static func remove(_ args: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
+    static func remove(_ args: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope,
+                       showTranslation: Bool) async throws -> (text: String, display: String?) {
         guard args.keys.allSatisfy({ identity[$0] != nil }), case .string(let name) = args["name"], !name.isEmpty else {
             throw MCPError.invalidParams("Give the Neighbor and the date or exact time of the report to forget.")
         }
         let removed = try await journal.forgetGift(name: name, timing: try timing(args), in: scope)
-        return removed ? "Removed the gift report for \(name)." : "No matching gift report for \(name)."
+        let key = removed ? "Removed the gift report for %@." : "No matching gift report for %@."
+        return (AdviceLanguage.tool.tools(key, name), showTranslation ? AdviceLanguage.player.tools(key, name) : nil)
     }
 
     static func roundReport(_ round: NeighborRound, plan: PlayGoals, since cutoff: Date, names: GameNames = .init(), copy: AdviceLanguage = .tool) -> String {
         var lines = [copy.tools("Gift round since %@ · %@ · %@", copy.stamp(cutoff), round.card.source, copy.stamp(round.card.observedAt))]
-        if let warning = plan.laterGiftWarning() { lines.append(warning) }
+        if let warning = plan.laterGiftWarning(copy: copy) { lines.append(warning) }
         for stop in round.stops {
-            let label = round.card.roster?.label(for: stop.name, names: names) ?? names.neighbor(named: stop.name)
+            let label = round.card.roster?.label(for: stop.name, names: names, copy: copy) ?? names.neighbor(named: stop.name)
             switch plan.giftTiming(for: stop.name, since: cutoff) {
             case .recorded: lines.append(copy.tools("%@ · Gift already reported this round.", label))
             case .checkGift: lines.append(copy.tools("%@ · A date-only report overlaps the start. Check whether the gift already counts.", label))
@@ -92,7 +96,7 @@ enum NeighborGiftHistory {
         let goals = round.remainingGiftIDs(in: plan, since: cutoff)
         if !goals.isEmpty {
             lines.append(copy.tools("Packing check for open gift goals. Confirm uncertain stops in game before using a gift."))
-            lines.append(plan.packRecipes([], giftGoals: goals, names: names).report)
+            lines.append(plan.packRecipes([], giftGoals: goals, names: names, copy: copy).report)
         }
         lines.append(copy.tools("Check the in-game task counter for actual credit."))
         return lines.joined(separator: "\n")

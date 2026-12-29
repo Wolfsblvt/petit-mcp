@@ -2,7 +2,7 @@
 
 ## Meaning
 
-This document owns the translation workflow for the iOS app, Share extension, widget and Swift packages. English is the source. German resources include the first visit, journal, plan, Market, sign-in, imports, VoiceOver copy and Shortcuts. Today, the reset guide, Market, recipes, cooking, saved goals, Neighbor rounds and selected Sprout answers also have German wording, with remaining mixed-language details listed below. An Apple build, localization export and device check establish coverage in use.
+This document owns the translation workflow for the iOS app, Share extension, widget and Swift packages. English is the source. German resources cover the first visit, journal, plan, Market, sign-in, imports, VoiceOver copy and Shortcuts, along with player-facing advice and receipts in the Swift packages. A shared glossary keeps authored game terms consistent across those resources. An Apple build, localization export and device check establish coverage in use.
 
 ## Language on the phone
 
@@ -17,6 +17,16 @@ The app and its extensions declare their languages in their bundles. iOS chooses
 3. Keep a plain SwiftUI literal in a localizable initializer where it fits. Use `String(localized:)` when UIKit, a notification, a dynamic SwiftUI title or other code needs a `String`. Move constructions such as `prefix + name + suffix` to a whole sentence with a name argument. An argument can move using a positional placeholder such as `%2$@`. Keep its type. Put singular and plural variants in the same entry. Keep words that serve as identifiers and enum raw values stable, with presentation at their call site.
 4. Put App Shortcut trigger phrases in the app target’s localized `AppShortcuts.strings` so they work on iOS 16. Keep parameter summaries in the app’s ordinary catalog. Both use named tokens such as `${applicationName}` and `${crop}`. Preserve the token when translating the surrounding phrase. Keep existing Shortcut return values stable and use the Siri dialog and snippet for presentation.
 5. Run `python3 products/ios/check-localizations.py` from the repository root. It checks resource translations, typed placeholders, named parameters, and German plural variants. It also reports plain literals at known screen boundaries, including multiline calls to `searchable`, `LabeledContent` values and app helpers that take a `String`. Use a localized `Text` for a search prompt and `String(localized:)` for a value that takes a string. A catalogue entry alone cannot make a plain `String` use the translation. For an intentionally verbatim literal, add `// localization-verbatim: reason` on its line. Name the reason, such as a package name shown with its license. Run with `--language <tag>` for another language. Inventory the text supplied by variables and shared Swift packages when changing a screen. The source check does not trace values through variables, infer Swift overloads, or prove what an iPhone renders or speaks.
+
+## Use the glossary for game terms
+
+[The game glossary](../products/ios/game-terms.json) records the English terms, their public sources and the preferred wording by language. The offline checker reviews the checked-in catalogues, including plural forms, both Swift packages, and the App Shortcut phrases. The app does not load the glossary. Keep **Omnidex** for the collection book and **Omni-Galerie** for the museum. **Rucksack** is the companion’s editorial choice for the bag.
+
+- Use the table or an exact bilingual public entry to verify a new term. Record the source beside it. Leave the existing unconfirmed-name fallback available for catalogue entries without verified wording.
+- Add the new language tag to a term’s `translations` with its `word`. The checker looks for that word or phrase, ignoring case. Use the optional `match` regular expression to recognize inflection and compounds, such as **Rucksacks**, **Rucksäcken** and **Rucksackbestand**. The `english` regular expression applies to the actual English value when the resource supplies one.
+- Use natural sentences and address a German player as **du**. If the English happens to use a term in its ordinary sense, record an exception in the glossary with the `language`, resource `file` relative to `products/ios`, exact English resource `key`, glossary `term`, and a specific `reason`. The exception suppresses that one term for that resource entry. Run the checker with `--language <tag>` for the translation you edited.
+
+## Export from Xcode
 
 For source discovery on a Mac, run from a disposable checkout of the candidate. Keep the export outside the translated source directories.
 
@@ -59,13 +69,12 @@ For recipes, check two dishes competing for a stack, an uncounted substitute and
 
 For Neighbor rounds, try a card with an unnamed entry, a saved gift with no bag count, and a conversation reported on the game day without a time. For Sprout, compare a catch list and a shared catch spot, a shop with an unknown balance, a dated zero and a positive Dough estimate, an unmarked gallery entry, and an outfit whose full cost is unknown. Use one answer with a display card to check that the screen, copied text and share sheet use the same presentation. Check the reading passed to a model and the saved card against their canonical versions separately. Repeat with the app in German and game names set to English.
 
-## Next copy passes
+## Original wording in player answers
 
-The counts below are distinct strings per file with at least three plain English words, after removing simple interpolations, URLs and strings already passed to a localization call. They include tool guidance and canonical English output as well as visible prose, so they show where to look, not how much a player sees in English.
+Tool schemas, identifiers, canonical tool results, model instructions, saved card files and exports keep their established formats. Text the player entered and quoted provider or community copy keep their original wording. Game names use the selected game-language tables. Keep an unverified spelling visible as such. Shelf terms can use the published translation for the app language. The [public shops table](https://api.miracleparade.com/v1/datasets/shops?langs=deu,eng) supplies both the German and English schedule wording where available.
 
-| Pass | Source candidates | First presentation seam |
-| --- | ---: | --- |
-| Neighbor rounds | 45 across 6 files, baseline 119 | `NeighborRound`, `NeighborGiftRound`, `NeighborChatRound`, `SavedGiftVisit`, `NeighborGiftRoundLookup` and `NeighborChatLookup`. Check nested recipe/packing reports, gift preferences and history receipts, and old roster reports. |
-| Other Sprout answers and cards | 230 across 5 files, baseline 245 | `EverydayAnswerCards`, `AnswerCardSources`, `LocalPlanetSession`, `ModelReply` and `OnDeviceChatContext`. Check catch and gallery source details, shelf schedules, suggested outfit/room pairing reasons, and replies outside the localized read routes. The model instructions and provider text stay as supplied. |
+Published calendar dates and wall times in the native answer pass through `PlayerLanguage.publishedTime`. That keeps the game server's clock and formats it for the player. A value that declares a time zone or comes as free-form source text keeps the published form. Saved observations use their own recorded time. A day-only gift or chat report retains its time-zone label and says that the exact time is unknown.
 
-Two carryovers affect the recipe and goal journey. Neighbor request and gift details still use the Neighbor renderers. Some catalogue captions inside recipe and Memo details still use the available source wording. The [public cooking table](https://api.miracleparade.com/v1/datasets/cooking?langs=deu,eng) supplies the selected-language milestone names and the published requirements where available.
+Gift and chat changes render their stored tool receipt and their German display receipt after the same journal operation. Check a save, a correction and a removal from the German display, then reopen the saved data to verify the result. For catalogue reads, exercise an empty calendar window, a shelf past its refresh time, an unmarked gallery entry and a pairing suggestion with English game names.
+
+Mixed-language carryovers still need live qualification. This includes provider excerpts, standalone Neighbor gift hints, Home Rating details, other direct tool replies and dynamically composed error text. A passing resource check establishes catalogue structure and placeholders. Use the actual German answer journey to establish which text the player sees.
