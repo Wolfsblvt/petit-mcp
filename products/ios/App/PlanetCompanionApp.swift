@@ -17,6 +17,78 @@ extension EnvironmentValues {
     }
 }
 
+private struct PageOnSkyKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// True where a page shows the night sky behind its list.
+    var pageOnSky: Bool {
+        get { self[PageOnSkyKey.self] }
+        set { self[PageOnSkyKey.self] = newValue }
+    }
+}
+
+private struct TabletReadingWidth: ViewModifier {
+    @Environment(\.pageOnSky) private var pageOnSky
+    let width: CGFloat
+    let onSky: Bool
+
+    func body(content: Content) -> some View {
+        content.frame(maxWidth: width).frame(maxWidth: .infinity)
+            .background(onSky || pageOnSky ? Color.clear : Color(uiColor: .systemGroupedBackground))
+    }
+}
+
+extension View {
+    /// Keep a single reading measure without changing the phone's layout or view identity.
+    /// A list paints only its own column, so the page beside it takes the same color. Pages on the sky stay clear.
+    @MainActor @ViewBuilder func tabletReadingWidth(_ width: CGFloat = 680, onSky: Bool = false) -> some View {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            modifier(TabletReadingWidth(width: width, onSky: onSky))
+        } else {
+            self
+        }
+    }
+}
+
+/// Keep both scroll containers mounted while the window changes width.
+struct TabletDetailColumns<Index: View, Detail: View>: View {
+    @ScaledMetric(relativeTo: .body) private var minimumIndexWidth: CGFloat = 244
+    @ScaledMetric(relativeTo: .body) private var minimumDetailWidth: CGFloat = 390
+    let hasSelection: Bool
+    @ViewBuilder let index: () -> Index
+    @ViewBuilder let detail: () -> Detail
+
+    var body: some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            let showsBoth = width >= minimumIndexWidth + minimumDetailWidth + 1
+            let showsIndex = showsBoth || !hasSelection
+            let indexWidth = showsBoth ? max(minimumIndexWidth, min(360, width * 0.34)) : width
+            ZStack(alignment: .leading) {
+                index()
+                    .frame(width: indexWidth)
+                    .opacity(showsIndex ? 1 : 0)
+                    .disabled(!showsIndex)
+                    .accessibilityHidden(!showsIndex)
+                if showsBoth {
+                    Rectangle()
+                        .fill(Color(uiColor: .separator))
+                        .frame(width: 1)
+                        .padding(.leading, indexWidth)
+                        .accessibilityHidden(true)
+                }
+                if hasSelection || showsBoth {
+                    detail()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding(.leading, showsBoth ? indexWidth + 1 : 0)
+                }
+            }
+        }
+    }
+}
+
 @main
 struct PlanetCompanionApp: App {
     @UIApplicationDelegateAdaptor(JournalAppDelegate.self) private var appDelegate

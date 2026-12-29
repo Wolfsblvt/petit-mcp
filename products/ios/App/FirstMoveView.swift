@@ -1499,7 +1499,8 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 }
             }
             .listStyle(.plain)
-            .environment(\.defaultMinListRowHeight, compactVisit ? 30 : 44)
+            // The close rows bring a phone's visit onto one screen. Beside its readings there is room for a full target.
+            .environment(\.defaultMinListRowHeight, compactVisit && !wide ? 30 : 44)
             .listRowSpacing(compactVisit ? 0 : 4)
             .scrollContentBackground(.hidden)
             .background {

@@ -354,8 +354,8 @@ final class PortablePlayerTests: XCTestCase {
         XCTAssertTrue(completed.needsRecount(try XCTUnwrap(completed.ingredientBag.first { $0.itemID == "material.55" }), ingredientID: "material.55"))
         let exported = try await reopened.exportPortablePlayer(in: scope, dishGuide: dishes)
         XCTAssertTrue(exported.omitted.contains { $0.contains("Goals") })
-        XCTAssertTrue(exported.omitted.contains { $0.contains("material.55") && $0.contains("recount") })
-        XCTAssertTrue(exported.omitted.contains { $0.contains("Unknown Native Dish") && $0.contains("planning association") })
+        XCTAssertTrue(exported.omitted.contains { $0.hasPrefix("Bag") && $0.contains("until you recount") })
+        XCTAssertTrue(exported.omitted.contains { $0.contains("Unknown Native Dish") && $0.contains("which recipe it is") })
         try exported.data.write(to: directory.appendingPathComponent("native.json"), options: .withoutOverwriting)
         XCTAssertEqual(try Data(contentsOf: pythonURL), pythonData, "Partial import/export must preserve the original archive.")
     }

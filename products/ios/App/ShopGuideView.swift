@@ -112,6 +112,7 @@ struct ShopGuideView: View {
                 ProgressView("Reading the shop table…")
             }
         }
+        .tabletReadingWidth()
         .navigationTitle(shelf?.shop ?? "Where do I buy it?")
         .scrollDismissesKeyboard(.interactively)
         .toolbar {

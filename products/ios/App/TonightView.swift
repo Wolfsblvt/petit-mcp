@@ -138,6 +138,7 @@ struct TonightView: View {
                 ProgressView("Checking the public tables…")
             }
         }
+        .tabletReadingWidth()
         .navigationTitle(topic.rawValue)
         .scrollDismissesKeyboard(.interactively)
         .toolbar {

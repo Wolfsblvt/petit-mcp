@@ -35,6 +35,7 @@ struct MakeItMineView: View {
                 }
             }
         }
+        .tabletReadingWidth()
         .navigationTitle("Make it mine")
     }
 
@@ -225,6 +226,7 @@ struct DecorateView: View {
                 DecoratingFooter()
             }
         }
+        .tabletReadingWidth()
         .navigationTitle("Decorate")
         .scrollDismissesKeyboard(.interactively)
         .toolbar {
@@ -376,6 +378,7 @@ struct DecorLookView: View {
                 ProgressView("Opening the set…")
             }
         }
+        .tabletReadingWidth()
         .navigationTitle(set.name)
         .task(id: [have.sorted().joined(separator: ","), gameNames.code, String(attempt)]) {
             failure = nil
@@ -449,6 +452,7 @@ struct FurnitureFinderView: View {
                 ProgressView("Reading the furniture list…")
             }
         }
+        .tabletReadingWidth()
         .navigationTitle("How do I get this piece?")
         .scrollDismissesKeyboard(.interactively)
         .task(id: [gameNames.code, String(attempt)]) {
@@ -561,6 +565,7 @@ struct FurniturePriceView: View {
                 ProgressView("Reading shops and recipes…")
             }
         }
+        .tabletReadingWidth()
         .navigationTitle(plan?.name ?? name)
         .task(id: [id, String(quantity), gameNames.code, String(attempt)]) {
             failure = nil

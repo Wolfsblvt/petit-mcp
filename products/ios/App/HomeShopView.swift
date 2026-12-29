@@ -341,7 +341,6 @@ struct HomeShopView: View {
                             } else {
                                 LabeledContent(name, value: price)
                             }
-                            if let id = bid.itemID { Text("Item " + id).font(.caption).foregroundStyle(.secondary) }
                             comparison(for: bid, in: reading)
                         }
                     }
@@ -351,9 +350,6 @@ struct HomeShopView: View {
                         ForEach(boardOnly, id: \.itemID) { crop in
                             VStack(alignment: .leading) {
                                 Text(gameNames.bid(crop))
-                                if crop.name != nil, let id = crop.itemID {
-                                    Text("Item " + id).font(.caption).foregroundStyle(.secondary)
-                                }
                                 comparison(for: crop, in: reading)
                             }
                         }

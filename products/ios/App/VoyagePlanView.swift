@@ -124,6 +124,7 @@ struct VoyagePlanView: View {
                 }
             }
         }
+        .tabletReadingWidth()
         .navigationTitle("Starsea voyage")
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { typing = false } }

@@ -482,7 +482,7 @@ public struct DecoratingGuide: Sendable {
         chosen += Self.resolve(question.pieces, in: pieces, warnings: &questions)
         guard !chosen.isEmpty else {
             return (nil, Look(set: title, setPieces: setPieces, reasons: reasons, questions: questions, entries: [],
-                              outside: [], missing: 0, fitting: 0, costs: nil), [])
+                              outside: [], missing: 0, fitting: 0, costs: nil, craftingMaterials: []), [])
         }
         let have = Set(owned.map(\.id))
         var seen = Set<String>()

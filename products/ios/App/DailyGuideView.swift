@@ -196,6 +196,7 @@ struct DailyGuideView: View {
                 Button("Try again") { attempt += 1 }
             } else { ProgressView("Opening task boards…") }
         }
+        .tabletReadingWidth()
         .navigationTitle(screenshot == nil ? "Daily tasks" : "Review open tasks")
         .scrollDismissesKeyboard(.immediately)
         .searchable(text: $query, prompt: "Task, objective or set")

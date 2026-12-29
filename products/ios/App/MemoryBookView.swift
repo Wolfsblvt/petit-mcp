@@ -269,7 +269,11 @@ struct DatedPages: View {
     @ObservedObject private var journalSearch = JournalSearch.shared
     @State private var writing: Bool?
     @State private var editing: MemoryPage?
+    @State private var readingPageID: UUID?
     @State private var failure = false
+
+    private var readingPage: MemoryPage? { pages.first { $0.id == readingPageID } }
+    private var isTablet: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
     init(scope: PlayGoalScope, name: String, startingAt place: String? = nil,
          moveDestinations: [PageMoveDestination] = [],
@@ -286,7 +290,43 @@ struct DatedPages: View {
         _place = State(initialValue: place)
     }
 
-    /// The page list and its bar. The compiler needs this apart from the sheets and dialogs in body.
+    private var pageLayout: some View {
+        Group {
+            if isTablet {
+                TabletDetailColumns(hasSelection: readingPage != nil) {
+                    pageList
+                } detail: {
+                    if let page = readingPage {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Button("Back to journal pages") { readingPageID = nil }
+                                .frame(minHeight: 44)
+                                .padding(.horizontal)
+                            List {
+                                Section {
+                                    Button(page.isIdea ? "Edit idea" : "Edit page") { editing = page }
+                                    if !page.isIdea && !page.pictures.isEmpty {
+                                        NavigationLink("Look again or compare pictures") { PictureReunion(scope: scope, page: page) }
+                                    }
+                                }
+                                PageContent(scope: scope, page: page, voice: voice)
+                            }
+                            .tabletReadingWidth(onSky: true)
+                            .id(page.id)
+                        }
+                    } else {
+                        Text("Choose a page to read it here.")
+                            .foregroundStyle(.secondary)
+                            .padding()
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                }
+            } else {
+                pageList
+            }
+        }
+    }
+
+    /// Keep the page list apart from the sheets and dialogs in body.
     @ViewBuilder private var pageList: some View {
         let memories = pages.filter { !$0.isIdea }
         let months = Set(memories.map(\.month)).sorted(by: >)
@@ -303,14 +343,10 @@ struct DatedPages: View {
             if searchingPages && !failure && !pages.isEmpty {
                 if matches.isEmpty && ideas.isEmpty { noMatchingPages }
                 ForEach(matches) { page in
-                    Button { editing = page } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(page.title.isEmpty ? "Journal page" : page.title).font(.headline)
-                            Text(page.date.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
-                            if let place = page.place { Text(place).foregroundStyle(.secondary) }
-                            if !page.allowsRecall { Text("Just for me").font(.footnote) }
-                        }
+                    Button { openPage(page) } label: {
+                        pageSummary(page)
                     }
+                    .accessibilityAddTraits(readingPageID == page.id ? .isSelected : [])
                     .accessibilityIdentifier("journal-search-result")
                 }
             }
@@ -386,7 +422,9 @@ struct DatedPages: View {
             if !failure && !gallery && !ideas.isEmpty {
                 Section("Ideas") {
                     ForEach(ideas) { page in
-                        Button { editing = page } label: { IdeaPageLabel(page: page) }
+                        Button { openPage(page) } label: { IdeaPageLabel(page: page).foregroundStyle(Color.primary) }
+                            .listRowBackground(readingPageID == page.id ? Color.accentColor.opacity(0.18) : nil)
+                            .accessibilityAddTraits(readingPageID == page.id ? .isSelected : [])
                             .accessibilityIdentifier("journal-idea-row")
                     }
                 }
@@ -402,12 +440,21 @@ struct DatedPages: View {
                     PictureGallery(scope: scope, pages: matches, editing: $editing)
                 } else {
                     ForEach(matches) { page in
-                        Section {
-                            PageContent(scope: scope, page: page, voice: voice)
-                            Button("Open page") { editing = page }
-                                .accessibilityLabel(page.title.isEmpty ? "Open journal page" : "Open page \(page.title)")
-                                .accessibilityValue(page.date.formatted())
-                                .accessibilityIdentifier("Open page")
+                        if isTablet {
+                            Button { openPage(page) } label: {
+                                pageSummary(page).foregroundStyle(Color.primary)
+                            }
+                            .listRowBackground(readingPageID == page.id ? Color.accentColor.opacity(0.18) : nil)
+                            .accessibilityAddTraits(readingPageID == page.id ? .isSelected : [])
+                            .accessibilityIdentifier("journal-page-row")
+                        } else {
+                            Section {
+                                PageContent(scope: scope, page: page, voice: voice)
+                                Button("Open page") { openPage(page) }
+                                    .accessibilityLabel(page.title.isEmpty ? "Open journal page" : "Open page \(page.title)")
+                                    .accessibilityValue(page.date.formatted())
+                                    .accessibilityIdentifier("Open page")
+                            }
                         }
                     }
                 }
@@ -429,8 +476,28 @@ struct DatedPages: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .modifier(JournalRoomSearch(active: showRoomChrome, query: $query,
-                                    placement: journalWidth == .compact ? .navigationBarDrawer(displayMode: .always) : .automatic))
+        .tabletReadingWidth(onSky: true)
+    }
+
+    private func openPage(_ page: MemoryPage) {
+        if isTablet { readingPageID = page.id }
+        else { editing = page }
+    }
+
+    private func pageSummary(_ page: MemoryPage) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(page.title.isEmpty ? "Journal page" : page.title).font(.headline)
+            if isTablet && page.title.isEmpty && voice != .agent && !page.playerText.isEmpty {
+                Text(page.playerText).lineLimit(textSize.isAccessibilitySize ? nil : 2)
+            }
+            Text(page.date.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
+            if let place = page.place { Text(place).foregroundStyle(.secondary) }
+            if !page.allowsRecall { Text("Just for me").font(.footnote) }
+        }
+    }
+
+    private func withPageActions(_ content: some View) -> some View {
+        content
         .toolbar {
             if showRoomChrome {
                 Button { showingSettings = true } label: {
@@ -452,7 +519,10 @@ struct DatedPages: View {
     }
 
     var body: some View {
-        pageList
+        withPageActions(pageLayout.modifier(JournalRoomSearch(
+            active: showRoomChrome, query: $query,
+            placement: journalWidth == .compact ? .navigationBarDrawer(displayMode: .always) : .automatic
+        )))
         // The page presents this. A rebuilt navigation bar drops a sheet that belongs to its button.
         .sheet(isPresented: $addingScreenshots, onDismiss: { Task { await reload() } }) {
             ScreenshotInbox(scope: scope, name: name, shared: nil, place: place) { addingScreenshots = false }
@@ -477,6 +547,7 @@ struct DatedPages: View {
                         Text("Find saved pages and places from the Home Screen, on this device. Pages marked Just for you and unfinished drafts stay out. This switch applies to all journals.")
                     }
                 }
+                .tabletReadingWidth()
                 .navigationTitle("Journal settings")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -2548,6 +2619,7 @@ struct ReviewMemoryPage: View {
             if failure { Text("Couldn’t change this page. Reopen it to check for newer changes.") }
             Button("Delete page", role: .destructive) { deleting = true }
         }
+        .tabletReadingWidth()
         .navigationTitle(page.isIdea ? "Journal idea" : "Journal page")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button(hasChanges ? "Cancel" : "Done") { dismiss() } }
@@ -3102,6 +3174,7 @@ private struct PictureReunion: View {
     @State private var second: Choice?
     @State private var showingSecond = false
     @State private var hasRoomForBoth = false
+    @State private var comparisonWidth: CGFloat = 0
     @State private var overlay = false
     @State private var blend = 0.5
     @State private var choosing = false
@@ -3119,6 +3192,7 @@ private struct PictureReunion: View {
     private var page: MemoryPage { story?.pictures[position].page ?? openingPage }
     private var first: Int { story?.pictures[position].index ?? pagePicture }
     private var comparisonPages: [MemoryPage] { story?.pages ?? choices }
+    private var isTablet: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
     var body: some View {
         List {
@@ -3140,7 +3214,7 @@ private struct PictureReunion: View {
                         picture(second.page, second.index)
                             .opacity(blend)
                     }
-                    .frame(height: 270)
+                    .frame(height: isTablet ? min(620, max(270, comparisonWidth * 0.62)) : 270)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Overlaid journal pictures")
                     HStack {
@@ -3154,6 +3228,9 @@ private struct PictureReunion: View {
                 }
             } else if let second {
                 comparison(second)
+            } else if story != nil, isTablet {
+                tabletStoryPicture
+                    .listRowSeparator(.hidden)
             } else if story != nil {
                 picture(page, first)
                     .frame(maxWidth: .infinity, maxHeight: 480)
@@ -3209,6 +3286,9 @@ private struct PictureReunion: View {
             } else {
                 Text("Private pictures are for you alone. You can compare them here without Sprout.")
             }
+        }
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) {
+            if isTablet { comparisonWidth = $0 }
         }
         .navigationTitle(story?.name ?? "Look again")
         .disabled(asking)
@@ -3294,6 +3374,20 @@ private struct PictureReunion: View {
             .padding(.vertical, 4)
     }
 
+    private var tabletStoryPicture: some View {
+        let spacing: CGFloat = 16
+        let canReadBesidePicture = comparisonWidth >= 3 * comparisonColumnWidth + spacing
+        let layout = canReadBesidePicture
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: spacing))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: spacing))
+        return layout {
+            picture(page, first)
+                .frame(maxWidth: .infinity, maxHeight: 480)
+            storyWords(page)
+                .frame(maxWidth: canReadBesidePicture ? comparisonColumnWidth : .infinity, alignment: .leading)
+        }
+    }
+
     private func storyPosition(_ story: JournalPlaceStory) -> some View {
         HStack(spacing: 6) {
             if position == story.pinnedIndex { Image(systemName: "pin.fill") }
@@ -3340,7 +3434,15 @@ private struct PictureReunion: View {
         let spacing: CGFloat = 16
         let minimumWidth = 2 * comparisonColumnWidth + spacing
         return Group {
-            if hasRoomForBoth {
+            if isTablet {
+                let layout = hasRoomForBoth
+                    ? AnyLayout(HStackLayout(alignment: .top, spacing: spacing))
+                    : AnyLayout(VStackLayout(alignment: .leading, spacing: spacing))
+                layout {
+                    viewOf(page, first).frame(maxWidth: .infinity, alignment: .leading)
+                    viewOf(second.page, second.index).frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else if hasRoomForBoth {
                 HStack(alignment: .top, spacing: spacing) {
                     viewOf(page, first).frame(maxWidth: .infinity, alignment: .leading)
                     viewOf(second.page, second.index).frame(maxWidth: .infinity, alignment: .leading)

@@ -133,6 +133,7 @@ struct PlayPlanView: View {
                 }
             } else if error == nil { ProgressView("Opening play plan…") }
         }
+        .tabletReadingWidth()
         .navigationTitle("Play plan")
         .searchable(text: $search, prompt: "Goal, ingredient, note or bookmark")
         .toolbar {
@@ -325,7 +326,7 @@ struct PlayPlanFiles: View {
                 Section("Review partial player export") {
                     Text("Planet \(scope.role?.uid ?? "") · \(scope.role?.server ?? "")")
                     ForEach(portableExport.included, id: \.self) { Text($0) }
-                    Text("This file can be restored by the desktop companion into a fresh player directory. It is a partial export.")
+                    Text("The desktop companion can restore this file into an empty player folder. It holds part of your planet’s records. The lines below stay here or need your attention.")
                     ForEach(Array(portableExport.omitted.enumerated()), id: \.offset) { _, item in Text(item) }
                     Button("Export listed player records") {
                         showExporter(portableExport.data, name: "Petit Planet player records", date: .now)
@@ -497,6 +498,7 @@ struct PlayPlanFiles: View {
                 }
             }
         }
+        .tabletReadingWidth()
         .disabled(busy)
         .navigationTitle("Transfer play plan")
         .task {

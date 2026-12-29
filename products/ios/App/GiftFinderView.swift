@@ -68,6 +68,7 @@ struct GiftFinderView: View {
                 Button("Choose from your bag") { clear() }
             }
         }
+        .tabletReadingWidth()
         .navigationTitle("Who would like this?")
         .scrollDismissesKeyboard(.interactively)
         .onChange(of: draft) { _ in
