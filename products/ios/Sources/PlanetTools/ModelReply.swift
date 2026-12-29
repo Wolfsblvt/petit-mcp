@@ -16,10 +16,10 @@ struct ModelReply {
     init(provider: ModelTurn.Provider, data: Data) throws {
         let reply = try JSONDecoder().decode(Object.self, from: data)
         switch provider {
-        case .responses:
-            if reply["type"] == "error" { throw Self.requestError(reply) }
+        case .responses, .chatGPTPlan:
+            if reply["type"] == "error" { throw Self.requestError(reply, usesPlan: provider.usesChatGPTPlan) }
             guard case .object(let response) = reply["response"] else { throw ModelTurn.Failure.incompleteReply }
-            if reply["type"] == "response.failed" { throw Self.requestError(response) }
+            if reply["type"] == "response.failed" { throw Self.requestError(response, usesPlan: provider.usesChatGPTPlan) }
             guard case .array(let output) = response["output"] else { throw ModelTurn.Failure.incompleteReply }
             items = output
             var lines: [String] = []
@@ -74,10 +74,12 @@ struct ModelReply {
     }
 
     // Only the known error code may influence the notice. Provider diagnostics can contain user input.
-    private static func requestError(_ event: Object) -> ModelRequestError {
+    private static func requestError(_ event: Object, usesPlan: Bool) -> ModelRequestError {
         let error: Object
         if case .object(let nested) = event["error"] { error = nested }
         else { error = event }
+        if usesPlan, case .string(let code) = error["code"],
+           let failure = ModelRequestError.planError(code: code) { return failure }
         switch error["code"] {
         case .string("server_error"), .string("rate_limit_exceeded"), .string("timeout"): return .busy
         case .string("invalid_api_key"), .string("permission_denied"): return .accessDenied

@@ -7,7 +7,13 @@ import PlanetCore
 public actor ModelTurn {
     public enum Provider: Sendable {
         case responses
+        case chatGPTPlan
         case claude(maxTokens: Int)
+
+        var usesChatGPTPlan: Bool {
+            if case .chatGPTPlan = self { return true }
+            return false
+        }
     }
 
     /// Only the text enters provider history. Evidence and timed rechecks belong to the app.
@@ -43,6 +49,7 @@ public actor ModelTurn {
         }
 
         public var allowsRequest: Bool { action == .retry || action == .continueAnswer }
+        public var reachedChatGPTLimit: Bool { requestError == .planLimit }
 
         public var requestTitle: String? {
             switch action {
@@ -76,9 +83,10 @@ public actor ModelTurn {
         } else if let failure = error as? ModelRequestError {
             let action: Interruption.Action
             switch failure {
-            case .busy, .offline: action = .retry
+            case .busy, .offline, .planTemporarilyUnavailable: action = .retry
             case .requestTooLarge: action = .newQuestion
-            case .keyRequired, .accessDenied, .modelUnavailable, .refused: action = .settings
+            case .keyRequired, .accessDenied, .modelUnavailable, .refused, .planSignInRequired, .planSignInFailed,
+                 .planSharingOff, .planLimit, .planAccessDenied, .planKeychain: action = .settings
             }
             stop(Interruption(action, failure.localizedDescription, requestError: failure))
         } else if error is CancellationError {
@@ -134,7 +142,7 @@ public actor ModelTurn {
         let tools = catalogue.tools.map { tool -> Value in
             var fields: Object = ["name": .string(tool.name), "description": .string(tool.description ?? tool.name)]
             switch provider {
-            case .responses:
+            case .responses, .chatGPTPlan:
                 fields["type"] = "function"
                 fields["parameters"] = tool.inputSchema
                 fields["strict"] = false
@@ -145,13 +153,18 @@ public actor ModelTurn {
         }
         var body: Object = ["model": .string(model), "tools": .array(tools)]
         switch provider {
-        case .responses:
+        case .responses, .chatGPTPlan:
             body["instructions"] = instructions
             body["input"] = .array(history)
             body["store"] = false
             body["stream"] = true
             body["include"] = ["reasoning.encrypted_content"]
             body["parallel_tool_calls"] = false
+            if provider.usesChatGPTPlan {
+                body["tools"] = [["type": "namespace", "name": Self.planToolNamespace,
+                                  "description": "Tools for Petit Planet that run on the player’s device.",
+                                  "tools": .array(tools)]]
+            }
         case .claude(let maxTokens):
             body["system"] = instructions
             body["messages"] = .array(history)
@@ -166,6 +179,7 @@ public actor ModelTurn {
     }
 
     func run(apiKey: String, configuration: URLSessionConfiguration) async throws -> String {
+        guard !provider.usesChatGPTPlan else { throw ModelRequestError.planSignInRequired }
         guard phase == .waiting else { throw Failure.turnClosed }
         let exchange: ModelExchange
         do {
@@ -176,6 +190,14 @@ public actor ModelTurn {
         }
         defer { exchange.close() }
         return try await run { try await exchange.send($0) }
+    }
+
+    /// Keep a question bound to the selected ChatGPT account, including after local tool calls.
+    public func run(chatGPTPlan session: ChatGPTPlanSession, account: String) async throws -> String {
+        guard provider.usesChatGPTPlan else { throw Failure.turnClosed }
+        return try await run { body in
+            try await session.send(body, account: account, configuration: .ephemeral)
+        }
     }
 
     /// Send only through a completed local tool round. User action is required after any stop.
@@ -191,7 +213,7 @@ public actor ModelTurn {
                 try Task.checkCancellation()
                 let payload: Data
                 switch provider {
-                case .responses: payload = try Self.terminalEvent(in: bytes)
+                case .responses, .chatGPTPlan: payload = try Self.terminalEvent(in: bytes)
                 case .claude: payload = bytes
                 }
                 phase = .waiting
@@ -233,12 +255,15 @@ public actor ModelTurn {
         let arguments: String
     }
 
+    private static let planToolNamespace: Value = "planet_journal"
+
     private func call(_ item: Object) throws -> Call {
         guard case .string(let name) = item["name"], catalogue.contains(name) else { throw Failure.invalidCall }
         let id: String
         let arguments: String
         switch provider {
-        case .responses:
+        case .responses, .chatGPTPlan:
+            if provider.usesChatGPTPlan, item["namespace"] != Self.planToolNamespace { throw Failure.invalidCall }
             guard case .string(let identifier) = item["call_id"], case .string(let json) = item["arguments"],
                   (try? JSONDecoder().decode(Object.self, from: Data(json.utf8))) != nil else { throw Failure.invalidCall }
             id = identifier
@@ -257,7 +282,7 @@ public actor ModelTurn {
     // Preserve provider blocks intact, including phase markers and opaque reasoning items.
     private func appendAssistant(_ items: [Value]) {
         switch provider {
-        case .responses: history += items
+        case .responses, .chatGPTPlan: history += items
         case .claude: history.append(["role": "assistant", "content": .array(items)])
         }
     }
@@ -320,13 +345,14 @@ public actor ModelTurn {
                 throw Failure.incompleteReply
             }
             switch (provider, type) {
-            case (.responses, "function_call"), (.claude, "tool_use"):
+            case (.responses, "function_call"), (.chatGPTPlan, "function_call"), (.claude, "tool_use"):
                 let action = try call(block)
                 guard identifiers.insert(action.id).inserted else { throw Failure.repeatedCall }
                 calls.append(action)
-            case (.responses, "message"):
+            case (.responses, "message"), (.chatGPTPlan, "message"):
                 guard case .array = block["content"] else { throw Failure.incompleteReply }
-            case (.claude, "text"), (.responses, "reasoning"), (.claude, "thinking"), (.claude, "redacted_thinking"):
+            case (.claude, "text"), (.responses, "reasoning"), (.chatGPTPlan, "reasoning"),
+                 (.claude, "thinking"), (.claude, "redacted_thinking"):
                 continue
             default:
                 throw Failure.incompleteReply
@@ -352,7 +378,7 @@ public actor ModelTurn {
             receipts.append(receipt)
             let result = receipt.text
             switch provider {
-            case .responses:
+            case .responses, .chatGPTPlan:
                 results.append(["type": "function_call_output", "call_id": .string(action.id), "output": .string(result)])
             case .claude:
                 results.append(["type": "tool_result", "tool_use_id": .string(action.id), "content": .string(result)])
@@ -360,7 +386,7 @@ public actor ModelTurn {
         }
         appendAssistant(items)
         switch provider {
-        case .responses: history += results
+        case .responses, .chatGPTPlan: history += results
         case .claude: history.append(["role": "user", "content": .array(results)])
         }
         phase = .waiting

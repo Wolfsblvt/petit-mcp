@@ -4,6 +4,8 @@ import PlanetCore
 /// Failures safe to present without copying response bodies or network diagnostics into chat.
 public enum ModelRequestError: LocalizedError, Equatable, PlayerFacingError {
     case keyRequired, accessDenied, modelUnavailable, requestTooLarge, busy, offline, refused
+    case planSignInRequired, planSignInFailed, planSharingOff, planLimit, planAccessDenied
+    case planTemporarilyUnavailable, planKeychain
 
     public var errorDescription: String? {
         switch self {
@@ -14,6 +16,13 @@ public enum ModelRequestError: LocalizedError, Equatable, PlayerFacingError {
         case .busy: "Check your API usage limits or try again later."
         case .offline: "Couldn’t reach the model provider. Check your connection."
         case .refused: "The provider didn’t accept this request. Check the model and its tool support."
+        case .planSignInRequired: "Your ChatGPT sign-in has ended. Sign in again to use your plan."
+        case .planSignInFailed: "Couldn’t finish signing in to ChatGPT. Try again."
+        case .planSharingOff: "ChatGPT plan sharing is off for this app. Enable it in the ChatGPT plan settings to continue."
+        case .planLimit: "You’ve reached a ChatGPT usage limit. Check your usage in ChatGPT settings."
+        case .planAccessDenied: "ChatGPT plan access is unavailable for this account, workspace, or model."
+        case .planTemporarilyUnavailable: "ChatGPT plan access is temporarily unavailable. Try again later."
+        case .planKeychain: "Couldn’t open or update the ChatGPT sign-in in Keychain. Unlock your device and try again."
         }
     }
 
@@ -27,6 +36,26 @@ public enum ModelRequestError: LocalizedError, Equatable, PlayerFacingError {
         case .busy: copy.tools("The provider is busy or your usage limit was reached. Try again later.")
         case .offline: copy.tools("Couldn’t reach the chat provider. Check your connection and try again.")
         case .refused: copy.tools("The provider didn’t accept the request. Try a different model in settings.")
+        case .planSignInRequired: copy.tools("Your ChatGPT sign-in has ended. Sign in again to use your plan.")
+        case .planSignInFailed: copy.tools("Couldn’t finish signing in to ChatGPT. Try again.")
+        case .planSharingOff: copy.tools("ChatGPT plan sharing is off for this app. Enable it in the ChatGPT plan settings to continue.")
+        case .planLimit: copy.tools("You’ve reached a ChatGPT usage limit. Check your usage in ChatGPT settings.")
+        case .planAccessDenied: copy.tools("ChatGPT plan access is unavailable for this account, workspace, or model.")
+        case .planTemporarilyUnavailable: copy.tools("ChatGPT plan access is temporarily unavailable. Try again later.")
+        case .planKeychain: copy.tools("Couldn’t open or update the ChatGPT sign-in in Keychain. Unlock your device and try again.")
+        }
+    }
+
+    // Keep provider diagnostics, including bodies that may echo user data, out of the conversation.
+    static func planError(code: String?) -> Self? {
+        switch code {
+        case "subscription_sharing_usage_limit_exceeded": .planLimit
+        case "subscription_sharing_user_not_eligible", "subscription_sharing_invalid_user",
+             "chatpass_v2_invalid_authorization_context": .planAccessDenied
+        case "chatpass_v2_scope_not_authorized": .planSharingOff
+        case "subscription_sharing_usage_unavailable", "subscription_sharing_user_unavailable": .planTemporarilyUnavailable
+        case "subscription_sharing_route_not_supported", "subscription_sharing_unsupported_capability": .refused
+        default: nil
         }
     }
 }
@@ -41,6 +70,7 @@ public struct ProviderModel: Decodable, Identifiable, Sendable {
 extension ModelTurn.Provider {
     /// Fetch account choices before opening a journal or starting a conversation.
     public func models(apiKey: String) async throws -> [ProviderModel] {
+        guard !usesChatGPTPlan else { throw ModelRequestError.planSignInRequired }
         let exchange = try ModelExchange(provider: self, apiKey: apiKey, configuration: .ephemeral)
         defer { exchange.close() }
         return try await exchange.models()
@@ -51,8 +81,9 @@ extension ModelTurn.Provider {
 struct ModelExchange: Sendable {
     private let session: URLSession
     private let request: URLRequest
+    private let usesPlan: Bool
 
-    private final class DirectConnection: NSObject, URLSessionTaskDelegate {
+    final class DirectConnection: NSObject, URLSessionTaskDelegate {
         func urlSession(_ session: URLSession, task: URLSessionTask,
                         willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest) async -> URLRequest? {
@@ -66,9 +97,10 @@ struct ModelExchange: Sendable {
         guard !key.isEmpty, key.utf8.allSatisfy({ (33...126).contains($0) }) else {
             throw ModelRequestError.keyRequired
         }
+        usesPlan = provider.usesChatGPTPlan
         var request: URLRequest
         switch provider {
-        case .responses:
+        case .responses, .chatGPTPlan:
             request = URLRequest(url: URL(string: "https://api.openai.com/v1/responses")!)
             request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         case .claude:
@@ -82,10 +114,15 @@ struct ModelExchange: Sendable {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
         self.request = request
+        session = URLSession(configuration: Self.privateConfiguration(configuration),
+                             delegate: DirectConnection(), delegateQueue: nil)
+    }
+
+    static func privateConfiguration(_ configuration: URLSessionConfiguration) -> URLSessionConfiguration {
         configuration.httpCookieStorage = nil
         configuration.urlCredentialStorage = nil
         configuration.urlCache = nil
-        session = URLSession(configuration: configuration, delegate: DirectConnection(), delegateQueue: nil)
+        return configuration
     }
 
     func close() { session.invalidateAndCancel() }
@@ -111,6 +148,23 @@ struct ModelExchange: Sendable {
         listing.timeoutInterval = session.configuration.timeoutIntervalForRequest
         listing.setValue(nil, forHTTPHeaderField: "Content-Type")
         listing.setValue("application/json", forHTTPHeaderField: "Accept")
+        if usesPlan {
+            struct PlanPage: Decodable {
+                struct Model: Decodable {
+                    let slug: String
+                    let displayName: String
+                    let visibility: String
+                }
+                let models: [Model]
+            }
+            let data = try await load(listing)
+            guard let page = try? decoder.decode(PlanPage.self, from: data) else { throw ModelRequestError.refused }
+            var seen = Set<String>()
+            return page.models.compactMap { model in
+                guard model.visibility == "list", !model.slug.isEmpty, seen.insert(model.slug).inserted else { return nil }
+                return ProviderModel(id: model.slug, displayName: model.displayName, maxTokens: nil)
+            }
+        }
         var choices: [ProviderModel] = []
         var seen = Set<String>()
         while true {
@@ -135,6 +189,16 @@ struct ModelExchange: Sendable {
             throw ModelRequestError.offline
         }
         guard let response = result.1 as? HTTPURLResponse else { throw ModelRequestError.refused }
+        if usesPlan && response.statusCode != 200 {
+            struct Envelope: Decodable {
+                struct Problem: Decodable { let code: String? }
+                let error: Problem?
+            }
+            let code = (try? JSONDecoder().decode(Envelope.self, from: result.0))?.error?.code
+            if let error = ModelRequestError.planError(code: code) { throw error }
+            if response.statusCode == 401 || response.statusCode == 403 { throw ModelRequestError.planAccessDenied }
+            if response.statusCode >= 500 { throw ModelRequestError.planTemporarilyUnavailable }
+        }
         switch response.statusCode {
         case 200: return result.0
         case 401, 403: throw ModelRequestError.accessDenied

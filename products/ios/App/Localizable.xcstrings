@@ -45330,6 +45330,266 @@
           }
         }
       }
+    },
+    "API key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-Schlüssel"
+          }
+        }
+      }
+    },
+    "Account %lld": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konto %lld"
+          }
+        }
+      }
+    },
+    "Account %lld · %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konto %lld · %@"
+          }
+        }
+      }
+    },
+    "ChatGPT plan": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ChatGPT-Abo"
+          }
+        }
+      }
+    },
+    "ChatGPT plan settings": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einstellungen zum ChatGPT-Abo"
+          }
+        }
+      }
+    },
+    "ChatGPT sign-in was cancelled.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die ChatGPT-Anmeldung wurde abgebrochen."
+          }
+        }
+      }
+    },
+    "Continue with ChatGPT": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit ChatGPT fortfahren"
+          }
+        }
+      }
+    },
+    "Eligible Sprout requests use your ChatGPT plan. You can manage usage in ChatGPT settings.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geeignete Sprout-Anfragen nutzen dein ChatGPT-Abo. Du kannst die Nutzung in den ChatGPT-Einstellungen verwalten."
+          }
+        }
+      }
+    },
+    "Enable ChatGPT plan sharing": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nutzung des ChatGPT-Abos erlauben"
+          }
+        }
+      }
+    },
+    "Got it": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verstanden"
+          }
+        }
+      }
+    },
+    "Manage usage": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nutzung verwalten"
+          }
+        }
+      }
+    },
+    "OpenAI access": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI-Zugang"
+          }
+        }
+      }
+    },
+    "OpenAI receives what you type here, this conversation’s history, tool descriptions and results. Earlier chats and drafts stay separate. Eligible requests and tool follow-ups use your ChatGPT plan.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI erhält, was du hier eingibst, den Verlauf dieses Gesprächs sowie Beschreibungen und Ergebnisse der Werkzeuge. Frühere Chats und Entwürfe bleiben getrennt. Geeignete Anfragen und Folgeanfragen nach einem Werkzeugaufruf nutzen dein ChatGPT-Abo."
+          }
+        }
+      }
+    },
+    "Saved ChatGPT accounts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeicherte ChatGPT-Konten"
+          }
+        }
+      }
+    },
+    "Sign out of ChatGPT": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von ChatGPT abmelden"
+          }
+        }
+      }
+    },
+    "Signed in as": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angemeldet als"
+          }
+        }
+      }
+    },
+    "Signed out on this device.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem Gerät abgemeldet."
+          }
+        }
+      }
+    },
+    "Signed out on this device. To disconnect the app from your account, open ChatGPT settings.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem Gerät abgemeldet. Öffne die ChatGPT-Einstellungen, um die App von deinem Konto zu trennen."
+          }
+        }
+      }
+    },
+    "Use OpenAI with": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI nutzen mit"
+          }
+        }
+      }
+    },
+    "Use your ChatGPT plan for eligible Sprout requests. Sign-in is saved on this device. Listing models sends no journal content.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nutze dein ChatGPT-Abo für geeignete Sprout-Anfragen. Die Anmeldung bleibt auf diesem Gerät gespeichert. Beim Abrufen der Modellliste werden keine Tagebuchinhalte gesendet."
+          }
+        }
+      }
+    },
+    "Uses completed results. The next request uses your ChatGPT plan.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereits vorliegende Ergebnisse werden weiterverwendet. Die nächste Anfrage nutzt dein ChatGPT-Abo."
+          }
+        }
+      }
+    },
+    "Using ChatGPT plan": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nutzt dein ChatGPT-Abo"
+          }
+        }
+      }
+    },
+    "Waiting for ChatGPT sign-in…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warte auf die ChatGPT-Anmeldung …"
+          }
+        }
+      }
+    },
+    "Your journal and guides are still available offline. You can choose your own API key here or go back to use Sprout on device.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Tagebuch und die Anleitungen bleiben offline verfügbar. Du kannst hier deinen eigenen API-Schlüssel auswählen oder zurückgehen und Sprout auf dem Gerät nutzen."
+          }
+        }
+      }
+    },
+    "Sign in again": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut anmelden"
+          }
+        }
+      }
+    },
+    "You’re using your ChatGPT plan": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du nutzt dein ChatGPT-Abo"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -993,3 +993,11 @@
 "A picture is on this page." = "Auf dieser Seite findest du ein Bild.";
 
 "What do I still need for all my goals?" = "Was fehlt mir noch für meine Vorhaben?";
+
+"Your ChatGPT sign-in has ended. Sign in again to use your plan." = "Deine ChatGPT-Anmeldung ist abgelaufen. Melde dich erneut an, um dein ChatGPT-Abo zu nutzen.";
+"Couldn’t finish signing in to ChatGPT. Try again." = "Die Anmeldung bei ChatGPT konnte nicht abgeschlossen werden. Versuch es erneut.";
+"ChatGPT plan sharing is off for this app. Enable it in the ChatGPT plan settings to continue." = "Diese App darf dein ChatGPT-Abo derzeit nicht nutzen. Erlaube die Nutzung in den Einstellungen zum ChatGPT-Abo.";
+"You’ve reached a ChatGPT usage limit. Check your usage in ChatGPT settings." = "Du hast ein ChatGPT-Nutzungslimit erreicht. Prüfe deine Nutzung in den ChatGPT-Einstellungen.";
+"ChatGPT plan access is unavailable for this account, workspace, or model." = "Die Nutzung des ChatGPT-Abos ist für dieses Konto, diesen Arbeitsbereich oder dieses Modell nicht verfügbar.";
+"ChatGPT plan access is temporarily unavailable. Try again later." = "Der Zugriff auf dein ChatGPT-Abo ist vorübergehend nicht verfügbar. Versuch es später erneut.";
+"Couldn’t open or update the ChatGPT sign-in in Keychain. Unlock your device and try again." = "Der Schlüsselbund konnte die ChatGPT-Anmeldung nicht lesen oder ändern. Entsperre dein Gerät und versuch es erneut.";

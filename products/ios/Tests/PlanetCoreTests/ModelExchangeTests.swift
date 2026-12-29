@@ -25,8 +25,10 @@ private final class ModelEndpoint: URLProtocol, @unchecked Sendable {
     }
 
     override func startLoading() {
+        let auth = request.value(forHTTPHeaderField: "Authorization")
+        let usesPlan = auth == "Bearer plan-only-fixture"
         guard let url = request.url, request.value(forHTTPHeaderField: "Cookie") == nil,
-              request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-only" else {
+              auth == "Bearer fixture-only" || usesPlan else {
             client?.urlProtocol(self, didFailWithError: URLError(.badURL))
             return
         }
@@ -35,6 +37,8 @@ private final class ModelEndpoint: URLProtocol, @unchecked Sendable {
             XCTAssertNil(request.httpBodyStream)
             XCTAssertEqual(request.value(forHTTPHeaderField: "Accept"), "application/json")
             switch url.absoluteString {
+            case "https://api.openai.com/v1/models" where usesPlan:
+                respond(url, 200, #"{"models":[{"slug":"fixture-sol","display_name":"Fixture Sol","visibility":"list"},{"slug":"internal","display_name":"Internal","visibility":"hide"}]}"#)
             case "https://api.openai.com/v1/models":
                 respond(url, 200, #"{"object":"list","data":[{"id":"one","object":"model"}]}"#)
             case "https://api.anthropic.com/v1/models":
@@ -65,12 +69,32 @@ private final class ModelEndpoint: URLProtocol, @unchecked Sendable {
             XCTAssertNil(request.value(forHTTPHeaderField: "anthropic-version"))
             XCTAssertEqual(request.value(forHTTPHeaderField: "Accept"), "text/event-stream")
             let input = object["input"] as? [[String: Any]]
+            if usesPlan {
+                XCTAssertEqual(object["stream"] as? Bool, true)
+                XCTAssertEqual(object["store"] as? Bool, false)
+                XCTAssertNil(object["previous_response_id"])
+                XCTAssertNil(object["max_output_tokens"])
+                XCTAssertEqual(object["parallel_tool_calls"] as? Bool, false)
+                let tools = object["tools"] as? [[String: Any]]
+                XCTAssertEqual(tools?.first?["type"] as? String, "namespace")
+                XCTAssertEqual(tools?.first?["name"] as? String, "planet_journal")
+                if model == "fixture-plan-limit" {
+                    respond(url, 200, "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"subscription_sharing_usage_limit_exceeded\"}}}\n\n")
+                    return
+                }
+                if model == "fixture-admission-limit" {
+                    respond(url, 429, #"{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}"#)
+                    return
+                }
+            }
             let item: String
             if input?.last?["type"] as? String == "function_call_output" {
                 XCTAssertEqual(input?.last?["call_id"] as? String, "first")
                 item = #"{"type":"message","content":[{"type":"output_text","text":"Local plan read."}]}"#
             } else {
-                item = #"{"type":"function_call","name":"list_play_goals","call_id":"first","arguments":"{}"}"#
+                item = usesPlan
+                    ? #"{"type":"function_call","namespace":"planet_journal","name":"list_play_goals","call_id":"first","arguments":"{}"}"#
+                    : #"{"type":"function_call","name":"list_play_goals","call_id":"first","arguments":"{}"}"#
             }
             text = "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"output\":[\(item)]}}\n\n"
         case "https://api.anthropic.com/v1/messages":
@@ -108,6 +132,33 @@ final class ModelExchangeTests: XCTestCase {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [ModelEndpoint.self]
         return config
+    }
+
+    func testPlanUsesItsModelListAndLocalToolsAndStopsAtUsageLimit() async throws {
+        let exchange = try ModelExchange(provider: .chatGPTPlan, apiKey: "plan-only-fixture", configuration: offline())
+        defer { exchange.close() }
+        let choices = try await exchange.models()
+        XCTAssertEqual(choices.map(\.id), ["fixture-sol"])
+        let local = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal())
+        let catalogue = try await local.catalogue()
+        defer { Task { await local.close() } }
+        let turn = ModelTurn(provider: .chatGPTPlan, model: "fixture-sol", prompt: "Read my plan.", catalogue: catalogue)
+        let answer = try await turn.run { try await exchange.send($0) }
+        XCTAssertEqual(answer, "Local plan read.")
+        let receipts = await turn.receipts
+        XCTAssertEqual(receipts.count, 1)
+
+        for model in ["fixture-plan-limit", "fixture-admission-limit"] {
+            let limited = ModelTurn(provider: .chatGPTPlan, model: model, prompt: "Read my plan.", catalogue: catalogue)
+            do {
+                _ = try await limited.run { try await exchange.send($0) }
+                XCTFail("A plan usage limit should stop the question")
+            } catch ModelRequestError.planLimit { }
+            let interruption = await limited.interruption
+            XCTAssertTrue(interruption?.reachedChatGPTLimit == true)
+            let limitedReceipts = await limited.receipts
+            XCTAssertTrue(limitedReceipts.isEmpty)
+        }
     }
 
     func testAccountModelsIncludeEveryPageWithoutAConversation() async throws {

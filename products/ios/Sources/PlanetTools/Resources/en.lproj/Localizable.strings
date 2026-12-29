@@ -993,3 +993,11 @@
 "A picture is on this page." = "A picture is on this page.";
 
 "What do I still need for all my goals?" = "What do I still need for all my goals?";
+
+"Your ChatGPT sign-in has ended. Sign in again to use your plan." = "Your ChatGPT sign-in has ended. Sign in again to use your plan.";
+"Couldn’t finish signing in to ChatGPT. Try again." = "Couldn’t finish signing in to ChatGPT. Try again.";
+"ChatGPT plan sharing is off for this app. Enable it in the ChatGPT plan settings to continue." = "ChatGPT plan sharing is off for this app. Enable it in the ChatGPT plan settings to continue.";
+"You’ve reached a ChatGPT usage limit. Check your usage in ChatGPT settings." = "You’ve reached a ChatGPT usage limit. Check your usage in ChatGPT settings.";
+"ChatGPT plan access is unavailable for this account, workspace, or model." = "ChatGPT plan access is unavailable for this account, workspace, or model.";
+"ChatGPT plan access is temporarily unavailable. Try again later." = "ChatGPT plan access is temporarily unavailable. Try again later.";
+"Couldn’t open or update the ChatGPT sign-in in Keychain. Unlock your device and try again." = "Couldn’t open or update the ChatGPT sign-in in Keychain. Unlock your device and try again.";

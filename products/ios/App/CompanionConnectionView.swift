@@ -171,7 +171,7 @@ private final class CompanionBrowser: NSObject, ASWebAuthenticationPresentationC
 }
 
 /// Bind the sign-in sheet to the window that opened Settings, including on iPad.
-private struct CompanionWindow: UIViewRepresentable {
+struct CompanionWindow: UIViewRepresentable {
     let update: (UIWindow?) -> Void
 
     func makeUIView(context: Context) -> Anchor {
