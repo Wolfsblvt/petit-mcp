@@ -5806,7 +5806,8 @@ async def gift_browser_specimen(preview: Path | None = None):
                         assert call["params"] == {"name": name, "arguments": arguments}, call
                         await deliver({"id": call["id"], "result": {"structuredContent": report}})
 
-                    await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": request}})
+                    # Assistants ask by the name the player says.
+                    await deliver({"method": "ui/notifications/tool-input", "params": {"arguments": {**request, "slug": "Cove"}}})
                     await deliver({"method": "ui/notifications/tool-result", "params": {"structuredContent": result}})
                     frame = page.frame_locator("iframe")
                     await frame.get_by_role("heading", name="Honey Cake is a listed favorite.", level=1).wait_for()

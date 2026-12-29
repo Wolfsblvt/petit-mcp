@@ -148,8 +148,16 @@
       });
     }
 
+    // Assistants ask by the name a player knows, such as "Dorjelang". The answer carries the guide's own key for it.
+    const nameKey = value => String(value ?? "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+    function isNeighbor(neighbor, asked) {
+      const key = nameKey(asked);
+      return Boolean(key) && [neighbor?.slug, neighbor?.name, neighbor?.id].some(name => nameKey(name) === key);
+    }
+
     function giftMatches(report, args) {
-      if (report.neighbor?.slug !== args.slug) return false;
+      if (!isNeighbor(report.neighbor, args.slug)) return false;
       if (!Array.isArray(args.candidates)) return true;
       const requested = new Set(args.candidates);
       const actual = new Set(giftRows(report).map(row => row.item.id));
@@ -176,7 +184,7 @@
 
     function keepCardWhileOpening(args) {
       if (args.uid) return false;
-      if (activeGiftComparison?.args.slug !== args.slug || byId("card").hidden) return false;
+      if (!isNeighbor(activeGiftComparison?.report.neighbor, args.slug) || byId("card").hidden) return false;
       byId("gift-action").disabled = true;
       byId("gift-undo").disabled = true;
       giftFeedback("Updating the comparison…");
@@ -185,6 +193,9 @@
 
     function render(result) {
       const report = result?.structuredContent;
+      if (toolArguments?.slug && isNeighbor(report?.neighbor, toolArguments.slug)) {
+        toolArguments = {...toolArguments, slug: report.neighbor.slug};
+      }
       const args = toolArguments;
       if (args?.uid) {
         activeGiftComparison = null;
