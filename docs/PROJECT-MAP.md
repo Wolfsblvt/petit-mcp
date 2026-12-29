@@ -14,6 +14,7 @@ This map points to the durable product and engineering decisions behind the play
 - [Building a guide page](guide-pages.md) shows how an iOS guide page is put together from the shared journal-look blocks, and how a working room of the book takes the same ground.
 - [Native capability comparison](native-capability-comparison.md) compares what players can do through the servers with the phone app and Sprout, including gaps and hosted-only abilities.
 - [Development](DEVELOPMENT.md) covers local setup, tests, and source connections.
+- [Player tests](player-tests.md) describes how AI testers use the real product, what counts as a finding and how the loop stays honest.
 - [Website source](../website/) builds the public-facing homepage. The build remains a preview until a public host is selected and qualified.
 - [Source coverage](source-coverage.md) explains what account, market and catalogue answers mean.
 - [Private origin](private-origin.md) describes the single-player remote MCP deployment contract.
