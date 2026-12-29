@@ -744,7 +744,10 @@ QUESTION_WORDS = Path('Sources/PlanetCore/game-guide-topics.json')
 def game_language(language: str) -> str | None:
     """The game's code for an app language, as GameLanguage.swift maps it. The game does not speak every language."""
     if language.startswith('zh'):
-        return 'cht' if re.search('Hant|TW|HK|MO', language) else 'chs'
+        parts = re.split('[-_]', language.lower())
+        # A named script decides, whatever region follows it.
+        traditional = 'hant' in parts or ('hans' not in parts and not {'tw', 'hk', 'mo'}.isdisjoint(parts))
+        return 'cht' if traditional else 'chs'
     source = (IOS / 'Sources/PlanetCore/GameLanguage.swift').read_text(encoding='utf-8')
     code = re.search(rf'"{re.escape(language.split("-")[0])}": \.(\w+)', source)
     return code[1] if code else None
@@ -775,12 +778,42 @@ def open_question_words(english: dict) -> dict:
     return {'examples': [], 'topics': topics, 'ask': ask}
 
 
+def question_word_shape(words: dict) -> list[str]:
+    """Fields the app could not read. One of them would switch off the question words of every language."""
+    def texts(value) -> bool:
+        return isinstance(value, list) and all(isinstance(word, str) for word in value)
+
+    def groups(value) -> bool:
+        return isinstance(value, list) and all(map(texts, value))
+
+    def table(value, fits) -> bool:
+        return isinstance(value, dict) and all(map(fits, value.values()))
+
+    wrong = [] if texts(words.get('examples', [])) else ['examples']
+    for topic in words.get('topics', []):
+        fits = {'aliases': texts, 'rules': lambda value: isinstance(value, list) and all(map(groups, value)),
+                **dict.fromkeys(('english', 'title', 'query', 'action'), lambda value: isinstance(value, str)),
+                **dict.fromkeys(('chapter', 'toolLookup'), lambda value: isinstance(value, bool)),
+                'then': lambda value: table(value, lambda text: isinstance(text, str))}
+        wrong += [f'{topic.get("english", "topic")}: {field}' for field, fit in fits.items() if field in topic and not fit(topic[field])]
+    ask = words.get('ask', {})
+    fits = {'durations': lambda value: table(value, lambda count: type(count) is int),
+            **dict.fromkeys(('habitats', 'seasons'), lambda value: table(value, lambda name: isinstance(name, str))),
+            'plurals': lambda value: table(value, texts),
+            'rules': lambda value: isinstance(value, list) and all(
+                isinstance(rule, dict) and isinstance(rule.get('intent'), str) and groups(rule.get('all'))
+                and texts(rule.get('without', [])) for rule in value)}
+    return wrong + [field for field, value in ask.items() if not fits.get(field, texts)(value)]
+
+
 def check_question_words(path: Path, language: str) -> tuple[int, list[str]]:
     """Every topic and question the English lists recognize needs words in this language too."""
     code = game_language(language)
     english, words = read_json(IOS / QUESTION_WORDS)['eng'], read_json(path).get(code)
     if not words:
         return 0, [f'{code}: Ask and the Game guides search have no words in this language.']
+    if wrong := question_word_shape(words):
+        return 0, [f'{code}: {field} holds the wrong kind of value. Compare it with the English words.' for field in wrong]
     errors = []
 
     def is_words(value) -> bool:

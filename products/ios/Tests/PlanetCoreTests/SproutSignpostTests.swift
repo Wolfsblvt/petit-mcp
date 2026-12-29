@@ -24,6 +24,10 @@ struct SproutSignpostTests {
         ("can i put in any codes for prizes", .eng, .page(.codes)),
         ("wann fängt der neue spieltag an", .deu, .page(.reset)),
         ("done my watering and fishing, give me one small thing", .eng, .firstMove(minutes: nil)),
+        ("What can I catch tonight?", .eng, .page(.evening)),
+        ("Welche Fische kann ich heute Abend fangen?", .deu, .page(.evening)),
+        ("What do I need for Mushroom Soup?", .eng, .recipe(nil)),
+        ("What is needed for Mushroom Soup?", .eng, .recipe(nil)),
         ("no fishing. surprise me", .eng, .firstMove(minutes: nil)),
         ("Kein Angeln. Gib mir irgendwas Kleines", .deu, .firstMove(minutes: nil))
     ])

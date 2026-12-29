@@ -163,6 +163,22 @@ Summary("Save \(\.$note) in my journal")
             path.write_text(localizations.compact_json({"fra": words}), encoding="utf-8")
             self.assertEqual(localizations.check_question_words(path, "fr")[1], ["fra: no words for the question “house”."])
 
+    def test_question_words_the_app_could_not_read_are_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "words.json"
+            german = localizations.read_json(localizations.IOS / localizations.QUESTION_WORDS)["deu"]
+            for field, value in (("durations", {word: str(count) for word, count in german["ask"]["durations"].items()}),
+                                 ("plurals", {"en": "e"}), ("refusals", "nicht"),
+                                 ("rules", [{"intent": "house", "all": ["haus"]}])):
+                broken = {**german, "ask": {**german["ask"], field: value}}
+                path.write_text(json.dumps({"fra": broken}), encoding="utf-8")
+                self.assertEqual(localizations.check_question_words(path, "fr")[1],
+                                 [f"fra: {field} holds the wrong kind of value. Compare it with the English words."])
+
+    def test_a_named_chinese_script_decides_before_the_region(self):
+        for language, code in (("zh-Hans-HK", "chs"), ("zh-Hans-TW", "chs"), ("zh-Hant", "cht"), ("zh-HK", "cht"), ("zh-Hans", "chs"), ("zh", "chs")):
+            self.assertEqual(localizations.game_language(language), code)
+
     def test_game_terms_check_each_plural_and_allow_a_scoped_exception(self):
         relative = "App/Localizable.xcstrings"
         with tempfile.TemporaryDirectory() as directory:
