@@ -124,7 +124,7 @@ Summary("Save \(\.$note) in my journal")
             }))
             with patch.object(localizations, "IOS", root):
                 german = localizations.GameTerms(glossary, "de")
-                _, errors = localizations.check_catalogue(table, "de", german)
+                _, errors = localizations.check_catalogue(table, "de", german, ("one", "other"), None)
                 self.assertEqual(len(errors), 1)
                 self.assertIn("'Count label': use 'Rucksack'", errors[0])
                 self.assertIn("(other)", errors[0])

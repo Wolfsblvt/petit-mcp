@@ -9,7 +9,7 @@ public enum SproutVoice {
         guard let code = language.languageCode, code.identifier != "en" else { return "" }
         let english = Locale(identifier: "en")
         let name = english.localizedString(forIdentifier: identifier) ?? identifier
-        let address = code.identifier == "de" ? " Use du." : ""
+        let address = PlayerLanguageText.addressInstruction(for: identifier).map { " " + $0 } ?? ""
         return "Reply to the player in \(name).\(address) Keep source names and quotes as given."
     }
 

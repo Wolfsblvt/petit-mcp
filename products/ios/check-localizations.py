@@ -2,18 +2,28 @@
 
 import argparse
 from collections import Counter
+from difflib import unified_diff
 import json
 from pathlib import Path
 import re
+import tempfile
+import uuid
 import xml.etree.ElementTree as ET
 
 
 IOS = Path(__file__).resolve().parent
+DRAFTS = IOS.parents[1] / 'artifacts/ios-localization'
+PROJECT = Path('PlanetJournal.xcodeproj/project.pbxproj')
 CATALOGUES = (
     'App/Localizable.xcstrings', 'Share/Localizable.xcstrings',
     'Widget/Localizable.xcstrings', 'SharedViews/WidgetPlan.xcstrings',
+    'Widget/InfoPlist.xcstrings',
 )
 PACKAGES = ('PlanetCore', 'PlanetTools')
+LANGUAGE_TAG = re.compile(r'[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-(?:[A-Z]{2}|[0-9]{3}))?')
+PLURAL_ORDER = ('zero', 'one', 'two', 'few', 'many', 'other')
+REGIONS = re.compile(r'\bknownRegions = \(([^)]*)\);')
+SHORTCUT_GROUP = re.compile(r'(isa = PBXVariantGroup; children = \()([^)]*)(\); name = AppShortcuts\.strings;)')
 NAMED_PARAMETER = re.compile(r'\$\{[A-Za-z_]\w*\}')
 PLACEHOLDER = re.compile(
     r"%(?:%|(?:(?P<position>[1-9]\d*)\$)?[-+#0']*\d*(?:\.\d+)?"
@@ -366,26 +376,34 @@ class GameTerms:
         ]
 
 
-def check_catalogue(path: Path, language: str, terms: GameTerms) -> tuple[int, list[str]]:
-    data = json.loads(path.read_text(encoding='utf-8'))
+def check_catalogue(path: Path, language: str, terms: GameTerms,
+                    plurals: tuple[str, ...], draft: Path | None) -> tuple[int, list[str]]:
+    data = read_json(path)
     if data['sourceLanguage'] != 'en' or not data['strings']:
         return 0, ['Set the catalogue source language to en and include its English keys.']
 
     errors = []
+    entries = data['strings']
+    if draft is not None:
+        entries = read_json(draft)['strings'] if draft.exists() else {}
+    for key in entries.keys() - data['strings'].keys():
+        errors.append(f'{key!r}: remove the draft entry or restore its English source.')
     for key, entry in data['strings'].items():
         localizations = entry.get('localizations', {})
-        target = localizations.get(language, {})
+        target = entries.get(key, {}).get('localizations', {}).get(language, {})
         source = localizations.get('en', {})
         source_plural = source.get('variations', {}).get('plural')
         variants = target.get('variations', {}).get('plural', {})
-        if source_plural is not None or variants:
+        if catalogue_has_plurals(entry) or variants:
             # Xcode can keep one source phrase and vary only the translated forms.
             source_value = source.get('stringUnit', {}).get('value', key)
-            required = ('one', 'other') if language == 'de' else ('other',)
-            for category in required:
+            for category in plurals:
                 if category not in variants:
                     errors.append(f'{key!r}: add the {language} {category!r} plural.')
             for category, variant in variants.items():
+                if category not in PLURAL_ORDER:
+                    errors.append(f'{key!r}: unknown plural category {category!r}.')
+                    continue
                 original = source_value
                 if source_plural is not None:
                     original = source_plural.get(category, source_plural['other'])['stringUnit']['value']
@@ -400,6 +418,10 @@ def check_catalogue(path: Path, language: str, terms: GameTerms) -> tuple[int, l
             if unit.get('value'):
                 errors.extend(terms.check(path, key, original, unit['value']))
     return len(data['strings']), errors
+
+
+def catalogue_has_plurals(entry: dict) -> bool:
+    return any('plural' in item.get('variations', {}) for item in entry.get('localizations', {}).values())
 
 
 def check_unit(errors: list[str], key: str, language: str, source: str, unit: dict) -> None:
@@ -425,10 +447,18 @@ def read_strings(path: Path) -> dict[str, str]:
     return result
 
 
-def check_package(path: Path, language: str, terms: GameTerms) -> tuple[int, list[str]]:
+def package_table(package: str, language: str) -> Path:
+    return Path('Sources') / package / 'Resources' / f'{language}.lproj/Localizable.strings'
+
+
+def shortcut_table(language: str) -> Path:
+    return Path('App') / f'{language}.lproj/AppShortcuts.strings'
+
+
+def check_package(path: Path, language: str, terms: GameTerms,
+                  table_path: Path) -> tuple[int, list[str]]:
     source = read_strings(path / 'en.lproj/Localizable.strings')
-    table_path = path / f'{language}.lproj/Localizable.strings'
-    translated = read_strings(table_path)
+    translated = read_strings(table_path) if table_path.exists() else {}
     errors = [f'{key!r}: remove the {language} key or add its English source.' for key in translated.keys() - source.keys()]
     for file, call in {
         'PlanetCore': [('PlayerFacingError.swift', r'\.core\(\s*')],
@@ -450,7 +480,7 @@ def check_package(path: Path, language: str, terms: GameTerms) -> tuple[int, lis
         elif problem := compatible(value, target):
             errors.append(f'{key!r} ({language}): {problem}.')
         else:
-            errors.extend(terms.check(table_path, key, value, target))
+            errors.extend(terms.check(path / f'{language}.lproj/Localizable.strings', key, value, target))
     return len(source), errors
 
 
@@ -458,7 +488,7 @@ def check_static_copy() -> tuple[int, list[str]]:
     """Check common source spellings before Xcode runs. The export owns compiler extraction."""
     catalogues = {
         IOS / name: json.loads((IOS / name).read_text(encoding='utf-8'))['strings']
-        for name in CATALOGUES
+        for name in CATALOGUES if Path(name).name != 'InfoPlist.xcstrings'
     }
     templates = {table: {template_key(key) for key in entries} for table, entries in catalogues.items()}
     app = IOS / 'App/Localizable.xcstrings'
@@ -508,8 +538,8 @@ def check_static_copy() -> tuple[int, list[str]]:
     return count, errors
 
 
-def check_shortcut_phrases(path: Path, language: str, terms: GameTerms) -> tuple[int, list[str]]:
-    """Read App Shortcuts utterances and validate the iOS 16-compatible phrase table."""
+def shortcut_sources(path: Path) -> dict[str, int]:
+    """Find the phrases whose English source is the App Intent declaration."""
     app_source = (path / 'PlanetCompanionApp.swift').read_text(encoding='utf-8')
     expected = {}
     for array in re.finditer(r'\bphrases:\s*\[([^\]]*)\]', app_source):
@@ -522,20 +552,26 @@ def check_shortcut_phrases(path: Path, language: str, terms: GameTerms) -> tuple
             expected[key] = app_source.count('\n', 0, start) + 1
     if not expected:
         raise ValueError('No App Shortcut phrases were found in PlanetCompanionApp.swift.')
-    table_path = path / f'{language}.lproj/AppShortcuts.strings'
-    translated = read_strings(table_path)
+    return expected
+
+
+def check_shortcut_phrases(path: Path, language: str, terms: GameTerms,
+                           table_path: Path) -> tuple[int, list[str]]:
+    """Validate the iOS 16-compatible phrase table."""
+    expected = shortcut_sources(path)
+    translated = read_strings(table_path) if table_path.exists() else {}
     errors = []
     for key, line in expected.items():
         target = translated.get(key, '')
         location = f'App/PlanetCompanionApp.swift:{line}'
         if not target.strip():
-            errors.append(f'{location}: {key!r}: add the phrase to {table_path.relative_to(IOS)}.')
+            errors.append(f'{location}: {key!r}: add the phrase.')
         elif problem := compatible(key, target):
             errors.append(f'{location}: {key!r}: {problem}.')
         else:
-            errors.extend(f'{location}: {error}' for error in terms.check(table_path, key, key, target))
+            errors.extend(f'{location}: {error}' for error in terms.check(IOS / shortcut_table(language), key, key, target))
     for key in translated.keys() - expected.keys():
-        errors.append(f'{table_path.relative_to(IOS)}: {key!r}: remove the phrase or restore its Swift source.')
+        errors.append(f'{key!r}: remove the phrase or restore its Swift source.')
     return len(expected), errors
 
 
@@ -567,33 +603,246 @@ def check_xliff(path: Path, language: str) -> tuple[int, list[str]]:
     return count, errors
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--language', default='de', help='language to check against English (default: de)')
-    parser.add_argument('--xliff', type=Path, help='also check the .xliff file inside a fresh Xcode .xcloc export')
-    args = parser.parse_args()
-    if not re.fullmatch(r'[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*', args.language):
-        parser.error('use a language tag such as de, fr or zh-Hant')
+def read_json(path: Path) -> dict:
+    return json.loads(path.read_text(encoding='utf-8'))
+
+
+def json_text(data: dict) -> str:
+    return json.dumps(data, ensure_ascii=False, indent=2) + '\n'
+
+
+def language_file(language: str) -> Path:
+    return package_table('PlanetCore', language).with_name('Language.json')
+
+
+def language_rules(path: Path) -> tuple[str, ...]:
+    data = read_json(path)
+    categories = data['pluralCategories']
+    if not isinstance(categories, list) or not valid_plurals(categories):
+        raise ValueError('pluralCategories must list the locale’s cardinal categories, including other.')
+    address = data.get('addressInstruction')
+    if address is not None and not isinstance(address, str):
+        raise ValueError('addressInstruction must be a sentence or null.')
+    if (phrases := data.get('reminders')) is not None:
+        for field in ('list', 'articles', 'datedNameTemplates'):
+            if not isinstance(phrases[field], list) or not all(isinstance(item, str) and item.strip() for item in phrases[field]):
+                raise ValueError(f'reminders.{field} must be a list of non-empty strings.')
+        for template in phrases['datedNameTemplates']:
+            if (problem := compatible('%@ on %@', template)) or '%' in PLACEHOLDER.sub('', template):
+                raise ValueError(f'reminders.datedNameTemplates: {template!r}: {problem or "escape literal percent signs as %%."}')
+        if not isinstance(phrases['help'], str) or not phrases['help'].strip():
+            raise ValueError('reminders.help must be a non-empty phrase.')
+        if not isinstance(phrases['days'], dict) or not all(
+                name.strip() and type(days) is int and days >= 0 for name, days in phrases['days'].items()):
+            raise ValueError('reminders.days must map words to non-negative day offsets.')
+        for command, names in (
+            ('cancel', {'target'}),
+            ('schedule', {'target', 'day', 'hour', 'minute'}),
+            ('change', {'target', 'day', 'hour', 'minute'}),
+            ('incomplete', set()),
+        ):
+            pattern = phrases[command]
+            if not isinstance(pattern, str) or not pattern.startswith('^') or (names and not pattern.endswith('$')):
+                raise ValueError(f'reminders.{command} must be an anchored pattern.')
+            # Keep authored patterns within the named-group syntax shared by Python and Foundation's ICU.
+            regex = re.compile(re.sub(r'\(\?<([A-Za-z][A-Za-z0-9]*)>', r'(?P<\1>', pattern))
+            if set(regex.groupindex) != names or regex.groups != len(names):
+                expected = ', '.join(sorted(names)) or 'no fields'
+                raise ValueError(f'reminders.{command} must capture {expected}.')
+    return tuple(categories)
+
+
+def valid_plurals(categories: list[str]) -> bool:
+    return categories == [name for name in PLURAL_ORDER if name in categories] and 'other' in categories
+
+
+def project_languages(project: str) -> set[str]:
+    match, = REGIONS.findall(project)
+    return {entry.strip().strip('"') for entry in match.split(',') if entry.strip()} - {'Base'}
+
+
+def project_with_language(project: str, language: str) -> str:
+    """Add the native region and the iOS 16 Shortcut variant together."""
+    identifier = uuid.uuid5(uuid.NAMESPACE_URL, f'App/{language}.lproj/AppShortcuts.strings').hex[:24].upper()
+    if identifier in project:
+        raise ValueError(f'Xcode project already uses {identifier}.')
+    ref = (
+        f'\t\t{identifier} = {{ isa = PBXFileReference; lastKnownFileType = text.plist.strings; '
+        f'name = "{language}"; path = "{shortcut_table(language)}"; sourceTree = "<group>"; }};\n'
+    )
+    (group,) = SHORTCUT_GROUP.finditer(project)
+    start = project.rfind('\n', 0, group.start()) + 1
+    children = group.group(2).rstrip().rstrip(',')
+    project = project[:start] + ref + project[start:group.start(2)] + f'{children}, {identifier},' + project[group.end(2):]
+    return REGIONS.sub(lambda match: f'knownRegions = ({match[1].rstrip().rstrip(",")}, "{language}",);', project)
+
+
+def check_project(project: str, languages: set[str]) -> list[str]:
+    """Find a source locale that could leak into a bundle outside the activation command."""
+    errors = []
+    if 'en' not in languages:
+        errors.append(f'{PROJECT}: keep the English source in knownRegions.')
+    for name in CATALOGUES:
+        entries = read_json(IOS / name)['strings'].values()
+        catalog_languages = {tag for entry in entries for tag in entry.get('localizations', {})}
+        for tag in sorted(catalog_languages - languages):
+            errors.append(f'{name}: {tag} is in a bundled catalogue but absent from project knownRegions. '
+                          'Keep drafts in artifacts/ios-localization/.')
+    resource_roots = [IOS / name for name in ('App', 'Share', 'Widget', 'SharedViews')]
+    resource_roots.extend(IOS / package_table(name, 'en').parent.parent for name in PACKAGES)
+    for root in resource_roots:
+        for path in sorted(root.glob('*.lproj')):
+            if path.stem not in languages | {'Base'}:
+                errors.append(f'{path.relative_to(IOS)}: {path.stem} is in a resource directory but absent from project knownRegions.')
+    (group,) = SHORTCUT_GROUP.finditer(project)
+    refs = {item.strip() for item in group[2].split(',') if item.strip()}
+    shortcut_refs = dict(re.findall(
+        r'\b([0-9A-F]{24}) = \{ isa = PBXFileReference; [^\n]*?path = "?App/([^/"]+)\.lproj/AppShortcuts\.strings"?;',
+        project,
+    ))
+    for tag in sorted(languages - {'en'} - {shortcut_refs.get(ref) for ref in refs}):
+        errors.append(f'{PROJECT}: {tag} needs a child in the AppShortcuts.strings variant group.')
+    for tag in sorted(set(shortcut_refs.values()) - languages):
+        errors.append(f'{PROJECT}: {tag} references a Shortcut table but is absent from project knownRegions.')
+    return errors
+
+
+def prepare_language(language: str, categories: list[str], project: str, draft: Path) -> None:
+    """Create editable files outside every target’s resource paths."""
+    if draft.exists():
+        raise ValueError(f'{draft} already exists. Keep editing its existing texts.')
+    planned_project = project_with_language(project, language)
+    files = {language_file(language): json_text({
+        'pluralCategories': categories,
+        'addressInstruction': None,
+        'reminders': None,
+    })}
+    for name in CATALOGUES:
+        data = read_json(IOS / name)
+        for entry in data['strings'].values():
+            english = entry.get('localizations', {}).get('en')
+            open_unit = {'stringUnit': {'state': 'new', 'value': ''}}
+            target = ({'variations': {'plural': dict.fromkeys(categories, open_unit)}}
+                      if catalogue_has_plurals(entry) else open_unit)
+            entry['localizations'] = {'en': english, language: target} if english else {language: target}
+        files[Path(name)] = json_text(data)
+    sources = {package_table(name, language): read_strings(IOS / package_table(name, 'en')) for name in PACKAGES}
+    sources[shortcut_table(language)] = shortcut_sources(IOS / 'App')
+    for path, keys in sources.items():
+        rows = (f'{json.dumps(key, ensure_ascii=False)} = "";\n' for key in keys)
+        files[path] = '// Empty values are open translations.\n' + ''.join(rows)
+    files[Path('project.patch')] = ''.join(unified_diff(
+        project.splitlines(keepends=True), planned_project.splitlines(keepends=True), str(PROJECT), str(PROJECT),
+    ))
+    draft.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=draft.parent) as temp:
+        staged = Path(temp) / language
+        for path, value in files.items():
+            target = staged / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(value, encoding='utf-8')
+        staged.rename(draft)
+
+
+def enable_language(language: str, project: str, draft: Path) -> None:
+    """Install a checked draft, then declare it in Xcode. Rebuild the edit against the current project."""
+    changed_project = project_with_language(project, language)
+    files = {}
+    for name in CATALOGUES:
+        data = read_json(IOS / name)
+        translated = read_json(draft / name)['strings']
+        for key, entry in data['strings'].items():
+            entry.setdefault('localizations', {})[language] = translated[key]['localizations'][language]
+        files[Path(name)] = json_text(data)
+    for path in [language_file(language), shortcut_table(language)] + [package_table(name, language) for name in PACKAGES]:
+        files[path] = (draft / path).read_text(encoding='utf-8')
+    files[PROJECT] = changed_project
+    # Every changed file is tracked or new, so Git undoes an interrupted write.
+    for path, value in files.items():
+        target = IOS / path
+        target.parent.mkdir(exist_ok=True)
+        target.write_text(value, encoding='utf-8')
+
+
+def check_language(language: str, draft: Path | None) -> bool:
+    root = draft or IOS
+    profile = root / language_file(language)
     try:
-        terms = GameTerms(IOS / 'game-terms.json', args.language)
-    except (OSError, ValueError, KeyError, re.error) as error:
-        parser.exit(1, f'game-terms.json: {error}\n')
-    failed = False
-    inputs = [(IOS / path, check_catalogue) for path in CATALOGUES] + [
-        (IOS / 'Sources' / target / 'Resources', check_package) for target in PACKAGES
-    ] + [(IOS / 'App', check_shortcut_phrases)]
-    for path, check in inputs:
-        label = path.relative_to(IOS)
+        terms = GameTerms(IOS / 'game-terms.json', language)
+    except (OSError, ValueError, KeyError, TypeError, re.error) as error:
+        print(f'game-terms.json: {error}')
+        return False
+    passed = True
+    try:
+        categories = language_rules(profile)
+    except (OSError, ValueError, KeyError, TypeError, re.error) as error:
+        print(f'{profile.relative_to(root)}: {error}')
+        categories = ('other',)
+        passed = False
+    checks = [
+        (Path(name), check_catalogue, (IOS / name, language, terms, categories, draft / name if draft else None))
+        for name in CATALOGUES
+    ]
+    for name in PACKAGES:
+        table = package_table(name, language)
+        checks.append((table, check_package, ((IOS / table).parent.parent, language, terms, root / table)))
+    table = shortcut_table(language)
+    checks.append((table, check_shortcut_phrases, (IOS / 'App', language, terms, root / table)))
+    for label, check, arguments in checks:
         try:
-            count, errors = check(path, args.language, terms)
-        except (OSError, ValueError, KeyError) as error:
+            count, errors = check(*arguments)
+        except (OSError, ValueError, KeyError, TypeError) as error:
             count, errors = 0, [str(error)]
         if errors:
-            failed = True
+            passed = False
             for error in errors:
                 print(f'{label}: {error}')
         else:
-            print(f'{label}: {count} keys checked for {args.language}.')
+            print(f'{label}: {count} keys checked for {language}.')
+    return passed
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--language', help='check a shipped language or a prepared draft (default: all shipped translations)')
+    mode.add_argument('--prepare', metavar='TAG', help='create an unbundled draft in artifacts/ios-localization')
+    mode.add_argument('--enable', metavar='TAG', help='bundle a draft only after the offline checks pass')
+    parser.add_argument('--plurals', help='cardinal categories in zero,one,two,few,many,other order for --prepare')
+    parser.add_argument('--xliff', type=Path, help='also check the .xliff file inside a fresh Xcode .xcloc export')
+    args = parser.parse_args()
+    language = args.language or args.prepare or args.enable
+    if language and not LANGUAGE_TAG.fullmatch(language):
+        parser.error('use an app language tag such as fr, pt-BR or zh-Hant')
+    if language == 'en':
+        parser.error('English is the source language')
+    if args.xliff and not (args.language or args.enable):
+        parser.error('--xliff needs --language or --enable')
+    if bool(args.prepare) != bool(args.plurals):
+        parser.error('--prepare needs --plurals, for example --prepare fr --plurals one,many,other')
+    draft = DRAFTS / language if language else None
+    try:
+        project = (IOS / PROJECT).read_text(encoding='utf-8')
+        languages = project_languages(project)
+        if (args.prepare or args.enable) and language in languages:
+            parser.error(f'{language} is already declared in the Xcode project')
+        if args.prepare:
+            categories = args.plurals.split(',')
+            if not valid_plurals(categories):
+                parser.error('--plurals must list the locale’s cardinal categories, in order, including other')
+            prepare_language(language, categories, project, draft)
+            print(f'Prepared {draft}. Empty strings and New catalogue entries are open.')
+            return 0
+        if language and language not in languages and not draft.is_dir():
+            parser.error(f'{language} has no draft. Run --prepare first.')
+        project_errors = check_project(project, languages)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        parser.exit(1, f'{error}\n')
+    for error in project_errors:
+        print(error)
+    failed = bool(project_errors)
+    for tag in [language] if language else sorted(languages - {'en'}):
+        failed |= not check_language(tag, None if tag in languages else draft)
     if not failed:
         count, errors = check_static_copy()
         if errors:
@@ -604,7 +853,7 @@ def main() -> int:
             print(f'{count} Swift source literals and templates checked against their catalogues.')
     if args.xliff:
         try:
-            count, errors = check_xliff(args.xliff, args.language)
+            count, errors = check_xliff(args.xliff, language)
         except (OSError, ValueError, ET.ParseError) as error:
             count, errors = 0, [str(error)]
         if errors:
@@ -612,7 +861,13 @@ def main() -> int:
             for error in errors:
                 print(f'{args.xliff}: {error}')
         else:
-            print(f'{args.xliff}: {count} Xcode export units checked for {args.language}.')
+            print(f'{args.xliff}: {count} Xcode export units checked for {language}.')
+    if args.enable and not failed:
+        try:
+            enable_language(language, project, draft)
+        except (OSError, ValueError, KeyError) as error:
+            parser.exit(1, f'{error}\n')
+        print(f'Enabled {language} in the app, extensions and packages. Review the diff before committing.')
     return int(failed)
 
 

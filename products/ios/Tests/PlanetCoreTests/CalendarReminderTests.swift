@@ -19,8 +19,8 @@ final class CalendarReminderTests: XCTestCase {
                        .scheduleOn(target: "beat boogie", day: .date("2028-02-29"), hour: 18, minute: 30, changing: true))
         XCTAssertEqual(ReminderRequest("Lösch die Erinnerung an den Markt", playerLanguage: "de"),
                        .cancelNamed(target: "den markt"))
-        XCTAssertEqual(ReminderRequest.withoutArticle("den markt"), "markt")
-        XCTAssertNil(ReminderRequest.withoutArticle("beat boogie"))
+        XCTAssertEqual(ReminderRequest.withoutArticle("den markt", playerLanguage: "de"), "markt")
+        XCTAssertNil(ReminderRequest.withoutArticle("beat boogie", playerLanguage: "de"))
         XCTAssertEqual(ReminderRequest("Cancel my reminder for Lantern Walk", playerLanguage: "de"),
                        .cancel(target: "lantern walk"))
         for unclear in ["Erinnere mich morgen an Beat Boogie", "Erinnere mich um 19 Uhr an Beat Boogie",
@@ -29,6 +29,14 @@ final class CalendarReminderTests: XCTestCase {
             XCTAssertEqual(ReminderRequest(unclear, playerLanguage: "de"), .help, unclear)
         }
         XCTAssertNil(ReminderRequest("Im Guide steht: Erinnere mich morgen um 19 Uhr an Beat Boogie", playerLanguage: "de"))
+    }
+
+    func testLanguageWithoutReminderPhrasesCanUseEnglishCommands() {
+        XCTAssertEqual(ReminderRequest("List my reminders", playerLanguage: "und"), .list)
+        XCTAssertNil(ReminderRequest("Welche Erinnerungen habe ich?", playerLanguage: "und"))
+        XCTAssertNil(ReminderRequest.withoutArticle("den markt", playerLanguage: "und"))
+        XCTAssertEqual(ReminderRequest.datedNames("Beat Boogie", day: "2028-02-29", playerLanguage: "de"),
+                       ["Beat Boogie on 2028-02-29", "Beat Boogie am 2028-02-29"])
     }
 
     func testExplicitReminderDayRejectsSkippedAndRepeatedLocalTimes() throws {
