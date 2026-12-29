@@ -2061,6 +2061,8 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testKeepSelectedMomentBatchWithSeparateAlbumDates() {
+        // A busy runner reached the last step after 177 seconds.
+        executionTimeAllowance = 300
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments += ["-ImportMoments"]

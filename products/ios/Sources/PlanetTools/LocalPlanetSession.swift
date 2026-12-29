@@ -418,7 +418,9 @@ public struct LocalPlanetSession: Sendable {
     /// Discover the operations offered by this session through MCP.
     public func questions() async throws -> [Question] {
         let copy = AdviceLanguage.player
-        return try await catalogue().questions.map {
+        // Every visit can start with this one, so it leads the list.
+        let listed = try await catalogue().questions
+        return (listed.filter { $0.id == "plan_play_session" } + listed.filter { $0.id != "plan_play_session" }).map {
             if $0.id == "get_recorded_wallet" {
                 return Question(id: $0.id, title: copy.tools("When could I afford the next house?"), detail: $0.detail)
             }
