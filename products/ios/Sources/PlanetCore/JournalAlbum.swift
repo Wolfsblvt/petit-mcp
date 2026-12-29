@@ -6,7 +6,8 @@ import UniformTypeIdentifiers
 enum JournalAlbum {
     static func render(name: String, pages: [MemoryPage], voice: MemoryPage.Voice,
                        presentationLocale: Locale? = nil,
-                       picture: (String) throws -> Data, write: (Data) throws -> Void) throws {
+                       openingWords: String = "", sourceLabels: [String?]? = nil,
+                       picture: (Int, String) throws -> Data, write: (Data) throws -> Void) throws {
         let copy = Presentation(locale: presentationLocale)
         func append(_ text: String) throws { try write(Data(text.utf8)) }
         try append("""
@@ -17,8 +18,10 @@ enum JournalAlbum {
         <meta name="referrer" content="no-referrer">
         <title>\(escape(name))</title><style>\(style)</style></head><body>
         <main><header class="cover"><div class="planet" aria-hidden="true"></div>
-        <h1>\(escape(name))</h1><p class="dates">\(coverDates(pages, copy: copy))</p></header>
+        <h1>\(escape(name))</h1><p class="dates">\(coverDates(pages, copy: copy))</p>
         """)
+        if !openingWords.isEmpty { try append("<p class=\"opening\">\(escape(openingWords))</p>") }
+        try append("</header>")
         if pages.count > 3 {
             let contents = copy.text("Contents")
             try append("<nav class=\"contents\" aria-label=\"\(escapeAttribute(contents))\"><h2>\(escape(contents))</h2><ol>")
@@ -33,6 +36,9 @@ enum JournalAlbum {
             let date = time(page, copy: copy)
             let when = page.happenedAt == nil ? copy.text("Saved \(date)") : date
             try append("<article id=\"page-\(index + 1)\"><header><p class=\"when\">\(when)</p>")
+            if let sourceLabels, let label = sourceLabels[index] {
+                try append("<p class=\"when\">\(escape(label))</p>")
+            }
             if let place = page.place { try append("<p class=\"place\">\(escape(place))</p>") }
             if !page.title.isEmpty { try append("<h2>\(escape(page.title))</h2>") }
             if !page.allowsRecall { try append("<span class=\"just-for-me\">\(escape(copy.text("Just for me")))</span>") }
@@ -40,7 +46,7 @@ enum JournalAlbum {
             for (number, key) in page.pictures.enumerated() {
                 try Task.checkCancellation()
                 try autoreleasepool {
-                    let bytes = try picture(key)
+                    let bytes = try picture(index, key)
                     try appendPicture(bytes, number: number + 1, copy: copy, write: write)
                 }
             }

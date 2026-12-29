@@ -8,15 +8,21 @@ public struct JournalBookRequest: Codable, Hashable, Sendable {
     public let voice: MemoryPage.Voice
     public let since: Date?
     public let before: Date?
+    private let allJournals: Bool?
+    public let openingWords: String?
     private let order: [UUID]
     private let omitted: Set<UUID>
+    public var includesAllJournals: Bool { allJournals == true }
+    public var requestedPageCount: Int? { order.isEmpty ? nil : Set(order).subtracting(omitted).count }
 
     static let tool = Tool(
         name: "make_journal_book", title: "Make a journal book",
-        description: "Offer a printable book for review on this phone. Give a title and, for example, period winter or year. Use year for the starting year of a named season. Otherwise the most recent start is used. Alternatively give since (inclusive) and/or before (exclusive) as timestamps with zones. For specific pages use pages_in_order with IDs from search_journal_pages. The player reviews the selection and makes the file.",
+        description: "Offer one printable book for review on this phone. For all their pages, or a book of a month or year without a requested journal, use all_journals=true. Otherwise use this conversation's journal. Give a title and, for example, period winter or year. Use year for the starting year of a named season. Otherwise the most recent start is used. For a month or other span give since (inclusive) and/or before (exclusive) as timestamps with zones. Use opening_words only for an opening note supplied by the player. For specific pages use pages_in_order with IDs from search_journal_pages. The player reviews the selection and makes the file.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["title"], "properties": [
             "title": ["type": "string", "minLength": 1, "maxLength": 120],
             "voice": ["type": "string", "enum": ["all", "player", "agent"]],
+            "all_journals": ["type": "boolean"],
+            "opening_words": ["type": "string", "maxLength": 4000],
             "period": ["type": "string", "enum": ["winter", "spring", "summer", "autumn", "year"]],
             "year": ["type": "integer", "minimum": 1, "maximum": 9998],
             "since": ["type": "string", "format": "date-time"],
@@ -28,7 +34,8 @@ public struct JournalBookRequest: Codable, Hashable, Sendable {
 
     init(_ arguments: [String: Value], now: Date = .now, zone: TimeZone = .current) throws {
         let invalid = MCPError.invalidParams("Give a book title, a voice and either a period or dated boundaries.")
-        guard arguments.keys.allSatisfy(["title", "voice", "period", "year", "since", "before", "pages_in_order", "leave_out"].contains),
+        guard arguments.keys.allSatisfy(["title", "voice", "period", "year", "since", "before", "pages_in_order", "leave_out",
+                                         "all_journals", "opening_words"].contains),
               case .string(let name) = arguments["title"],
               case .string(let choice) = arguments["voice"] ?? .string("all"),
               let voice = ["all": MemoryPage.Voice.all, "player": .player, "agent": .agent][choice] else {
@@ -37,6 +44,14 @@ public struct JournalBookRequest: Codable, Hashable, Sendable {
         title = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty, title.count <= 120 else { throw invalid }
         self.voice = voice
+        if let value = arguments["all_journals"] {
+            guard case .bool(let selected) = value else { throw invalid }
+            allJournals = selected
+        } else { allJournals = nil }
+        if let value = arguments["opening_words"] {
+            guard case .string(let words) = value, words.count <= 4000 else { throw invalid }
+            openingWords = words
+        } else { openingWords = nil }
 
         func ids(_ key: String) throws -> [UUID] {
             guard case .array(let values) = arguments[key] ?? .array([]) else { throw invalid }
@@ -86,14 +101,24 @@ public struct JournalBookRequest: Codable, Hashable, Sendable {
 
     /// Resolve against current pages when the player opens the link. Unknown and withdrawn IDs are indistinguishable.
     public func pages(from journal: [MemoryPage]) -> [MemoryPage] {
-        let visible = journal.filter { $0.allowsRecall && !omitted.contains($0.id) }
-        if !order.isEmpty {
-            let byID = Dictionary(uniqueKeysWithValues: visible.map { ($0.id, $0) })
-            var seen = Set<UUID>()
-            return order.compactMap { seen.insert($0).inserted ? byID[$0] : nil }
+        pages(from: [.personal: journal]).map(\.page)
+    }
+
+    /// Resolve within the already chosen journals. A bare ID shared by two journals selects neither copy.
+    public func pages(from journals: [PlayGoalScope: [MemoryPage]]) -> [KeepsakePage] {
+        let visible = KeepsakePage.chronological(journals).filter {
+            $0.page.allowsRecall && !$0.page.isIdea && !omitted.contains($0.page.id)
         }
-        return visible.filter { page in
-            (since.map { page.date >= $0 } ?? true) && (before.map { page.date < $0 } ?? true)
-        }.sorted { ($0.date, $0.recordedAt, $0.id.uuidString) < ($1.date, $1.recordedAt, $1.id.uuidString) }
+        if !order.isEmpty {
+            let byID = Dictionary(grouping: visible, by: { $0.page.id })
+            var seen = Set<UUID>()
+            return order.compactMap { id in
+                guard seen.insert(id).inserted, let matches = byID[id], matches.count == 1 else { return nil }
+                return matches.first
+            }
+        }
+        return visible.filter { item in
+            (since.map { item.page.date >= $0 } ?? true) && (before.map { item.page.date < $0 } ?? true)
+        }
     }
 }

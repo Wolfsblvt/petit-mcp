@@ -44272,6 +44272,171 @@
           }
         }
       }
+    },
+    "Journals in the book": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tagebücher im Buch"
+          }
+        }
+      }
+    },
+    "This journal": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Tagebuch"
+          }
+        }
+      }
+    },
+    "All journals": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Tagebücher"
+          }
+        }
+      }
+    },
+    "Opening note": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einleitende Worte"
+          }
+        }
+      }
+    },
+    "Some requested pages aren’t available for this book. Review the selection or ask for different pages.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige der gewünschten Seiten sind für dieses Buch nicht verfügbar. Prüfe die Auswahl oder bitte um andere Seiten."
+          }
+        }
+      }
+    },
+    "This book is too large to preview in one piece. Choose a part to preview or export.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Buch ist zu groß für eine einzige Vorschau. Wähle einen Teil für die Vorschau oder den Export."
+          }
+        }
+      }
+    },
+    "Export whole book to Files": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ganzes Buch in „Dateien“ exportieren"
+          }
+        }
+      }
+    },
+    "Each part opens offline. Check the words and pictures before sharing. Originals can include names and location metadata.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeder Teil lässt sich offline öffnen. Prüfe vor dem Teilen die Texte und Bilder. Originalbilder können Namen und Standortdaten enthalten."
+          }
+        }
+      }
+    },
+    "Part to make": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teil zum Erstellen"
+          }
+        }
+      }
+    },
+    "Planet %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planet %lld"
+          }
+        }
+      }
+    },
+    "Part %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teil %@"
+          }
+        }
+      }
+    },
+    "Part %@ · %@ · Pages: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teil %1$@ · %2$@ · Seiten: %3$lld"
+          }
+        }
+      }
+    },
+    "%@ · Part %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · Teil %2$@"
+          }
+        }
+      }
+    },
+    "Dear Little Planet keepsake · Part %@.html": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dear Little Planet – Erinnerungsbuch · Teil %@.html"
+          }
+        }
+      }
+    },
+    "This page is too large to preview here. Export it to Files to keep the page and its pictures.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Seite ist zu groß für die Vorschau. Exportiere sie in „Dateien“, um die Seite und ihre Bilder zu behalten."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

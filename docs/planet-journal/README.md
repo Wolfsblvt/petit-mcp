@@ -273,15 +273,17 @@ Before deleting the app, copy the backup out of its **On My iPhone** or **On My 
 
 ### Make a book to keep or share
 
-Open **Make a keepsake** in your journal. Give it a title, choose whose words to include, and use **Choose dates** to collect a season or a year. The last day is included.
+Open **Make a keepsake** in your journal. Choose **This journal** or **All journals**. Give the book a title and an optional opening note, choose whose words to include, and use **Choose dates** to collect a month, season or year. The last day is included. Each page in a combined book shows the journal it came from.
 
-Or ask on-device Sprout “Make a book of this winter” and tap **Review book** under the answer. Winter starts on the most recent 1 December and runs through the end of February. Check the dates on the cover. You can ask for a different year or give your own dates. This review starts with the pages Sprout can recall in the open journal. It leaves your saved keepsake draft alone.
+Or ask on-device Sprout “Make one book from all my journals this winter” and tap **Review book** under the answer. Winter starts on the most recent 1 December and runs through the end of February. Check the dates and journals on the cover. You can ask for a different year, give your own dates or ask for one journal. Sprout’s review uses recallable pages and leaves your saved keepsake drafts alone.
 
 Expand a page to check its words, correction and pictures. Tap **Edit** to reorder pages or leave some out. You can put a page back from **Left out**. Only **Make a keepsake** in the journal offers **Include pages kept just for me**. This choice starts off each time you open the editor.
 
-The editor keeps one draft per journal on your device. Reopen **Make a keepsake** to continue. Pages added since you last worked on a draft appear under **Left out** when they fit its date and privacy settings. To begin another keepsake, choose **Start over**.
+The editor keeps one draft per journal and one for **All journals** on your device. Reopen **Make a keepsake** and choose the draft’s journal selection to continue. Pages added since you last worked on a draft appear under **Left out** when they fit its date and privacy settings. To begin another keepsake, choose **Start over**.
 
 Choose **Make book to share**, then **Share book or save to Files** to pick a destination in the system share sheet. For a year of pictures, this route lets you save the file without loading the entire book into the preview. **Preview printable book** opens the book in the app with **Print** and **Share**. **Export printable album** opens Files directly.
+
+If a combined book is too large to preview at once, the editor offers parts with dates and page counts. Preview or export any part from the same reviewed selection, or choose **Export whole book to Files**. If a single page is too large to preview, export it to Files to keep its original pictures.
 
 The phone makes one HTML file offline. Open it in a browser to read or print it. It carries dated pages, place names, the selected voices and original pictures, which can retain capture metadata. PNG, JPEG and GIF display directly. Other formats show a preview with a link to the embedded original. To restore editable pages into Dear Little Planet, use the [journal backup](#take-your-pages-to-another-device).
 
