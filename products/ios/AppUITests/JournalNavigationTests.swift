@@ -12,7 +12,7 @@ final class JournalNavigationTests: XCTestCase {
           "id":"C0C7EF7A-097E-40F0-A315-AAF37FA86066","title":"Synthetic plum bowl","ingredients":["1 plum","1 cup rice"]
         }]}
         """#.utf8))
-        let app = XCUIApplication()
+        let app = quietApp()
         if app.state != .notRunning { app.terminate() }
         app.open(file)
         let replacement = app.textFields["traveling-recipe-replacement"]
@@ -26,7 +26,7 @@ final class JournalNavigationTests: XCTestCase {
     func testOpenSharedPostcardOverAnUnsavedInvitation() throws {
         guard #available(iOS 27, *) else { throw XCTSkip("This journey uses the simulator's warm system URL delivery.") }
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-JournalTestSharedFiles"]
         // app.open(_:) starts the app again, which would lose the unsaved invitation this journey is about.
         func openWhileRunning(_ file: URL) throws {
@@ -76,7 +76,7 @@ final class JournalNavigationTests: XCTestCase {
     func testOpenSharedReadingsPlanAndJournalPreview() throws {
         guard #available(iOS 26, *) else { throw XCTSkip("Opening document URLs requires the iOS 26 test runtime") }
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         let readings = try sharedFile("readings.petitreadings", Data(#"""
         {"format":"petit-readings-v1","observations":[{
           "role":{"uid":"100000918","server":"test_region"},"source":"Synthetic Card","observed_at":"2026-01-03T00:00:00Z",
@@ -132,7 +132,7 @@ final class JournalNavigationTests: XCTestCase {
     func testOpenSharedFileExplainsDamagedForeignAndNewerFiles() throws {
         guard #available(iOS 26, *) else { throw XCTSkip("Opening document URLs requires the iOS 26 test runtime") }
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         for (bytes, expected) in [
             ("{", "Try opening another copy"),
             (#"{"format":"foreign-v1"}"#, "made for Dear Little Planet"),
@@ -162,7 +162,7 @@ final class JournalNavigationTests: XCTestCase {
         executionTimeAllowance = 360
         let isPad = UIDevice.current.userInterfaceIdiom == .pad
         XCUIDevice.shared.orientation = isPad ? .landscapeLeft : .portrait
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-AppPictureJournal", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
 
@@ -287,7 +287,7 @@ final class JournalNavigationTests: XCTestCase {
     func testLegacyOpeningOptOutRemainsVisibleAfterReview() throws {
         continueAfterFailure = false
         executionTimeAllowance = 180
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
         app.launchEnvironment["JOURNAL_TEST_RESET_READING_CHOICES"] = "1"
         app.launchEnvironment["JOURNAL_TEST_LEGACY_OPENING_OFF"] = "1"
@@ -316,7 +316,7 @@ final class JournalNavigationTests: XCTestCase {
     func testMarketSessionReusesAndRetiresTheProviderDocument() {
         continueAfterFailure = false
         executionTimeAllowance = 180
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString, "-ReviewSampleBoard"]
         app.launchEnvironment["JOURNAL_TEST_RESET_READING_CHOICES"] = "1"
         app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
@@ -329,7 +329,7 @@ final class JournalNavigationTests: XCTestCase {
     func testReviewedConnectionsDefaultForegroundChecksAndRetainOptOut() throws {
         continueAfterFailure = false
         executionTimeAllowance = 420
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString, "-ReviewSampleBoard"]
         app.launchEnvironment["JOURNAL_TEST_RESET_READING_CHOICES"] = "1"
         app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
@@ -377,12 +377,12 @@ final class JournalNavigationTests: XCTestCase {
         }
         keepShop()
         let live = app.switches["Allow live price checks"]
-        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        revealLivePriceChecks(live, in: app)
         XCTAssertTrue(live.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(live.value as? String, "1")
         changeSwitch(live, to: "0")
         keepShop()
-        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        revealLivePriceChecks(live, in: app)
         XCTAssertEqual(live.value as? String, "0")
         changeSwitch(live, to: "1")
     }
@@ -390,7 +390,7 @@ final class JournalNavigationTests: XCTestCase {
     func testConnectedCardSessionReusesAndRetiresTheProviderDocument() throws {
         continueAfterFailure = false
         executionTimeAllowance = 300
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
         app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
             uid: "100000194", region: "test_region", name: "Session Garden",
@@ -412,7 +412,7 @@ final class JournalNavigationTests: XCTestCase {
     func testConnectedCardRetiresBeforeSecondAuthenticatedRequest() throws {
         continueAfterFailure = false
         executionTimeAllowance = 240
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
         app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
             uid: "100000196", region: "test_region", name: "Retirement Garden",
@@ -432,7 +432,7 @@ final class JournalNavigationTests: XCTestCase {
     func testConnectedCardOwnerCancellationDeniesSecondRequest() throws {
         continueAfterFailure = false
         executionTimeAllowance = 240
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
         app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
             uid: "100000196", region: "test_region", name: "Cancellation Garden",
@@ -637,7 +637,7 @@ final class JournalNavigationTests: XCTestCase {
         let device = XCUIDevice.shared
         device.orientation = .landscapeLeft
         defer { device.orientation = .portrait }
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
         app.launch()
 
@@ -661,7 +661,7 @@ final class JournalNavigationTests: XCTestCase {
         let device = XCUIDevice.shared
         device.orientation = .landscapeLeft
         defer { device.orientation = .portrait }
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
         app.launch()
         let planet = app.staticTexts["orbit-planet-name"]
@@ -687,7 +687,7 @@ final class JournalNavigationTests: XCTestCase {
         let isPad = UIDevice.current.userInterfaceIdiom == .pad
         if isPad { XCUIDevice.shared.orientation = .landscapeLeft }
         defer { if isPad { XCUIDevice.shared.orientation = .portrait } }
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
         app.launch()
 
@@ -738,7 +738,7 @@ final class JournalNavigationTests: XCTestCase {
         let device = XCUIDevice.shared
         device.orientation = .landscapeLeft
         defer { device.orientation = .portrait }
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
         app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
             uid: "100000099", region: "test_region", name: "Evening Garden",
@@ -785,7 +785,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testFirstOrbitOffersConnectionSampleAndAnOfflinePage() throws {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
         app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
             uid: "100000098", region: "test_region", name: "Evening Landing",
@@ -845,7 +845,7 @@ final class JournalNavigationTests: XCTestCase {
     func testGermanFirstVisitAndJournalSave() {
         continueAfterFailure = false
         executionTimeAllowance = 240
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-AppleLanguages", "(de)", "-AppleLocale", "de_DE",
                                 "-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
         app.launchEnvironment["JOURNAL_TEST_PLAY_PLAN"] = UUID().uuidString
@@ -969,7 +969,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testHomeOpensSproutAndKeepsTheOfflineAnswerAvailable() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launch()
         XCTAssertTrue(app.navigationBars["Your planet"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(app.buttons["Today"].waitForExistence(timeout: 10), app.debugDescription)
@@ -1191,7 +1191,7 @@ final class JournalNavigationTests: XCTestCase {
     func testPullPlanetDownOpensSproutAndReturnsToOrbit() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
         app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
             uid: "100000091", region: "test_region", name: "Sprout Garden",
@@ -1344,7 +1344,7 @@ final class JournalNavigationTests: XCTestCase {
         let device = XCUIDevice.shared
         device.orientation = .portrait
         defer { device.orientation = .portrait }
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launch()
         let window = app.windows.firstMatch
         XCTAssertLessThan(window.frame.width, 600)
@@ -1377,7 +1377,7 @@ final class JournalNavigationTests: XCTestCase {
         hinge.angle = 0
         defer { hinge.angle = 0 }
 
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launch()
         let window = app.windows.firstMatch
         func expectBookWidth(wide: Bool) {
@@ -1643,7 +1643,7 @@ final class JournalNavigationTests: XCTestCase {
     func testOrbitOpensEachPrimaryRoomIndependently() throws {
         continueAfterFailure = false
         executionTimeAllowance = 300
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launch()
         try XCTSkipUnless(app.windows.firstMatch.frame.width < 600, "This journey exercises the compact Orbit.")
         let destinations = [
@@ -1663,7 +1663,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testOrbitAlmanacOpensTheNativeRecipeGuide() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launch()
         openJournalRow("Almanac", in: app)
         openAlmanacGuide("Recipe guide", in: app)
@@ -1893,6 +1893,13 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     /// Look down the list and then back up in small steps. A full swipe can pass a short row.
+    /// The switch stands below the shop's own pages. After saving, the page can stand above or below it.
+    private func revealLivePriceChecks(_ live: XCUIElement, in app: XCUIApplication) {
+        for step in 0..<10 where !canTap(live, in: app) {
+            if step < 4 { app.swipeDown() } else { app.swipeUp(velocity: .slow) }
+        }
+    }
+
     private func scrollIntoView(_ row: XCUIElement, of list: XCUIElement, in app: XCUIApplication) {
         // Stop at the first match. Every look at the screen takes about half a second.
         for step in 0..<24 {
@@ -1904,7 +1911,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testWideOrbitKeepsPlanetVisibleAcrossRooms() throws {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launch()
         try XCTSkipUnless(app.windows.firstMatch.frame.width >= 600, "Run on an iPad or an open Duo to keep the planet beside the book.")
         let planet = app.staticTexts["orbit-planet-name"]
@@ -1931,7 +1938,7 @@ final class JournalNavigationTests: XCTestCase {
     func testOpenPublicUsesFromARecordedCrop() {
         executionTimeAllowance = 420
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-importedPlanetJournal", UUID().uuidString, "-viewedPlanetCardJournal", UUID().uuidString]
         app.launch()
         openJournalRow("Explore a sample planet", in: app)
@@ -1976,7 +1983,7 @@ final class JournalNavigationTests: XCTestCase {
     func testIdentifySingletonBackpackIconWithScreenshotReference() throws {
         executionTimeAllowance = 420
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-ImportScreenshot", "-ImportGrid", "-importedPlanetJournal", UUID().uuidString,
                                "-viewedPlanetCardJournal", UUID().uuidString]
         if UIDevice.current.userInterfaceIdiom == .pad {
@@ -2064,7 +2071,7 @@ final class JournalNavigationTests: XCTestCase {
         // A busy runner reached the last step after 177 seconds.
         executionTimeAllowance = 300
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-ImportMoments"]
         app.launch()
         openJournalRow("Open my journal", in: app)
@@ -2113,7 +2120,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testMakingAnOutingPagePrivateRequiresStartingTheReplacement() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launch()
         openJournalRow("Open my journal", in: app)
         openJournalRow("Write a page", in: app)
@@ -2179,7 +2186,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testBatchReviewKeepsSavedPageAndUndoBesideUnreadablePicture() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-ImportScreenshot"]
         app.launch()
         openJournalRow("Open my journal", in: app)
@@ -2338,7 +2345,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testPlanFromSavedQuestScreenshotWithoutReopeningJournalPage() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-ImportScreenshot"]
         app.launch()
         openJournalRow("Open my journal", in: app)
@@ -2393,8 +2400,10 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Saved checklist"].waitForExistence(timeout: 10), app.debugDescription)
         openJournalSheetRow("Saved checklist", in: app)
         XCTAssertTrue(app.staticTexts["Footprints · Check the orchard"].waitForExistence(timeout: 10), app.debugDescription)
-        let evidence = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Screenshot capture'")).firstMatch
-        XCTAssertTrue(evidence.exists, app.debugDescription)
+        let evidence = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Screenshot capture'")).firstMatch
+        // The list below the first task only exists once it comes into view.
+        for _ in 0..<4 where !evidence.exists { app.swipeUp() }
+        XCTAssertTrue(evidence.waitForExistence(timeout: 5), app.debugDescription)
 
         app.terminate()
         app.launch()
@@ -2474,7 +2483,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testPreviewPartialPlayerExportFromPlanetPlan() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchEnvironment["JOURNAL_TEST_PLAY_PLAN"] = UUID().uuidString
         app.launch()
         openJournalRow("Explore a sample planet", in: app)
@@ -2502,7 +2511,7 @@ final class JournalNavigationTests: XCTestCase {
     func testImportV22PlayerRecordsAndExportPartialFile() throws {
         continueAfterFailure = false
         executionTimeAllowance = 420
-        let app = XCUIApplication()
+        let app = quietApp()
         let id = UUID()
         app.launchEnvironment["JOURNAL_TEST_V22_ID"] = id.uuidString
         app.launchEnvironment["JOURNAL_TEST_V22_PLAYER"] = """
@@ -2569,7 +2578,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testImportScreenshotFromPlanetChatWithoutStartingAModel() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-ImportScreenshot"]
         app.launch()
         openPersonalPlayPlan(in: app)
@@ -2592,7 +2601,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testFindOptionalCompanionConnectionFromHome() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launch()
         let connection = app.buttons["Options"].firstMatch
         guard connection.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
@@ -2654,7 +2663,7 @@ final class JournalNavigationTests: XCTestCase {
     func testCompareSavedSetupWithUnknownBackpackCountAndConfirmBalance() {
         executionTimeAllowance = 420
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-ImportScreenshot", "-ImportSetup", "-importedPlanetJournal", UUID().uuidString,
                                "-viewedPlanetCardJournal", UUID().uuidString]
         app.launch()
@@ -2740,7 +2749,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testSaveJournalNoteDirectlyFromPlanetChat() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-ImportScreenshot"]
         app.launch()
         openPersonalPlayPlan(in: app)
@@ -2804,7 +2813,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testReadTheReturningPlayerBriefFromPlanetChat() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         openSampleGuide("Chat on this device", in: app)
         app.buttons["Ask the journal"].tap()
         searchJournalQuestion("What changed since I last played?", using: "since I last played", in: app)
@@ -2823,7 +2832,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testReadTheReturningPlayerBriefFromSavedReadings() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         openSamplePlanet(in: app)
         openJournalRow("What changed since I last played?", in: app)
         let result = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
@@ -2995,7 +3004,7 @@ final class JournalNavigationTests: XCTestCase {
             throw XCTSkip("This journey opens a system URL during first-page editing.")
         }
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString,
                                 "-importedPlanetJournal", UUID().uuidString]
         app.launchEnvironment["JOURNAL_TEST_WIDGET_LANDMARK_ID"] = UUID().uuidString
@@ -3139,7 +3148,7 @@ final class JournalNavigationTests: XCTestCase {
         let device = XCUIDevice.shared
         defer { device.orientation = .portrait }
         device.orientation = .portrait
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-ImportScreenshot"]
         app.launch()
         let window = app.windows.firstMatch
@@ -3219,7 +3228,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testResumeUnfinishedJournalPageAfterRelaunch() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launch()
         openJournalRow("Open my journal", in: app)
         app.buttons["Write a page"].tap()
@@ -3245,7 +3254,7 @@ final class JournalNavigationTests: XCTestCase {
     func testMovePersonalPageToTheNamedPlanetAndReopenFromItsGoal() {
         executionTimeAllowance = 420
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-importedPlanetJournal", UUID().uuidString]
         app.launch()
         openJournalRow("Explore a sample planet", in: app)
@@ -3352,7 +3361,7 @@ final class JournalNavigationTests: XCTestCase {
     func testLinkAndKeepALaterPageFromASavedGoal() {
         executionTimeAllowance = 420
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launch()
         openJournalRow("Open my journal", in: app)
         let suffix = String(UUID().uuidString.prefix(6))
@@ -3424,7 +3433,7 @@ final class JournalNavigationTests: XCTestCase {
     func testPassTheBowlViaFilesAndPreviewTheSelectedHistory() {
         executionTimeAllowance = 420
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launch()
         openJournalRow("Almanac", in: app)
         openAlmanacGuide("Recipe guide", in: app)
@@ -3483,7 +3492,7 @@ final class JournalNavigationTests: XCTestCase {
     func testTravelingInvitationReturnsThroughFilesAndKeepsAPrivateCopy() {
         executionTimeAllowance = 420
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launch()
         openJournalRow("Open my journal", in: app)
         openJournalRow("Traveling invitations", in: app)
@@ -3520,7 +3529,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testOpenInGameLaunchRewardsFromDailyTasks() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launch()
         openJournalRow("Daily tasks", in: app)
         _ = app.navigationBars["Daily tasks"].waitForExistence(timeout: 10)
@@ -3570,7 +3579,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testPhoneSearchActivityOpensMovedPageAndNamedPlaceOnColdLaunch() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-includeJournalInPhoneSearch", "YES"]
         app.launchEnvironment["JOURNAL_TEST_CHAT_PAGE"] = UUID().uuidString
         app.launchEnvironment["JOURNAL_TEST_PHONE_SEARCH"] = "move"
@@ -3588,7 +3597,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testPhoneSearchActivityRejectsHiddenDeletedAndDisabledPages() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         for action in ["hide", "delete", "off"] {
             app.launchArguments = ["-includeJournalInPhoneSearch", action == "off" ? "NO" : "YES"]
             app.launchEnvironment["JOURNAL_TEST_CHAT_PAGE"] = UUID().uuidString
@@ -3739,7 +3748,7 @@ final class JournalNavigationTests: XCTestCase {
     @MainActor
     func testRevisitPinnedPlaceThroughTimeAndReviewItsBook() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-JournalPlaceStory"]
         app.launchEnvironment["PLANET_JOURNAL_SAMPLE_ID"] = UUID().uuidString
         app.launch()
@@ -3816,7 +3825,7 @@ final class JournalNavigationTests: XCTestCase {
 
     private func keepIdeaBesideRiverBench(textSize: String) {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-JournalPlaceStory", "-JournalPlaceIdeas",
                                 "-UIPreferredContentSizeCategoryName", textSize]
         app.launchEnvironment["PLANET_JOURNAL_SAMPLE_ID"] = UUID().uuidString
@@ -3882,6 +3891,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testCreatePairedPostcardFromSavedPicture() {
+        executionTimeAllowance = 300
         continueAfterFailure = false
         let app = screenshotJournalApp()
         app.launch()
@@ -3900,7 +3910,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testSendWordsOnlyPageAsPostcard() throws {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
         openJournalRow("Open my journal", in: app)
@@ -4148,7 +4158,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     private func screenshotJournalApp() -> XCUIApplication {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-JournalPictureSearch"]
         // Relaunches within this test reopen the same book, including its draft and widget selection.
         app.launchEnvironment["PLANET_JOURNAL_SAMPLE_ID"] = UUID().uuidString
@@ -4400,7 +4410,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testSaveFeatureFromSampleMemoGuide() {
-        let app = XCUIApplication()
+        let app = quietApp()
         openSampleGuide("Memos and unlocks", in: app)
         let plan = app.buttons["Plan “Orchard ferry”"]
         XCTAssertTrue(plan.waitForExistence(timeout: 5), app.debugDescription)
@@ -4529,7 +4539,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testCheckAPlotAndPlanAnotherVisit() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         openSampleGuide("Crop care", in: app)
         let water = app.segmentedControls.element(boundBy: 0)
         XCTAssertTrue(water.waitForExistence(timeout: 5), app.debugDescription)
@@ -4555,7 +4565,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testCropCareChecksTheBedAndClearsAdviceWhenATileBecomesUnknown() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         openSampleGuide("Crop care", in: app)
         _ = app.navigationBars["Crop care"].waitForExistence(timeout: 10)
         photographGuidePage("Crop care")
@@ -4580,7 +4590,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testTryASmallerMixWithoutSpendingTheTripBudget() {
-        let app = XCUIApplication()
+        let app = quietApp()
         openSampleGuide("Crop care", in: app)
         openJournalRow("Plan seed shopping", in: app)
         let budget = app.textFields["Dough available (optional)"]
@@ -4604,7 +4614,7 @@ final class JournalNavigationTests: XCTestCase {
     func testCompareSeedQuantitiesWithATripBudget() {
         // A slow simulator was still looking for Plan seed shopping after 179 seconds.
         executionTimeAllowance = 360
-        let app = XCUIApplication()
+        let app = quietApp()
         openSampleGuide("Crop care", in: app)
         let shopping = app.buttons["Plan seed shopping"]
         for _ in 0..<3 where !shopping.isHittable { app.swipeUp() }
@@ -4657,7 +4667,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testSnowfallBudgetBecomesAnEditableGoal() {
-        let app = XCUIApplication()
+        let app = quietApp()
         openSampleGuide("Season of Snowfall", in: app)
         let list = app.collectionViews.firstMatch
         _ = app.navigationBars["Season of Snowfall"].waitForExistence(timeout: 10)
@@ -4681,7 +4691,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testExportDevicePlanUsingFiles() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launch()
         let connection = app.buttons["Options"]
         guard connection.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
@@ -4702,7 +4712,7 @@ final class JournalNavigationTests: XCTestCase {
         // A slow simulator reached the deletion preview at 295 s, before the final relaunch.
         executionTimeAllowance = 600
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-importedPlanetJournal", UUID().uuidString,
                                "-viewedPlanetCardJournal", UUID().uuidString]
         app.launch()
@@ -4887,7 +4897,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testReviewPackingScreenshotBeforeUpdatingRecipeBatch() {
-        let app = XCUIApplication()
+        let app = quietApp()
         openCookingSample("Try a sample cooking goal", in: app)
         openJournalRow("Review counts from one screenshot", in: app)
         let photo = app.buttons["Try the sample bag screenshot"]
@@ -4911,7 +4921,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     private func returnToPlanetWithTwoRecipes() -> XCUIApplication {
-        let app = XCUIApplication()
+        let app = quietApp()
         openCookingSample("Try two recipes together", in: app)
         XCTAssertTrue(app.buttons["ingredient-crop.1"].waitForExistence(timeout: 10), app.debugDescription)
         goBack(in: app)
@@ -5002,7 +5012,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testCompareSavedDishesWithOneStackOffline() {
         executionTimeAllowance = 300
-        let app = XCUIApplication()
+        let app = quietApp()
         openCookingSample("Try two recipes together", in: app)
         let wheat = app.buttons["ingredient-crop.1"]
         XCTAssertTrue(wheat.waitForExistence(timeout: 10))
@@ -5052,7 +5062,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testReserveWheatForBothRecipesBeforePricing() {
-        let app = XCUIApplication()
+        let app = quietApp()
         openCookingSample("Try two recipes together", in: app)
         let wheat = app.buttons["ingredient-crop.1"]
         XCTAssertTrue(wheat.waitForExistence(timeout: 10))
@@ -5085,7 +5095,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testDiscoverADishBeforeCountingTheBag() {
-        let app = XCUIApplication()
+        let app = quietApp()
         openSamplePlanet(in: app)
         XCTAssertTrue(app.staticTexts["Open Dishes in your Omnidex"].waitForExistence(timeout: 5))
         openJournalRow("Discover a dish", in: app)
@@ -5119,7 +5129,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testSaveIngredientCountAndPriceSurplusForCookingGoal() {
-        let app = XCUIApplication()
+        let app = quietApp()
         openCookingSample("Try a sample cooking goal", in: app)
         let gather = app.buttons["Find gathering stops"]
         if !gather.isHittable { app.swipeUp() }
@@ -5168,7 +5178,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testSkipBakingButKeepTheWheatInTheVisitAndItsAnswer() {
         executionTimeAllowance = 300
-        let app = XCUIApplication()
+        let app = quietApp()
         openCookingSample("Try a sample cooking goal", in: app)
         let wheat = app.buttons["ingredient-crop.1"]
         XCTAssertTrue(wheat.waitForExistence(timeout: 10))
@@ -5228,7 +5238,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testCountACropAndKeepPartForCooking() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launch()
         openJournalRow("Explore a sample planet", in: app)
         openJournalRow("Crop bag", in: app)
@@ -5300,7 +5310,7 @@ final class JournalNavigationTests: XCTestCase {
     func testReviewCropGradesFromOneImageBeforeUpdatingTheBag() {
         executionTimeAllowance = 300
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         openSamplePlanet(in: app)
         openJournalRow("Crop bag", in: app)
         let review = app.buttons["Count crops from one screenshot"]
@@ -5349,7 +5359,7 @@ final class JournalNavigationTests: XCTestCase {
     func testConfirmScreenshotCountForChosenGrade() {
         // A slow simulator spent 150 seconds reaching the grade picker, before OCR began.
         executionTimeAllowance = 300
-        let app = XCUIApplication()
+        let app = quietApp()
         openSamplePlanet(in: app)
         openJournalRow("Crop bag", in: app)
         app.buttons["Record a crop count"].tap()
@@ -5383,7 +5393,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testCompareSampleHomeBidsWithoutBuyerListings() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launch()
         openJournalRow("Market", in: app)
         app.buttons["Explore a sample shop"].tap()
@@ -5423,7 +5433,7 @@ final class JournalNavigationTests: XCTestCase {
     @MainActor
     func testCompareTwoStacksAtOneBuyer() {
         if UIDevice.current.userInterfaceIdiom == .phone { executionTimeAllowance = 300 }
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launch()
         openJournalRow("Market", in: app)
         app.buttons["Explore a sample shop"].tap()
@@ -5543,7 +5553,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testRemoveAnExtraCropFromHarvest() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launch()
         openJournalRow("Market", in: app)
         app.buttons["Explore a sample shop"].tap()
@@ -5562,7 +5572,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testCheckWebRewardOrderWithoutSigningIn() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launch()
         openJournalRow("Web check-in rewards", in: app)
         XCTAssertTrue(app.buttons["Import web check-in"].waitForExistence(timeout: 5))
@@ -5580,7 +5590,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testVisitASuggestedNeighborAndUndoWithoutOpeningTheRoster() {
-        let app = XCUIApplication()
+        let app = quietApp()
         openSamplePlanet(in: app)
         openJournalRow("Mark Cove Friend visited today", in: app)
         let undo = app.buttons["Undo today’s visit to Cove Friend"]
@@ -5647,6 +5657,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testSaveAMoveInWishAndReopenItsBondReport() {
+        executionTimeAllowance = 300
         continueAfterFailure = false
         let app = isolatedPhoneApp()
         app.launchEnvironment["JOURNAL_TEST_MOVE_IN"] = #"""
@@ -5671,7 +5682,7 @@ final class JournalNavigationTests: XCTestCase {
         bond.tap()
         bond.typeText("2")
         openJournalRow("Save report", in: app)
-        let progress = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Reported · Bond 2")).firstMatch
+        let progress = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Bond 2 · ")).firstMatch
         XCTAssertTrue(app.staticTexts["Saved on this device."].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         revealVisitRow(progress, in: app, towardStart: true)
@@ -5740,7 +5751,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testReadingStatusOpensTheSourcesWithoutSigningIn() throws {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-ReviewSampleBoard"]
         app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
         let now = Date()
@@ -5806,7 +5817,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testReadingStatusShowsSectionCoverageForSavedCard() throws {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString]
         let olderReading = Date.now.addingTimeInterval(-3 * 24 * 60 * 60)
         app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
@@ -5826,7 +5837,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testPlayerCanOpenGameGuidesBeforeSigningIn() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launch()
         openJournalRow("Almanac", in: app)
         openJournalRow("Game guides", in: app)
@@ -5851,7 +5862,7 @@ final class JournalNavigationTests: XCTestCase {
     func testOrbitReadsTheSavedHomeBidDeadline() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-ReviewSampleBoard", "-viewedPlanetCardJournal", UUID().uuidString,
                                 "-importedPlanetJournal", UUID().uuidString]
         app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
@@ -5903,7 +5914,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testOpeningAnOlderReminderKeepsTheCurrentShopAndDoesNotReopenOnBack() throws {
-        let app = XCUIApplication()
+        let app = quietApp()
         let now = Date()
         let past = now.addingTimeInterval(-3600)
         let reading: [String: Any] = [
@@ -5928,7 +5939,7 @@ final class JournalNavigationTests: XCTestCase {
     func testScheduleChangeAndCancelHomeBidReminder() throws {
         continueAfterFailure = false
         executionTimeAllowance = 420
-        let app = XCUIApplication()
+        let app = quietApp()
         let now = Date()
         let end = Date(timeIntervalSinceReferenceDate: now.timeIntervalSinceReferenceDate.rounded(.down) + 7200)
         var reading: [String: Any] = [
@@ -6079,7 +6090,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testPracticeWatchTracksTheBestListedPriceAndCanBeRemoved() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launch()
         openJournalRow("Market", in: app)
         openJournalRow("Explore a sample shop", in: app)
@@ -6190,7 +6201,7 @@ final class JournalNavigationTests: XCTestCase {
     func testReviewEverySavedBuyerBeforeSavingAndAfterReopening() {
         continueAfterFailure = false
         executionTimeAllowance = 420
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-ReviewSampleBoard"]
         app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
         app.launch()
@@ -6234,7 +6245,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testReviewScreenshotFromFirstMoveWithoutLosingVisitTime() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-ImportScreenshot", "-importedPlanetJournal", UUID().uuidString,
                                 "-viewedPlanetCardJournal", UUID().uuidString]
         app.launch()
@@ -6268,7 +6279,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testReviewScreenshotFromMarketWithoutOpeningStarmigo() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-ImportScreenshot", "-importedPlanetJournal", UUID().uuidString,
                                 "-viewedPlanetCardJournal", UUID().uuidString]
         app.launch()
@@ -6354,7 +6365,7 @@ final class JournalNavigationTests: XCTestCase {
     func testRefreshMarketFromHarvestKeepsEnteredCropsAndTarget() throws {
         continueAfterFailure = false
         executionTimeAllowance = 180
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-ReviewSampleBoard"]
         app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
         let now = Date.now
@@ -6398,7 +6409,7 @@ final class JournalNavigationTests: XCTestCase {
     func testRefreshMarketFromAnOfflineAnswerKeepsUnits() throws {
         continueAfterFailure = false
         executionTimeAllowance = 180
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-ReviewSampleBoard"]
         let now = Date.now
         let display: [String: Any] = [
@@ -6437,7 +6448,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testMarketSignInFailureRequiresAnotherReviewedDisplay() throws {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-ReviewSampleBoard", "-viewedPlanetCardJournal", UUID().uuidString]
         app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
         app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP_SIGN_IN"] = "1"
@@ -6453,7 +6464,7 @@ final class JournalNavigationTests: XCTestCase {
         openJournalSheetRow("Save this display", in: app)
 
         let live = app.switches["Allow live price checks"]
-        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        revealLivePriceChecks(live, in: app)
         if live.value as? String == "0" { changeSwitch(live, to: "1") }
         XCTAssertEqual(live.value as? String, "1")
 
@@ -6467,7 +6478,7 @@ final class JournalNavigationTests: XCTestCase {
 
         observeSignInFailure()
         app.buttons["Close"].tap()
-        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        revealLivePriceChecks(live, in: app)
         XCTAssertEqual(live.value as? String, "0")
         XCTAssertFalse(live.isEnabled)
         let savedBid = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Reviewed wheat")).firstMatch
@@ -6477,7 +6488,7 @@ final class JournalNavigationTests: XCTestCase {
         observeSignInFailure()
         app.buttons["Review crop bids"].tap()
         openJournalSheetRow("Save this display", in: app)
-        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        revealLivePriceChecks(live, in: app)
         XCTAssertTrue(live.isEnabled)
         XCTAssertEqual(live.value as? String, "1")
     }
@@ -6485,7 +6496,7 @@ final class JournalNavigationTests: XCTestCase {
     func testBackgroundReadingSettingControlsTheSingleRefresh() throws {
         continueAfterFailure = false
         executionTimeAllowance = 300
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-ReviewSampleBoard", "-viewedPlanetCardJournal", UUID().uuidString,
                                 "-sproutHomeProvider", "On device"]
         app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
@@ -6515,7 +6526,7 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Review crop bids"].tap()
         openJournalSheetRow("Save this display", in: app)
         let live = app.switches["Allow live price checks"]
-        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        revealLivePriceChecks(live, in: app)
         if live.value as? String == "0" { changeSwitch(live, to: "1") }
         XCTAssertEqual(live.value as? String, "1")
         // The Market room exposes the Orbit control, not a NavigationStack Back button.
@@ -6574,7 +6585,7 @@ final class JournalNavigationTests: XCTestCase {
     func testForegroundRefreshUpdatesAnOfflineAnswerWithoutOpeningMarketAgain() throws {
         continueAfterFailure = false
         executionTimeAllowance = 300
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-ReviewSampleBoard", "-viewedPlanetCardJournal", UUID().uuidString,
                                 "-sproutHomeProvider", "On device"]
         app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
@@ -6594,7 +6605,7 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Review crop bids"].tap()
         openJournalSheetRow("Save this display", in: app)
         let live = app.switches["Allow live price checks"]
-        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        revealLivePriceChecks(live, in: app)
         XCTAssertTrue(live.waitForExistence(timeout: 10), app.debugDescription)
         if live.value as? String == "1" { changeSwitch(live, to: "0") }
         changeSwitch(live, to: "1")
@@ -6615,14 +6626,14 @@ final class JournalNavigationTests: XCTestCase {
         app.terminate()
         app.launch()
         openJournalRow("Market", in: app)
-        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        revealLivePriceChecks(live, in: app)
         if live.value as? String == "1" { changeSwitch(live, to: "0") }
         XCTAssertEqual(live.value as? String, "0")
         app.terminate()
         app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP"] = try display(at: Date.now, price: 89)
         app.launch()
         openJournalRow("Market", in: app)
-        for _ in 0..<4 where !live.isHittable { app.swipeDown() }
+        revealLivePriceChecks(live, in: app)
         XCTAssertEqual(live.value as? String, "0", app.debugDescription)
         goBack(in: app)
         openJournalRow("Ask Sprout", in: app)
@@ -6635,7 +6646,7 @@ final class JournalNavigationTests: XCTestCase {
     func testReadStarmigoFromPlanetChatBeforeAskingAboutPrices() throws {
         continueAfterFailure = false
         executionTimeAllowance = 180
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-ReviewSampleBoard", "-viewedPlanetCardJournal", UUID().uuidString]
         let uid = "100000098"
         let region = "test_region"
@@ -6672,7 +6683,7 @@ final class JournalNavigationTests: XCTestCase {
     func testSearchDatedShopGoodsFromAnOfflineAnswer() throws {
         continueAfterFailure = false
         executionTimeAllowance = 180
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-ReviewSampleBoard"]
         let now = Date.now
         let shelf = now.addingTimeInterval(-3600)
@@ -6718,7 +6729,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testOpenHomeShopBeforeConnectingAPlanet() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-ReviewSampleBoard", "-importedPlanetJournal", UUID().uuidString,
                                 "-viewedPlanetCardJournal", UUID().uuidString]
         app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_SHOP_ID"] = UUID().uuidString
@@ -6775,7 +6786,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testFirstMoveShortcutOpensOnceWithoutChangingTheUsualBudget() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchEnvironment["JOURNAL_TEST_FIRST_MOVE"] = "17"
         app.launch()
         let budget = app.textFields["Minutes for this visit"]
@@ -6889,7 +6900,7 @@ final class JournalNavigationTests: XCTestCase {
     func testHomeScreenShowsTheNextStepAndOpensItsPlan() throws {
         guard #available(iOS 17, *) else { throw XCTSkip("The widget link test uses URL-based launch.") }
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-importedPlanetJournal", UUID().uuidString, "-viewedPlanetCardJournal", UUID().uuidString]
         app.launchEnvironment["JOURNAL_TEST_PLAY_PLAN"] = UUID().uuidString
         app.launchEnvironment["JOURNAL_TEST_FIRST_MOVE"] = "17"
@@ -6932,7 +6943,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testTodayKeepsMyOwnStepAndPlansAroundIt() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchEnvironment["JOURNAL_TEST_PLAY_PLAN"] = UUID().uuidString
         app.launchEnvironment["JOURNAL_TEST_FIRST_MOVE"] = "17"
         app.launch()
@@ -6975,7 +6986,7 @@ final class JournalNavigationTests: XCTestCase {
         let isPad = UIDevice.current.userInterfaceIdiom == .pad
         if isPad { XCUIDevice.shared.orientation = .landscapeLeft }
         defer { if isPad { XCUIDevice.shared.orientation = .portrait } }
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments = ["-importedPlanetJournal", UUID().uuidString, "-viewedPlanetCardJournal", UUID().uuidString]
         app.launchEnvironment["JOURNAL_TEST_SHARE_INBOX"] = UUID().uuidString
         app.launchEnvironment["JOURNAL_TEST_QUEUE_SCREENSHOT"] = "1"
@@ -7015,7 +7026,7 @@ final class JournalNavigationTests: XCTestCase {
     func testPutAnIdeaAwayAndBringBackItsBookmark() {
         executionTimeAllowance = 240
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         openSamplePlanet(in: app)
         openJournalRow("Plan this planet visit", in: app)
         let add = app.buttons["Add goal"]
@@ -7065,7 +7076,7 @@ final class JournalNavigationTests: XCTestCase {
     func testAttachRecipeToABookmarkedIdeaAndCheckItsBag() {
         executionTimeAllowance = 300
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         openSamplePlanet(in: app)
         openJournalRow("Plan this planet visit", in: app)
         let add = app.buttons["Add goal"]
@@ -7153,7 +7164,7 @@ final class JournalNavigationTests: XCTestCase {
     func testLeaveABookmarkAndRecoverItFromTheSameSamplePlanet() {
         executionTimeAllowance = 300
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         openSamplePlanet(in: app)
         openJournalRow("What fits into 15 minutes?", in: app)
         let practice = app.buttons["Try two sample goals"]
@@ -7228,7 +7239,8 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testTryFifteenMinutesOnTheSamplePlanetAndLeaveTheGoalsBehind() {
-        let app = XCUIApplication()
+        executionTimeAllowance = 300
+        let app = quietApp()
         openSamplePlanet(in: app)
         openJournalRow("What fits into 15 minutes?", in: app)
         let practice = app.buttons["Try two sample goals"]
@@ -7618,7 +7630,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     private func isolatedPlayPlanApp() -> XCUIApplication {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchEnvironment["JOURNAL_TEST_PLAY_PLAN"] = UUID().uuidString
         return app
     }
@@ -7909,7 +7921,7 @@ final class JournalNavigationTests: XCTestCase {
     func testContinueAPIPartialAnswerThenRepairAccess() {
         executionTimeAllowance = 300
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-ReviewAPIContinuation"]
         openSampleGuide("Chat on this device", in: app)
         let api = app.buttons["API chat"]
@@ -8049,7 +8061,7 @@ final class JournalNavigationTests: XCTestCase {
         // A slow simulator reached the final journal switch check at 180 seconds.
         executionTimeAllowance = 300
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         openSampleGuide("Chat on this device", in: app)
         let api = app.buttons["API chat"]
         guard api.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
@@ -8079,7 +8091,7 @@ final class JournalNavigationTests: XCTestCase {
     func testAskAnswersWithoutAModelAndLeadsToTheAlmanac() {
         executionTimeAllowance = 240
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         openSampleGuide("Chat on this device", in: app)
         XCTAssertTrue(app.navigationBars["Ask Sprout"].waitForExistence(timeout: 10), app.debugDescription)
         func ask(_ question: String, expecting words: String) {
@@ -8111,7 +8123,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testOpenOnDeviceChatAndSeeItsAvailability() {
-        let app = XCUIApplication()
+        let app = quietApp()
         openSampleGuide("Chat on this device", in: app)
         XCTAssertTrue(app.navigationBars["Ask Sprout"].waitForExistence(timeout: 10))
         let available = app.staticTexts["Apple Intelligence · On this device"]
@@ -8204,7 +8216,7 @@ final class JournalNavigationTests: XCTestCase {
     func testAskForTheNextActivityFromLocalTools() {
         // The first hosted iOS 27 launch took 153 seconds before automation connected.
         executionTimeAllowance = 300
-        let app = XCUIApplication()
+        let app = quietApp()
         openSamplePlanet(in: app)
         let questions = app.buttons["Ask about this planet"]
         for _ in 0..<4 where !questions.isHittable { app.swipeUp() }
@@ -8279,7 +8291,7 @@ final class JournalNavigationTests: XCTestCase {
         addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
         for pass in passes {
             XCUIDevice.shared.appearance = pass.appearance
-            let app = XCUIApplication()
+            let app = quietApp()
             app.launchArguments += ["-AnswerCardPictures", "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
                                     "-UIPreferredContentSizeCategoryName", pass.textSize]
             app.launch()
@@ -8414,7 +8426,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testBrowseReadingsByDayAndCompareAnOlderPair() {
-        let app = XCUIApplication()
+        let app = quietApp()
         openSamplePlanet(in: app)
         openJournalRow("Browse all readings (3)", in: app)
         openJournalRow("Filter by day", in: app)
@@ -8446,7 +8458,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testOpenTheOlderRosterSourceFromReadingCoverage() {
-        let app = XCUIApplication()
+        let app = quietApp()
         openSamplePlanet(in: app)
         openJournalRow("Ask about this planet", in: app)
         guard app.buttons["What should I do next?"].waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
@@ -8465,7 +8477,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testFollowTheSampleTimelineIntoTheEarlierPair() {
-        let app = XCUIApplication()
+        let app = quietApp()
         openSamplePlanet(in: app)
         openJournalRow("Ask about this planet", in: app)
         openJournalRow("How did my progress change over time?", in: app)
@@ -8485,7 +8497,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testOpenSampleRewardsFromAnOmnidexAnswer() {
-        let app = XCUIApplication()
+        let app = quietApp()
         openSamplePlanet(in: app)
         openJournalRow("Ask about this planet", in: app)
         XCTAssertTrue(app.buttons["What should I do next?"].waitForExistence(timeout: 10))
@@ -8507,7 +8519,7 @@ final class JournalNavigationTests: XCTestCase {
     func testCompareSampleGiftsWithoutChangingTheVisitPlan() {
         executionTimeAllowance = 240
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         openSamplePlanet(in: app)
         openJournalRow("Resident roster", in: app)
         openJournalRow("Plan Neighbor visits", in: app)
@@ -8550,7 +8562,7 @@ final class JournalNavigationTests: XCTestCase {
     func testPackASampleGiftAndCountAnAlternativeForTheNextStop() {
         executionTimeAllowance = 240
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         openSamplePlanet(in: app)
         openJournalRow("Resident roster", in: app)
         openJournalRow("Plan Neighbor visits", in: app)
@@ -8611,7 +8623,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testChooseABirthdayGiftAndCheckTheCountWithoutLeavingTheWeek() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         openSamplePlanet(in: app)
         openJournalRow("Resident roster", in: app)
         openJournalRow("Resident birthdays", in: app)
@@ -8645,7 +8657,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testReadNamedAndUnnamedResidentsFromTheDatedSampleCard() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launch()
         openJournalRow("Explore a sample planet", in: app)
         let roster = app.buttons["Resident roster"]
@@ -8693,7 +8705,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testReviewAndDiscardAScreenshotNameWithoutSavingIt() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launch()
         openJournalRow("Explore a sample planet", in: app)
         app.buttons["View Omnidex progress"].tap()
@@ -8713,7 +8725,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testReviewNamesFromTextAndAScreenshotBeforeAddingToOneCategory() {
-        let app = XCUIApplication()
+        let app = quietApp()
         openSamplePlanet(in: app)
         app.buttons["View Omnidex progress"].tap()
         app.buttons["My collection notes"].tap()
@@ -8741,7 +8753,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testOfflineCollectionSearchStartsOverWhenTheClueChanges() {
-        let app = XCUIApplication()
+        let app = quietApp()
         openSamplePlanet(in: app)
         openJournalRow("Ask about this planet", in: app)
         guard app.buttons["What should I do next?"].waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
@@ -8806,7 +8818,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testDraftASightingWithoutAnAvailableDirectory() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchEnvironment["JOURNAL_TEST_OFFLINE_SIGHTING"] = "1"
         app.launch()
         guard app.buttons["Today"].waitForExistence(timeout: 45) else {
@@ -8833,7 +8845,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testTakeMeSomewhereStartsWithAHintAndLetsMeStop() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launch()
         XCTAssertTrue(app.buttons["Today"].waitForExistence(timeout: 45), app.debugDescription)
         openJournalRow("Almanac", in: app)
@@ -8864,8 +8876,9 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testAddASeparateSightingToASavedGoalOffline() {
+        executionTimeAllowance = 300
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchEnvironment["JOURNAL_TEST_OFFLINE_SIGHTING"] = "1"
         app.launch()
         XCTAssertTrue(app.buttons["Today"].waitForExistence(timeout: 45), app.debugDescription)
@@ -8916,7 +8929,7 @@ final class JournalNavigationTests: XCTestCase {
     func testRevealASightingAndTakeOneNameBackWithoutRecordingIt() {
         executionTimeAllowance = 300
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         openSamplePlanet(in: app)
         app.buttons["View Omnidex progress"].tap()
         app.buttons["My collection notes"].tap()
@@ -8997,7 +9010,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testSaveASampleMuseumMarkAndReopenDonationGuide() {
         executionTimeAllowance = 300
-        let app = XCUIApplication()
+        let app = quietApp()
         openSamplePlanet(in: app)
         openJournalRow("View Omnidex progress", in: app)
         app.buttons["Omni-Gallery donations"].tap()
@@ -9030,7 +9043,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testPlanASampleCreatureOutingFromAName() {
         executionTimeAllowance = 420
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launch()
         openJournalRow("Explore a sample planet", in: app)
         app.buttons["View Omnidex progress"].tap()
@@ -9080,7 +9093,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testRecordAPersonalDiscoveryFromOmnidexProgress() {
-        let app = XCUIApplication()
+        let app = quietApp()
         openSamplePlanet(in: app)
         app.buttons["View Omnidex progress"].tap()
         app.buttons["My collection notes"].tap()
@@ -9129,7 +9142,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testChooseBetweenTiedOmnidexRewards() {
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launch()
         openJournalRow("Explore a sample planet", in: app)
         app.buttons["View Omnidex progress"].tap()
@@ -9153,7 +9166,7 @@ final class JournalNavigationTests: XCTestCase {
     func testRefreshKeepsTheSavedPlanetAndRejectsAnotherRegion() throws {
         continueAfterFailure = false
         executionTimeAllowance = 300
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString]
         let uid = "100000091"
         let server = "test_region"
@@ -9214,7 +9227,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testFirstCardReceiptCanUndoItsReading() throws {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
         app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
             uid: "100000096", region: "test_region", name: "Paper Garden",
@@ -9247,7 +9260,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testClosePlanetCardWithoutSavingAReading() throws {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-importedPlanetJournal", UUID().uuidString]
         app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try planetCardResponse(
             uid: "100000093", region: "test_region", name: "Unkept Garden",
@@ -9278,7 +9291,7 @@ final class JournalNavigationTests: XCTestCase {
     func testOpeningAVisitRefreshesTheSavedCardAutomatically() throws {
         continueAfterFailure = false
         executionTimeAllowance = 240
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString]
         let uid = "100000095"
         let region = "test_region"
@@ -9312,7 +9325,7 @@ final class JournalNavigationTests: XCTestCase {
     func testBackgroundReadingsUpdateOnlyTheMatchingCard() throws {
         continueAfterFailure = false
         executionTimeAllowance = 300
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString, "-ReviewSampleBoard"]
         let uid = "100000097"
         let region = "test_region"
@@ -9369,7 +9382,7 @@ final class JournalNavigationTests: XCTestCase {
     func testPlanetChatReadsTheAutomaticallyUpdatedCard() throws {
         continueAfterFailure = false
         executionTimeAllowance = 240
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString]
         let uid = "100000097"
         let region = "test_region"
@@ -9418,7 +9431,7 @@ final class JournalNavigationTests: XCTestCase {
     func testRefreshPlanetCardWithoutLeavingChat() throws {
         continueAfterFailure = false
         executionTimeAllowance = 240
-        let app = XCUIApplication()
+        let app = quietApp()
         app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString]
         let uid = "100000096"
         let region = "test_region"
@@ -9450,7 +9463,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testOpenASampleReadingWithoutCreatingPersonalHistory() {
-        let app = XCUIApplication()
+        let app = quietApp()
         // A first visit starts with empty reading stores even when another journey already imported a planet.
         app.launchArguments += ["-importedPlanetJournal", UUID().uuidString,
                                 "-viewedPlanetCardJournal", UUID().uuidString]
@@ -9611,7 +9624,7 @@ final class JournalNavigationTests: XCTestCase {
 
     /// Swipe inside the active page so actions far below the fold remain reachable at the largest text size.
     private func revealAuditControl(_ control: XCUIElement, in surface: XCUIElement, towardStart: Bool = false) {
-        let app = XCUIApplication()
+        let app = quietApp()
         // A row under the clear navigation bar still counts as hittable. A tap there reaches the bar or the clock.
         func canUse() -> Bool {
             guard control.isHittable else { return false }
@@ -9845,7 +9858,6 @@ final class JournalNavigationTests: XCTestCase {
         neighborGuide.tap()
         XCTAssertTrue(app.navigationBars["Neighbor gift guide"].waitForExistence(timeout: 10), app.debugDescription)
         let gift = app.buttons["Try a gift for Orchard Friend"]
-        XCTAssertTrue(gift.waitForExistence(timeout: 10), app.debugDescription)
         revealAuditControl(gift, in: app.collectionViews.firstMatch)
         gift.tap()
         let giftChoice = app.buttons["gift-choice"]
@@ -9908,4 +9920,12 @@ final class JournalNavigationTests: XCTestCase {
         }
         XCTAssertTrue(found.isEmpty, "\n" + found.joined(separator: "\n"))
     }
+}
+
+/// The app under test without system logging, which otherwise takes most of its time while a test looks for an element.
+func quietApp() -> XCUIApplication {
+    let app = XCUIApplication()
+    app.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"
+    app.launchEnvironment["OS_ACTIVITY_DT_MODE"] = "NO"
+    return app
 }

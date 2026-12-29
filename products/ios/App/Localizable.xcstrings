@@ -10981,17 +10981,6 @@
         }
       }
     },
-    "Couldn’t open the sample chat.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Beispielchat ließ sich nicht öffnen."
-          }
-        }
-      }
-    },
     "Couldn’t open the sample gifts.": {
       "extractionState": "manual",
       "localizations": {
