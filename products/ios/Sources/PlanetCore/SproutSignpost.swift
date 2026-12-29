@@ -9,6 +9,8 @@ public enum SproutSignpost: Equatable, Sendable {
     case recipe(dish: String)
     /// What one of an item normally sells for.
     case price(item: String)
+    /// What the next house costs.
+    case nextHouse
     /// What a Neighbor likes to be given.
     case gifts(neighbor: String)
     /// What is out to catch at this hour.
@@ -28,6 +30,8 @@ public enum SproutSignpost: Equatable, Sendable {
     struct Phrases: Decodable, Sendable {
         let whoReads: [String]
         let whoIsSprout: [String]
+        /// Read before a dish and a price, so “the next house” is not taken for the name of one.
+        let nextHouse: [String]
         let recipe: [String]
         let price: [String]
         let gifts: [String]
@@ -79,6 +83,12 @@ public enum SproutSignpost: Equatable, Sendable {
             #"^what can (?:i|you) (?:ask|do)(?: you| here| sprout)?$"#,
             #"^help$"#,
         ],
+        nextHouse: [
+            #"^(?:how much|what) (?:does|do|will|would) (?:the |my |a )?(?:(?:next|bigger|new|first) )*(?:house|home)(?: upgrade)? cost$"#,
+            #"^how much is (?:the |my |a )?(?:(?:next|bigger|new) )+(?:house|home)(?: upgrade)?$"#,
+            #"^what do i need (?:for|to (?:build|buy|get)) (?:the |my |a )?(?:(?:next|bigger|new) )+(?:house|home)(?: upgrade)?$"#,
+            #"^how (?:do|can) i (?:get|build|buy|upgrade(?: to)?) (?:the |my |a )?(?:(?:next|bigger|new) )*(?:house|home)$"#,
+        ],
         recipe: [
             #"^what (?:do i need|does it take|is needed|ingredients do i need|are the ingredients)(?: to (?:cook|make))? (?:for|in) (?<name>.+)$"#,
             #"^what do i need to (?:cook|make|bake) (?<name>.+)$"#,
@@ -124,6 +134,7 @@ extension SproutSignpost.Phrases {
     func read(_ line: String) -> SproutSignpost? {
         if matches(whoReads, line) { return .whoReads }
         if matches(whoIsSprout, line) { return .whoIsSprout }
+        if matches(nextHouse, line) { return .nextHouse }
         if let found = capture("name", from: recipe, in: line) { return name(found).map { .recipe(dish: $0) } }
         if let found = capture("name", from: price, in: line) { return name(found).map { .price(item: $0) } }
         if let found = capture("name", from: gifts, in: line) { return name(found).map { .gifts(neighbor: $0) } }

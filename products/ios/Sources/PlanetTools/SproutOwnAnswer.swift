@@ -27,7 +27,7 @@ extension LocalPlanetSession {
                                            arguments: ["planet_hour": .string("now"), "language": language])]
         case .firstMove(let minutes):
             return [try await reply("plan_play_session", availableMinutes: minutes)]
-        case .gifts, .market, .whoReads, .whoIsSprout:
+        case .nextHouse, .gifts, .market, .whoReads, .whoIsSprout:
             return []
         }
     }

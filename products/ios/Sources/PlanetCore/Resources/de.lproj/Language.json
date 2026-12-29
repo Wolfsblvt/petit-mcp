@@ -45,6 +45,11 @@
       "^was kannst du(?: alles)?$",
       "^hilfe$"
     ],
+    "nextHouse": [
+      "^(?:was|wie viel|wieviel|wie viele moneten) (?:kostet|kostete) (?:das |mein |ein )?(?:(?:nächste|nächstes|größere|größeres|neue|neues) )*haus$",
+      "^was (?:brauche|brauch|benötige) ich für (?:das |mein |ein )?(?:(?:nächste|nächstes|größere|größeres|neue|neues) )+haus$",
+      "^wie (?:bekomme|bekomm|kriege|krieg|baue|bau|kaufe|kauf) ich (?:das |mein |ein )?(?:(?:nächste|nächstes|größere|größeres|neue|neues) )*haus$"
+    ],
     "recipe": [
       "^(?:was|welche zutaten) (?:brauche|brauch|benötige) ich für (?<name>.+)$",
       "^was (?:brauche|brauch|benötige) ich um (?<name>.+?) zu (?:kochen|machen|backen)$",

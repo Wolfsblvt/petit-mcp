@@ -18,7 +18,7 @@ struct NormalSellPriceLink: View {
     }
 }
 
-private struct NormalSellPriceView: View {
+struct NormalSellPriceView: View {
     private struct Lookup: Equatable {
         let item: NormalSellIndex.Item
         let language: String
@@ -38,7 +38,7 @@ private struct NormalSellPriceView: View {
 
     let bags: NormalSellPriceBags?
     @Environment(\.gameNames) private var gameNames
-    @State private var query = ""
+    @State private var query: String
     @State private var picked: NormalSellIndex.Item?
     @State private var index: NormalSellIndex?
     @State private var indexFailure: String?
@@ -50,6 +50,12 @@ private struct NormalSellPriceView: View {
     @State private var shopUnreadable = false
     @State private var bagUnreadable = false
     @FocusState private var typing: Bool
+
+    /// Opens with a name already in its field when an answer leads here.
+    init(bags: NormalSellPriceBags? = nil, query: String = "") {
+        self.bags = bags
+        _query = State(initialValue: query)
+    }
 
     private var matches: NormalSellIndex.Matches? {
         guard index?.language == gameNames.code else { return nil }

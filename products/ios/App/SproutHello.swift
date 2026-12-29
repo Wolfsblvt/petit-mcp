@@ -187,6 +187,9 @@ struct SproutSentList: View {
 enum SproutPlace: Hashable {
     /// The guide, with the dish to look up at once. Without a name where the guide has no search, as on the sample planet.
     case recipe(String?)
+    /// The price lookup, with the item already in its field.
+    case price(String)
+    case nextHouse
     /// The guide, with the Neighbor's name already in its field.
     case gifts(String?)
     case catching
@@ -214,6 +217,13 @@ struct SproutPlaceLink: View {
                 }
             } else {
                 NavigationLink("Open recipe guide") { RecipeGuideView(journal: goals, scope: scope, sample: sample) }
+            }
+        case .price(let typed):
+            let item = typed.localizedCapitalized
+            NavigationLink { NormalSellPriceView(query: item) } label: { Text("Look up the price of “\(item)”") }
+        case .nextHouse:
+            NavigationLink("What does the next house cost?") {
+                HouseGuideView(planets: [], initial: nil, files: DeviceJournal(.files), cards: .connectedCards)
             }
         case .gifts(let typed):
             let roster = cards.first { $0.roster != nil }
@@ -275,6 +285,10 @@ struct SproutOwnDesk {
         case .whoReads:
             return said(String(localized: "Your journal is kept on this device, and other players can’t see it. I can read your pages to answer you, except the ones marked “Just for you”. A question only goes to an online model if you pick Apple’s servers, OpenAI or Claude yourself."),
                         place: .sentList, answered: true)
+        case .nextHouse:
+            // Saving a house as a goal belongs to the player's own plan, so the sample planet only says where to look.
+            return said(String(localized: "What the next house costs is in the Almanac."),
+                        place: sample ? nil : .nextHouse, answered: false)
         case .gifts(let neighbor):
             return said(String(localized: "The gift guide knows what Neighbors like."),
                         place: .gifts(named(neighbor)), answered: false)
@@ -297,6 +311,7 @@ struct SproutOwnDesk {
             : replies.map(\.displayText).joined(separator: "\n")
         var place: SproutPlace?
         if case .recipe(let dish) = signpost, !found { place = .recipe(named(dish)) }
+        if case .price(let item) = signpost, !found { place = named(item).map { .price($0) } }
         return Outcome(message: JournalMessage(speaker: "Sprout", text: canonical, readings: replies,
                                                playerText: shown, place: place),
                        answered: true)
@@ -311,8 +326,9 @@ struct SproutOwnDesk {
         case .catchNow:
             return said(String(localized: "I can’t tell what’s out right now, and I won’t guess. The catch guide can, once it knows the hour in your game."),
                         place: .catching, answered: false)
-        case .price:
-            return said(String(localized: "I didn’t get to look that price up."), answered: false)
+        case .price(let item):
+            return said(String(localized: "I didn’t get to look that price up."),
+                        place: named(item).map { .price($0) }, answered: false)
         default:
             return said(String(localized: "I didn’t get to read your plan."), answered: false)
         }
