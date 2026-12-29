@@ -6,6 +6,8 @@ Choose what to plant, check your seed budget, find a shop price and compare the 
 
 ## Compare prices and plan a sale
 
+**Market** says when today’s crop prices end in your time, before you save anything. The community guide lists 12:00 and 20:00 on the game server.
+
 Open **Home crop bids → Explore a sample shop** and enter eight units. The sample wheat bid gives 136 Dough, and the sample plum has an unknown price. The preview leaves your personal shop empty.
 
 For your own prices, open **Home crop bids → Open Starmigo shop** and sign in on the official global event page. To compare destinations, turn on **Include crop board and listed buyer codes**, then tap **Review crop bids**. Check the bids and price period. **Buyer listings to save** shows every retained code, item ID and bid, even when a price is missing or disagrees with another listing. Choose **Save this display** and reopen **Listed buyer codes** to see those rows offline. Enter your crop quantity in **Home crop bids** to see proceeds and gains. Saving replaces the previous shop and both boards, including any visit codes. Closing the preview keeps your previous reading available offline.

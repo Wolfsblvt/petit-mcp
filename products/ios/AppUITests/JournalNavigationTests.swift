@@ -3989,6 +3989,16 @@ final class JournalNavigationTests: XCTestCase {
         }
     }
 
+    func testMarketSaysWhenCropPricesChangeWithoutASavedShop() {
+        continueAfterFailure = false
+        let app = isolatedPhoneApp()
+        app.launch()
+        openJournalRow("Market", in: app)
+        let times = app.staticTexts["crop-price-times"].firstMatch
+        XCTAssertTrue(times.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(times.label.contains("12:00 and 20:00"), times.label)
+    }
+
     func testWhoMadeThisIsInTheConnectionMenu() {
         continueAfterFailure = false
         let app = isolatedPhoneApp()

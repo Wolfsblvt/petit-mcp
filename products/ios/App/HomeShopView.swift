@@ -267,6 +267,8 @@ struct HomeShopView: View {
         GuideRoom {
             Section {
                 NormalSellPriceLink(bags: priceBags)
+            } footer: {
+                CropPriceTimes(bags: priceBags)
             }
             if let reminderEnd, !loadingDisplay {
                 GuideSection("Your price reminder") {
