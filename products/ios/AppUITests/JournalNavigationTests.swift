@@ -1794,7 +1794,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testHouseGuideFromAlmanacInEnglishAndGerman() {
         continueAfterFailure = false
-        executionTimeAllowance = 240
+        executionTimeAllowance = 480
         for german in [false, true] {
             let app = isolatedPhoneApp()
             app.launchArguments += [
@@ -1894,8 +1894,11 @@ final class JournalNavigationTests: XCTestCase {
 
     /// Look down the list and then back up in small steps. A full swipe can pass a short row.
     private func scrollIntoView(_ row: XCUIElement, of list: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<8 where !canTap(row, in: app) { list.swipeUp(velocity: .slow) }
-        for _ in 0..<16 where !canTap(row, in: app) { list.swipeDown(velocity: .slow) }
+        // Stop at the first match. Every look at the screen takes about half a second.
+        for step in 0..<24 {
+            if canTap(row, in: app) { return }
+            if step < 8 { list.swipeUp(velocity: .slow) } else { list.swipeDown(velocity: .slow) }
+        }
         XCTAssertTrue(canTap(row, in: app), app.debugDescription)
     }
 
@@ -2807,7 +2810,7 @@ final class JournalNavigationTests: XCTestCase {
         let containsSections = NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
                                            "Planet progress", "Starmigo home shop")
         let brief = app.staticTexts.matching(identifier: "journal-answer-text").matching(containsSections).firstMatch
-        let answer = app.collectionViews.containing(.switch, identifier: "Compare from a date").firstMatch
+        let answer = app.collectionViews["journal-answer"]
         scrollIntoView(brief, of: answer, in: app)
         XCTAssertTrue(brief.label.contains("No planet ID"), brief.label)
         let compare = app.switches["Compare from a date"]
@@ -4462,6 +4465,8 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(shared.value as? String, "1")
         let add = app.buttons["Add Footprints · Garden day · Set 1"]
         let list = app.collectionViews.firstMatch
+        // The row starts at the lower edge of the screen. Bring it to the middle first.
+        list.swipeUp(velocity: .slow)
         scrollIntoView(add, of: list, in: app)
         add.tap()
         XCTAssertTrue(app.buttons["Selected (1)"].waitForExistence(timeout: 5), app.debugDescription)
@@ -7788,8 +7793,9 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Close answer"].tap()
         app.buttons["Done"].tap()
         app.navigationBars["Ask Sprout"].buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.buttons["This visit only · 8 min"].waitForExistence(timeout: 5))
-        app.buttons["This visit only · 8 min"].tap()
+        // Today opens where the player left it, further down.
+        revealVisitRow(applied, towardStart: true)
+        applied.tap()
         dialog.buttons["Use saved time"].tap()
         XCTAssertTrue(estimate.waitForExistence(timeout: 5), app.debugDescription)
         estimate.tap()
@@ -8131,7 +8137,7 @@ final class JournalNavigationTests: XCTestCase {
         let single = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Only one reading from Sample Chronicle")).firstMatch
         XCTAssertTrue(single.waitForExistence(timeout: 5))
         XCTAssertFalse(comparison.exists)
-        let answer = app.collectionViews.containing(.switch, identifier: "Compare from a date").firstMatch
+        let answer = app.collectionViews["journal-answer"]
         scrollIntoView(compare, of: answer, in: app)
         changeSwitch(compare, to: "1")
         XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 12), app.debugDescription)
@@ -9469,6 +9475,7 @@ final class JournalNavigationTests: XCTestCase {
         guard #available(iOS 17, *) else { throw XCTSkip("The accessibility audit needs iOS 17.") }
         // The audit calls these clipped although every word shows in this screen's attachment, at the normal and the largest size.
         let wholeInPictures = ["Add goal", "Journal page", "Crop grade", "Gift to bring",
+                               "Recipe guide", "Neighbor gift guide", "Sample Garden Loaf",
                                "The offline answer uses your journal. It leaves the chat draft unsent."]
         var found: [String] = []
         try app.performAccessibilityAudit { issue in

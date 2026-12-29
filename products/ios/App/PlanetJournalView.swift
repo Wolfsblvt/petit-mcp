@@ -3943,6 +3943,7 @@ private struct JournalAnswer: View {
                     }
                 }
             }
+            .accessibilityIdentifier("journal-answer")
             .scrollDismissesKeyboard(.immediately)
             .onDisappear { editingAnswer = false }
             .navigationTitle("Journal answer")
