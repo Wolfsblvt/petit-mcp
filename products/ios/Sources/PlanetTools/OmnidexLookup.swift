@@ -94,14 +94,7 @@ enum OmnidexLookup {
         }
         let guide: OmnidexRewards
         do {
-            if sample {
-                guard let url = Bundle.main.url(forResource: "sample-omnidex", withExtension: "json") else {
-                    throw CocoaError(.fileNoSuchFile)
-                }
-                guide = try JSONDecoder().decode(OmnidexRewards.self, from: Data(contentsOf: url))
-            } else {
-                guide = try await OmnidexRewards.load(using: reader, language: language)
-            }
+            guide = try await OmnidexRewards.load(using: sample ? .examples() : reader, language: language)
         }
         catch { return unavailable("The Omnidex reward table couldn’t be read. Try again later.") }
         let plan = guide.plan(role: role, readings: readings, counts: counts, saved: saved)

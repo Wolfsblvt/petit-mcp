@@ -6,21 +6,25 @@
         {
           "set": 1,
           "task": {
-            "eng": "Garden day"
+            "eng": "Garden day",
+            "deu": "Gartentag"
           },
           "goal": {
-            "eng": "Water the plum trees"
+            "eng": "Water the plum trees",
+            "deu": "Pflaumenbäume gießen"
           },
           "reward": [
             {
               "name": {
-                "eng": "Sample ribbon"
+                "eng": "Sample ribbon",
+                "deu": "Beispielband"
               },
               "qty": 3
             },
             {
               "name": {
-                "eng": "Snowspring Archiboo"
+                "eng": "Snowspring Archiboo",
+                "deu": "Schneequell-Archiboo"
               },
               "qty": 2
             }
@@ -29,25 +33,31 @@
         {
           "set": 2,
           "task": {
-            "eng": "Garden day"
+            "eng": "Garden day",
+            "deu": "Gartentag"
           },
           "goal": {
-            "eng": "Gather plums"
+            "eng": "Gather plums",
+            "deu": "Pflaumen pflücken"
           },
           "note": {
-            "eng": "Choose one orchard task"
+            "eng": "Choose one orchard task",
+            "deu": "Such dir eine Aufgabe im Obstgarten aus"
           }
         },
         {
           "set": 3,
           "task": {
-            "eng": "Garden day"
+            "eng": "Garden day",
+            "deu": "Gartentag"
           },
           "goal": {
-            "eng": "Gather plums"
+            "eng": "Gather plums",
+            "deu": "Pflaumen pflücken"
           },
           "note": {
-            "eng": "Choose one orchard task"
+            "eng": "Choose one orchard task",
+            "deu": "Such dir eine Aufgabe im Obstgarten aus"
           }
         }
       ]
@@ -57,7 +67,8 @@
       "rows": [
         {
           "task": {
-            "eng": "Water the plum trees"
+            "eng": "Water the plum trees",
+            "deu": "Pflaumenbäume gießen"
           }
         }
       ]
@@ -67,10 +78,12 @@
       "rows": [
         {
           "task": {
-            "eng": "Welcome"
+            "eng": "Welcome",
+            "deu": "Willkommen"
           },
           "goal": {
-            "eng": "Visit the orchard stall"
+            "eng": "Visit the orchard stall",
+            "deu": "Den Stand im Obstgarten besuchen"
           }
         }
       ]
@@ -84,7 +97,8 @@
             {
               "qty": 2,
               "name": {
-                "eng": "Plum tokens"
+                "eng": "Plum tokens",
+                "deu": "Pflaumenmarken"
               }
             }
           ]
@@ -95,7 +109,8 @@
             {
               "qty": 1,
               "name": {
-                "eng": "Ferry ticket"
+                "eng": "Ferry ticket",
+                "deu": "Fährkarte"
               }
             }
           ]

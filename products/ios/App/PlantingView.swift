@@ -74,7 +74,7 @@ struct PlantingView: View {
             fieldNotice = nil
             do {
                 let result = sample
-                    ? try CropCareView.sampleSeeds().samplePlantingComparison()
+                    ? try await CropTable.load(using: .examples(), language: gameNames.code).samplePlantingComparison()
                     : try await CatalogueReader.shared.plantingComparison(language: gameNames.code, server: server)
                 if scope.role != nil {
                     do { fields = try await journal.read(scope).cropFields }

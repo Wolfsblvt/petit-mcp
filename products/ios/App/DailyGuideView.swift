@@ -189,7 +189,7 @@ struct DailyGuideView: View {
                                 .font(.headline)
                             let title = localizes ? guide.playerTitle(item, gameLanguage: gameNames.language) : item.title
                             let label = item.label(copy: .player, title: title)
-                            Text(([label, item.note, item.prizes].filter { !$0.isEmpty }).joined(separator: "\n"))
+                            Text(([label, localizes ? guide.playerNote(item) : item.note, item.prizes].filter { !$0.isEmpty }).joined(separator: "\n"))
                                 .foregroundStyle(.secondary)
                             Button(selected ? String(localized: "Remove from this visit") : String(localized: "Add to this visit")) {
                                 addedSummary = nil
@@ -204,7 +204,7 @@ struct DailyGuideView: View {
                         }
                     }
                 } header: {
-                    GuideHeading(sample ? String(localized: "Sample tasks") : String(localized: "Miracle Parade · English"))
+                    GuideHeading(sample ? String(localized: "Sample tasks") : String(localized: "Miracle Parade · Tasks"))
                 } footer: {
                     Text("Check the active season and rewards in game. First Bazaar milestones are one-time rewards.")
                 }
@@ -220,20 +220,12 @@ struct DailyGuideView: View {
         .task(id: [String(attempt), gameNames.code]) {
             do { checklist = try await journal.read(scope).checklist }
             catch { saveError = String(localized: "Couldn’t open the saved checklist.") }
-            // Task IDs come from the English board, including when rewards change language.
-            if sample && guide != nil { return }
+            // Task IDs come from the English board, including when names and rewards change language.
             failure = nil
             do {
-                if sample {
-                    guard let file = Bundle.main.url(forResource: "sample-daily", withExtension: "json") else {
-                        throw CocoaError(.fileNoSuchFile)
-                    }
-                    guide = try JSONDecoder().decode(DailyGuide.self, from: Data(contentsOf: file))
-                } else {
-                    let result = try await DailyGuide.load(language: gameNames.code)
-                    try Task.checkCancellation()
-                    guide = result
-                }
+                let result = try await DailyGuide.load(using: sample ? .examples() : .shared, language: gameNames.code)
+                try Task.checkCancellation()
+                guide = result
             } catch {
                 if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.") }
             }

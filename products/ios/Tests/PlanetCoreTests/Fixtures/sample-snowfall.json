@@ -7,18 +7,21 @@
           "neighbor": [
             {
               "name": {
-                "eng": "Heyu"
+                "eng": "Heyu",
+                "deu": "Heyu"
               }
             }
           ],
           "stage": 1,
           "track": {
-            "eng": "Free"
+            "eng": "Free",
+            "deu": "Kostenlos"
           },
           "reward": [
             {
               "name": {
-                "eng": "Snow plum"
+                "eng": "Snow plum",
+                "deu": "Schneepflaume"
               }
             }
           ],
@@ -28,18 +31,21 @@
           "neighbor": [
             {
               "name": {
-                "eng": "Heyu"
+                "eng": "Heyu",
+                "deu": "Heyu"
               }
             }
           ],
           "stage": 1,
           "track": {
-            "eng": "Travel Pass"
+            "eng": "Travel Pass",
+            "deu": "Reisekarte"
           },
           "reward": [
             {
               "name": {
-                "eng": "Frost lantern"
+                "eng": "Frost lantern",
+                "deu": "Frostlaterne"
               }
             }
           ]
@@ -48,18 +54,21 @@
           "neighbor": [
             {
               "name": {
-                "eng": "Heyu"
+                "eng": "Heyu",
+                "deu": "Heyu"
               }
             }
           ],
           "stage": 2,
           "track": {
-            "eng": "Free"
+            "eng": "Free",
+            "deu": "Kostenlos"
           },
           "reward": [
             {
               "name": {
-                "eng": "Plum scarf"
+                "eng": "Plum scarf",
+                "deu": "Pflaumenschal"
               }
             }
           ],
@@ -70,18 +79,21 @@
           "neighbor": [
             {
               "name": {
-                "eng": "Heyu"
+                "eng": "Heyu",
+                "deu": "Heyu"
               }
             }
           ],
           "stage": 2,
           "track": {
-            "eng": "Travel Pass"
+            "eng": "Travel Pass",
+            "deu": "Reisekarte"
           },
           "reward": [
             {
               "name": {
-                "eng": "Frost sail"
+                "eng": "Frost sail",
+                "deu": "Frostsegel"
               }
             }
           ],
@@ -91,18 +103,21 @@
           "neighbor": [
             {
               "name": {
-                "eng": "Medowlyn"
+                "eng": "Medowlyn",
+                "deu": "Medowlyn"
               }
             }
           ],
           "stage": 1,
           "track": {
-            "eng": "Free"
+            "eng": "Free",
+            "deu": "Kostenlos"
           },
           "reward": [
             {
               "name": {
-                "eng": "Plum tea"
+                "eng": "Plum tea",
+                "deu": "Pflaumentee"
               }
             }
           ],
@@ -112,18 +127,21 @@
           "neighbor": [
             {
               "name": {
-                "eng": "Rebella"
+                "eng": "Rebella",
+                "deu": "Rebella"
               }
             }
           ],
           "stage": 1,
           "track": {
-            "eng": "Free"
+            "eng": "Free",
+            "deu": "Kostenlos"
           },
           "reward": [
             {
               "name": {
-                "eng": "Sample sled"
+                "eng": "Sample sled",
+                "deu": "Beispielschlitten"
               }
             }
           ],
@@ -133,18 +151,21 @@
           "neighbor": [
             {
               "name": {
-                "eng": "Rebella"
+                "eng": "Rebella",
+                "deu": "Rebella"
               }
             }
           ],
           "stage": 1,
           "track": {
-            "eng": "Travel Pass"
+            "eng": "Travel Pass",
+            "deu": "Reisekarte"
           },
           "reward": [
             {
               "name": {
-                "eng": "Round sled"
+                "eng": "Round sled",
+                "deu": "Runder Schlitten"
               }
             }
           ],
@@ -154,18 +175,21 @@
           "neighbor": [
             {
               "name": {
-                "eng": "Rebella"
+                "eng": "Rebella",
+                "deu": "Rebella"
               }
             }
           ],
           "stage": 3,
           "track": {
-            "eng": "Free"
+            "eng": "Free",
+            "deu": "Kostenlos"
           },
           "reward": [
             {
               "name": {
-                "eng": "Sample boots"
+                "eng": "Sample boots",
+                "deu": "Beispielstiefel"
               }
             }
           ],

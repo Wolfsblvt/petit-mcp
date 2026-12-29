@@ -86,16 +86,9 @@ struct SnowfallView: View {
         .task(id: [String(attempt), gameNames.code]) {
             failure = nil
             do {
-                if sample {
-                    guard let file = Bundle.main.url(forResource: "sample-snowfall", withExtension: "json") else {
-                        throw CocoaError(.fileNoSuchFile)
-                    }
-                    guide = try JSONDecoder().decode(SnowfallGuide.self, from: Data(contentsOf: file))
-                } else {
-                    let result = try await SnowfallGuide.load(language: gameNames.code)
-                    try Task.checkCancellation()
-                    guide = result
-                }
+                let result = try await SnowfallGuide.load(using: sample ? .examples() : .shared, language: gameNames.code)
+                try Task.checkCancellation()
+                guide = result
             } catch {
                 if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.") }
             }
