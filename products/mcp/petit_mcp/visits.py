@@ -353,4 +353,7 @@ def first_visit(itinerary: dict) -> dict | None:
         action = f"Check whether {stop['name']} already got a gift."
     return {"action": action, "reason": reason,
             "source": itinerary["candidate_source"], "neighbor": stop["name"],
+            # Glenn and other planet staff are on the roster but have no gift tastes.
+            "gift_tastes": "Not checked. Suggest the visit without a gift. Some characters have none, so use "
+                           "plan_neighbor_visit before naming a gift or choosing them for a gift task.",
             "roster_observed_at": itinerary["roster_observed_at"], "last_reported_visit_at": stamp}
