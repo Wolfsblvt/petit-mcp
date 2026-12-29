@@ -1,8 +1,9 @@
 import Foundation
 
-/// A read-only comparison. Card favor can guide a check, but only a reported Bond supplies a gap.
+/// A read-only comparison. Card favor can guide a check and name its own next unlock, but only a reported Bond supplies a gap.
 public enum NeighborBonds {
     private static let bff = 8
+    private static let growth = "Bond grows from chats, one gift a day and requests"
     private static func key(_ name: String) -> String { RecipeGuide.catalogueNameKey(name) }
 
     fileprivate struct Gift: Sendable {
@@ -41,6 +42,7 @@ public enum NeighborBonds {
         public let bond: Int?
         let visit: ReportedVisit?
         let listed: Bool
+        fileprivate let showsNextFavor: Bool
         fileprivate let gifts: [Gift]
         public let details: [String]
         fileprivate var line: String { ([name] + details).joined(separator: " · ") }
@@ -92,7 +94,11 @@ public enum NeighborBonds {
             guard matches.count == 1 else { return "Which reward? " + matches.map { $0.1.name }.joined(separator: ", ") }
             return gift.owned ? "You already recorded \(gift.name) from \(name)." : "\(name) · \(gift.name) at Bond 8. Check ownership in game."
         }
-        if listed.isEmpty { return "Check Starcove for unlocks. No listed route to compare here." }
+        if listed.isEmpty {
+            return rows.contains(where: \.showsNextFavor)
+                ? "The Bond table lists nobody here. See what follows the favor level on the Card."
+                : "Check Starcove for unlocks. No listed route to compare here."
+        }
         if neglected, let first = listed.min(by: { ($0.visit?.reportedAt ?? .distantPast) < ($1.visit?.reportedAt ?? .distantPast) }) {
             return first.name + (first.visit == nil ? " · No saved visit. Check when you last saw them." : " · Oldest last recorded visit.")
         }
@@ -143,7 +149,7 @@ public enum NeighborBonds {
             let bond = player.bondReading(for: [name], supplied: supplied, now: now)
             return "\(name) · \(note) · " + (bond?.report ?? "Bond unknown")
         }
-        let paths = ["neighbor", "datasets/bond-levels"]
+        let paths = ["neighbor", "datasets/bond-levels", "datasets/friendship"]
         let (tables, sources) = try await NeighborTables.load(paths: paths, langs: CatalogueReader.languageCodes.joined(separator: ","), reader: reader)
         guard let people = tables["neighbor"]?.array, !people.isEmpty else {
             var seen = Set<String>()
@@ -154,6 +160,7 @@ public enum NeighborBonds {
                           residents: [], unmatched: retained, sources: sources)
         }
         let facts = NeighborTables(tables: tables, language: language)
+        if neighbor != nil { lines.append(growth + ". No source says how much each one adds.") }
         let target = key(reward ?? "")
         var rows: [Resident] = []
         var used = Set<String>()
@@ -178,9 +185,11 @@ public enum NeighborBonds {
             let memos = facts.rows("bond-levels", "bond-memos", id: id)
             let rewards = facts.rows("bond-levels", "bff-gifts", id: id)
             let listed = !memos.isEmpty || !rewards.isEmpty
+            // A comparison stays short. The next unlock answers for one person, or where the Bond table has nothing.
+            let next = neighbor != nil || !listed ? nextFavor(after: favor, id: id, staff: person["role"]?.string == "npc", facts: facts) : []
             var gifts: [Gift] = []
             if !listed {
-                text.append("No rows listed for this person in the Bond table. Check in game for unlocks.")
+                text.append("No rows listed for this person in the Bond table." + (next.isEmpty ? " Check in game for unlocks." : ""))
             } else {
                 text.append(requirements(memos, level: level, language: language, later: later))
                 let giftRow = rewards.count == 1 ? rewards.first : nil
@@ -194,7 +203,8 @@ public enum NeighborBonds {
                     text.append("\(title) · \(gift.name) · Bond 8 · \(gap) · " + (gift.owned ? "owned" : "ownership unknown"))
                 }
             }
-            rows.append(Resident(name: name, favor: favor, bond: level, visit: visit, listed: listed,
+            text += next
+            rows.append(Resident(name: name, favor: favor, bond: level, visit: visit, listed: listed, showsNextFavor: !next.isEmpty,
                                  gifts: gifts, details: guideOnly ? gifts.map(\.name) : text))
         }
         let recommendation: String
@@ -203,8 +213,8 @@ public enum NeighborBonds {
             recommendation = "Which Neighbor? " + rows.map(\.name).joined(separator: ", ")
             rows = []
         } else if guideOnly {
-            lines.append("No saved roster. These gifts come at Bond 8. No source rates anyone as harder to befriend: Bond grows from "
-                         + "chats, one gift a day and requests, and each level waits for that Neighbor’s own Bond Memo.")
+            lines.append("No saved roster. These gifts come at Bond 8. No source rates anyone as harder to befriend: "
+                         + growth + ", and each level waits for that Neighbor’s own Bond Memo.")
             recommendation = target.isEmpty ? "Pick by the outfit or dish you like. Bond levels you know can find the quickest one."
                 : suggestion(rows, target: target, neglected: false)
         } else {
@@ -215,6 +225,27 @@ public enum NeighborBonds {
         }
         return Answer(context: lines, recommendation: recommendation, residents: rows, unmatched: unmatched,
                       sources: sources.filter { $0.hasPrefix("Saved reference") }, byVisit: neglected)
+    }
+
+    /// What the published favor list and this Neighbor's own perks add after the level on the Card.
+    private static func nextFavor(after level: Int?, id: String, staff: Bool, facts: NeighborTables) -> [String] {
+        let ladder = facts.section("friendship", "favor-levels")
+        guard let level, !ladder.isEmpty else { return [] }
+        var lines: [String] = []
+        if let step = ladder.first(where: { $0["level"]?.whole == level + 1 }) {
+            let words = [step["stage"]?.localized(facts.language), step["unlocks"]?.localized(facts.language)].compactMap { $0 }
+            lines.append((["Next favor \(level + 1)"] + words).joined(separator: " · "))
+        } else {
+            lines.append("The favor list ends at this level.")
+        }
+        let perks = facts.rows("friendship", "perks", id: id).compactMap { row -> (Int, String)? in
+            guard let number = row["level"]?.whole, number > level else { return nil }
+            let words = [row["perk"]?.localized(facts.language), row["effect"]?.localized(facts.language)].compactMap { $0 }
+            return words.isEmpty ? nil : (number, "Own perk at \(number) · " + words.joined(separator: " · "))
+        }.sorted { $0.0 < $1.0 }
+        lines += perks.map { $0.1 }
+        if staff { lines.append("The favor list describes Neighbors in general. Planet staff may differ, so check in game.") }
+        return lines
     }
 
     private static func requirements(_ rows: [CatalogueValue], level: Int?, language: String, later: Bool) -> String {

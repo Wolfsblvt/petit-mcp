@@ -164,10 +164,13 @@ struct NeighborTables {
     let tables: [String: CatalogueValue]
     let language: String
 
-    func rows(_ table: String, _ section: String, id: String) -> [CatalogueValue] {
+    func section(_ table: String, _ name: String) -> [CatalogueValue] {
         let sections = tables["datasets/" + table]?["sections"]?.array ?? []
-        let entries = sections.first { $0["id"]?.label == section }?["rows"]?.array ?? []
-        return entries.filter { row in row["neighbor"]?.array?.contains { $0["ref"]?.label == id } == true }
+        return sections.first { $0["id"]?.label == name }?["rows"]?.array ?? []
+    }
+
+    func rows(_ table: String, _ section: String, id: String) -> [CatalogueValue] {
+        self.section(table, section).filter { row in row["neighbor"]?.array?.contains { $0["ref"]?.label == id } == true }
     }
 
     func benefits(_ person: CatalogueValue, id: String) -> [String] {

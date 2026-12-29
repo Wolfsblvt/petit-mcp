@@ -20,6 +20,7 @@ struct JournalOutingView: View {
     @State private var pendingAction: OutingAction?
     @State private var failed = false
     @State private var retry = 0
+    @State private var longAgo = false
     @State private var round = 0
     @State private var today = JournalOuting.today()
     @State private var offered = false
@@ -108,6 +109,10 @@ struct JournalOutingView: View {
                     customMinutes = String(minutes)
                     editingMinutes = true
                 }
+                if !sample {
+                    Toggle("Somewhere I haven’t written about in a while", isOn: $longAgo)
+                        .accessibilityIdentifier("outing-long-ago")
+                }
                 if let context {
                     if context.incomplete {
                         Text("Some saved details couldn’t be read. You can still take an outing.")
@@ -153,6 +158,7 @@ struct JournalOutingView: View {
         }
         .onChange(of: mood) { _ in reset() }
         .onChange(of: minutes) { _ in reset() }
+        .onChange(of: longAgo) { _ in reset() }
         .onReceive(NotificationCenter.default.publisher(for: MemoryBook.recallDidChange).receive(on: RunLoop.main)) { change in
             guard let scope = change.object as? PlayGoalScope, scope == loadingScope else { return }
             if offered {
@@ -178,7 +184,8 @@ struct JournalOutingView: View {
     }
 
     private func suggestion(_ context: Context) -> JournalOuting {
-        .suggest(mood: mood, minutes: minutes, pages: context.pages, plan: context.plan, reroll: round, day: today)
+        .suggest(mood: mood, minutes: minutes, pages: context.pages, plan: context.plan, reroll: round, day: today,
+                 longAgo: longAgo)
     }
 
     private func invitation(_ context: Context) -> some View {
@@ -189,9 +196,17 @@ struct JournalOutingView: View {
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
             Text(outing.hint).font(.title3)
+            if longAgo && outing.pageID == nil {
+                Text("This journal has no page to go back to yet, so this is a general idea.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             if revealed {
                 Text(outing.opening).fontWeight(.medium)
                 if let step = outing.optionalStep { Text(step) }
+                if let last = outing.lastInJournal {
+                    Text("Last in your journal · \(last.formatted(Date.FormatStyle(date: .long, time: .omitted).locale(PlayerLanguage.locale)))")
+                        .font(.footnote)
+                }
                 if let reason = outing.reason { Text(reason).font(.footnote).foregroundStyle(.secondary) }
                 if let sighting = outing.sighting {
                     SavedSightingLink(sighting: sighting, scope: context.scope, sample: sample)

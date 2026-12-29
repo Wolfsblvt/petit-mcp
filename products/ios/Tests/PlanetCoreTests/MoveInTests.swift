@@ -28,6 +28,9 @@ private final class InvitationCatalogue: URLProtocol, @unchecked Sendable {
             body = #"""
             {"sections":[
               {"id":"perks","rows":[{"neighbor":[{"ref":"neighbor.1"}],"level":4,"perk":"Concert","effect":"Sing together"}]},
+              {"id":"favor-levels","rows":[
+                {"level":1,"stage":{"eng":"Hello","deu":"Hallo"},"unlocks":{"eng":"Exchange Contacts","deu":"Kontakte"}},
+                {"level":3,"stage":"Friend","unlocks":"Invite to Move In"},{"level":4,"unlocks":"Photo Together"}]},
               {"id":"co-build","rows":[{"neighbor":[{"ref":"neighbor.1"}],"step":1,"action":"Furnish","cost":[{"qty":2,"name":"Wood"}]}]}
             ]}
             """#
@@ -75,6 +78,30 @@ final class MoveInTests: XCTestCase {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = offline ? [OfflineInvitation.self] : [InvitationCatalogue.self]
         return CatalogueReader(session: URLSession(configuration: config))
+    }
+
+    func testNextFavorLevelNamesItsUnlockAndKeepsTheStaffCaveat() async throws {
+        let card = PlanetReading(role: .init(uid: "42", server: "fixture"), source: "Fixture",
+                                 observedAt: Date(timeIntervalSince1970: 1_700_000_000), counters: [:],
+                                 roster: .init(names: ["Vale", "Fern", "Glenn"], unnamedCount: 0,
+                                               favorLevels: ["vale": 2, "fern": 0, "glenn": 3]))
+        func ask(_ name: String?, _ language: String = "eng") async throws -> NeighborBonds.Answer {
+            try await NeighborBonds.compare(neighbor: name, language: language, readings: [card], plan: nil, reader: reader())
+        }
+        let glenn = try await ask("Glenn").text
+        for expected in ["Next favor 4 · Photo Together", "Planet staff may differ", "follows the favor level on the Card", "one gift a day"] {
+            XCTAssertTrue(glenn.contains(expected), glenn)
+        }
+        XCTAssertFalse(glenn.contains("Check in game for unlocks"), glenn)
+        let vale = try await ask("Vale").text
+        XCTAssertTrue(vale.contains("Next favor 3 · Friend · Invite to Move In"), vale)
+        XCTAssertTrue(vale.contains("Own perk at 4 · Concert · Sing together"), vale)
+        XCTAssertFalse(vale.contains("Planet staff"), vale)
+        let fern = try await ask("Fern", "deu").text
+        XCTAssertTrue(fern.contains("Next favor 1 · Hallo · Kontakte"), fern)
+        let everyone = try await ask(nil)
+        XCTAssertTrue(everyone.text.contains("Next favor 4 · Photo Together"), everyone.text)
+        XCTAssertFalse(everyone.text.contains("Next favor 3"), "A comparison of several Neighbors stays short. " + everyone.text)
     }
 
     func testBondQuestionsCompareTheRosterAndKeepLaterMemosHidden() async throws {

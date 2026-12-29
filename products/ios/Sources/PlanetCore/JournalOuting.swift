@@ -23,6 +23,8 @@ public struct JournalOuting: Equatable, Sendable {
     public let reason: String?
     public let pageID: UUID?
     public private(set) var sighting: CreatureGuide.Sighting? = nil
+    /// When the journal last mentioned a place it has been quiet about.
+    public private(set) var lastInJournal: Date? = nil
 
     /// Count whole days, so two evenings start with different ideas.
     public static func today(now: Date = Date(), calendar: Calendar = .current) -> Int {
@@ -31,9 +33,15 @@ public struct JournalOuting: Equatable, Sendable {
 
     /// Rotate through distinct invitations for the same mood without changing the saved journal.
     /// The day chooses where to start. A remembered place or clue still comes before a general idea.
+    /// With longAgo, the place the journal has been quiet about for longest comes first, whatever the day.
     public static func suggest(mood: Mood, minutes: Int, pages: [MemoryPage], plan: PlayGoals?,
-                               reroll: Int = 0, day: Int = 0) -> JournalOuting {
+                               reroll: Int = 0, day: Int = 0, longAgo: Bool = false) -> JournalOuting {
         let turn = max(0, reroll)
+        let forgotten = longAgo ? longUnmentioned(pages) : []
+        if !forgotten.isEmpty {
+            let (page, last) = forgotten[turn % forgotten.count]
+            return goBack(to: page, last: last, mood: mood, short: minutes <= 5)
+        }
         let options: [Mood] = [.unwind, .discover, .make, .visit, .wander]
         let choice = mood == .surprise ? options[(turn % options.count + day % options.count) % options.count] : mood
         let round = mood == .surprise ? turn / options.count : turn
@@ -111,6 +119,32 @@ public struct JournalOuting: Equatable, Sendable {
         guard !items.isEmpty else { return items }
         let start = day % items.count
         return Array(items[start...] + items[..<start])
+    }
+
+    /// Named places the journal has been quiet about, longest first, with the date of their latest page.
+    /// A journal that names no places still has old pages to go back to.
+    private static func longUnmentioned(_ pages: [MemoryPage]) -> [(MemoryPage, Date)] {
+        let recallable = pages.filter(\.allowsRecall)
+        var latest: [String: Date] = [:]
+        for page in recallable {
+            guard let name = page.place?.lowercased() else { continue }
+            latest[name] = max(latest[name] ?? page.date, page.date)
+        }
+        let found: [(MemoryPage, Date)] = latest.isEmpty
+            ? recallable.filter { !$0.title.isEmpty || reasonWords($0) != nil }.map { ($0, $0.date) }
+            : uniquePlaces(pages).map { page in (page, page.place.flatMap { latest[$0.lowercased()] } ?? page.date) }
+        return found.sorted { $0.1 < $1.1 }
+    }
+
+    private static func goBack(to page: MemoryPage, last: Date, mood: Mood, short: Bool) -> JournalOuting {
+        let named = page.title.isEmpty ? "this page" : "“\(page.title)”"
+        let opening = page.place.map { "Go back to \($0) and stop for a look." }
+            ?? "Open \(named) in your journal. If it’s about a spot on your planet, go and see it again."
+        let step = mood == .make ? "Imagine one small change you could make there."
+            : "See what changed since. Take a picture only if you feel like keeping it."
+        return JournalOuting(hint: "Your journal has been quiet about this one for a while.", opening: opening,
+                             optionalStep: short ? nil : step, reason: rememberedReason(page), pageID: page.id,
+                             lastInJournal: last)
     }
 
     private static func uniquePlaces(_ pages: [MemoryPage]) -> [MemoryPage] {

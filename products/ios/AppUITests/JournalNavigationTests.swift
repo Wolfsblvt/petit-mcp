@@ -1825,6 +1825,19 @@ final class JournalNavigationTests: XCTestCase {
             XCTAssertTrue(app.buttons[label].firstMatch.waitForExistence(timeout: 8), app.debugDescription)
             openJournalSheetRow(label, in: app)
         }
+        let longAgo = app.switches["outing-long-ago"]
+        XCTAssertTrue(longAgo.waitForExistence(timeout: 8), app.debugDescription)
+        changeSwitch(longAgo, to: "1")
+        tapOuting("Give me a hint")
+        tapOuting("Show the outing")
+        let last = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Last in your journal")).firstMatch
+        XCTAssertTrue(last.waitForExistence(timeout: 8), app.debugDescription)
+        let picture = XCTAttachment(screenshot: app.screenshot())
+        picture.name = "Outing · somewhere from long ago"
+        picture.lifetime = .keepAlways
+        add(picture)
+        for _ in 0..<4 where !longAgo.isHittable { app.swipeDown() }
+        changeSwitch(longAgo, to: "0")
         tapOuting("Give me a hint")
         tapOuting("Show the outing")
         let destination = app.staticTexts["Go back to \(place) and stop for a look."]

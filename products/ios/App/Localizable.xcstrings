@@ -12932,6 +12932,17 @@
         }
       }
     },
+    "Last in your journal · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt in deinem Tagebuch · %@"
+          }
+        }
+      }
+    },
     "Last recorded · %lld · %@": {
       "extractionState": "manual",
       "localizations": {
@@ -25287,6 +25298,17 @@
         }
       }
     },
+    "Somewhere I haven’t written about in a while": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Ort, über den ich lange nichts geschrieben habe"
+          }
+        }
+      }
+    },
     "Source": {
       "extractionState": "manual",
       "localizations": {
@@ -27340,6 +27362,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das Tagebuch hat sich geändert. Schließ die Vorschau und öffne sie vor dem Drucken erneut."
+          }
+        }
+      }
+    },
+    "This journal has no page to go back to yet, so this is a general idea.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In diesem Tagebuch gibt es noch keine Seite für einen Rückweg. Deshalb ist das eine allgemeine Idee."
           }
         }
       }
