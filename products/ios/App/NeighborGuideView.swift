@@ -15,10 +15,28 @@ private struct GiftClues: View {
 
     var body: some View {
         GuideSection("Gift clues") {
-            ForEach(hints.lines, id: \.self) { line in Text(line) }
+            ForEach(hints.lines(copy: .player), id: \.self) { line in Text(line) }
             Link("PetitPlanet.tools", destination: hints.guide)
             Link("Petit Planet Wiki", destination: hints.wiki)
         }
+    }
+}
+
+/// One individually listed gift, with a source only when its public catalogue entry names one.
+private struct ListedGiftLabel: View {
+    @Environment(\.gameNames) private var gameNames
+    let gift: NeighborGuide.Gift
+    let visit: NeighborGuide.Visit
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(gameNames.playerName(gift.id, fallback: gift.title))
+            if let source = visit.giftSources[gift.id] {
+                Text("Listed source: \(source)").font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("listed-gift-" + gift.id)
     }
 }
 
@@ -34,6 +52,7 @@ struct NeighborGuideView: View {
     @State private var request: UUID?
     @State private var matches: [NeighborGuide.Neighbor] = []
     @State private var examples: [NeighborGuide.Visit] = []
+    @State private var preview: NeighborGuide.Visit?
     @State private var loading = false
     @State private var notice: String?
     @State private var selection: GiftSelection?
@@ -41,7 +60,7 @@ struct NeighborGuideView: View {
 
     private struct GiftSelection {
         let neighbor: NeighborGuide.Neighbor
-        let example: NeighborGuide.Visit?
+        let visit: NeighborGuide.Visit?
     }
 
     init(journal: PlayGoalJournal = .device, scope: PlayGoalScope = .personal, sample: Bool = false,
@@ -108,9 +127,25 @@ struct NeighborGuideView: View {
                 try Task.checkCancellation()
                 matches = result
                 if matches.isEmpty { notice = String(localized: "No matching Neighbors. Try another name.") }
+                if !sample {
+                    let exact = result.filter { neighbor in
+                        [neighbor.title, neighbor.title(in: gameNames.code)].contains {
+                            $0.compare(query, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+                        }
+                    }
+                    let match = exact.count == 1 ? exact.first : (result.count == 1 ? result.first : nil)
+                    if let match {
+                        let visit = try await NeighborGuide.shared.visit(match.slug, language: gameNames.code)
+                        try Task.checkCancellation()
+                        preview = visit
+                    }
+                }
             } catch {
                 guard !Task.isCancelled else { return }
-                notice = PlayerError.message(error, fallback: "Couldn’t search for Neighbors. Try again when you’re online.")
+                let fallback: String.LocalizationValue = matches.isEmpty
+                    ? "Couldn’t search for Neighbors. Try again when you’re online."
+                    : "Couldn’t read this Neighbor’s gifts. Open their page to try again."
+                notice = PlayerError.message(error, fallback: fallback)
             }
             loading = false
         }
@@ -118,6 +153,31 @@ struct NeighborGuideView: View {
 
     private var neighborList: some View {
         GuidePage(.neighbors, title: "Neighbor gift guide") {
+            Section {
+                TextField("Neighbor name", text: $draft).focused($typing).submitLabel(.search).onSubmit(search)
+                Button("Find Neighbor", action: search).disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            } footer: {
+                Text("Find listed gifts by game name. Your search stays on this device.")
+            }
+            if let preview, !preview.lovedGifts.isEmpty {
+                GuideSection("Loved gifts") {
+                    ForEach(preview.lovedGifts) { gift in ListedGiftLabel(gift: gift, visit: preview) }
+                }
+            }
+            if loading { ProgressView("Finding Neighbors…") }
+            if let notice { Text(notice).foregroundStyle(.secondary) }
+            if !matches.isEmpty {
+                GuideSection("Matches for “\(query)”") {
+                    ForEach(matches) { neighbor in
+                        neighborLink(displayName(neighbor), neighbor: neighbor,
+                                     visit: preview?.neighbor.id == neighbor.id ? preview : nil)
+                    }
+                }
+            }
+            if !sample, !loading, !query.isEmpty,
+               let hints = (preview?.hints ?? NeighborGuide.giftHints(for: query)) {
+                GiftClues(hints: hints)
+            }
             NavigationLink {
                 GiftFinderView(journal: journal, scope: scope, sample: sample, readings: readings)
             } label: { GuideLinkLabel("Who would like this?", symbol: "gift") }
@@ -135,26 +195,10 @@ struct NeighborGuideView: View {
                 Section {
                     ForEach(examples, id: \.neighbor.id) { example in
                         neighborLink(String(localized: "Try a gift for \(displayName(example.neighbor))"),
-                                     neighbor: example.neighbor, example: example)
+                                     neighbor: example.neighbor, visit: example)
                     }
                 } header: { GuideHeading("Sample planet") } footer: {
                     Text("Practice offline with fictional gifts. Both friends like Wheat from the sample recipes.")
-                }
-            }
-            Section {
-                TextField("Neighbor name", text: $draft).focused($typing).submitLabel(.search).onSubmit(search)
-                Button("Find Neighbor", action: search).disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            } footer: {
-                Text("Gift clues for covered names are on this device. Find Neighbor searches Miracle Parade for individual gifts and birthdays.")
-            }
-            if !sample, let hints = NeighborGuide.giftHints(for: draft) { GiftClues(hints: hints) }
-            if loading { ProgressView("Finding Neighbors…") }
-            if let notice { Text(notice).foregroundStyle(.secondary) }
-            if !matches.isEmpty {
-                GuideSection("Matches for “\(query)”") {
-                    ForEach(matches) { neighbor in
-                        neighborLink(displayName(neighbor), neighbor: neighbor)
-                    }
                 }
             }
             // The guide may not list someone the player has met. Their Bond can still be kept.
@@ -176,8 +220,8 @@ struct NeighborGuideView: View {
         .scrollDismissesKeyboard(.immediately)
     }
 
-    @ViewBuilder private func neighborLink(_ title: String, neighbor: NeighborGuide.Neighbor, example: NeighborGuide.Visit? = nil) -> some View {
-        let choice = GiftSelection(neighbor: neighbor, example: example)
+    @ViewBuilder private func neighborLink(_ title: String, neighbor: NeighborGuide.Neighbor, visit: NeighborGuide.Visit? = nil) -> some View {
+        let choice = GiftSelection(neighbor: neighbor, visit: visit)
         if UIDevice.current.userInterfaceIdiom == .pad {
             let selected = selection?.neighbor.id == neighbor.id
             Button(title) { selection = choice }
@@ -189,8 +233,8 @@ struct NeighborGuideView: View {
     }
 
     private func giftDetail(_ choice: GiftSelection, inline: Bool = false) -> some View {
-        NeighborGiftView(neighbor: choice.neighbor, journal: journal, scope: scope, sample: sample || choice.example != nil,
-                         initialVisit: choice.example, inline: inline)
+        NeighborGiftView(neighbor: choice.neighbor, journal: journal, scope: scope, sample: sample,
+                         initialVisit: choice.visit, inline: inline)
     }
 
     private func search() {
@@ -199,6 +243,7 @@ struct NeighborGuideView: View {
         typing = false
         query = text
         matches = []
+        preview = nil
         notice = nil
         loading = true
         request = UUID()
@@ -870,6 +915,11 @@ struct NeighborGiftView: View {
         let title = sample ? SampleNames.display(name, language: GameLanguage(rawValue: gameNames.code) ?? .eng) : name
         // Beside the list of Neighbors on iPad, the sky card carries the name and that list keeps the title bar.
         GuidePage(.neighbors, title: title, besideIndex: inline) {
+            if let visit, !visit.lovedGifts.isEmpty {
+                giftSection(.loved, visit: visit)
+            } else if visit == nil && failure == nil {
+                ProgressView("Reading gift preferences…")
+            }
             if scope.role != nil, !sample {
                 NeighborBondSection(name: neighbor.title, names: neighbor.bondNames, journal: journal, scope: scope)
             }
@@ -963,28 +1013,8 @@ struct NeighborGiftView: View {
                              destination: NeighborGuide.Pastimes.source)
                     } header: { GuideHeading("What they do all day") } footer: { Text(NeighborGuide.Pastimes.note) }
                 }
-                ForEach(NeighborGuide.Reaction.allCases, id: \.self) { reaction in
-                    let gifts = visit.gifts.filter { $0.reaction == reaction }
-                    if !gifts.isEmpty {
-                        GuideSection(reaction.reviewTitle) {
-                            ForEach(gifts) { gift in
-                                if let choice = favorites.first(where: { $0.id == gift.id }), choice.canCount {
-                                    Button { counting = choice } label: {
-                                        VStack(alignment: .leading, spacing: 4) {
-                                            LabeledContent(gift.title, value: choice.count == nil ? String(localized: "Count") : String(localized: "Update count"))
-                                            Text(choice.detail(localTime: true)).font(.footnote).foregroundStyle(.secondary)
-                                        }
-                                    }
-                                    .accessibilityIdentifier("favorite-" + gift.id)
-                                } else {
-                                    Text(gift.title)
-                                    if let choice = favorites.first(where: { $0.id == gift.id }) {
-                                        Text(choice.detail()).font(.footnote).foregroundStyle(.secondary)
-                                    }
-                                }
-                            }
-                        }
-                    }
+                ForEach(NeighborGuide.Reaction.allCases.filter { $0 != .loved }, id: \.self) { reaction in
+                    giftSection(reaction, visit: visit)
                 }
                 if visit.namesUnavailable { Text("Some names are unavailable. Their catalogue IDs are shown.").font(.footnote) }
                 Section {
@@ -995,7 +1025,7 @@ struct NeighborGiftView: View {
                 Text(failure)
                 Button("Try again") { attempt += 1 }
                 if !sample, let hints = NeighborGuide.giftHints(for: neighbor.slug) { GiftClues(hints: hints) }
-            } else { ProgressView("Reading gift preferences…") }
+            }
         }
         .sheet(isPresented: $reporting) {
             ReportNeighborGiftSheet(name: neighbor.title,
@@ -1015,7 +1045,7 @@ struct NeighborGiftView: View {
         .task(id: [String(attempt), gameNames.code]) {
             failure = nil
             do {
-                if let initialVisit { visit = initialVisit }
+                if let initialVisit, sample || attempt == 0 { visit = initialVisit }
                 else {
                     let result = try await NeighborGuide.shared.visit(neighbor.slug, language: gameNames.code)
                     try Task.checkCancellation()
@@ -1025,7 +1055,7 @@ struct NeighborGiftView: View {
         }
         .task(id: [String(attempt), gameNames.code]) {
             // An extra: the visit stays usable when this table can't be read.
-            guard !sample, initialVisit == nil,
+            guard !sample,
                   let read = try? await NeighborGuide.shared.pastimes(of: neighbor, language: gameNames.code),
                   !Task.isCancelled else { return }
             pastimes = read
@@ -1044,6 +1074,34 @@ struct NeighborGiftView: View {
             }
         }
     }
+
+    @ViewBuilder private func giftSection(_ reaction: NeighborGuide.Reaction, visit: NeighborGuide.Visit) -> some View {
+        let gifts = visit.gifts.filter { $0.reaction == reaction }
+        if !gifts.isEmpty {
+            GuideSection(reaction == .loved ? String(localized: "Loved gifts") : reaction.reviewTitle) {
+                ForEach(gifts) { gift in
+                    if let choice = favorites.first(where: { $0.id == gift.id }), choice.canCount {
+                        Button { counting = choice } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                LabeledContent(gift.title, value: choice.count == nil ? String(localized: "Count") : String(localized: "Update count"))
+                                if let source = visit.giftSources[gift.id] {
+                                    Text("Listed source: \(source)").font(.footnote).foregroundStyle(.secondary)
+                                }
+                                Text(choice.detail(localTime: true)).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                        .accessibilityIdentifier("favorite-" + gift.id)
+                    } else {
+                        ListedGiftLabel(gift: gift, visit: visit)
+                        if let choice = favorites.first(where: { $0.id == gift.id }) {
+                            Text(choice.detail()).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
 }
 
 private struct NeighborBondSection: View {
@@ -1303,7 +1361,7 @@ private struct NeighborGiftComparisonView: View {
                 if let hints = visit.hints {
                     GuideHeading("Gift clues")
                     GuidePaper {
-                        ForEach(hints.lines, id: \.self) { Text($0).font(.subheadline) }
+                        ForEach(hints.lines(copy: .player), id: \.self) { Text($0).font(.subheadline) }
                         let sources = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading))
                             : AnyLayout(HStackLayout())
                         sources {

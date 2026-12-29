@@ -5526,9 +5526,8 @@ final class JournalNavigationTests: XCTestCase {
 
     func testPlayerCanFindNeighborGuideBeforeSigningIn() {
         continueAfterFailure = false
-        let app = XCUIApplication()
-        app.launchArguments += ["-importedPlanetJournal", UUID().uuidString,
-                                "-viewedPlanetCardJournal", UUID().uuidString]
+        let app = isolatedPhoneApp()
+        app.launchEnvironment["JOURNAL_TEST_GUIDE_TABLES"] = #"{"neighbor":[]}"#
         app.launch()
         openJournalRow("Almanac", in: app)
         openAlmanacGuide("Neighbor gift guide", in: app)
@@ -5539,11 +5538,45 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(app.buttons["Find Neighbor"].isEnabled)
         name.tap()
         name.typeText("Heyu")
-        XCTAssertTrue(clue.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(app.buttons["Find Neighbor"].isEnabled)
         // The answer appears where the keyboard was.
         app.buttons["Find Neighbor"].tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), app.debugDescription)
+        scrollIntoView(clue, of: app.collectionViews.firstMatch, in: app)
+    }
+
+    func testLovedGiftsAppearInSearchAndLeadTheNeighborPage() {
+        continueAfterFailure = false
+        let app = isolatedPhoneApp()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launchEnvironment["JOURNAL_TEST_GUIDE_TABLES"] = #"""
+        {"neighbor":[{"id":"neighbor.1","slug":"orchard-friend","name":{"eng":"Orchard Friend"}}],
+         "neighbor/orchard-friend":{"id":"neighbor.1","kind":"neighbor","slug":"orchard-friend","name":{"eng":"Orchard Friend"},
+           "lovedGifts":[{"id":"sample.1"},{"id":"sample.2"},{"id":"sample.3"},{"id":"sample.4"}],
+           "extra":[{"label":{"eng":"Also likes"},"value":{"eng":"White"}}]},
+         "entities":[{"id":"sample.1","name":{"eng":"Plum Lantern"},
+          "extra":[{"label":{"eng":"Obtained from"},"value":{"eng":"Orchard Stall"}}]},
+          {"id":"sample.2","name":{"eng":"Paper Hat"}},
+          {"id":"sample.3","name":{"eng":"River Clock"}},
+          {"id":"sample.4","name":{"eng":"Moss Cushion"}}]}
+        """#
+        app.launch()
+        openJournalRow("Almanac", in: app)
+        openAlmanacGuide("Neighbor gift guide", in: app)
+        let list = app.collectionViews.firstMatch
+        let field = app.textFields["Neighbor name"]
+        scrollIntoView(field, of: list, in: app)
+        field.tap()
+        field.typeText("Orchard Friend\n")
+        for id in ["sample.1", "sample.2", "sample.3", "sample.4"] {
+            scrollIntoView(app.descendants(matching: .any)["listed-gift-" + id].firstMatch, of: list, in: app)
+        }
+        openJournalRow("Orchard Friend", in: app)
+        let first = app.descendants(matching: .any)["listed-gift-sample.1"].firstMatch
+        scrollIntoView(first, of: app.collectionViews.firstMatch, in: app)
+        XCTAssertTrue(first.label.contains("Plum Lantern"))
+        XCTAssertTrue(first.label.contains("Orchard Stall"))
+        XCTAssertFalse(app.staticTexts["Neighbor profile · Miracle Parade"].isHittable)
     }
 
     func testSaveAMoveInWishAndReopenItsBondReport() {

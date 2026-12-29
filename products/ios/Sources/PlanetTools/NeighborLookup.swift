@@ -318,7 +318,7 @@ enum NeighborLookup {
     }
 
     static let tool = Tool(name: "lookup_neighbor_gifts", title: "What should I bring a Neighbor?",
-        description: "Search by public Neighbor name, then use the slug for birthday, listed gifts, pastimes, saved Bond, dated bag counts and recent gift reports on this planet. If the player mentions a gift they just gave, pass gift_given and any gift_reaction with the slug. Use their reaction beside the public preferences even for unlisted gifts. Say nothing was saved by this lookup and offer to remember it. Use record_neighbor_gift only when asked, with their reaction in note. Pass only explicitly requested public candidate IDs to look up item traits and compare dated category clues. The saved bag, gift and reaction stay out of public requests. Bundled clues may be available offline.",
+        description: "Match a Neighbor name locally, then use the returned slug for loved gifts, other reactions, birthday, pastimes, saved Bond, dated bag counts and recent gift reports on this planet. Answer a question about loved gifts with the individual names first. Use category clues for gifts without an individual listing. If the player mentions a gift they just gave, pass gift_given and any gift_reaction with the slug. Use their reaction beside the public preferences even for unlisted gifts. Say nothing was saved by this lookup and offer to remember it. Use record_neighbor_gift only when asked, with their reaction in note. Pass only explicitly requested public candidate IDs to look up item traits and compare dated category clues. The saved bag, gift and reaction stay out of public requests. Bundled clues may be available offline.",
         inputSchema: ["type": "object", "additionalProperties": false,
                       "oneOf": [["required": ["query"]], ["required": ["slug"]]],
                       "properties": ["query": ["type": "string", "minLength": 1], "slug": ["type": "string", "minLength": 1],
@@ -420,8 +420,10 @@ enum NeighborLookup {
                 if matches.isEmpty {
                     let message = "Miracle Parade returned no Neighbors with that name."
                     let bond = plan?.bondReading(for: [name])
-                    return ([message, bond?.report].compactMap { $0 }.joined(separator: "\n"),
-                            showTranslation ? [player.tools(message), bond?.report(copy: player)].compactMap { $0 }.joined(separator: "\n") : nil)
+                    let clues = NeighborGuide.giftHints(for: name)
+                    return ([message, clues?.report, bond?.report].compactMap { $0 }.joined(separator: "\n"),
+                            showTranslation ? [player.tools(message), clues?.report(copy: player), bond?.report(copy: player)]
+                                .compactMap { $0 }.joined(separator: "\n") : nil)
                 }
                 let canonical = matches.map { "\($0.title(in: GameLanguage.selected.rawValue)) (slug: \($0.slug))" }.joined(separator: "\n")
                 let display = showTranslation ? matches.map { names.playerName($0.id, fallback: $0.title(in: names.code)) }.joined(separator: "\n") : nil

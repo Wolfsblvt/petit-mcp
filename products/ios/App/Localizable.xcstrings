@@ -1,6 +1,50 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Loved gifts": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lieblingsgeschenke"
+          }
+        }
+      }
+    },
+    "Listed source: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angegebene Quelle: %@"
+          }
+        }
+      }
+    },
+    "Find listed gifts by game name. Your search stays on this device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suche mit dem Namen aus dem Spiel nach bekannten Geschenken. Deine Suche bleibt auf diesem Gerät."
+          }
+        }
+      }
+    },
+    "Couldn’t read this Neighbor’s gifts. Open their page to try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Geschenke für diesen Nachbarn konnten nicht geladen werden. Öffne seine Seite, um es erneut zu versuchen."
+          }
+        }
+      }
+    },
     "Now": {
       "extractionState": "manual",
       "localizations": {
