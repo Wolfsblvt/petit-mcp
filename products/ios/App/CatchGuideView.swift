@@ -148,7 +148,7 @@ struct CatchGuideView: View {
                 rows = answer.rows
                 nextOffset = answer.nextOffset
             } catch {
-                if !Task.isCancelled { failure = CatalogueReader.Failure.display(error) }
+                if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.") }
             }
         }
     }
@@ -202,7 +202,7 @@ struct CatchGuideView: View {
                 rows += answer.rows
                 nextOffset = answer.nextOffset
             } catch {
-                failure = CatalogueReader.Failure.display(error)
+                failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.")
             }
         }
     }

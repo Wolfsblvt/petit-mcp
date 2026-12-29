@@ -707,3 +707,22 @@
 "The reaction you saw: %@" = "Von dir beobachtete Reaktion: %@";
 "I haven’t saved this gift." = "Ich habe dieses Geschenk noch nicht gespeichert.";
 "Ask me to remember it and tell me when you gave it." = "Bitte mich, es zu speichern, und sag mir, wann du es verschenkt hast.";
+
+// Chat provider errors and interruptions
+"Enter your API key in the provider settings." = "Gib deinen API-Schlüssel in den Einstellungen des Anbieters ein.";
+"This account couldn’t use the selected model. Check your API key and model access." = "Dieses Konto konnte das gewählte Modell nicht verwenden. Prüfe deinen API-Schlüssel und den Zugriff auf das Modell.";
+"This model is unavailable for your account. Choose another model in settings." = "Dieses Modell ist für dein Konto nicht verfügbar. Wähle in den Einstellungen ein anderes Modell.";
+"Try a shorter question in a new conversation." = "Versuch es mit einer kürzeren Frage in einem neuen Gespräch.";
+"The provider is busy or your usage limit was reached. Try again later." = "Der Anbieter ist ausgelastet oder dein Nutzungslimit ist erreicht. Versuch es später erneut.";
+"Couldn’t reach the chat provider. Check your connection and try again." = "Der Chat-Anbieter war nicht erreichbar. Prüfe deine Verbindung und versuch es erneut.";
+"The provider didn’t accept the request. Try a different model in settings." = "Der Anbieter hat die Anfrage abgelehnt. Versuch es in den Einstellungen mit einem anderen Modell.";
+"A tool stopped partway through. Check the journal before repeating a change." = "Einen Schritt konnte Sprout nicht abschließen. Prüfe das Tagebuch, bevor du die Änderung erneut anfragst.";
+"Response stopped." = "Antwort gestoppt.";
+"Couldn’t use the provider’s reply. Check any completed results before asking again." = "Die Antwort des Anbieters ließ sich nicht verwenden. Prüfe die bisherigen Ergebnisse, bevor du erneut fragst.";
+"The connection closed before the answer finished." = "Die Verbindung wurde getrennt, bevor die Antwort fertig war. Du kannst die Anfrage wiederholen.";
+"Claude paused this answer." = "Claude hat die Antwort unterbrochen. Du kannst sie fortsetzen.";
+"The model reached its output limit before giving an answer. Try a smaller question." = "Die Frage brauchte mehr Platz für die Antwort, als verfügbar war. Frag nach einem Teil davon.";
+"The model reached its output limit." = "Für die Antwort war kein Platz mehr. Du kannst sie fortsetzen.";
+"The conversation filled the model’s context. Ask a shorter question." = "Das Gespräch ist zu lang geworden. Stell eine kürzere Frage in einem neuen Gespräch.";
+"The provider filtered this answer." = "Der Anbieter hat diese Antwort zurückgehalten. Versuch, anders zu fragen.";
+"The provider stopped this answer." = "Der Anbieter hat diese Antwort abgebrochen. Du kannst eine neue Frage stellen.";

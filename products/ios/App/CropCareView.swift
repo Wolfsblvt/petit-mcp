@@ -118,8 +118,7 @@ struct CropCareView: View {
                 else { table = try await CropTable.load(language: gameNames.code) }
             } catch {
                 if !Task.isCancelled {
-                    failure = guide == nil ? error.localizedDescription
-                        : String(localized: "Seed and grade details unavailable. \(error.localizedDescription)")
+                    failure = PlayerError.message(error, fallback: "Couldn’t load seed and grade details. Try again when you’re online.")
                 }
             }
         }

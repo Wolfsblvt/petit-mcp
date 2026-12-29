@@ -7695,7 +7695,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wähle einen Server oder gib den nächsten Tageswechsel ein, um die Aufnahmezeiten des Kochbuchs zu verwenden. Wenn der Server unbekannt ist, kannst du einen bestätigten Spieltag verwenden."
+            "value": "Wähle einen Server oder gib den nächsten Tageswechsel ein, um die Aufnahmezeiten des Rezeptbuchs zu verwenden. Wenn der Server unbekannt ist, kannst du einen bestätigten Spieltag verwenden."
           }
         }
       }
@@ -9213,7 +9213,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kochbuch"
+            "value": "Rezeptbuch"
           }
         }
       }
@@ -30156,7 +30156,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beim Wiederherstellen werden alle gespeicherten Kochbuchmarkierungen dieses Planeten ersetzt (%lld)."
+            "value": "Beim Wiederherstellen werden alle gespeicherten Rezeptbuchmarkierungen dieses Planeten ersetzt (%lld)."
           }
         }
       }
@@ -30700,7 +30700,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kochbuch prüfen"
+            "value": "Rezeptbuch prüfen"
           }
         }
       }
@@ -31761,7 +31761,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kochbuchmarkierungen speichern"
+            "value": "Rezeptbuchmarkierungen speichern"
           }
         }
       }
@@ -39587,7 +39587,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beispiel-Kochbuch verwenden"
+            "value": "Beispiel-Rezeptbuch verwenden"
           }
         }
       }
@@ -41013,7 +41013,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wann war das Kochbuch zu sehen?"
+            "value": "Wann war das Rezeptbuch zu sehen?"
           }
         }
       }
@@ -41838,7 +41838,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dein Kochbuch-Screenshot"
+            "value": "Dein Rezeptbuch-Screenshot"
           }
         }
       }
@@ -42741,6 +42741,511 @@
           "stringUnit": {
             "state": "translated",
             "value": "○ Marktdaten unbekannt"
+          }
+        }
+      }
+    },
+    "Couldn’t load these decorating ideas. Try again when you’re online.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Dekoideen konnten nicht geladen werden. Versuch es erneut, wenn du online bist."
+          }
+        }
+      }
+    },
+    "Couldn’t complete this Neighbor check. Check the details and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Angaben zum Nachbarn ließen sich nicht prüfen. Prüfe sie und versuch es erneut."
+          }
+        }
+      }
+    },
+    "Couldn’t complete the change to this visit. Reopen the plan before trying again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Änderung an diesem Besuch konnte nicht abgeschlossen werden. Öffne den Plan erneut, bevor du es noch einmal versuchst."
+          }
+        }
+      }
+    },
+    "Couldn’t complete this check. Try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ließ sich nicht prüfen. Versuch es erneut."
+          }
+        }
+      }
+    },
+    "Couldn’t open the conversation list. Try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Gesprächsliste ließ sich nicht öffnen. Versuch es erneut."
+          }
+        }
+      }
+    },
+    "Couldn’t complete this conversation entry. Check the details and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Gesprächseintrag konnte nicht abgeschlossen werden. Prüfe deine Angaben und versuch es erneut."
+          }
+        }
+      }
+    },
+    "Couldn’t remove the conversation entry. Check the list before trying again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Gesprächseintrag konnte nicht entfernt werden. Prüfe die Liste, bevor du es erneut versuchst."
+          }
+        }
+      }
+    },
+    "Couldn’t complete this change to the play plan. Reopen it and check the current plan.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Änderung am Spielplan konnte nicht abgeschlossen werden. Öffne den Plan erneut und prüfe den aktuellen Stand."
+          }
+        }
+      }
+    },
+    "Couldn’t open this play-plan file. Try another copy.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Spielplandatei ließ sich nicht öffnen. Versuch es mit einer anderen Kopie."
+          }
+        }
+      }
+    },
+    "Couldn’t open this player export. Try another copy.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Spielerexport ließ sich nicht öffnen. Versuch es mit einer anderen Kopie."
+          }
+        }
+      }
+    },
+    "Couldn’t open the Luca Arbor guide. Try again when you’re online.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Guide zum Luca-Baum ließ sich nicht öffnen. Versuch es erneut, wenn du online bist."
+          }
+        }
+      }
+    },
+    "Couldn’t check this cooking entry. Check the dishes, counts and time before trying again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Kocheintrag ließ sich nicht prüfen. Prüfe die Gerichte, Mengen und Uhrzeit, bevor du es erneut versuchst."
+          }
+        }
+      }
+    },
+    "Couldn’t read this screenshot. Try opening it again or enter what you see.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Screenshot ließ sich nicht lesen. Öffne ihn erneut oder trag ein, was du siehst."
+          }
+        }
+      }
+    },
+    "Couldn’t load seed and grade details. Try again when you’re online.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Angaben zu Saatgut und Qualitätsstufen konnten nicht geladen werden. Versuch es erneut, wenn du online bist."
+          }
+        }
+      }
+    },
+    "Couldn’t read these bag details. Try opening them again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Angaben zum Rucksack ließen sich nicht lesen. Öffne sie erneut."
+          }
+        }
+      }
+    },
+    "Couldn’t load this guide. Try again when you’re online.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Guide konnte nicht geladen werden. Versuch es erneut, wenn du online bist."
+          }
+        }
+      }
+    },
+    "Couldn’t check this plan for tonight. Check the details and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Plan für heute Abend ließ sich nicht prüfen. Prüfe deine Angaben und versuch es erneut."
+          }
+        }
+      }
+    },
+    "Couldn’t complete this request entry. Check the details and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Eintrag zur Bitte konnte nicht abgeschlossen werden. Prüfe deine Angaben und versuch es erneut."
+          }
+        }
+      }
+    },
+    "Couldn’t complete the reminder change. Check your reminders before trying again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Erinnerung konnte nicht geändert werden. Prüfe deine Erinnerungen, bevor du es erneut versuchst."
+          }
+        }
+      }
+    },
+    "Couldn’t check this voyage. Check the details and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Reise ließ sich nicht prüfen. Prüfe deine Angaben und versuch es erneut."
+          }
+        }
+      }
+    },
+    "Couldn’t save the voyage entry. Check the current entry before trying again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Reiseeintrag konnte nicht gespeichert werden. Prüfe den aktuellen Eintrag, bevor du es erneut versuchst."
+          }
+        }
+      }
+    },
+    "Couldn’t complete this change to the bed. Reopen the bed and check the current entry.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Änderung am Beet konnte nicht abgeschlossen werden. Öffne das Beet erneut und prüfe den aktuellen Eintrag."
+          }
+        }
+      }
+    },
+    "Couldn’t check this bed. Look over the marked squares and counts and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Beet ließ sich nicht prüfen. Sieh dir die markierten Felder und Mengen an und versuch es erneut."
+          }
+        }
+      }
+    },
+    "Couldn’t compare these planting choices. Check the crops and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Pflanzmöglichkeiten ließen sich nicht vergleichen. Prüfe die Feldfrüchte und versuch es erneut."
+          }
+        }
+      }
+    },
+    "Couldn’t save the recipe details. Check the current recipe before trying again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Angaben zum Rezept konnten nicht gespeichert werden. Prüfe das aktuelle Rezept, bevor du es erneut versuchst."
+          }
+        }
+      }
+    },
+    "Couldn’t check this recipe. Check the details and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Rezept ließ sich nicht prüfen. Prüfe deine Angaben und versuch es erneut."
+          }
+        }
+      }
+    },
+    "Couldn’t load crop grades. Try opening the picker again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Qualitätsstufen für Feldfrüchte konnten nicht geladen werden. Öffne die Auswahl erneut."
+          }
+        }
+      }
+    },
+    "Couldn’t check the plan. Try again with the same details.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Plan ließ sich nicht prüfen. Versuch es mit denselben Angaben erneut."
+          }
+        }
+      }
+    },
+    "Couldn’t list models. Check the provider settings and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Modelle konnten nicht geladen werden. Prüfe die Einstellungen des Anbieters und versuch es erneut."
+          }
+        }
+      }
+    },
+    "Retry request": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anfrage wiederholen"
+          }
+        }
+      }
+    },
+    "Continue answer": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antwort fortsetzen"
+          }
+        }
+      }
+    },
+    "Enter the secure address for your companion connection. It starts with https://.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib die sichere Adresse deiner Begleiter-Verbindung ein. Sie beginnt mit https://."
+          }
+        }
+      }
+    },
+    "This connection doesn’t offer journal pages. Check the address and workspace.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Verbindung bietet keine Tagebuchseiten an. Prüfe die Adresse und den Arbeitsbereich."
+          }
+        }
+      }
+    },
+    "Couldn’t search for recipes. Try again when you’re online.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Rezeptsuche war nicht möglich. Versuch es erneut, wenn du online bist."
+          }
+        }
+      }
+    },
+    "Couldn’t save this Bond Level. Check the current entry before trying again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Vertrautheitsstufe konnte nicht gespeichert werden. Prüfe den aktuellen Eintrag, bevor du es erneut versuchst."
+          }
+        }
+      }
+    },
+    "Apple Intelligence couldn’t finish this response. It says: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence konnte diese Antwort nicht abschließen. Die Meldung lautet: %@"
+          }
+        }
+      }
+    },
+    "Files couldn’t open this document. It says: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Dateien“ konnte dieses Dokument nicht öffnen. Die Meldung lautet: %@"
+          }
+        }
+      }
+    },
+    "Couldn’t read the birthday calendar. Try again when you’re online.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Geburtstagskalender ließ sich nicht öffnen. Versuch es erneut, wenn du online bist."
+          }
+        }
+      }
+    },
+    "Couldn’t look up this item. Try again when you’re online or enter its name yourself.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Gegenstand ließ sich nicht nachschlagen. Versuch es erneut, wenn du online bist, oder trag den Namen selbst ein."
+          }
+        }
+      }
+    },
+    "Couldn’t work out this route. Check the voyage details and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Route ließ sich nicht planen. Prüfe die Angaben zur Reise und versuch es erneut."
+          }
+        }
+      }
+    },
+    "Couldn’t open the voyage guide. Try again when you’re online.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Reise-Guide ließ sich nicht öffnen. Versuch es erneut, wenn du online bist."
+          }
+        }
+      }
+    },
+    "Couldn’t search for Neighbors. Try again when you’re online.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Nachbarsuche war nicht möglich. Versuch es erneut, wenn du online bist."
+          }
+        }
+      }
+    },
+    "Couldn’t check this gift round. Check your choices and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Geschenkrunde ließ sich nicht prüfen. Prüfe deine Auswahl und versuch es erneut."
+          }
+        }
+      }
+    },
+    "Couldn’t search for gifts. Try again when you’re online.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Geschenksuche war nicht möglich. Versuch es erneut, wenn du online bist."
+          }
+        }
+      }
+    },
+    "Couldn’t compare these gifts. Try again with the same choices.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Geschenke ließen sich nicht vergleichen. Versuch es mit derselben Auswahl erneut."
+          }
+        }
+      }
+    },
+    "Couldn’t complete the change to your Season of Snowfall entry. Check the latest entry before trying again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Eintrag zur Schneefall-Saison konnte nicht geändert werden. Prüfe den aktuellen Eintrag, bevor du es erneut versuchst."
+          }
+        }
+      }
+    },
+    "Apple Intelligence couldn’t finish this response. Try asking about one part.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence konnte diese Antwort nicht abschließen. Frag nach einem Teil davon."
           }
         }
       }

@@ -87,7 +87,7 @@ struct MuseumGuideView: View {
                 let result = sample ? try CreatureGuide.sample() : try await CreatureGuide.load(language: gameNames.code, copy: .player)
                 try Task.checkCancellation()
                 guide = result
-            } catch { if !Task.isCancelled { notice = CatalogueReader.Failure.display(error) } }
+            } catch { if !Task.isCancelled { notice = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.") } }
         }
         .sheet(item: $selected) { creature in
             NavigationStack {

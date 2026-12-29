@@ -97,7 +97,7 @@ struct SnowfallView: View {
                     guide = result
                 }
             } catch {
-                if !Task.isCancelled { failure = CatalogueReader.Failure.display(error) }
+                if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.") }
             }
         }
     }
@@ -242,7 +242,7 @@ private struct SnowfallPlan: View {
         .scrollDismissesKeyboard(.immediately)
         .task(id: scope) {
             do { try await refreshReports() }
-            catch { reportProblem = CatalogueReader.Failure.display(error) }
+            catch { reportProblem = PlayerError.message(error, fallback: "Couldn’t complete the change to your Season of Snowfall entry. Check the latest entry before trying again.") }
         }
         .confirmationDialog("Forget this report?", isPresented: $confirmingForget, titleVisibility: .visible) {
             Button("Forget saved report", role: .destructive) {
@@ -322,7 +322,7 @@ private struct SnowfallPlan: View {
                         do {
                             try await refreshReports()
                             reportProblem = nil
-                        } catch { reportProblem = CatalogueReader.Failure.display(error) }
+                        } catch { reportProblem = PlayerError.message(error, fallback: "Couldn’t complete the change to your Season of Snowfall entry. Check the latest entry before trying again.") }
                     }
                 }
             }
@@ -379,7 +379,7 @@ private struct SnowfallPlan: View {
             open(report)
             reportStatus = String(localized: "Saved to this planet")
             try await refreshReports()
-        } catch { reportProblem = CatalogueReader.Failure.display(error) }
+        } catch { reportProblem = PlayerError.message(error, fallback: "Couldn’t complete the change to your Season of Snowfall entry. Check the latest entry before trying again.") }
     }
 
     private func forgetReport(_ report: SnowfallReport) async {
@@ -391,7 +391,7 @@ private struct SnowfallPlan: View {
             open(nil)
             reportStatus = String(localized: "Report forgotten")
             try await refreshReports()
-        } catch { reportProblem = CatalogueReader.Failure.display(error) }
+        } catch { reportProblem = PlayerError.message(error, fallback: "Couldn’t complete the change to your Season of Snowfall entry. Check the latest entry before trying again.") }
     }
 
     private func progress(_ title: String, value: Binding<Int?>) -> some View {

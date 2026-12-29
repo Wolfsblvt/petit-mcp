@@ -86,7 +86,7 @@ struct GiftFinderView: View {
                 try Task.checkCancellation()
                 answer = result
             } catch {
-                if !Task.isCancelled { failure = CatalogueReader.Failure.display(error) }
+                if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.") }
             }
         }
     }

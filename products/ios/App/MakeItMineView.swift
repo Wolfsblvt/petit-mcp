@@ -243,7 +243,7 @@ struct DecorateView: View {
             } catch {
                 // A newer question owns the progress row once this one is cancelled.
                 guard !Task.isCancelled else { return }
-                failure = error.localizedDescription
+                failure = PlayerError.message(error, fallback: "Couldn’t load these decorating ideas. Try again when you’re online.")
                 busy = false
             }
         }
@@ -387,7 +387,7 @@ struct DecorLookView: View {
                 try Task.checkCancellation()
                 answer = result
             } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
+                if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t load these decorating ideas. Try again when you’re online.") }
             }
         }
     }
@@ -459,7 +459,7 @@ struct FurnitureFinderView: View {
                 names = result.names
                 notice = result.notice?.withPlainDates
             } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
+                if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t load these decorating ideas. Try again when you’re online.") }
             }
         }
     }
@@ -578,7 +578,7 @@ struct FurniturePriceView: View {
                     message = String(localized: "The furniture list no longer has this piece. Go back and choose it again.")
                 }
             } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
+                if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t load these decorating ideas. Try again when you’re online.") }
             }
         }
     }

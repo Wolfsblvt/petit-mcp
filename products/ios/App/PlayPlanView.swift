@@ -412,7 +412,7 @@ struct PlayPlanFiles: View {
                                 let restored = try await journal.restore(portablePreview.plan)
                                 didRestore(restored)
                                 message = String(localized: "Player records imported. Keep the original file for everything left behind.")
-                            } catch { message = error.localizedDescription }
+                            } catch { message = PlayerError.message(error, fallback: "Couldn’t complete this change to the play plan. Reopen it and check the current plan.") }
                             self.portablePreview = nil
                         }
                     }.disabled(portablePreview.added.isEmpty)
@@ -519,7 +519,7 @@ struct PlayPlanFiles: View {
                                 let restored = try await journal.restore(preview)
                                 didRestore(restored)
                                 message = String(localized: "Play plan restored.")
-                            } catch { message = error.localizedDescription }
+                            } catch { message = PlayerError.message(error, fallback: "Couldn’t complete this change to the play plan. Reopen it and check the current plan.") }
                             self.preview = nil
                         }
                     }
@@ -559,7 +559,7 @@ struct PlayPlanFiles: View {
                                     try Task.checkCancellation()
                                     portableExport = try await journal.exportPortablePlayer(in: scope, dishGuide: guide)
                                 }
-                                catch { message = error.localizedDescription }
+                                catch { message = PlayerError.message(error, fallback: "Couldn’t open this plan for export.") }
                             }
                         }
                         JournalImportButton(title: String(localized: "Import player records from Files"), select: readPortablePlayer)
@@ -580,7 +580,7 @@ struct PlayPlanFiles: View {
                                     let files = try await journal.saveTransfer(in: scope, readings: readings, to: .documentsDirectory)
                                     message = String(localized: "Saved in the app’s folder in Files\n\(files.readings.lastPathComponent)\n\(files.plan.lastPathComponent)\n\nBefore deleting the app, copy both files to a private location outside the app’s folder.", locale: PlayerLanguage.locale)
                                 } catch let error as PlayPlanFileError {
-                                    message = error.localizedDescription
+                                    message = error.playerMessage
                                 } catch {
                                     message = String(localized: "Couldn’t save the pair. Check free space or export the files separately.")
                                 }
@@ -636,7 +636,7 @@ struct PlayPlanFiles: View {
         Task {
             defer { busy = false }
             do { preview = try await journal.previewPlan(from: result.get(), in: scope) }
-            catch { if (error as NSError).code != NSUserCancelledError { message = error.localizedDescription } }
+            catch { if (error as NSError).code != NSUserCancelledError { message = PlayerError.message(error, fallback: "Couldn’t open this play-plan file. Try another copy.") } }
         }
     }
 
@@ -648,7 +648,7 @@ struct PlayPlanFiles: View {
             defer { busy = false }
             do { portablePreview = try await journal.previewPortablePlayer(from: result.get(), in: scope,
                                                                            catalogue: sample ? nil : .shared) }
-            catch { if (error as NSError).code != NSUserCancelledError { message = error.localizedDescription } }
+            catch { if (error as NSError).code != NSUserCancelledError { message = PlayerError.message(error, fallback: "Couldn’t open this player export. Try another copy.") } }
         }
     }
 

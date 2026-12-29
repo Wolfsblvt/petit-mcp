@@ -70,10 +70,12 @@ final class CalendarReminders: ObservableObject {
     private let storageKey = "CalendarReminderReceipts"
     private let center = UNUserNotificationCenter.current()
 
-    enum Failure: LocalizedError {
+    enum Failure: LocalizedError, PlayerFacingError {
         case chooseAnotherTime, permission, unconfirmed, busy
 
-        var errorDescription: String? {
+        var errorDescription: String? { playerMessage }
+
+        var playerMessage: String {
             switch self {
             case .chooseAnotherTime: String(localized: "Choose a future reminder time that fits this date.")
             case .permission: String(localized: "Allow notifications in Settings to schedule a reminder.")

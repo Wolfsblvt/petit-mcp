@@ -97,7 +97,7 @@ private struct CalendarReminderEditor: View {
                             Button("Cancel reminder", role: .destructive) {
                                 Task {
                                     do { try await reminders.cancel(saved); dismiss() }
-                                    catch { self.error = error.localizedDescription }
+                                    catch { self.error = PlayerError.message(error, fallback: "Couldn’t complete the reminder change. Check your reminders before trying again.") }
                                 }
                             }
                         }
@@ -107,7 +107,7 @@ private struct CalendarReminderEditor: View {
                             do {
                                 _ = try await reminders.schedule(occasion, daysBefore: days, hour: hour, minute: minute)
                                 dismiss()
-                            } catch { self.error = error.localizedDescription }
+                            } catch { self.error = PlayerError.message(error, fallback: "Couldn’t complete the reminder change. Check your reminders before trying again.") }
                         }
                     }
                     .disabled(preview == nil)
@@ -253,7 +253,7 @@ struct PublicBirthdaysView: View {
                 try Task.checkCancellation()
                 birthdays = found
             } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
+                if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t read the birthday calendar. Try again when you’re online.") }
             }
         }
     }

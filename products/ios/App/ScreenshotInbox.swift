@@ -1845,7 +1845,7 @@ private struct CookingBookProgressReview: View {
                     confirmingCorrection = true
                 }
             } catch let error as CookingReportError {
-                problem = error.localizedDescription
+                problem = PlayerError.message(error, fallback: "Couldn’t check this cooking entry. Check the dishes, counts and time before trying again.")
             } catch {
                 problem = String(localized: "Couldn’t save cooking progress. Your edits are still here.")
             }
@@ -2463,7 +2463,7 @@ struct BackpackItemPicker: View {
                 matches = items
                 if let reference { await compare(items, with: reference, fetchMissing: true) }
             } catch {
-                if !Task.isCancelled { self.error = error.localizedDescription }
+                if !Task.isCancelled { self.error = PlayerError.message(error, fallback: "Couldn’t look up this item. Try again when you’re online or enter its name yourself.") }
             }
         }
         .task(id: selection?.id) {
@@ -2476,7 +2476,7 @@ struct BackpackItemPicker: View {
                 choose(item)
                 dismiss()
             } catch {
-                if !Task.isCancelled { self.error = error.localizedDescription }
+                if !Task.isCancelled { self.error = PlayerError.message(error, fallback: "Couldn’t look up this item. Try again when you’re online or enter its name yourself.") }
             }
         }
     }

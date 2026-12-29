@@ -83,7 +83,7 @@ struct PlantingView: View {
                 try Task.checkCancellation()
                 comparison = result
             } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
+                if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t compare these planting choices. Check the crops and try again.") }
             }
         }
     }

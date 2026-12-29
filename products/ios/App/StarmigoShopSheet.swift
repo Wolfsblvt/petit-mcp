@@ -704,7 +704,7 @@ struct StarmigoShopSheet: View {
             }
             guard includingBoard else { message = String(localized: "Turn on the sample buyer list to review the board."); return }
             do { reviewed = try HomeShopReading.bundledSample() }
-            catch { message = "Couldn’t open the sample shop." }
+            catch { message = String(localized: "Couldn’t open the sample shop.") }
             return
         }
         #endif

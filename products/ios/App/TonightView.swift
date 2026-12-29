@@ -321,7 +321,7 @@ struct TonightView: View {
             notice = visit.notice
             answer = result
         } catch {
-            if !Task.isCancelled, question == request { failure = error.localizedDescription }
+            if !Task.isCancelled, question == request { failure = PlayerError.message(error, fallback: "Couldn’t check this plan for tonight. Check the details and try again.") }
         }
     }
 

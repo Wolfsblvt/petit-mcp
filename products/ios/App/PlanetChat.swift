@@ -1658,16 +1658,15 @@ private struct ApplePlanetChat: View {
                     ? (readings.isEmpty ? "A change may have started. Check the journal before asking again."
                        : "Check the journal and the results below before asking for another change.")
                     : "Open Journal evidence for the results gathered so far. Ask about one part to continue."
-                let copy = AdviceLanguage.player
                 let shownDetail = ranOut ? String(localized: "This question reached the on-device limit.")
-                    : (Task.isCancelled ? String(localized: "Response stopped.") : String(localized: "The response was interrupted."))
+                    : responseFailure(error)
                 let shownNext = possibleChange
                     ? (readings.isEmpty ? String(localized: "A change may have started. Check the journal before asking again.")
                        : String(localized: "Check the journal and the results below before asking for another change."))
                     : String(localized: "Open Journal evidence for the results gathered so far. Ask about one part to continue.")
                 messages.append(Message(speaker: "Planet companion", text: detail + next,
                                         readings: readings, permitsJournalSave: false,
-                                        playerText: copy.usesLocalizedProse ? shownDetail + " " + shownNext : nil))
+                                        playerText: shownDetail + " " + shownNext))
                 let currentRevision = await currentJournalRevision()
                 if currentRevision != revision {
                     contextStart = messages.count
@@ -1678,7 +1677,7 @@ private struct ApplePlanetChat: View {
             if draft.isEmpty { draft = prompt }
             notice = ranOut
                 ? String(localized: "This question didn’t fit on this device. Your draft is still here. Try asking about one part.")
-                : (Task.isCancelled ? String(localized: "Response stopped.") : provider.unavailable() ?? String(localized: "Apple Intelligence couldn’t finish this response."))
+                : responseFailure(error)
         }
     }
 
@@ -1787,11 +1786,27 @@ private struct ApplePlanetChat: View {
                 if !Task.isCancelled && contextFull(error) {
                     needsFreshQuestion = true
                 } else {
-                    notice = Task.isCancelled ? String(localized: "Response stopped.") : provider.unavailable() ?? String(localized: "Apple Intelligence couldn’t finish this response.")
+                    notice = responseFailure(error)
                 }
                 if observed.isEmpty && draft.isEmpty && (!needsFreshQuestion || interruptedReadings.isEmpty) { draft = prompt }
             }
         }
+    }
+
+    private func responseFailure(_ error: any Error) -> String {
+        if Task.isCancelled { return String(localized: "Response stopped.") }
+        if let reason = provider.unavailable() { return reason }
+        if let failure = error as? any PlayerFacingError { return failure.playerMessage }
+        #if compiler(>=6.4)
+        if #available(iOS 27, *), error is LanguageModelError,
+           let detail = PlayerError.externalDetail(error) {
+            return String(localized: "Apple Intelligence couldn’t finish this response. It says: \(detail)")
+        }
+        #endif
+        if error is LanguageModelSession.GenerationError, let detail = PlayerError.externalDetail(error) {
+            return String(localized: "Apple Intelligence couldn’t finish this response. It says: \(detail)")
+        }
+        return String(localized: "Apple Intelligence couldn’t finish this response. Try asking about one part.")
     }
 
     private func contextFull(_ error: Error) -> Bool {

@@ -245,7 +245,7 @@ private struct ItemUsesView: View {
                 try Task.checkCancellation()
                 report = result
             } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
+                if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t read these bag details. Try opening them again.") }
             }
         }
     }
@@ -306,7 +306,7 @@ private struct ItemUseNeighborView: View {
                 try Task.checkCancellation()
                 visit = result
             } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
+                if !Task.isCancelled { failure = PlayerError.message(error, fallback: "Couldn’t read these bag details. Try opening them again.") }
             }
         }
     }

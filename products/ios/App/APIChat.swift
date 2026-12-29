@@ -206,8 +206,13 @@ private struct ProviderSetup: View {
                     try await ModelKeys.shared.save(key, for: provider)
                     saved = true
                 }
-            } catch let error as ModelRequestError { notice = error.localizedDescription }
-            catch { if !Task.isCancelled { notice = String(localized: "Couldn’t save the key. It is still available for this conversation.") } }
+            } catch let error as ModelRequestError { notice = error.playerMessage }
+            catch {
+                guard !Task.isCancelled else { return }
+                notice = models.isEmpty
+                    ? String(localized: "Couldn’t list models. Check the provider settings and try again.")
+                    : String(localized: "Couldn’t save the key. It is still available for this conversation.")
+            }
         }
     }
 }
@@ -274,10 +279,12 @@ private struct APIConversation: View {
                         ProgressView("Waiting for \(provider.rawValue)…")
                         Button("Stop response") { response.cancel() }
                     } else if let pending {
-                        Text(pending.reason.message).font(.callout)
-                        if let title = pending.reason.requestTitle {
+                        Text(pending.reason.playerMessage).font(.callout)
+                        if pending.reason.allowsRequest {
                             Text("Uses completed results. Another request may be billed.").font(.footnote)
-                            Button(title) { run(pending.turn) }
+                            Button(pending.reason.action == .retry ? String(localized: "Retry request") : String(localized: "Continue answer")) {
+                                run(pending.turn)
+                            }
                         }
                         if pending.reason.action == .settings {
                             Button("Change API key or model") { dismiss() }

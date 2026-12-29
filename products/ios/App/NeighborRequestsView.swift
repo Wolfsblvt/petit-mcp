@@ -65,7 +65,7 @@ struct NeighborRequestsView: View {
         do {
             plan = try await journal.read(scope)
             failure = nil
-        } catch { failure = error.localizedDescription }
+        } catch { failure = PlayerError.message(error, fallback: "Couldn’t complete this request entry. Check the details and try again.") }
     }
 }
 
@@ -164,6 +164,6 @@ struct NeighborRequestEditor: View {
                 onFinish?(GoalMoment(goal: goal, journal: journal, scope: scope, names: gameNames))
             }
             dismiss()
-        } catch { failure = error.localizedDescription }
+        } catch { failure = PlayerError.message(error, fallback: "Couldn’t complete this request entry. Check the details and try again.") }
     }
 }

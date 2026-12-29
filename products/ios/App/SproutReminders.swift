@@ -95,7 +95,7 @@ enum SproutReminders {
                 return receipt(saved, replacing: previous)
             }
         } catch let failure as CalendarReminders.Failure {
-            return failure.localizedDescription
+            return failure.playerMessage
         } catch {
             return String(localized: "I couldn’t confirm the reminder. Check Reminders before trying again.")
         }

@@ -45,7 +45,7 @@ struct ArborView: View {
                 selected = table.nodes.first ?? ""
                 guide = table
             } catch {
-                if !Task.isCancelled { self.error = error.localizedDescription }
+                if !Task.isCancelled { self.error = PlayerError.message(error, fallback: "Couldn’t open the Luca Arbor guide. Try again when you’re online.") }
             }
         }
     }

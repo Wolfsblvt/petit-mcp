@@ -118,7 +118,7 @@ struct OutfitPlanView: View {
             } catch {
                 // A newer question owns the progress row once this one is cancelled.
                 guard !Task.isCancelled else { return }
-                failure = error.localizedDescription
+                failure = PlayerError.message(error, fallback: "Couldn’t load this guide. Try again when you’re online.")
                 busy = false
             }
         }
@@ -326,7 +326,7 @@ struct BagCraftsView: View {
             } catch {
                 // A newer question owns the progress row once this one is cancelled.
                 guard !Task.isCancelled else { return }
-                failure = error.localizedDescription
+                failure = PlayerError.message(error, fallback: "Couldn’t load this guide. Try again when you’re online.")
                 busy = false
             }
         }
@@ -423,7 +423,7 @@ struct BagCraftsView: View {
                 toCheck += answer.toCheck
                 nextOffset = answer.nextOffset
             } catch {
-                failure = error.localizedDescription
+                failure = PlayerError.message(error, fallback: "Couldn’t load this guide. Try again when you’re online.")
             }
         }
     }
