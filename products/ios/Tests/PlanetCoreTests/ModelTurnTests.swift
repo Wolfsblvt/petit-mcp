@@ -30,7 +30,7 @@ final class ModelTurnTests: XCTestCase {
             XCTAssertTrue(updated.text.contains("136"), updated.text)
             let request = try await body(turn)
             switch provider {
-            case .responses:
+            case .responses, .chatGPTPlan:
                 XCTAssertTrue(try XCTUnwrap(request["instructions"] as? String).hasPrefix(SproutVoice.conversation))
                 XCTAssertTrue(try XCTUnwrap(request["instructions"] as? String).contains("plan_before_reset"))
                 let input = try XCTUnwrap(request["input"] as? [[String: Any]])

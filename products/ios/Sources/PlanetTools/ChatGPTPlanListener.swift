@@ -146,7 +146,7 @@ public final class ChatGPTPlanListener {
     private func handle(_ connection: NWConnection, headers: Data) {
 #if DEBUG && targetEnvironment(simulator)
         if servesFixture, let attempt, let port,
-           Self.requestTarget(headers: headers, port: port) == Self.fixturePath {
+           Self.requestTarget(headers: headers, port: port).map(String.init) == Self.fixturePath {
             servedFixture = true
             let callback = attempt.redirect.appending(queryItems: [
                 .init(name: "state", value: attempt.state), .init(name: "error", value: "access_denied")
