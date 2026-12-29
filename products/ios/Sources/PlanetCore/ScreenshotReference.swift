@@ -130,6 +130,8 @@ public struct SavedSetup: Codable, Equatable, Sendable {
     /// Older snapshots contain source wording as a note. Keep that evidence dated and attributed.
     public func publishedVignetteNote(_ note: String, copy: AdviceLanguage) -> String? {
         guard referenceURL == ReferenceTable.source("vignettes") else { return nil }
+        // Newer notes were saved in the player's language already.
+        if copy.usesLocalizedProse, note.hasSuffix(ReferenceTable.Match.vignetteGuidance(copy: copy)) { return note }
         let footer = "\n" + ReferenceTable.Match.vignetteNote
         let excerpt: String
         if note == ReferenceTable.Match.vignetteNote {
@@ -141,7 +143,7 @@ public struct SavedSetup: Codable, Equatable, Sendable {
                                                          with: "", options: .regularExpression)
             }.joined(separator: "\n")
         } else { return nil }
-        let guidance = copy.core("Check the current Vignette checklist and confirm flexible items before building.")
+        let guidance = ReferenceTable.Match.vignetteGuidance(copy: copy)
         return excerpt.isEmpty ? guidance : copy.core("Saved guide excerpt (original wording):\n%@\n%@", excerpt, guidance)
     }
 }

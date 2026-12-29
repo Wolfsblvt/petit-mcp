@@ -788,7 +788,7 @@ private struct ReferenceRowsView: View {
                                 }
                             }
                             if listing.key == "vignettes", !sample, let readAt,
-                               let goal = match.vignetteGoal(readAt: readAt) {
+                               let goal = match.vignetteGoal(readAt: readAt, language: gameNames.code, copy: .player) {
                                 if let setup = goal.setup, !setup.gatheringTargets.isEmpty {
                                     NavigationLink("Acquisition and crafting") {
                                         VignetteAcquisitionView(setup: setup, journal: journal, scope: scope)

@@ -83,8 +83,9 @@ public struct ReferenceTable: Decodable, Sendable {
         }
 
         /// The row number is a source locator. Stars, dimensions and required quantities are game facts.
-        public func vignetteReport(language: String, copy: AdviceLanguage) -> String {
-            let visible: Set<String> = ["name", "stars", "size", "items", "other", "rules", "attracts", "reward", "neighbor"]
+        public func vignetteReport(language: String, copy: AdviceLanguage, named: Bool = true) -> String {
+            var visible: Set<String> = ["stars", "size", "items", "other", "rules", "attracts", "reward", "neighbor"]
+            if named { visible.insert("name") }
             return fields.filter { visible.contains($0.id) }.map { field in
                 let label = field.translatedLabel ?? Self.vignetteLabel(field.id, copy: copy)
                 let value: String
@@ -116,7 +117,8 @@ public struct ReferenceTable: Decodable, Sendable {
         }
 
         /// Build a draft from a named Vignette row while retaining source and unresolved categories.
-        public func vignetteGoal(readAt: Date) -> PlayGoal? {
+        /// A draft the player sees carries its note in their language, without catalogue numbers.
+        public func vignetteGoal(readAt: Date, language: String = "eng", copy: AdviceLanguage = .tool) -> PlayGoal? {
             guard let name = fields.first(where: { $0.id == "name" })?.value else { return nil }
             let published = fields.first(where: { $0.id == "items" })?.items ?? []
             var items: [SavedSetup.Item] = []
@@ -147,9 +149,18 @@ public struct ReferenceTable: Decodable, Sendable {
             guard setup.valid else { return nil }
             var goal = PlayGoal(title: name)
             goal.setup = setup
-            let notes = fields.filter { $0.id != "name" }.map { "\($0.label): \($0.value)" }
-            goal.setNote((notes + [Self.vignetteNote]).joined(separator: "\n"))
+            if copy.usesLocalizedProse {
+                goal.setNote([vignetteReport(language: language, copy: copy, named: false), Self.vignetteGuidance(copy: copy)]
+                    .joined(separator: "\n"))
+            } else {
+                let notes = fields.filter { $0.id != "name" }.map { "\($0.label): \($0.value)" }
+                goal.setNote((notes + [Self.vignetteNote]).joined(separator: "\n"))
+            }
             return goal
+        }
+
+        static func vignetteGuidance(copy: AdviceLanguage) -> String {
+            copy.core("Check the current Vignette checklist and confirm flexible items before building.")
         }
 
         static let vignetteNote = "Published reference. Check the actual setup checklist and confirm flexible or unresolved requirements before building."

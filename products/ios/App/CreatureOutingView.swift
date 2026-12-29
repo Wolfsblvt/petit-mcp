@@ -241,6 +241,7 @@ struct CreatureOutingView: View {
 }
 
 private struct OutingVignetteView: View {
+    @Environment(\.gameNames) private var gameNames
     let lead: ReferenceTable.VignetteLead
     let readAt: Date
     let journal: PlayGoalJournal
@@ -257,7 +258,7 @@ private struct OutingVignetteView: View {
                     LabeledContent(field.displayLabel, value: field.displayValue(copy: .player))
                 }
                 if saved { Text("Added to your play plan").foregroundStyle(.secondary) }
-                else if let goal = lead.match.vignetteGoal(readAt: readAt) {
+                else if let goal = lead.match.vignetteGoal(readAt: readAt, language: gameNames.code, copy: .player) {
                     Button("Plan this setup") { draft = goal }
                 }
             }
