@@ -50,7 +50,10 @@ struct RecipeGuideView: View {
                 Button("Search recipes", action: search)
                     .buttonStyle(GuideMainButtonStyle())
                     .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            } footer: { Text("Search by game name or English name in the Miracle Parade catalogue.") }
+            } footer: {
+                // At large text sizes the hint would push the answer off the screen.
+                if recipes.isEmpty && message == nil && !busy { Text("Search by game name or English name in the Miracle Parade catalogue.") }
+            }
             if busy { ProgressView("Looking up recipes…") }
             if let message { Text(message).foregroundStyle(.secondary) }
             if !recipes.isEmpty {
