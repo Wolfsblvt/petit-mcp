@@ -29,6 +29,17 @@
       "%@ am %@"
     ]
   },
+  "sampleNames": {
+    "Orchard Friend": "Freundin vom Obstgarten",
+    "Cove Friend": "Freund aus der Bucht",
+    "Plum Lantern": "Pflaumenlaterne",
+    "Sample Garden Loaf": "Gartenlaib",
+    "Sample Wheat Crackers": "Weizenknusper",
+    "Sample Garden": "Musterhain",
+    "Sample Brook": "Musterbach",
+    "Sample Hill": "Musterhügel",
+    "Sample stall": "Musterstand"
+  },
   "signposts": {
     "whoReads": [
       "^wer (?:kann|darf|könnte) (?:mein tagebuch|das tagebuch|dieses tagebuch|meine seiten|meine notizen|meine fragen|meine frage|meine daten|meinen text|meine bilder|das|das alles|hier)(?: alles)? (?:lesen|sehen|mitlesen|einsehen)$",

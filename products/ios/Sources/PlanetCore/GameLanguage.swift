@@ -31,12 +31,22 @@ public enum GameLanguage: String, CaseIterable, Codable, Sendable {
             ?? preferred([PlayerLanguage.identifier])
     }
 
+    private static let codes: [String: Self] = [
+        "en": .eng, "de": .deu, "fr": .fra, "es": .spa, "pt": .por, "it": .ita,
+        "ru": .rus, "tr": .tur, "vi": .vie, "th": .tha, "ja": .jpn, "ko": .kor
+    ]
+
+    /// The Apple language tag of the same language, for the texts the app ships itself.
+    var languageTag: String {
+        switch self {
+        case .chs: "zh-Hans"
+        case .cht: "zh-Hant"
+        default: Self.codes.first { $0.value == self }?.key ?? "en"
+        }
+    }
+
     /// Use the first supported device preference. An explicit Chinese script wins over the region.
     public static func preferred(_ identifiers: [String]) -> Self {
-        let codes: [String: Self] = [
-            "en": .eng, "de": .deu, "fr": .fra, "es": .spa, "pt": .por, "it": .ita,
-            "ru": .rus, "tr": .tur, "vi": .vie, "th": .tha, "ja": .jpn, "ko": .kor
-        ]
         for identifier in identifiers {
             let parts = identifier.lowercased().split { $0 == "-" || $0 == "_" }
             guard let base = parts.first else { continue }
@@ -112,7 +122,7 @@ public struct GameNames: Codable, Sendable {
     }
 
     public func name(_ id: String?, fallback: String) -> String {
-        id.flatMap { entries[$0]?.display } ?? fallback
+        id.flatMap { entries[$0]?.display } ?? SampleNames.display(fallback, language: language)
     }
 
     public func market(_ id: String?, fallback: String) -> String {
@@ -213,7 +223,7 @@ public struct GameNames: Codable, Sendable {
 
     /// Planet Cards list residents by name. Someone the catalogue does not know keeps the Card's spelling.
     public func neighbor(named name: String) -> String {
-        neighbors[ReportedVisit.nameKey(name)] ?? name
+        neighbors[ReportedVisit.nameKey(name)] ?? SampleNames.display(name, language: language)
     }
 
     /// A roster name can be reported in either language. Localize only an unambiguous catalogue match.
@@ -283,6 +293,8 @@ public struct GameNames: Codable, Sendable {
     private func playerLabel(_ id: String?, fallback: String?, reference: String?) -> String {
         let entry = id.flatMap { entries[$0] }
         let fallback = fallback?.trimmingCharacters(in: .whitespacesAndNewlines)
+        // The sample's made-up names are ours, so their translation is certain.
+        if entry == nil, let fallback, let sample = SampleNames.translated(fallback, language: language) { return sample }
         guard let label = entry?.display ?? fallback, !label.isEmpty, label != id, label != reference else {
             let copy = AdviceLanguage.player
             return reference.map { copy.core("Unnamed item (%@)", $0) } ?? copy.core("Unnamed item")

@@ -2512,12 +2512,12 @@
 "Some public reference tables were unavailable. Check prices and sources in game." = "Einige öffentliche Tabellen konnten nicht geladen werden. Prüfe Preise und Bezugsquellen im Spiel.";
 "Totals by currency" = "Summen nach Währung";
 "Goals without saved materials" = "Vorhaben ohne vorgemerkte Materialien";
-"Sample stall" = "Übungsstand";
+"Sample stall" = "Musterstand";
 "Glenn’s Goods" = "Glenns Glänzende Güter";
 "Giftarium" = "Geschenkepavillon";
 "Unnamed recipe" = "Unbenanntes Rezept";
-"Cook Sample Garden Loaf" = "Übungs-Gartenbrot backen";
-"Cook Sample Wheat Crackers" = "Übungs-Weizencracker backen";
+"Cook Sample Garden Loaf" = "Gartenlaib backen";
+"Cook Sample Wheat Crackers" = "Weizenknusper backen";
 "Attempt" = "Versuch";
 "Guess" = "Vermutung";
 "Today is %@’s birthday" = "Heute hat %@ Geburtstag";

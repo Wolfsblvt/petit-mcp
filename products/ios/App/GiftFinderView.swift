@@ -18,6 +18,10 @@ struct GiftFinderView: View {
     @FocusState private var typing: Bool
 
     private var name: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// The two gifts in the sample calendar, as the search accepts them.
+    private var sampleItems: (String, String) {
+        (gameNames.name("crop.1", fallback: "Wheat"), gameNames.name("sample.1", fallback: "Plum Lantern"))
+    }
 
     var body: some View {
         GuidePage(.neighbors, title: "Who would like this?") {
@@ -29,7 +33,7 @@ struct GiftFinderView: View {
                     .accessibilityIdentifier("gift-item-name")
                 Button("Find Neighbors") { search(name) }.disabled(name.isEmpty)
             } footer: {
-                Text(sample ? String(localized: "Try Wheat or Plum Lantern from the sample planet.")
+                Text(sample ? String(localized: "Try \(sampleItems.0) or \(sampleItems.1) from the sample planet.")
                      : String(localized: "Use the game name or English. Your search stays on this device."))
             }
             if let bagNotice { Text(bagNotice).font(.footnote) }
@@ -81,7 +85,8 @@ struct GiftFinderView: View {
             guard !Task.isCancelled, let request else { return }
             do {
                 let result = sample
-                    ? GiftFinder.sampleLookup(request, visits: try NeighborGuide.sampleVisits(from: sampleCalendar()), planet: planet, copy: .player)
+                    ? GiftFinder.sampleLookup(request, visits: try NeighborGuide.sampleVisits(from: sampleCalendar()), planet: planet,
+                                              names: gameNames, copy: .player)
                     : try await GiftFinder.lookup(request, using: .shared, planet: planet, language: gameNames.code, copy: .player)
                 try Task.checkCancellation()
                 answer = result
@@ -137,12 +142,12 @@ struct GiftFinderView: View {
                 }
             }
         case .notFound:
-            Text(sample ? String(localized: "Try Wheat or Plum Lantern.") : String(localized: "No item with that name. Try the name as it appears in the game."))
+            Text(sample ? String(localized: "Try \(sampleItems.0) or \(sampleItems.1).") : String(localized: "No item with that name. Try the name as it appears in the game."))
         case .missing:
             Text("Miracle Parade no longer lists this item. Try its name as it appears in the game.")
         case .matches(let matches):
             Section {
-                Text(matches.itemName).font(.headline)
+                Text(sample ? gameNames.name(matches.id, fallback: matches.itemName) : matches.itemName).font(.headline)
                 if !sample { Text(matches.traits).font(.footnote) }
             }
             if let heading = matches.rosterHeading {
@@ -182,7 +187,7 @@ struct GiftFinderView: View {
         ForEach(rows.indices, id: \.self) { index in
             let row = rows[index]
             VStack(alignment: .leading, spacing: 4) {
-                Text("\(row.name) · \(row.reaction.reviewTitle)").font(.headline)
+                Text("\(sample ? gameNames.neighbor(named: row.name) : row.name) · \(row.reaction.reviewTitle)").font(.headline)
                 let details = row.details(copy: .player)
                 if !details.isEmpty { Text(details.joined(separator: " · ")).font(.subheadline) }
                 ForEach(row.reasons.indices, id: \.self) { i in Text(row.reasons[i].text(copy: .player)) }

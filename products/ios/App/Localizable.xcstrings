@@ -31437,7 +31437,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beispiel-Gartenbrot"
+            "value": "Gartenlaib"
           }
         }
       }
@@ -31459,7 +31459,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beispiel-Weizencracker"
+            "value": "Weizenknusper"
           }
         }
       }
@@ -38584,28 +38584,6 @@
         }
       }
     },
-    "Try Wheat or Plum Lantern from the sample planet.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Probier „Wheat“ oder „Plum Lantern“ vom Beispielplaneten (englische Suchnamen)."
-          }
-        }
-      }
-    },
-    "Try Wheat or Plum Lantern.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Probier „Wheat“ oder „Plum Lantern“ (englische Suchnamen)."
-          }
-        }
-      }
-    },
     "Try a 15-minute visit": {
       "extractionState": "manual",
       "localizations": {
@@ -44796,7 +44774,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ich bin ein Geist und begleite dich auf deinem Planeten. Du hast schon eine Frage? Schön. Sonst hab ich ein paar dabei."
+            "value": "Ich bin ein Planetengeist und begleite dich hier. Du hast schon eine Frage? Schön. Sonst hab ich ein paar dabei."
           }
         }
       }
@@ -44917,7 +44895,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ich bin Sprout. Ich bin ein Geist und begleite dich auf deinem Planeten. Allein kann ich ein Gericht nachschlagen, einen Preis, was sich gerade fangen lässt und womit du anfängst. Für alles andere brauche ich ein Modell zum Nachdenken."
+            "value": "Ich bin Sprout. Ich bin ein Planetengeist und begleite dich hier. Allein kann ich ein Gericht nachschlagen, einen Preis, was sich gerade fangen lässt und womit du anfängst. Für alles andere brauche ich ein Modell zum Nachdenken."
           }
         }
       }
@@ -45028,6 +45006,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ich schlage nach …"
+          }
+        }
+      }
+    },
+    "Try %@ or %@ from the sample planet.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Probier „%1$@“ oder „%2$@“ vom Beispielplaneten."
+          }
+        }
+      }
+    },
+    "Try %@ or %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Probier „%1$@“ oder „%2$@“."
+          }
+        }
+      }
+    },
+    "Look up the price of “%@”": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preis von „%@“ nachschlagen"
+          }
+        }
+      }
+    },
+    "What the next house costs is in the Almanac.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was das nächste Haus kostet, steht im Almanach."
           }
         }
       }

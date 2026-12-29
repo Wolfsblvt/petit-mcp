@@ -1,12 +1,14 @@
 import Foundation
 
-/// Editorial instructions and the optional reminder and everyday-question vocabulary shipped with a language.
+/// Editorial instructions, the sample planet's names and the optional reminder and everyday-question vocabulary shipped with a language.
 public enum PlayerLanguageText {
     struct Profile: Decodable, Sendable {
         let addressInstruction: String?
         let reminders: ReminderRequest.Phrases?
         /// The ways of asking an everyday question that the app answers on its own.
         let signposts: SproutSignpost.Phrases?
+        /// The sample planet's made-up names, by their English spelling.
+        let sampleNames: [String: String]?
     }
 
     public static func addressInstruction(for identifier: String) -> String? {

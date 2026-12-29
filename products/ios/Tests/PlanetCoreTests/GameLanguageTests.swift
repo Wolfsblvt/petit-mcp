@@ -45,6 +45,12 @@ final class GameLanguageTests: XCTestCase {
         XCTAssertTrue(SampleNames.matches("Obstgarten", english: "Orchard Friend", language: .deu))
         XCTAssertTrue(SampleNames.matches("Orchard", english: "Orchard Friend", language: .deu))
         XCTAssertFalse(SampleNames.matches("", english: "Orchard Friend", language: .deu))
+        // Every page asks the shared names, and a name of our own making carries no doubt about its translation.
+        let german = GameNames(language: .deu)
+        XCTAssertEqual(german.playerName("recipe.900001", fallback: "Sample Garden Loaf"), "Gartenlaib")
+        XCTAssertEqual(german.name("sample.1", fallback: "Plum Lantern"), "Pflaumenlaterne")
+        XCTAssertEqual(german.neighbor(named: "Cove Friend"), "Freund aus der Bucht")
+        XCTAssertEqual(GameNames().playerName("recipe.900001", fallback: "Sample Garden Loaf"), "Sample Garden Loaf")
     }
 
     private func names() throws -> GameNames {

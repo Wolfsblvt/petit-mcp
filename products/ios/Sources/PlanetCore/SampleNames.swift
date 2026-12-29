@@ -1,25 +1,21 @@
 import Foundation
 
-/// German display names for fictional entities bundled with the sample planet.
+/// Display names for the made-up Neighbors, dishes and places of the sample planet, from each language's `Language.json`.
 /// Real game entities continue to use their IDs and the public game-name tables.
 public enum SampleNames {
-    private static let translations: [GameLanguage: [String: String]] = [
-        .deu: [
-            "Orchard Friend": "Freundin vom Obstgarten",
-            "Cove Friend": "Freund aus der Bucht",
-            "Plum Lantern": "Pflaumenlaterne",
-            "Sample Garden Loaf": "Gartenlaib",
-            "Sample Wheat Crackers": "Weizenknusper",
-            "Sample Garden": "Musterhain",
-            "Sample Brook": "Musterbach",
-            "Sample Hill": "Musterhügel",
-            "Sample stall": "Musterstand"
-        ]
-    ]
+    // Every name on the screen asks here, so the files are read once.
+    private static let translations = Dictionary(uniqueKeysWithValues: GameLanguage.allCases.map {
+        ($0, PlayerLanguageText.forLanguage($0.languageTag)?.sampleNames ?? [:])
+    })
 
     /// Returns a translated sample-only name, keeping all other labels unchanged.
     public static func display(_ english: String, language: GameLanguage) -> String {
-        translations[language]?[english] ?? english
+        translated(english, language: language) ?? english
+    }
+
+    /// The translated sample name, or nothing when the label is not one of the sample's own.
+    static func translated(_ english: String, language: GameLanguage) -> String? {
+        translations[language]?[english]
     }
 
     /// Matches either the source spelling or its translated sample spelling.
