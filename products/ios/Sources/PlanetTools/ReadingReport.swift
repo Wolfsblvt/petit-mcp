@@ -12,12 +12,29 @@ struct ReadingReport {
     var display: String? = nil
 
     static let timeline = Tool(name: "get_progress_timeline", title: "How did my progress change over time?",
-        description: "Follow each change between consecutive saved readings, including gains that later reversed. Newest five comparisons first, shown in chronological order. Keep source and since unchanged when requesting older comparisons by offset.",
+        description: "For what the planet looked like a year ago, pass that date and time zone in since. If no reading reaches back that far, the first answer can include the player's own journal pages from around then. Follow each change between consecutive saved readings, including gains that later reversed. Newest five comparisons first, shown in chronological order. Keep source and since unchanged when requesting older comparisons by offset.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "since": ["type": "string", "format": "date-time"],
             "source": ["type": "string"],
             "offset": ["type": "integer", "minimum": 0]]],
         annotations: .init(readOnlyHint: true, openWorldHint: false))
+
+    /// The original page of the timeline carries the journal fallback once, before the saved comparisons.
+    static func earlierPageWindow(_ readings: [PlanetReading], arguments: [String: Value], now: Date = .now)
+        throws -> (near: Date?, before: Date)? {
+        guard (arguments["offset"] ?? .int(0)) == .int(0) else { return nil }
+        let matching: [PlanetReading]
+        if case .string(let source) = arguments["source"] {
+            matching = readings.filter { $0.source == source }
+            if matching.isEmpty, !readings.isEmpty { return nil }
+        } else {
+            matching = readings
+        }
+        let since = try LocalPlanetSession.comparisonStart(arguments.filter { $0.key == "since" })?.instant
+        let earliest = matching.last?.observedAt
+        if let since, let earliest, earliest <= since { return nil }
+        return (since, earliest ?? now)
+    }
 
     static let returning = Tool(name: "get_returning_player_brief", title: "What changed since I last played?",
         description: "Use for “I’m back after a break, what did I miss?” For two weeks away use away_days 14. For a dated visit use since with a time zone and include_game true. For recent news alone use include_game true. Pass language and the game_date if known. See what to check first, announcements, events and codes even without old readings. Separately compare saved progress, Neighbor names, home bids, shelves and collection reports. For saved changes alone omit game options. For more reports keep the returned since and pass offset.",

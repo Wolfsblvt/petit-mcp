@@ -361,9 +361,9 @@ struct JournalMessage: Identifiable {
         return readings.compactMap(\.matchingBag).filter { seen.insert($0).inserted }
     }
 
-    var neighborPages: [LocalPlanetSession.NeighborPageLink] {
-        var seen = Set<LocalPlanetSession.NeighborPageLink>()
-        return readings.flatMap(\.neighborPages).filter { seen.insert($0).inserted }
+    var journalPageLinks: [LocalPlanetSession.JournalPageLink] {
+        var seen = Set<LocalPlanetSession.JournalPageLink>()
+        return readings.flatMap(\.journalPageLinks).filter { seen.insert($0).inserted }
     }
 
     var goalLinks: [LocalPlanetSession.GoalLink] {
@@ -487,17 +487,13 @@ struct JournalMessageRow: View {
                                       savedAt: Dictionary(saves, uniquingKeysWith: { _, latest in latest }))
                             .disabled(busy)
                     }
-                    if !sample {
-                        ForEach(message.neighborPages, id: \.self) { link in
-                            RecalledPages(scope: link.scope, ids: [link.pageID]).disabled(busy)
-                        }
-                    }
                     JournalAnswerLinks(operations: message.readings.map(\.operation), scope: scope,
                                        cards: cards, goals: goals, sample: sample,
                                        collections: Set(message.readings.flatMap(\.collections)),
                                        outings: message.outings, searches: message.searches,
                                        observations: message.observations, goalLinks: message.goalLinks,
                                        matchingBags: message.matchingBags,
+                                       journalPageLinks: message.journalPageLinks,
                                        onCard: AnswerCards.offered(message.answerCards, scope: scope, sample: sample))
                         .disabled(busy)
                 }

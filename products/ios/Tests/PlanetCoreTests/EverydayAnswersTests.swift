@@ -43,8 +43,8 @@ final class EverydayAnswersTests: XCTestCase {
         for excluded in ["Vale liked the hat.", "Old tea", "TRUNCATED_END", "Private page", "Other planet", "Valentine"] {
             XCTAssertFalse(reply.text.contains(excluded), reply.text)
         }
-        XCTAssertEqual(reply.neighborPages.map(\.pageID), [personal.id, long.id, dated.id])
-        XCTAssertEqual(reply.neighborPages.map(\.scope), [.personal, scope, scope])
+        XCTAssertEqual(reply.journalPageLinks.map(\.pageID), [personal.id, long.id, dated.id])
+        XCTAssertEqual(reply.journalPageLinks.map(\.scope), [.personal, scope, scope])
         let excerpt = try XCTUnwrap(OnDeviceChatContext.excerpt(of: reply.text, operation: reply.operation, allowance: 225))
         XCTAssertLessThanOrEqual(OnDeviceChatContext.estimatedTokens(excerpt), 225)
         XCTAssertTrue(excerpt.contains("Matching journal pages: 4") && excerpt.contains("We shared pears."), excerpt)
@@ -54,14 +54,14 @@ final class EverydayAnswersTests: XCTestCase {
         XCTAssertTrue(japanese.text.contains("Matching journal pages: 1"), japanese.text)
         for args in ["{}", #"{"name":"Vale","offset":1}"#] {
             let visits = try await tools.reply("list_neighbor_visits", argumentsJSON: args)
-            XCTAssertTrue(visits.neighborPages.isEmpty)
+            XCTAssertTrue(visits.journalPageLinks.isEmpty)
             XCTAssertFalse(visits.text.contains("Matching journal pages"))
         }
         await session.close()
 
         let noRecall = try await LocalPlanetSession.open(in: scope, readings: [], goals: goals, pageWriter: book)
         let restricted = try await noRecall.catalogue().reply("list_neighbor_visits", argumentsJSON: query)
-        XCTAssertTrue(restricted.neighborPages.isEmpty)
+        XCTAssertTrue(restricted.journalPageLinks.isEmpty)
         XCTAssertFalse(restricted.text.contains("Matching journal pages"))
         await noRecall.close()
     }

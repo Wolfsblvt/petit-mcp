@@ -76,20 +76,74 @@ enum JournalRecap {
 
     private static func pageEvent(_ page: MemoryPage, copy: AdviceLanguage) -> Event {
         Event(page.date, happened: page.happenedAt != nil, copy: copy) { wording in
-            pageText(page, copy: wording)
+            pageText(page, copy: wording, pictureCount: page.pictures.count) + " · " + page.id.uuidString
         }
     }
 
-    private static func pageText(_ page: MemoryPage, copy: AdviceLanguage) -> String {
+    private static func pageText(_ page: MemoryPage, copy: AdviceLanguage, pictureCount: Int) -> String {
         let words = page.correction ?? page.playerText
         var parts = [page.title]
         if let place = page.place { parts.append(place) }
         if !words.isEmpty { parts.append((page.correction == nil ? copy.tools("Your words") : copy.tools("Your correction")) + ": " + excerpt(words, 240)) }
         if !page.agentNote.isEmpty { parts.append((page.agentName ?? copy.tools("Agent")) + ": " + excerpt(page.agentNote, 160)) }
-        if !page.pictures.isEmpty { parts.append(copy.tools("%@ picture(s)", page.pictures.count)) }
+        if pictureCount > 0 { parts.append(copy.tools("%@ picture(s)", pictureCount)) }
         if page.happenedAt != nil { parts.append(copy.tools("Saved %@", stamp(page.recordedAt, copy))) }
-        parts.append(page.id.uuidString)
         return parts.joined(separator: " · ")
+    }
+
+    /// Keep a link to the book that owns each page, even when two books have the same page ID.
+    struct EarlierPages {
+        struct Entry {
+            let page: MemoryPage
+            let scope: PlayGoalScope
+        }
+
+        let entries: [Entry]
+        let pictured: Set<Int>
+        let total: Int
+
+        func text(copy: AdviceLanguage) -> String {
+            let guidance = copy.tools("No saved reading reaches back that far. These pages give you a glimpse of how it was.")
+            let count = copy.tools("Older journal pages: %@ · Shown here: %@", copy.number(total), copy.number(entries.count))
+            let lines = entries.enumerated().map { index, entry in
+                let page = entry.page
+                let timing = copy.tools(page.happenedAt == nil ? "Only written down" : "Happened")
+                let picture = pictured.contains(index)
+                var line = "\(stamp(page.date, copy)) · \(timing) · "
+                    + pageText(page, copy: copy, pictureCount: 0)
+                if picture { line += " · " + copy.tools("A picture is on this page.") }
+                if copy == .tool {
+                    let book = entry.scope == .personal ? "personal" : "planet"
+                    line += " · Journal: \(book) · Page ID: \(page.id.uuidString)"
+                    if picture { line += " · Picture 1" }
+                }
+                return line
+            }
+            return ([guidance, count] + lines).joined(separator: "\n")
+        }
+    }
+
+    /// Prefer two pictured memories, then fill the preview with the nearest pages as on the server.
+    static func earlierPages(near since: Date?, before: Date, scope: PlayGoalScope,
+                             memories: MemoryBook) async throws -> EarlierPages? {
+        let scopes = scope == .personal ? [scope] : [scope, .personal]
+        var candidates: [EarlierPages.Entry] = []
+        for book in scopes {
+            let pages = try await memories.recall("", in: book)
+            candidates += pages.filter { $0.date < before }.map { EarlierPages.Entry(page: $0, scope: book) }
+        }
+        guard !candidates.isEmpty else { return nil }
+        let near = candidates.sorted { left, right in
+            let leftDistance = since.map { abs(left.page.date.timeIntervalSince($0)) } ?? 0
+            let rightDistance = since.map { abs(right.page.date.timeIntervalSince($0)) } ?? 0
+            return (leftDistance, left.page.date, left.scope == .personal ? 0 : 1, left.page.id.uuidString)
+                < (rightDistance, right.page.date, right.scope == .personal ? 0 : 1, right.page.id.uuidString)
+        }
+        let pictured = Set(near.indices.lazy.filter { !near[$0].page.pictures.isEmpty }.prefix(2))
+        let chosen = (pictured.sorted() + near.indices.filter { !pictured.contains($0) }).prefix(4)
+        let chronological = chosen.sorted { (near[$0].page.date, $0) < (near[$1].page.date, $1) }
+        let picturedRows = Set(chronological.indices.filter { pictured.contains(chronological[$0]) })
+        return EarlierPages(entries: chronological.map { near[$0] }, pictured: picturedRows, total: near.count)
     }
 
     /// The book already orders pages by date. Format just this reply, including any ties across its edges.

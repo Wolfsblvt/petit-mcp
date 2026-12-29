@@ -395,6 +395,58 @@ final class LocalPlanetSessionTests: XCTestCase {
         await session.close()
     }
 
+    func testProgressTimelineAddsOlderRecallablePagesAndKeepsTheirBookLinks() async throws {
+        let role = PlanetReading.Role(uid: "1", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let other = PlayGoalScope(journalID: UUID(), role: .init(uid: "2", server: "fixture"))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let goals = PlayGoalJournal()
+        let asked = Date(timeIntervalSince1970: 1_767_225_600)
+        let picture = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+
+        func save(_ title: String, on day: Int, in journal: PlayGoalScope, pictured: Bool = false,
+                  recall: Bool = true) async throws -> MemoryPage {
+            try await book.save(id: UUID(), in: journal, title: title, playerText: title,
+                                pictures: pictured ? [picture] : [], happenedAt: asked.addingTimeInterval(Double(day) * 86_400),
+                                allowsRecall: recall)
+        }
+
+        let bridge = try await save("Bare riverbank", on: -5, in: scope, pictured: true)
+        let bench = try await save("Bench before the trees", on: -1, in: .personal)
+        let path = try await save("First path", on: 2, in: scope)
+        let orchard = try await save("Orchard in snow", on: 6, in: .personal, pictured: true)
+        _ = try await save("Farther picture", on: 7, in: scope, pictured: true)
+        _ = try await save("Farther page", on: -8, in: scope)
+        _ = try await save("Private page", on: 0, in: scope, pictured: true, recall: false)
+        _ = try await save("Different planet", on: 0, in: other)
+        _ = try await save("After the first reading", on: 31, in: scope)
+        let first = PlanetReading(role: role, source: "Card", observedAt: asked.addingTimeInterval(30 * 86_400),
+                                  counters: ["profile.level": 8])
+        let session = try await LocalPlanetSession.open(in: scope, readings: [first], goals: goals,
+                                                        historyMemories: book, displayAdviceCards: true)
+        let reply = try await session.progressTimeline(since: asked)
+        XCTAssertEqual(reply.journalPageLinks.map(\.pageID), [bridge.id, bench.id, path.id, orchard.id])
+        XCTAssertEqual(reply.journalPageLinks.map(\.scope), [scope, .personal, scope, .personal])
+        XCTAssertEqual(reply.journalPageLinks.map(\.previewFirstPicture), [true, false, false, true])
+        XCTAssertTrue(reply.text.contains("Older journal pages: 6 · Shown here: 4"), reply.text)
+        XCTAssertTrue(reply.text.contains(bridge.id.uuidString), reply.text)
+        for excluded in ["Private page", "Different planet", "After the first reading", "Farther picture", "Farther page"] {
+            XCTAssertFalse(reply.text.contains(excluded), reply.text)
+        }
+        XCTAssertTrue(reply.displayText.contains("Bare riverbank"), reply.displayText)
+        XCTAssertFalse(reply.displayText.contains(bridge.id.uuidString), reply.displayText)
+        XCTAssertFalse(reply.displayText.contains("get_progress_timeline"), reply.displayText)
+
+        let covered = try await session.progressTimeline(since: first.observedAt)
+        XCTAssertTrue(covered.journalPageLinks.isEmpty)
+        XCTAssertFalse(covered.text.contains(bridge.id.uuidString))
+        let next = try await session.progressTimeline(since: asked, offset: 1)
+        XCTAssertTrue(next.journalPageLinks.isEmpty)
+        await session.close()
+    }
+
     func testDiscoverAndCallQuestionsForTheSelectedPlanet() async throws {
         let fixture = try XCTUnwrap(Bundle.module.url(forResource: "progress", withExtension: "json", subdirectory: "Fixtures"))
         let cards = try JSONDecoder().decode([PlanetReading].self, from: Data(contentsOf: fixture))
