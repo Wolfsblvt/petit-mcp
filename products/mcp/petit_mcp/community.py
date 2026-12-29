@@ -2717,7 +2717,7 @@ def application(settings: CommunitySettings, keys=None):
         if uid is None and said_counts is None:
             if used:
                 return {"status": "choose_planet", **used}
-            raise ValueError("Pass the counts the player said as said_counts, or choose a planet with list_planets.")
+            return dict(week.NO_BAG_YET)
         starting.check_only(only_said_counts, said_counts)
         states = await journal.recipe_planning_evidence(player, uid, server) if uid else {}
         records = await journal.ingredient_counts(player, uid, server) if uid else None

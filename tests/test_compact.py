@@ -104,8 +104,9 @@ class CompactAnswerTests(unittest.IsolatedAsyncioTestCase):
                 patch.object(server.crop_prices, "market_name", AsyncMock(return_value="Strawberry")), \
                 patch.object(server, "_market_rows", return_value=[]), \
                 patch.object(server, "find_crop_buyers", return_value={}):
-            answer = await server.mcp.call_tool("find_crop_buyers", {"crop": "Erdbeere", "language": "de"})
-        self.assertEqual(json.loads(answer[0].text)["money_names"], {"Dough": "Moneten"})
+            text, card = await server.mcp.call_tool("find_crop_buyers", {"crop": "Erdbeere", "language": "de"})
+        self.assertEqual(json.loads(text[0].text)["money_names"], {"Dough": "Moneten"})
+        self.assertEqual(card["published_price"], price["published_price"])  # The price card draws from this copy.
 
     async def test_structured_answers_carry_the_same_names_as_their_text(self):
         with patch.object(server.shopping, "browse", AsyncMock(return_value={"price_dough": 5})), \

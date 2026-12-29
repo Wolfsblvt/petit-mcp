@@ -18,6 +18,7 @@ HOST = """
 <script>
 let ready = false;
 let calls = [];
+let said = [];
 let capabilities = {serverTools:{}};
 function deliver(message) {
   document.querySelector("iframe").contentWindow.postMessage({jsonrpc:"2.0", ...message}, "*");
@@ -26,6 +27,7 @@ window.addEventListener("message", ({data}) => {
   if (data.method === "ui/initialize") deliver({id:data.id, result:{hostCapabilities:capabilities}});
   if (data.method === "ui/notifications/initialized") ready = true;
   if (data.method === "tools/call") calls.push(data);
+  if (data.method === "ui/message") said.push(data.params);
   if (data.method === "ui/notifications/size-changed") {
     document.querySelector("iframe").style.height = data.params.height + "px";
   }
@@ -56,10 +58,11 @@ async def browser_specimen(preview: Path | None = None):
                 card = page.frame_locator("iframe")
                 heading = card.get_by_role("heading", level=1)
 
-                async def show(name, data, args=None, *, calls=True):
+                async def show(name, data, args=None, *, calls=True, talks=False):
                     uri = tools[name].meta["ui"]["resourceUri"]
                     resource, = await server.mcp.read_resource(uri)
-                    await page.evaluate("canCall => { ready=false; capabilities=canCall ? {serverTools:{}} : {}; }", calls)
+                    await page.evaluate("can => { ready=false; capabilities=can; }",
+                                        {**({"serverTools": {}} if calls else {}), **({"message": {"text": {}}} if talks else {})})
                     await iframe.evaluate("(node, html) => node.srcdoc = html", resource.content)
                     await page.wait_for_function("ready")
                     await page.evaluate("args => deliver({method:'ui/notifications/tool-input', params:{arguments:args}})", args or {})
@@ -204,6 +207,41 @@ async def browser_specimen(preview: Path | None = None):
                 await picture("reset-deadlines-passed-light-320")
                 await show("plan_before_reset", {"actions": reset["actions"][-1:]}, calls=False)
                 await expect(heading).to_have_text("Reset time unknown")
+
+                # An assistant may leave out the only saved planet. The answer names it, and the card's next question keeps it.
+                used = "The player's only saved planet: UID 42, game server sample."
+                menu = {"status": "ok", "role": planet, "planet_used": used, "menu": {"compare_bag": True, "offset": 0},
+                        "dishes": [{"name": "Pear Tart", "recipe_id": "recipe.9", "slug": "pear-tart"}]}
+                await show("find_dishes_from_my_bag", menu, {"limit": 5})
+                await expect(card.get_by_role("heading", name="What can I cook?")).to_be_visible()
+                await show("plan_recipe_from_journal", {"status": "ok", "name": "Pear Tart", "recipe_id": "recipe.9", "crafts": 1,
+                    "planet_used": used, "requirements": [{"label": "Pear", "quantity": 1, "alternatives": [{"id": "forage.1", "name": "Pear"}]}],
+                    "stock_comparison": {"status": "check_unrecorded_counts", "role": planet, "records_used": [],
+                        "slots": [{"label": "Pear", "needed": 1, "use": {}, "unfilled": 1, "unrecorded_options": ["forage.1"]}]}},
+                    {"slug": "pear-tart"})
+                await expect(heading).to_have_text("Check your bag for the missing counts.")
+                await card.get_by_role("button", name="1 × Pear").click()
+                await request("plan_recipe_from_journal", {**planet, "slug": "pear-tart", "crafts": 1,
+                    "counts_for_this_check": {"forage.1": 1}})
+                await show("plan_vignette", {"status": "ok", "role": planet, "planet_used": used, "requested_name": "Sample Nook",
+                    "vignette": {"name": "Sample Nook", "specific_items": []}}, {"name": "Sample Nook"})
+                await expect(heading).to_have_text("Check the published setup in game.")
+
+                # Without a saved planet, or with several, the card says what is missing instead of reporting a fault.
+                for tool in ("find_dishes_from_my_bag", "plan_dish_discoveries", "plan_recipe_from_journal", "plan_vignette",
+                             "plan_setup_requirements", "plan_neighbor_gift_from_journal"):
+                    await show(tool, {"status": "no_saved_planet", "action": "Connect a planet."}, {"slug": "pear-tart", "name": "Sample Nook"})
+                    await expect(card.locator("#status")).to_contain_text("Your planet isn’t saved yet.")
+                await picture("no-saved-planet-light-320")
+                several = {"status": "choose_planet", "planet_choice": "Several planets have saved records and none was used.",
+                           "planets": [planet, {"uid": "43", "server": "garden"}]}
+                await show("find_dishes_from_my_bag", several, {}, calls=False)
+                await expect(card.locator("#status")).to_contain_text("43 · garden")
+                await show("find_dishes_from_my_bag", several, {}, talks=True)
+                await card.get_by_role("button", name="43 · garden").click()
+                await page.wait_for_function("said.length === 1")
+                assert await page.evaluate("said[0].content[0].text") == "Use my planet 43 on garden."
+                await picture("choose-planet-light-320")
                 assert not errors, errors
             finally:
                 await context.close()
