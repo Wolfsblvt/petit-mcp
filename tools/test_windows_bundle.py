@@ -60,8 +60,10 @@ if __name__ == "__main__":
     check_workspace_preview(launcher, entry)
     from petit_mcp.card import CARD_PAGE
     from petit_mcp.market import MARKET_PAGE
+    from petit_mcp.launch_rewards import guide as launch_rewards
     from petit_mcp.neighbors import category_hints
     assert category_hints("heyu")["likes"]
+    assert launch_rewards()["events"]
     with tempfile.TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state}), \
             patch.object(sys, "argv", [str(entry), "connect"]), \
             patch("petit_mcp.connect.collect", new_callable=AsyncMock, return_value=True) as visit:

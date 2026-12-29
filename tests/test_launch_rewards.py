@@ -1,6 +1,9 @@
 """Verify the bundled notices and the Event Center deadline."""
 
 from datetime import datetime
+from pathlib import Path
+import re
+import tomllib
 import unittest
 
 from petit_mcp.launch_rewards import guide
@@ -23,3 +26,17 @@ class LaunchRewards(unittest.TestCase):
                          ["167634", "167612", "167611"])
         self.assertIn("claims are unknown", report["coverage"])
         self.assertIn("HoYoLAB web check-in is a separate activity", report["coverage"])
+
+    def test_every_shared_file_is_in_the_package_and_the_container(self):
+        root = Path(__file__).resolve().parents[1]
+        asked = {name for source in (root / "products/mcp/petit_mcp").glob("*.py")
+                 for name in re.findall(r'shared_files\.read\("([^"]+)"\)', source.read_text(encoding="utf-8"))}
+        self.assertIn("launch-rewards.json", asked)
+        project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+        packed = project["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
+        self.assertEqual({target.removeprefix("petit_mcp/") for target in packed.values()}, asked)
+        for source in packed:
+            self.assertTrue((root / source).is_file(), source)
+            for listing in ("Dockerfile", ".dockerignore"):
+                self.assertIn(source, (root / listing).read_text(encoding="utf-8"), listing)
+

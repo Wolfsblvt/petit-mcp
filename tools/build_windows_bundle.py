@@ -9,15 +9,21 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 from urllib.request import urlopen
 import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-GIFT_HINTS = "products/ios/Sources/PlanetCore/gift-hints.json"
 VERSION = "3.14.11"
 PYTHON_URL = f"https://www.python.org/ftp/python/{VERSION}/python-{VERSION}-embed-amd64.zip"
 PYTHON_SHA256 = "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964"
+
+
+def shared_files() -> dict[str, str]:
+    """The reference files the wheel takes from the phone app, so this bundle can't miss one."""
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    return project["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
 
 
 def build(output: Path) -> None:
@@ -64,7 +70,9 @@ def build(output: Path) -> None:
             destination = package / relative
             destination.parent.mkdir(exist_ok=True, parents=True)
             shutil.copyfile(ROOT / source_file, destination)
-        shutil.copyfile(ROOT / GIFT_HINTS, package / "gift-hints.json")
+        shared = shared_files()
+        for source_file, name in shared.items():
+            shutil.copyfile(ROOT / source_file, site / name)
         # Stage the same Card reader and extension as the Linux collector.
         subprocess.run([str(runtime / "python.exe"), str(bundle / "companion.py"), "chrome-stage", str(ROOT)], **flags)
         compiler = Path(os.environ["WINDIR"]) / "Microsoft.NET" / "Framework64" / "v4.0.30319" / "csc.exe"
@@ -75,7 +83,7 @@ def build(output: Path) -> None:
                                            creationflags=subprocess.CREATE_NO_WINDOW).strip()
         changes = subprocess.check_output(["git", "status", "--porcelain", "--", "products/mcp", "products/chrome",
                                            "products/ios/App/read-planet-card.js", "distribution/windows",
-                                           "tools/build_windows_bundle.py", GIFT_HINTS, "pyproject.toml", "uv.lock", "LICENSE"],
+                                           "tools/build_windows_bundle.py", *shared, "pyproject.toml", "uv.lock", "LICENSE"],
                                           cwd=ROOT, text=True, creationflags=subprocess.CREATE_NO_WINDOW)
         label = "Development build with local changes based on" if changes else "Project source"
         (bundle / "source.txt").write_text(f"{label}\nhttps://github.com/Wolfsblvt/petit-mcp/tree/{revision}\n"
