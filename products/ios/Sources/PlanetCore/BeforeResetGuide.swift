@@ -26,6 +26,18 @@ public struct BeforeResetGuide: Sendable {
             }
         }
 
+        /// The server as the game writes it, in the player's language.
+        public func title(copy: AdviceLanguage = .player) -> String {
+            if copy.isTool { return displayName }
+            return switch self {
+            case .america: copy.core("America")
+            case .europe: copy.core("Europe")
+            case .asia: copy.core("Asia")
+            case .twHKMO: copy.core("TW, HK, MO")
+            case .heartOfLuca: displayName
+            }
+        }
+
         var zone: TimeZone {
             let hours = switch self {
             case .america: -5
@@ -61,8 +73,8 @@ public struct BeforeResetGuide: Sendable {
             let time = BeforeResetGuide.formatter("HH:mm", zone: server.zone)
             let (current, end) = (time.string(from: now), time.string(from: holdsUntil))
             return Self.changes.contains(hour)
-                ? copy.core("It’s %@ on the %@ server. Creatures change during this hour, so check in game.", current, server.displayName)
-                : copy.core("It’s %@ on the %@ server. The creatures change at %@.", current, server.displayName, end)
+                ? copy.core("It’s %@ on the %@ server. Creatures change during this hour, so check in game.", current, server.title(copy: copy))
+                : copy.core("It’s %@ on the %@ server. The creatures change at %@.", current, server.title(copy: copy), end)
         }
     }
 
@@ -119,19 +131,19 @@ public struct BeforeResetGuide: Sendable {
 
     public static func priceChanges(server: Server?, at now: Date, copy: AdviceLanguage) -> String {
         if copy.isTool { return priceChanges(server: server, at: now) }
-        let times = priceSchedule(server: server, at: now)
+        let times = priceSchedule(server: server, at: now, copy: copy)
             .map { $0.servers.joined(separator: ", ") + " · " + copy.stamp($0.date) }
         return ([copy.core("Crop prices refresh at 12:00 and 20:00 server time."),
                  copy.core("Next refresh in your local time:")] + times
                 + [copy.core("Check the current bid and sell before it refreshes.")]).joined(separator: "\n")
     }
 
-    private static func priceSchedule(server: Server?, at now: Date) -> [(date: Date, servers: [String])] {
+    private static func priceSchedule(server: Server?, at now: Date, copy: AdviceLanguage = .tool) -> [(date: Date, servers: [String])] {
         var next: [(date: Date, servers: [String])] = []
         for choice in server.map({ [$0] }) ?? Server.allCases {
             let date = nextWallTime(after: now, hours: priceHours, zone: choice.zone)
-            if let shared = next.firstIndex(where: { $0.date == date }) { next[shared].servers.append(choice.displayName) }
-            else { next.append((date, [choice.displayName])) }
+            if let shared = next.firstIndex(where: { $0.date == date }) { next[shared].servers.append(choice.title(copy: copy)) }
+            else { next.append((date, [choice.title(copy: copy)])) }
         }
         return next
     }

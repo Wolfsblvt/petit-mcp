@@ -34,13 +34,13 @@ struct NeighborChatsView: View {
                 GuideSection("Game reset") {
                     if let reset = clock.reset {
                         LabeledContent("Next reset", value: reset.formatted(date: .abbreviated, time: .shortened))
-                        Text(clock.usedReportedReset ? String(localized: "From your game clock") : String(localized: "Published \(server?.displayName ?? "") server schedule", locale: PlayerLanguage.locale))
+                        Text(clock.usedReportedReset ? String(localized: "From your game clock") : String(localized: "Published \(server?.title() ?? "") server schedule", locale: PlayerLanguage.locale))
                             .font(.footnote).foregroundStyle(.secondary)
                     } else { Text("Choose your server or enter the next reset shown in game.") }
                     Picker("Server", selection: $server) {
                         Text("Unknown").tag(BeforeResetGuide.Server?.none)
                         ForEach(BeforeResetGuide.Server.allCases, id: \.self) { server in
-                            Text(server.displayName).tag(Optional(server))
+                            Text(server.title()).tag(Optional(server))
                         }
                     }
                     DisclosureGroup("Enter a reset time") {

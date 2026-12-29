@@ -83,7 +83,7 @@ struct CatchGuideView: View {
                     if hourChoice == .now, planetServer == nil {
                         GuideCondition("Game server", selection: $server, unset: "Choose your server",
                                        choices: BeforeResetGuide.Server.allCases) { server in
-                            Text(serverTitle(server))
+                            Text(server.title())
                         }
                         .accessibilityIdentifier("catch-server")
                         .onChange(of: server) { GameServerChoice.save($0, for: scope) }
@@ -124,7 +124,7 @@ struct CatchGuideView: View {
                     GuideAnswer(summary(head)) {
                         if let clock = head.question.clock {
                             let time = "\(clock.hour):00"
-                            Text("\(time) in game · \(serverTitle(clock.server))")
+                            Text("\(time) in game · \(clock.server.title())")
                                 .accessibilityIdentifier("catch-clock-hour")
                         } else if let hour = head.question.hour {
                             let time = "\(hour):00"
@@ -271,15 +271,6 @@ struct CatchGuideView: View {
                 guard asking == answered, asking == asked(at: .now) else { return }
                 failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.")
             }
-        }
-    }
-
-    private func serverTitle(_ server: BeforeResetGuide.Server) -> String {
-        switch server {
-        case .america: String(localized: "America")
-        case .europe: String(localized: "Europe")
-        case .asia: String(localized: "Asia")
-        case .twHKMO, .heartOfLuca: server.displayName
         }
     }
 

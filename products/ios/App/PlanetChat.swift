@@ -501,7 +501,7 @@ struct JournalMessageRow: View {
         }
         .sheet(isPresented: $writingPage) {
             let mine = message.speaker == "You"
-            WriteMemoryPage(scope: scope, name: scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? String(localized: "Personal journal"),
+            WriteMemoryPage(scope: scope, name: scope.role.map { String(localized: "Planet \($0.uid) · \($0.serverTitle)") } ?? String(localized: "Personal journal"),
                             agentNote: mine ? "" : message.noteForJournal, agentName: message.speaker,
                             startingPicture: message.originalPicture, sourceMessageID: message.id,
                             onSave: { page in savedFromMessage = page.id }, words: mine ? message.text : "")

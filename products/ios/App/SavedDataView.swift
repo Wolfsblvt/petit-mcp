@@ -78,7 +78,7 @@ struct SavedDataView: View {
         if !roles.isEmpty {
             Section(title) {
                 ForEach(roles, id: \.self) { role in
-                    let name = String(localized: "Planet \(role.uid) · \(role.server)")
+                    let name = String(localized: "Planet \(role.uid) · \(role.serverTitle)")
                     Button(name) { prepare(title: "\(title) · \(name)", planet: (journal, role)) }
                 }
             }

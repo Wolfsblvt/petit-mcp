@@ -83,6 +83,13 @@ final class GameLanguageTests: XCTestCase {
         XCTAssertTrue(saved.matches("glow", names: .init()))
     }
 
+    func testPlayersReadTheServerNameInsteadOfTheRegionCode() {
+        let titles = ["os_usa", "os_euro", "os_asia", "os_cht", "fixture"].map {
+            PlanetReading.Role(uid: "7", server: $0).serverTitle
+        }
+        XCTAssertEqual(titles, ["America", "Europe", "Asia", "TW, HK, MO", "fixture"])
+    }
+
     func testApplianceQuestionsInEveryGameLanguage() {
         let questions: [GameLanguage: String] = [
             .eng: "What does the Mixer Memo need?", .deu: "Wo ist der Entsafter?", .fra: "Le Mixeur",

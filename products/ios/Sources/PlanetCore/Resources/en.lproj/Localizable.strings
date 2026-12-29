@@ -1992,6 +1992,10 @@
 "No earlier home readings." = "No earlier home readings.";
 "No saved home bid matches that crop name or grade ID." = "No saved home bid matches that crop or grade.";
 "Starmigo · Home bids for %@ on this device. No planet ID. Changes between readings are unknown." = "Starmigo · Home bids for %@ on this device. No planet ID. Changes between readings are unknown.";
+"America" = "America";
+"Europe" = "Europe";
+"Asia" = "Asia";
+"TW, HK, MO" = "TW, HK, MO";
 "%@ game time" = "%@ game time";
 "Compared with UTC, so check the game clock near a changeover" = "Compared with UTC, so check the game clock near a changeover";
 "Featured now · through %@" = "Featured now · through %@";

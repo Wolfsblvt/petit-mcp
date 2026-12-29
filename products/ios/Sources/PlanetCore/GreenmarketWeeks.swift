@@ -10,7 +10,7 @@ struct GreenmarketSchedule: Sendable {
     let savedAt: Date?
 
     func basis(copy: AdviceLanguage) -> String {
-        server.map { copy.core("%@ game time", $0.displayName) }
+        server.map { copy.core("%@ game time", $0.title(copy: copy)) }
             ?? copy.core("Compared with UTC, so check the game clock near a changeover")
     }
 

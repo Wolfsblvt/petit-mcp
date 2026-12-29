@@ -285,7 +285,7 @@ private struct SharedReadingsPreview: View {
         List {
             Section("In this file") {
                 ForEach(groups.keys.sorted { ($0.server, $0.uid) < ($1.server, $1.uid) }, id: \.self) { role in
-                    LabeledContent("Planet \(role.uid) · \(role.server)", value: String(localized: "\(groups[role]?.count ?? 0) readings", locale: PlayerLanguage.locale))
+                    LabeledContent("Planet \(role.uid) · \(role.serverTitle)", value: String(localized: "\(groups[role]?.count ?? 0) readings", locale: PlayerLanguage.locale))
                 }
             }
             if saved {
@@ -299,7 +299,7 @@ private struct SharedReadingsPreview: View {
                         if !matches.isEmpty {
                             DisclosureGroup("Matching saved observations (\(matches.count))") {
                                 ForEach(matches, id: \.self) { match in
-                                    LabeledContent("Planet \(match.role.uid) · \(match.role.server)") {
+                                    LabeledContent("Planet \(match.role.uid) · \(match.role.serverTitle)") {
                                         Text("\(match.source) · \(match.observedAt.formatted())")
                                     }
                                 }

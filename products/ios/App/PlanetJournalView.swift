@@ -2060,10 +2060,10 @@ struct PlanetJournalView: View {
             VStack(alignment: .leading) {
                 if let name = latest?.planetName {
                     Text(name).font(.headline)
-                    Text("UID \(role.uid) · \(role.server)").font(.subheadline).foregroundStyle(.secondary)
+                    Text("UID \(role.uid) · \(role.serverTitle)").font(.subheadline).foregroundStyle(.secondary)
                 } else {
                     Text("Planet \(role.uid)").font(.headline)
-                    Text(role.server).font(.subheadline).foregroundStyle(.secondary)
+                    Text(role.serverTitle).font(.subheadline).foregroundStyle(.secondary)
                 }
                 if let galaxy = latest?.galaxyName { Text("Galaxy · \(galaxy)").font(.subheadline) }
                 if journal.origin == .planetCard, let observed = latest?.observedAt {

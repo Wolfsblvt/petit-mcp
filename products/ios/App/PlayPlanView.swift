@@ -550,7 +550,7 @@ struct PlayPlanFiles: View {
             if incomingPlan != nil, busy, preview == nil { ProgressView("Checking play plan…") }
             if let portablePreview {
                 GuideSection("Review player import") {
-                    Text("Planet \(scope.role?.uid ?? "") · \(scope.role?.server ?? "")")
+                    Text("Planet \(scope.role?.uid ?? "") · \(scope.role?.serverTitle ?? "")")
                     LabeledContent("Exported", value: portablePreview.plan.exportedAt.formatted())
                     Text("Existing records are kept. Only the listed new records will be added to this planet.")
                     ForEach(Array(portablePreview.added.enumerated()), id: \.offset) { _, item in Text(item) }
@@ -575,7 +575,7 @@ struct PlayPlanFiles: View {
                 }
             } else if let portableExport {
                 GuideSection("Review partial player export") {
-                    Text("Planet \(scope.role?.uid ?? "") · \(scope.role?.server ?? "")")
+                    Text("Planet \(scope.role?.uid ?? "") · \(scope.role?.serverTitle ?? "")")
                     ForEach(portableExport.included, id: \.self) { Text($0) }
                     Text("The desktop companion can restore this file into an empty player folder. It holds part of your planet’s records. The lines below stay here or need your attention.")
                     ForEach(Array(portableExport.omitted.enumerated()), id: \.offset) { _, item in Text(item) }
@@ -682,7 +682,7 @@ struct PlayPlanFiles: View {
                 }
             } else if incomingPlan == nil {
                 Section {
-                    Text(scope.role.map { String(localized: "Planet \($0.uid) · \($0.server)") } ?? String(localized: "My device plan"))
+                    Text(scope.role.map { String(localized: "Planet \($0.uid) · \($0.serverTitle)") } ?? String(localized: "My device plan"))
                     Button("Export this plan to Files") {
                         busy = true
                         Task {
@@ -767,7 +767,7 @@ struct PlayPlanFiles: View {
                 } catch is CancellationError {
                     return
                 } catch PlayPlanFileError.wrongPlan(let role) {
-                    message = role.map { String(localized: "Choose planet \($0.uid) on \($0.server) to open this plan.", locale: PlayerLanguage.locale) }
+                    message = role.map { String(localized: "Choose planet \($0.uid) on \($0.serverTitle) to open this plan.", locale: PlayerLanguage.locale) }
                         ?? String(localized: "Choose My device plan to open this file.")
                 } catch {
                     message = String(localized: "This play plan couldn’t be read, so try another copy.")
