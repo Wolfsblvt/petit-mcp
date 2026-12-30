@@ -195,6 +195,7 @@ private struct SharedFilePreview: View {
                     ProgressView("Opening file…")
                 }
             }
+            .barStays()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", action: close).accessibilityIdentifier("close-shared-file")

@@ -562,6 +562,7 @@ struct CropFieldPlanView: View {
                     ? String(localized: "Row \(draft.id.row), column \(draft.id.column)", locale: PlayerLanguage.locale)
                     : draft.id.label.capitalized)
                 .navigationBarTitleDisplayMode(.inline)
+                .barStays()
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: cancel) }
                     ToolbarItem(placement: .confirmationAction) { Button("Use tile") { save(draft.tile) } }

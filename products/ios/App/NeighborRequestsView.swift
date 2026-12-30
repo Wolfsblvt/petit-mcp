@@ -142,6 +142,7 @@ struct NeighborRequestEditor: View {
             .disabled(saving)
             .navigationTitle(previous == nil ? String(localized: "Report a Neighbor request") : String(localized: "Update request report"))
             .navigationBarTitleDisplayMode(.inline)
+            .barStays()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(saving) }
                 ToolbarItem(placement: .confirmationAction) {

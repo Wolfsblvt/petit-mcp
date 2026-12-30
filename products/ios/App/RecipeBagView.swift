@@ -355,6 +355,7 @@ struct IngredientCountSheet: View {
             }
             .disabled(saving)
             .navigationTitle(name)
+            .barStays()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(saving) }
                 ToolbarItem(placement: .confirmationAction) {
