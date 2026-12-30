@@ -34,7 +34,7 @@ PLACEHOLDER = re.compile(
 )
 STRING_ROW = re.compile(r'("(?:[^"\\]|\\.)*")\s*=\s*("(?:[^"\\]|\\.)*")\s*;')
 SWIFT_STATIC_COPY = re.compile(
-    r'(?<![\w.])(?:Text|Label|Toggle|Picker|Button|Menu|GroupBox|Section|TextField|SecureField|Link|NavigationLink'
+    r'(?<![\w.])(?:Text|Label|Toggle|Picker|Button|Menu|GroupBox|Section|TextField|SecureField|Link|NavigationLink|RoomLink'
     r'|ProgressView|ShareLink|LabeledContent|ContentUnavailableView|Summary|IntentDescription'
     r'|GuideHeading|GuideLinkLabel|GuidePaperRow|GuideCondition|GuideSection|GuideAnswer'
     r'|DatePicker|Stepper|SharePreview|DisplayRepresentation|DisclosureGroup|PhotosPicker)\s*\(\s*(?:title:\s*)?'
@@ -47,7 +47,7 @@ SWIFT_STATIC_COPY = re.compile(
     r'|\b(?:requestValueDialog|shortTitle|dialog):\s*'
 )
 SWIFT_BRANCH_CALL = re.compile(
-    r'(?:\b(?:Text|Button|Label|Menu|GuideHeading|GuideSection|ProgressView|NavigationLink|PhotosPicker)'
+    r'(?:\b(?:Text|Button|Label|Menu|GuideHeading|GuideSection|ProgressView|NavigationLink|RoomLink|PhotosPicker)'
     r'|\.(?:accessibilityLabel|accessibilityHint|accessibilityValue|navigationTitle|confirmationDialog))\('
 )
 SWIFT_EXPRESSION_START = re.compile(r'(?<!\?)\?(?![?.])|(?<!\?)\?\?|(?<!:):(?!:)')

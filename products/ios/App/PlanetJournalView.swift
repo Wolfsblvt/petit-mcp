@@ -34,6 +34,20 @@ private extension View {
     func sealed() -> AnyView { AnyView(self) }
 }
 
+/// A link that makes its page when its row is shown. A `NavigationLink` holds the whole page as a value, and a
+/// list copies all its links on the stack several times while it opens.
+private struct RoomLink<Page: View>: View {
+    private let title: LocalizedStringKey
+    private let page: () -> Page
+
+    init(_ title: LocalizedStringKey, @ViewBuilder page: @escaping () -> Page) {
+        self.title = title
+        self.page = page
+    }
+
+    var body: some View { NavigationLink(title, destination: page) }
+}
+
 struct PlanetJournalView: View {
     // This is the standalone copy of the app icon, not a named image set.
     private static let sprout = Bundle.main.url(forResource: "universal-1024x1024", withExtension: "png")
@@ -914,12 +928,12 @@ struct PlanetJournalView: View {
                 .accessibilityLabel("Explore a sample planet")
                 .accessibilityHint("Try it offline without signing in.")
             }
-            NavigationLink("Find goals and clues") {
+            RoomLink("Find goals and clues") {
                 SavedGoalSearch(files: journal, cards: cardJournal, planets: planets)
             }
             .disabled(loading || importing)
             Section {
-                NavigationLink("Reading status") {
+                RoomLink("Reading status") {
                     readingStatus(planets: planets)
                 }
                 .disabled(clearingSignIn)
@@ -962,7 +976,7 @@ struct PlanetJournalView: View {
                 }
             }
             if cover { almanacSections(planets: planets, initial: initial, includeOuting: false) }
-            NavigationLink("About Dear Little Planet") { JournalAboutView() }
+            RoomLink("About Dear Little Planet") { JournalAboutView() }
         }
         .scrollContentBackground(cover ? .hidden : .automatic)
     }
@@ -1083,7 +1097,7 @@ struct PlanetJournalView: View {
     }
 
     private func outingLink(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?) -> some View {
-        NavigationLink("Take me somewhere") {
+        RoomLink("Take me somewhere") {
             JournalOutingView(files: journal, cards: cardJournal, planets: planets, planet: initial)
         }
         .disabled(loading || importing)
@@ -1095,63 +1109,63 @@ struct PlanetJournalView: View {
         Section {
             Button("Your planet", action: openPlanetOverview)
             // People come here with a question. The pages that answer most of them stand before the long list.
-            NavigationLink("Game guides") { GameGuidesView() }
-            NavigationLink("What can I catch?") {
+            RoomLink("Game guides") { GameGuidesView() }
+            RoomLink("What can I catch?") {
                 CatchGuideView(journal: .device, scope: .personal, sample: false)
             }
             NormalSellPriceLink(bags: NormalSellPriceBags(planets: planets, files: journal, cards: cardJournal))
-            NavigationLink("What does the next house cost?") {
+            RoomLink("What does the next house cost?") {
                 HouseGuideView(planets: planets, initial: initial, files: journal, cards: cardJournal)
             }
             .accessibilityIdentifier("open-house-guide")
         }
         TonightLinks(context: TonightContext())
         GuideSection("Cook and give") {
-            NavigationLink("Recipe guide") { RecipeGuideView() }
-            NavigationLink("Neighbor gift guide") { NeighborGuideView() }
-            NavigationLink("Who would like this?") {
+            RoomLink("Recipe guide") { RecipeGuideView() }
+            RoomLink("Neighbor gift guide") { NeighborGuideView() }
+            RoomLink("Who would like this?") {
                 GiftFinderView(journal: .device, scope: .personal, sample: false, readings: [])
             }
         }
         GuideSection("Plans") {
-            NavigationLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
+            RoomLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
             if includeOuting { outingLink(planets: planets, initial: initial) }
         }
         GuideSection("Grow") {
-            NavigationLink("What should I plant?") {
+            RoomLink("What should I plant?") {
                 PlantingView(journal: .device, scope: .personal, sample: false)
             }
-            NavigationLink("Crop care") {
+            RoomLink("Crop care") {
                 CropCareView(journal: .device, scope: .personal, sample: false)
             }
-            NavigationLink("Luca Arbor guide") { ArborView(readings: [], role: nil) }
+            RoomLink("Luca Arbor guide") { ArborView(readings: [], role: nil) }
         }
         GuideSection("This season") {
-            NavigationLink("Game calendar") { GameEventCalendarView() }
-            NavigationLink("Seasons and crop calendar") { GameCalendarView() }
-            NavigationLink("Resident birthdays") { PublicBirthdaysView() }
-            NavigationLink("Reminders") { CalendarRemindersView() }
-            NavigationLink("Redeem codes") { RedeemCodesView() }
-            NavigationLink("Season of Snowfall") {
+            RoomLink("Game calendar") { GameEventCalendarView() }
+            RoomLink("Seasons and crop calendar") { GameCalendarView() }
+            RoomLink("Resident birthdays") { PublicBirthdaysView() }
+            RoomLink("Reminders") { CalendarRemindersView() }
+            RoomLink("Redeem codes") { RedeemCodesView() }
+            RoomLink("Season of Snowfall") {
                 SnowfallView(journal: .device, scope: .personal, sample: false)
             }
-            NavigationLink("Daily tasks") {
+            RoomLink("Daily tasks") {
                 DailyGuideView(journal: .device, scope: .personal, sample: false)
             }
-            NavigationLink("Web check-in rewards") { WebCheckInView() }
+            RoomLink("Web check-in rewards") { WebCheckInView() }
         }
         GuideSection("Collect") {
-            NavigationLink("What did I see?") { CreatureSightingView(journal: .device, scope: .personal) }
-            NavigationLink("Omnidex rewards") {
+            RoomLink("What did I see?") { CreatureSightingView(journal: .device, scope: .personal) }
+            RoomLink("Omnidex rewards") {
                 RewardVisit(readings: [], journal: .device, scope: .personal, sample: false)
             }
         }
         GuideSection("Shop and make") {
-            NavigationLink("Where do I buy it?") { ShopGuideView(journal: .device, scope: .personal) }
-            NavigationLink("Make it mine") { MakeItMineView(journal: .device, scope: .personal) }
+            RoomLink("Where do I buy it?") { ShopGuideView(journal: .device, scope: .personal) }
+            RoomLink("Make it mine") { MakeItMineView(journal: .device, scope: .personal) }
         }
         GuideSection("Look it up") {
-            NavigationLink("Memos and unlocks") {
+            RoomLink("Memos and unlocks") {
                 MemoGuideView(journal: .device, scope: .personal, sample: false)
             }
         }
@@ -1733,7 +1747,7 @@ struct PlanetJournalView: View {
                     .tag(BookRoom.market)
                 GuideRoom {
                     almanacSections(planets: planets, initial: initial)
-                    NavigationLink("About Dear Little Planet") { JournalAboutView() }
+                    RoomLink("About Dear Little Planet") { JournalAboutView() }
                 }
                 .scrollContentBackground(.hidden)
                 // Without its own title, this page shows the one its neighbor in the pager left behind.
