@@ -77,3 +77,19 @@ jobs:
           name: planet-journal-unsigned
           path: ${{ runner.temp }}/planet-ipa/PlanetJournal-unsigned.ipa
           if-no-files-found: error
+  start:
+    # Read this job as well before a build goes to anyone's phone.
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start the Release app with a phone's stack
+        working-directory: products/ios
+        run: ./start-check.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: start-check
+          path: ${{ runner.temp }}/start-check
+          if-no-files-found: ignore

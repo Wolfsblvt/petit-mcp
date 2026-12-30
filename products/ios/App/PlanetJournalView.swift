@@ -28,6 +28,12 @@ import PlanetCore
 import PlanetTools
 import WebKit
 
+private extension View {
+    /// Keep this part's type out of the page around it. Swift works through a page's whole type on the main
+    /// thread, and a real phone gives that thread 1 MB of stack. Unsealed, these rooms used it up on opening.
+    func sealed() -> AnyView { AnyView(self) }
+}
+
 struct PlanetJournalView: View {
     // This is the standalone copy of the app icon, not a named image set.
     private static let sprout = Bundle.main.url(forResource: "universal-1024x1024", withExtension: "png")
@@ -213,10 +219,12 @@ struct PlanetJournalView: View {
                     if showsBook {
                         tabletBook(size: geometry.size, cardInBook: cardInBook, planets: planets,
                                    initial: initial, marketScreenshots: marketScreenshots)
+                            .sealed()
                             .disabled(bookScreenshotReview != nil)
                             .allowsHitTesting(bookScreenshotReview == nil)
                     } else {
                         compactOpening(planets: planets, initial: initial)
+                            .sealed()
                             .disabled(bookScreenshotReview != nil)
                             .accessibilityHidden(bookScreenshotReview != nil)
                             .allowsHitTesting(bookScreenshotReview == nil)
@@ -225,6 +233,7 @@ struct PlanetJournalView: View {
                         // The book and Orbit can change layout without replacing this editor or its selected picture.
                         let frame = (showsBook ? bookPageFrame : nil) ?? CGRect(origin: .zero, size: geometry.size)
                         screenshotReview(review, planets: planets)
+                            .sealed()
                             .frame(width: frame.width, height: frame.height)
                             .background {
                                 if !showsBook { OrbitPalette.night }
@@ -237,12 +246,12 @@ struct PlanetJournalView: View {
                 .toolbar(bookScreenshotReview != nil || todayRoot ? .hidden : .automatic, for: .navigationBar)
                 .coordinateSpace(name: journalWindowSpace)
                 .sheet(isPresented: Binding(get: { showingCard && !cardInBook }, set: { showingCard = $0 })) {
-                    planetCard(inBook: false)
+                    planetCard(inBook: false).sealed()
                 }
                 .sheet(isPresented: Binding(get: {
                     showingPlanetOverview && !(planetOverviewInBook ?? cardInBook)
                 }, set: { showingPlanetOverview = $0 })) {
-                    planetOverview(planets: planets, initial: initial, inBook: false)
+                    planetOverview(planets: planets, initial: initial, inBook: false).sealed()
                 }
                 .onChange(of: showsBook) { showsBook in
                     if showsBook {
@@ -316,7 +325,7 @@ struct PlanetJournalView: View {
             .navigationDestination(isPresented: Binding(get: { orbitDestination != nil }, set: {
                 if !$0 { orbitDestination = nil }
             })) {
-                orbitPage(planets: planets)
+                orbitPage(planets: planets).sealed()
             }
             .safeAreaInset(edge: .bottom) {
                 websiteResetNotice
@@ -685,6 +694,7 @@ struct PlanetJournalView: View {
                     orbitCover(planets: planets, initial: initial, bookNavigation: true,
                                landscapeHeight: artworkHeight,
                                landscapeBesideActions: portraitCover, findingPlanetInBook: cardInBook && showingCard)
+                        .sealed()
                         .frame(maxWidth: .infinity)
                 }
                 .frame(height: compactCover ? 0 : nil)
@@ -700,6 +710,7 @@ struct PlanetJournalView: View {
             .frame(width: wide ? coverWidth : nil, height: wide || compactCover ? nil : coverHeight)
             tabletBookPages(cardInBook: cardInBook, planets: planets, initial: initial,
                             marketScreenshots: marketScreenshots)
+                .sealed()
         }
         .padding(12)
         .background { OrbitPalette.sky.ignoresSafeArea() }
@@ -717,12 +728,13 @@ struct PlanetJournalView: View {
         return VStack(spacing: 6) {
             bookNavigation
             if cardInBook && showingCard {
-                planetCard(inBook: true)
+                planetCard(inBook: true).sealed()
             } else if showingPlanetOverview && (planetOverviewInBook ?? cardInBook) {
-                planetOverview(planets: planets, initial: initial, inBook: true)
+                planetOverview(planets: planets, initial: initial, inBook: true).sealed()
             } else {
                 NavigationStack {
                     bookPage(planets: planets, initial: initial, marketScreenshots: marketScreenshots, cardInBook: cardInBook)
+                        .sealed()
                         .scrollContentBackground(.hidden)
                         .navigationBarTitleDisplayMode(.inline)
                         .accessibilityHidden(bookScreenshotReview != nil)
@@ -779,10 +791,12 @@ struct PlanetJournalView: View {
         return ZStack(alignment: .top) {
             if let phoneRoom {
                 phoneBook(room: phoneRoom, planets: planets, initial: initial)
+                    .sealed()
                     .padding(.top, phoneDockHeight)
                     .transition(openingTransition)
                     .zIndex(1)
                 phoneBookDock(room: phoneRoom, planets: planets, initial: initial)
+                    .sealed()
                     .environment(\.colorScheme, .dark)
                     .transition(.opacity)
                     .zIndex(2)
@@ -792,6 +806,7 @@ struct PlanetJournalView: View {
                     // Bound the list above the dock so a tappable row cannot sit behind a room button.
                     GeometryReader { opening in
                         homeList(planets: planets, initial: initial, openingHeight: opening.size.height)
+                            .sealed()
                             .listStyle(.plain)
                     }
                     .clipped()
@@ -866,6 +881,7 @@ struct PlanetJournalView: View {
         return GuideRoom(plain: cover) {
             if let openingHeight {
                 orbitCover(planets: planets, initial: initial, openingHeight: openingHeight)
+                    .sealed()
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -1652,6 +1668,7 @@ struct PlanetJournalView: View {
             HomeShopView(screenshots: marketScreenshots)
         case .almanac:
             homeList(planets: planets, initial: initial)
+                .sealed()
                 .navigationTitle("Almanac")
         }
     }
