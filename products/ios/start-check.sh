@@ -1,7 +1,7 @@
 #!/bin/bash
 # Start the Release app on a fresh iPhone Duo and iPhone. Journeys test a Debug build, and build 94 passed them
 # but closed on opening on a real Duo: its first page needed more than a phone's 1 MB main stack.
-# The project gives the simulator app that same stack. A copy with 768 KB checks that some room is left.
+# The project gives the simulator app that same stack. A copy with 512 KB checks that half of it stays free.
 set -euo pipefail
 out="$RUNNER_TEMP/start-check"
 id=com.wolfsblvt.petitplanet.journal
@@ -31,7 +31,7 @@ P
 }
 
 failed=0
-sizes="${START_STACKS:-1024 768}"
+sizes="${START_STACKS:-1024 512}"
 for size in $sizes; do with_stack "$size"; done
 for wanted in '^iPhone Duo$' '^iPhone [0-9]+ Pro$'; do
   read -r runtime type name < <(xcrun simctl list runtimes --json | jq -r --arg wanted "$wanted" '
@@ -48,7 +48,8 @@ for wanted in '^iPhone Duo$' '^iPhone [0-9]+ Pro$'; do
       sleep 12
       if kill -0 "$pid"; then echo "$name $language with $size KB: running"
       else echo "::error::$name $language with $size KB: closed on opening"; failed=1; fi
-      xcrun simctl io "$device" screenshot "$out/$name-$language-$size.png" 2>&1 | tail -1 || true
+      xcrun simctl io "$device" screenshot "$out/$name-$language-$size.png" >/dev/null 2>&1 \
+        || echo "No picture of $name. Simctl can't take one of the Duo."
       xcrun simctl terminate "$device" "$id" 2>/dev/null || true
     done
   done
