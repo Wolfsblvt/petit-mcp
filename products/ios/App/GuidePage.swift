@@ -243,6 +243,14 @@ extension RoomLink where Words == Text {
     }
 }
 
+/// Rows that a list builds in their own turn. Written straight into a long list, all their values become part of the
+/// list's own value, and the list copies that on the stack while it opens.
+struct LateRows<Rows: View>: View {
+    @ViewBuilder let rows: () -> Rows
+
+    var body: some View { rows() }
+}
+
 /// A working room of the book in the guide pages' colours: the journal, the play plan, the Market and their pages.
 ///
 /// It takes the place of the room's `List` or `Form` and stays a list, so search, selection, swipe actions and

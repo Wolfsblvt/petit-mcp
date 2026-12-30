@@ -1323,7 +1323,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                             routeList(at: now, visit: visit, agenda: currentAgenda, wide: true).sealed()
                             .frame(width: book.size.width * 0.55)
                             List {
-                                bookReadings(at: now)
+                                LateRows { bookReadings(at: now) }
                             }
                             .listStyle(.plain)
                             .listRowSpacing(0)
@@ -1548,8 +1548,10 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         ScrollViewReader { scroll in
             List {
                 if showVisitLead {
-                    visitLead(at: now, agenda: agenda) {
-                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) { scroll.scrollTo("today-route", anchor: .top) }
+                    LateRows {
+                        visitLead(at: now, agenda: agenda) {
+                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) { scroll.scrollTo("today-route", anchor: .top) }
+                        }
                     }
                 }
                 if noConnection {
@@ -1594,8 +1596,8 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 }
                 .listRowInsets(EdgeInsets(top: 6, leading: 14, bottom: 6, trailing: 14))
                 .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                moodDetails.listRowBackground(Color.clear).listRowSeparator(.hidden)
-                compactVisitSources(at: now)
+                LateRows { moodDetails.listRowBackground(Color.clear).listRowSeparator(.hidden) }
+                LateRows { compactVisitSources(at: now) }
                 HStack(spacing: 8) {
                     Text("This visit").font(.system(.subheadline, design: .rounded, weight: .bold))
                         .accessibilityAddTraits(.isHeader)
@@ -1619,7 +1621,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     .id("today-route")
                 .listRowInsets(EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12))
                     .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                suggestions(at: now, visit: visit, agenda: agenda, wide: wide)
+                LateRows { suggestions(at: now, visit: visit, agenda: agenda, wide: wide) }
                 if inBook, !sample, let saved, !(showVisitLead && leadsWithPublicBrief(saved, agenda: agenda)) {
                     awayButton.listRowBackground(Color.clear).listRowSeparator(.hidden)
                 }
@@ -1630,7 +1632,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
                     }
-                    bookReadings(at: now)
+                    LateRows { bookReadings(at: now) }
                 }
             }
             .listStyle(.plain)
