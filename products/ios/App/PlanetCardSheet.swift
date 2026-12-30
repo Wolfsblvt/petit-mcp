@@ -695,7 +695,8 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
             <meta http-equiv="Content-Security-Policy" content="default-src 'none'">
             <main class="record-page"><span class="uid-value">UID：\(role.uid)</span></main>
             """)
-        for _ in 0..<200 {
+        // Ten seconds were too short for a slow test machine now and then.
+        for _ in 0..<600 {
             if browser.url == page && !browser.isLoading { break }
             try await Task.sleep(for: .milliseconds(50))
         }

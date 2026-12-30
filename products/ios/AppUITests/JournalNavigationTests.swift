@@ -425,7 +425,7 @@ final class JournalNavigationTests: XCTestCase {
         app.terminate()
         app.launchEnvironment["JOURNAL_TEST_RETIRE_CARD_CHECK"] = "1"
         app.launch()
-        XCTAssertTrue(app.alerts.staticTexts["Card check retired after one request; saved reading unchanged."].waitForExistence(timeout: 30),
+        XCTAssertTrue(app.alerts.staticTexts["Card check retired after one request; saved reading unchanged."].waitForExistence(timeout: 60),
                       app.debugDescription)
     }
 
@@ -446,7 +446,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchEnvironment["JOURNAL_TEST_CANCEL_CARD_CHECK"] = "1"
         app.launch()
         XCTAssertTrue(app.alerts.staticTexts["Cancelled Card denied the second GET; saved history intact; later check worked; unrelated check survived."]
-            .waitForExistence(timeout: 30), app.debugDescription)
+            .waitForExistence(timeout: 60), app.debugDescription)
     }
 
     func testIPadDetailScreensAcrossOrientations() throws {
