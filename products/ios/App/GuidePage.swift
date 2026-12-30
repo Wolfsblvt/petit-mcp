@@ -217,6 +217,40 @@ struct GuidePaperRow: View {
     }
 }
 
+extension View {
+    /// Keep this part's type out of the page around it. Swift works through a page's whole type on the main
+    /// thread, and a real phone gives that thread 1 MB of stack. Unsealed, the first page used it up on opening.
+    func sealed() -> AnyView { AnyView(self) }
+}
+
+/// A link that makes its page when its row is shown. A `NavigationLink` holds the whole page as a value, and a
+/// list copies all its links on the stack several times while it opens. Use this one for the links in a long list.
+struct RoomLink<Page: View, Words: View>: View {
+    private let page: () -> Page
+    private let words: Words
+
+    init(@ViewBuilder page: @escaping () -> Page, @ViewBuilder label: () -> Words) {
+        self.page = page
+        words = label()
+    }
+
+    var body: some View { NavigationLink(destination: page) { words } }
+}
+
+extension RoomLink where Words == Text {
+    init(_ title: LocalizedStringKey, @ViewBuilder page: @escaping () -> Page) {
+        self.init(page: page) { Text(title) }
+    }
+}
+
+/// Rows that a list builds in their own turn. Written straight into a long list, all their values become part of the
+/// list's own value, and the list copies that on the stack while it opens.
+struct LateRows<Rows: View>: View {
+    @ViewBuilder let rows: () -> Rows
+
+    var body: some View { rows() }
+}
+
 /// A working room of the book in the guide pages' colours: the journal, the play plan, the Market and their pages.
 ///
 /// It takes the place of the room's `List` or `Form` and stays a list, so search, selection, swipe actions and

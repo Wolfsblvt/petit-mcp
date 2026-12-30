@@ -220,6 +220,21 @@ jobs:
         with:
           name: iphone-test-failure-${{ matrix.part }}
           path: ${{ runner.temp }}/journal-test.log
+      - name: Keep the crash reports
+        id: crashes
+        if: ${{ failure() && steps.simulator.outcome == 'failure' }}
+        run: |
+          # The log names only the function on top. The report shows which page the app was building.
+          mkdir -p "$RUNNER_TEMP/crashes"
+          find "$HOME/Library/Logs/DiagnosticReports" -name 'PlanetJournal*.ips' -exec cp {} "$RUNNER_TEMP/crashes/" \;
+          ls "$RUNNER_TEMP/crashes"
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() && steps.crashes.outcome == 'success' }}
+        with:
+          name: crash-reports-${{ matrix.part }}
+          path: ${{ runner.temp }}/crashes
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Export simulator screenshots
         id: phone_results
         if: ${{ !cancelled() && steps.simulator.outcome != 'skipped' }}

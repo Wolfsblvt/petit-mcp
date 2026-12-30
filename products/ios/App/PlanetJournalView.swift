@@ -28,6 +28,98 @@ import PlanetCore
 import PlanetTools
 import WebKit
 
+private struct OutingLink: View {
+    let files: DeviceJournal
+    let cards: DeviceJournal
+    let planets: [FirstMoveView.Planet]
+    let initial: FirstMoveView.Planet?
+    let busy: Bool
+
+    var body: some View {
+        RoomLink("Take me somewhere") {
+            JournalOutingView(files: files, cards: cards, planets: planets, planet: initial)
+        }
+        .disabled(busy)
+    }
+}
+
+/// The Almanac's rows. They are a view of their own so that the list around them has a short type.
+private struct AlmanacLinks: View {
+    let files: DeviceJournal
+    let cards: DeviceJournal
+    let planets: [FirstMoveView.Planet]
+    let initial: FirstMoveView.Planet?
+    let busy: Bool
+    let includeOuting: Bool
+    let openOverview: () -> Void
+
+    var body: some View {
+        Section {
+            Button("Your planet", action: openOverview)
+            // People come here with a question. The pages that answer most of them stand before the long list.
+            RoomLink("Game guides") { GameGuidesView() }
+            RoomLink("What can I catch?") {
+                CatchGuideView(journal: .device, scope: .personal, sample: false)
+            }
+            NormalSellPriceLink(bags: NormalSellPriceBags(planets: planets, files: files, cards: cards))
+            RoomLink("What does the next house cost?") {
+                HouseGuideView(planets: planets, initial: initial, files: files, cards: cards)
+            }
+            .accessibilityIdentifier("open-house-guide")
+        }
+        TonightLinks(context: TonightContext())
+        GuideSection("Cook and give") {
+            RoomLink("Recipe guide") { RecipeGuideView() }
+            RoomLink("Neighbor gift guide") { NeighborGuideView() }
+            RoomLink("Who would like this?") {
+                GiftFinderView(journal: .device, scope: .personal, sample: false, readings: [])
+            }
+        }
+        GuideSection("Plans") {
+            RoomLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
+            if includeOuting { OutingLink(files: files, cards: cards, planets: planets, initial: initial, busy: busy) }
+        }
+        GuideSection("Grow") {
+            RoomLink("What should I plant?") {
+                PlantingView(journal: .device, scope: .personal, sample: false)
+            }
+            RoomLink("Crop care") {
+                CropCareView(journal: .device, scope: .personal, sample: false)
+            }
+            RoomLink("Luca Arbor guide") { ArborView(readings: [], role: nil) }
+        }
+        GuideSection("This season") {
+            RoomLink("Game calendar") { GameEventCalendarView() }
+            RoomLink("Seasons and crop calendar") { GameCalendarView() }
+            RoomLink("Resident birthdays") { PublicBirthdaysView() }
+            RoomLink("Reminders") { CalendarRemindersView() }
+            RoomLink("Redeem codes") { RedeemCodesView() }
+            RoomLink("Season of Snowfall") {
+                SnowfallView(journal: .device, scope: .personal, sample: false)
+            }
+            RoomLink("Daily tasks") {
+                DailyGuideView(journal: .device, scope: .personal, sample: false)
+            }
+            RoomLink("Web check-in rewards") { WebCheckInView() }
+        }
+        GuideSection("Collect") {
+            RoomLink("What did I see?") { CreatureSightingView(journal: .device, scope: .personal) }
+            RoomLink("Omnidex rewards") {
+                RewardVisit(readings: [], journal: .device, scope: .personal, sample: false)
+            }
+        }
+        GuideSection("Shop and make") {
+            RoomLink("Where do I buy it?") { ShopGuideView(journal: .device, scope: .personal) }
+            RoomLink("Make it mine") { MakeItMineView(journal: .device, scope: .personal) }
+        }
+        GuideSection("Look it up") {
+            RoomLink("Memos and unlocks") {
+                MemoGuideView(journal: .device, scope: .personal, sample: false)
+            }
+        }
+    }
+}
+
 struct PlanetJournalView: View {
     // This is the standalone copy of the app icon, not a named image set.
     private static let sprout = Bundle.main.url(forResource: "universal-1024x1024", withExtension: "png")
@@ -213,10 +305,12 @@ struct PlanetJournalView: View {
                     if showsBook {
                         tabletBook(size: geometry.size, cardInBook: cardInBook, planets: planets,
                                    initial: initial, marketScreenshots: marketScreenshots)
+                            .sealed()
                             .disabled(bookScreenshotReview != nil)
                             .allowsHitTesting(bookScreenshotReview == nil)
                     } else {
                         compactOpening(planets: planets, initial: initial)
+                            .sealed()
                             .disabled(bookScreenshotReview != nil)
                             .accessibilityHidden(bookScreenshotReview != nil)
                             .allowsHitTesting(bookScreenshotReview == nil)
@@ -225,6 +319,7 @@ struct PlanetJournalView: View {
                         // The book and Orbit can change layout without replacing this editor or its selected picture.
                         let frame = (showsBook ? bookPageFrame : nil) ?? CGRect(origin: .zero, size: geometry.size)
                         screenshotReview(review, planets: planets)
+                            .sealed()
                             .frame(width: frame.width, height: frame.height)
                             .background {
                                 if !showsBook { OrbitPalette.night }
@@ -237,12 +332,12 @@ struct PlanetJournalView: View {
                 .toolbar(bookScreenshotReview != nil || todayRoot ? .hidden : .automatic, for: .navigationBar)
                 .coordinateSpace(name: journalWindowSpace)
                 .sheet(isPresented: Binding(get: { showingCard && !cardInBook }, set: { showingCard = $0 })) {
-                    planetCard(inBook: false)
+                    planetCard(inBook: false).sealed()
                 }
                 .sheet(isPresented: Binding(get: {
                     showingPlanetOverview && !(planetOverviewInBook ?? cardInBook)
                 }, set: { showingPlanetOverview = $0 })) {
-                    planetOverview(planets: planets, initial: initial, inBook: false)
+                    planetOverview(planets: planets, initial: initial, inBook: false).sealed()
                 }
                 .onChange(of: showsBook) { showsBook in
                     if showsBook {
@@ -256,6 +351,7 @@ struct PlanetJournalView: View {
                     }
                 }
             }
+            .sealed()
             .background {
                 // Measure the window behind the keyboard. The book still lays out its
                 // contents in the smaller usable space while the player is typing.
@@ -284,43 +380,17 @@ struct PlanetJournalView: View {
             .navigationDestination(isPresented: Binding(get: { destination != nil }, set: {
                 if !$0 { destination = nil }
             })) {
-                switch destination {
-                case .firstMove(let minutes):
-                    FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial, minutes: minutes)
-                case .findGoals(let query):
-                    SavedGoalSearch(files: journal, cards: cardJournal, planets: planets, query: query)
-                case .shop(let end):
-                    HomeShopView(reminderEnd: end, screenshots: marketScreenshots)
-                case .calendarReminder(let receipt):
-                    CalendarReminderDestination(receipt: receipt)
-                case .priceNotice(let notice, let crop):
-                    PriceNoticeView(notice: notice, crop: crop)
-                case .widgetLandmark:
-                    WidgetLandmarkDestination(files: journal, cards: cardJournal, planets: planets)
-                case .widgetPlan:
-                    HomeScreenPlanDestination(files: journal, cards: cardJournal, planets: planets, initial: initial)
-                case .journalSearch(let route):
-                    JournalSearchDestination(route: route)
-                case .shortcut(let route):
-                    if route.page == .market {
-                        HomeShopView(screenshots: marketScreenshots)
-                    } else if route.page == .goals && route.scope == nil {
-                        SavedGoalSearch(files: journal, cards: cardJournal, planets: planets, query: "")
-                    } else {
-                        PlanetShortcutDestination(route: route)
-                    }
-                case nil:
-                    EmptyView()
-                }
+                destinationPage(planets: planets, initial: initial, marketScreenshots: marketScreenshots).sealed()
             }
             .navigationDestination(isPresented: Binding(get: { orbitDestination != nil }, set: {
                 if !$0 { orbitDestination = nil }
             })) {
-                orbitPage(planets: planets)
+                orbitPage(planets: planets).sealed()
             }
             .safeAreaInset(edge: .bottom) {
                 websiteResetNotice
             }
+            .sealed()
             .onDisappear {
                 atHome = false
                 if websiteReset == .cleared { websiteReset = .idle }
@@ -685,6 +755,7 @@ struct PlanetJournalView: View {
                     orbitCover(planets: planets, initial: initial, bookNavigation: true,
                                landscapeHeight: artworkHeight,
                                landscapeBesideActions: portraitCover, findingPlanetInBook: cardInBook && showingCard)
+                        .sealed()
                         .frame(maxWidth: .infinity)
                 }
                 .frame(height: compactCover ? 0 : nil)
@@ -700,6 +771,7 @@ struct PlanetJournalView: View {
             .frame(width: wide ? coverWidth : nil, height: wide || compactCover ? nil : coverHeight)
             tabletBookPages(cardInBook: cardInBook, planets: planets, initial: initial,
                             marketScreenshots: marketScreenshots)
+                .sealed()
         }
         .padding(12)
         .background { OrbitPalette.sky.ignoresSafeArea() }
@@ -717,12 +789,13 @@ struct PlanetJournalView: View {
         return VStack(spacing: 6) {
             bookNavigation
             if cardInBook && showingCard {
-                planetCard(inBook: true)
+                planetCard(inBook: true).sealed()
             } else if showingPlanetOverview && (planetOverviewInBook ?? cardInBook) {
-                planetOverview(planets: planets, initial: initial, inBook: true)
+                planetOverview(planets: planets, initial: initial, inBook: true).sealed()
             } else {
                 NavigationStack {
                     bookPage(planets: planets, initial: initial, marketScreenshots: marketScreenshots, cardInBook: cardInBook)
+                        .sealed()
                         .scrollContentBackground(.hidden)
                         .navigationBarTitleDisplayMode(.inline)
                         .accessibilityHidden(bookScreenshotReview != nil)
@@ -779,10 +852,12 @@ struct PlanetJournalView: View {
         return ZStack(alignment: .top) {
             if let phoneRoom {
                 phoneBook(room: phoneRoom, planets: planets, initial: initial)
+                    .sealed()
                     .padding(.top, phoneDockHeight)
                     .transition(openingTransition)
                     .zIndex(1)
                 phoneBookDock(room: phoneRoom, planets: planets, initial: initial)
+                    .sealed()
                     .environment(\.colorScheme, .dark)
                     .transition(.opacity)
                     .zIndex(2)
@@ -792,6 +867,7 @@ struct PlanetJournalView: View {
                     // Bound the list above the dock so a tappable row cannot sit behind a room button.
                     GeometryReader { opening in
                         homeList(planets: planets, initial: initial, openingHeight: opening.size.height)
+                            .sealed()
                             .listStyle(.plain)
                     }
                     .clipped()
@@ -860,12 +936,46 @@ struct PlanetJournalView: View {
         }
     }
 
+    @ViewBuilder
+    private func destinationPage(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
+                                 marketScreenshots: ScreenshotButton) -> some View {
+        switch destination {
+        case .firstMove(let minutes):
+            FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial, minutes: minutes)
+        case .findGoals(let query):
+            SavedGoalSearch(files: journal, cards: cardJournal, planets: planets, query: query)
+        case .shop(let end):
+            HomeShopView(reminderEnd: end, screenshots: marketScreenshots)
+        case .calendarReminder(let receipt):
+            CalendarReminderDestination(receipt: receipt)
+        case .priceNotice(let notice, let crop):
+            PriceNoticeView(notice: notice, crop: crop)
+        case .widgetLandmark:
+            WidgetLandmarkDestination(files: journal, cards: cardJournal, planets: planets)
+        case .widgetPlan:
+            HomeScreenPlanDestination(files: journal, cards: cardJournal, planets: planets, initial: initial)
+        case .journalSearch(let route):
+            JournalSearchDestination(route: route)
+        case .shortcut(let route):
+            if route.page == .market {
+                HomeShopView(screenshots: marketScreenshots)
+            } else if route.page == .goals && route.scope == nil {
+                SavedGoalSearch(files: journal, cards: cardJournal, planets: planets, query: "")
+            } else {
+                PlanetShortcutDestination(route: route)
+            }
+        case nil:
+            EmptyView()
+        }
+    }
+
     private func homeList(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
                           openingHeight: CGFloat? = nil) -> some View {
         let cover = openingHeight != nil
         return GuideRoom(plain: cover) {
             if let openingHeight {
                 orbitCover(planets: planets, initial: initial, openingHeight: openingHeight)
+                    .sealed()
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -898,12 +1008,12 @@ struct PlanetJournalView: View {
                 .accessibilityLabel("Explore a sample planet")
                 .accessibilityHint("Try it offline without signing in.")
             }
-            NavigationLink("Find goals and clues") {
+            RoomLink("Find goals and clues") {
                 SavedGoalSearch(files: journal, cards: cardJournal, planets: planets)
             }
             .disabled(loading || importing)
             Section {
-                NavigationLink("Reading status") {
+                RoomLink("Reading status") {
                     readingStatus(planets: planets)
                 }
                 .disabled(clearingSignIn)
@@ -946,7 +1056,7 @@ struct PlanetJournalView: View {
                 }
             }
             if cover { almanacSections(planets: planets, initial: initial, includeOuting: false) }
-            NavigationLink("About Dear Little Planet") { JournalAboutView() }
+            RoomLink("About Dear Little Planet") { JournalAboutView() }
         }
         .scrollContentBackground(cover ? .hidden : .automatic)
     }
@@ -1066,79 +1176,14 @@ struct PlanetJournalView: View {
         }
     }
 
-    private func outingLink(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?) -> some View {
-        NavigationLink("Take me somewhere") {
-            JournalOutingView(files: journal, cards: cardJournal, planets: planets, planet: initial)
-        }
-        .disabled(loading || importing)
+    private func outingLink(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?) -> OutingLink {
+        OutingLink(files: journal, cards: cardJournal, planets: planets, initial: initial, busy: loading || importing)
     }
 
-    @ViewBuilder
     private func almanacSections(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
-                                 includeOuting: Bool = true) -> some View {
-        Section {
-            Button("Your planet", action: openPlanetOverview)
-            // People come here with a question. The pages that answer most of them stand before the long list.
-            NavigationLink("Game guides") { GameGuidesView() }
-            NavigationLink("What can I catch?") {
-                CatchGuideView(journal: .device, scope: .personal, sample: false)
-            }
-            NormalSellPriceLink(bags: NormalSellPriceBags(planets: planets, files: journal, cards: cardJournal))
-            NavigationLink("What does the next house cost?") {
-                HouseGuideView(planets: planets, initial: initial, files: journal, cards: cardJournal)
-            }
-            .accessibilityIdentifier("open-house-guide")
-        }
-        TonightLinks(context: TonightContext())
-        GuideSection("Cook and give") {
-            NavigationLink("Recipe guide") { RecipeGuideView() }
-            NavigationLink("Neighbor gift guide") { NeighborGuideView() }
-            NavigationLink("Who would like this?") {
-                GiftFinderView(journal: .device, scope: .personal, sample: false, readings: [])
-            }
-        }
-        GuideSection("Plans") {
-            NavigationLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
-            if includeOuting { outingLink(planets: planets, initial: initial) }
-        }
-        GuideSection("Grow") {
-            NavigationLink("What should I plant?") {
-                PlantingView(journal: .device, scope: .personal, sample: false)
-            }
-            NavigationLink("Crop care") {
-                CropCareView(journal: .device, scope: .personal, sample: false)
-            }
-            NavigationLink("Luca Arbor guide") { ArborView(readings: [], role: nil) }
-        }
-        GuideSection("This season") {
-            NavigationLink("Game calendar") { GameEventCalendarView() }
-            NavigationLink("Seasons and crop calendar") { GameCalendarView() }
-            NavigationLink("Resident birthdays") { PublicBirthdaysView() }
-            NavigationLink("Reminders") { CalendarRemindersView() }
-            NavigationLink("Redeem codes") { RedeemCodesView() }
-            NavigationLink("Season of Snowfall") {
-                SnowfallView(journal: .device, scope: .personal, sample: false)
-            }
-            NavigationLink("Daily tasks") {
-                DailyGuideView(journal: .device, scope: .personal, sample: false)
-            }
-            NavigationLink("Web check-in rewards") { WebCheckInView() }
-        }
-        GuideSection("Collect") {
-            NavigationLink("What did I see?") { CreatureSightingView(journal: .device, scope: .personal) }
-            NavigationLink("Omnidex rewards") {
-                RewardVisit(readings: [], journal: .device, scope: .personal, sample: false)
-            }
-        }
-        GuideSection("Shop and make") {
-            NavigationLink("Where do I buy it?") { ShopGuideView(journal: .device, scope: .personal) }
-            NavigationLink("Make it mine") { MakeItMineView(journal: .device, scope: .personal) }
-        }
-        GuideSection("Look it up") {
-            NavigationLink("Memos and unlocks") {
-                MemoGuideView(journal: .device, scope: .personal, sample: false)
-            }
-        }
+                                 includeOuting: Bool = true) -> AlmanacLinks {
+        AlmanacLinks(files: journal, cards: cardJournal, planets: planets, initial: initial,
+                     busy: loading || importing, includeOuting: includeOuting, openOverview: openPlanetOverview)
     }
 
     @ViewBuilder
@@ -1652,6 +1697,7 @@ struct PlanetJournalView: View {
             HomeShopView(screenshots: marketScreenshots)
         case .almanac:
             homeList(planets: planets, initial: initial)
+                .sealed()
                 .navigationTitle("Almanac")
         }
     }
@@ -1716,7 +1762,7 @@ struct PlanetJournalView: View {
                     .tag(BookRoom.market)
                 GuideRoom {
                     almanacSections(planets: planets, initial: initial)
-                    NavigationLink("About Dear Little Planet") { JournalAboutView() }
+                    RoomLink("About Dear Little Planet") { JournalAboutView() }
                 }
                 .scrollContentBackground(.hidden)
                 // Without its own title, this page shows the one its neighbor in the pager left behind.
