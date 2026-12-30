@@ -11190,17 +11190,6 @@
         }
       }
     },
-    "Couldn’t open the selected pictures. Close and reopen the page to try again.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die ausgewählten Bilder ließen sich nicht öffnen. Schließ die Seite und öffne sie erneut."
-          }
-        }
-      }
-    },
     "Couldn’t open the shop reading.": {
       "extractionState": "manual",
       "localizations": {
@@ -45327,6 +45316,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ich konnte deine Frage keinem Gegenstand im Spiel eindeutig zuordnen. Such hier nach dem Namen. Wenn nichts erscheint, gibt es ihn im Spiel wahrscheinlich nicht."
+          }
+        }
+      }
+    },
+    "Couldn’t open the selected pictures.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die ausgewählten Bilder ließen sich nicht öffnen."
+          }
+        }
+      }
+    },
+    "Couldn’t make the postcard.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Postkarte konnte nicht erstellt werden."
           }
         }
       }
