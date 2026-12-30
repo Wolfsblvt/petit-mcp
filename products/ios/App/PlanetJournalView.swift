@@ -28,26 +28,6 @@ import PlanetCore
 import PlanetTools
 import WebKit
 
-private extension View {
-    /// Keep this part's type out of the page around it. Swift works through a page's whole type on the main
-    /// thread, and a real phone gives that thread 1 MB of stack. Unsealed, these rooms used it up on opening.
-    func sealed() -> AnyView { AnyView(self) }
-}
-
-/// A link that makes its page when its row is shown. A `NavigationLink` holds the whole page as a value, and a
-/// list copies all its links on the stack several times while it opens.
-private struct RoomLink<Page: View>: View {
-    private let title: LocalizedStringKey
-    private let page: () -> Page
-
-    init(_ title: LocalizedStringKey, @ViewBuilder page: @escaping () -> Page) {
-        self.title = title
-        self.page = page
-    }
-
-    var body: some View { NavigationLink(title, destination: page) }
-}
-
 private struct OutingLink: View {
     let files: DeviceJournal
     let cards: DeviceJournal

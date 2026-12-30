@@ -524,7 +524,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                                                agenda: agenda, watches: saved.plan.watches, names: gameNames, language: .player) {
                     Text("A price target is ready").font(.system(.title2, design: .rounded, weight: .bold))
                     Text(reason).font(.subheadline)
-                    NavigationLink { HomeShopView() } label: { OrbitHomeAction(title: String(localized: "Check bids"), prominent: true) }
+                    RoomLink { HomeShopView() } label: { OrbitHomeAction(title: String(localized: "Check bids"), prominent: true) }
                         .buttonStyle(.plain)
                 } else if let goal = agenda?.selected.first {
                     Text(playerTitle(goal)).font(.system(.title2, design: .rounded, weight: .bold))
@@ -652,7 +652,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 }
             }
             if let outingMood = draft.outingMood {
-                NavigationLink("Take me somewhere") {
+                RoomLink("Take me somewhere") {
                     JournalOutingView(scope: saved.scope, goals: goals, sample: sample,
                                       name: saved.readings.first?.planetName ?? String(localized: "Your journal"),
                                       mood: outingMood, minutes: max(1, Int(draft.minutes) ?? saved.plan.minutes ?? 15))
@@ -712,7 +712,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     .background(reduceTransparency ? OrbitPalette.night : OrbitPalette.navigationGlass.opacity(0.35), in: Capsule())
                     .overlay { Capsule().strokeBorder(.white.opacity(0.30)).allowsHitTesting(false) }
                 }
-                NavigationLink { askVisit(saved) } label: {
+                RoomLink { askVisit(saved) } label: {
                     HStack(spacing: 5) {
                         if let mark = UIImage(named: "on-dark-2048x1581") {
                             Image(uiImage: mark).renderingMode(.original).resizable().scaledToFit()
@@ -1161,12 +1161,12 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     collectionChoice(in: saved)
                     personalSteps(at: now, agenda: agenda, inline: inBook || wide)
                     if !inBook && saved.plan.checklist == nil && !saved.plan.goals.contains(where: \.isOpen) {
-                        NavigationLink("Match daily tasks") {
+                        RoomLink("Match daily tasks") {
                             DailyGuideView(journal: goals, scope: saved.scope, sample: sample, sharedOnly: true)
                         }
                     }
                     if sample || (!advice.needsPublicBrief && !leadsWithPublicBrief(saved, agenda: agenda)) {
-                        NavigationLink("Check event deadlines") { GameEventCalendarView() }
+                        RoomLink("Check event deadlines") { GameEventCalendarView() }
                     }
                     if lead == nil { priceTargets(saved, at: now, lead: nil) }
                     if let firstPackingID, agenda.keptForLater.first?.id == firstPackingID {
@@ -1179,12 +1179,12 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                             .accessibilityHint("Removes the extra reservation without changing your schedule.")
                             .disabled(updating)
                     }
-                    NavigationLink("Ask about this visit") {
+                    RoomLink("Ask about this visit") {
                         askVisit(saved)
                     }
                     .disabled(updating)
                     if saved.scope.role != nil, !saved.plan.cropBag.isEmpty, let current = Binding($saved) {
-                        NavigationLink("Compare this visit’s surplus") {
+                        RoomLink("Compare this visit’s surplus") {
                             BagSaleView(savedPlan: current.plan, journal: goals, scope: saved.scope, shop: $shop,
                                         sample: sample, estimates: draft.estimates, availableMinutes: Int(draft.minutes),
                                         skipped: draft.allSkipped, firstGoalID: draft.firstGoalID, reserveGoalIDs: $draft.reserveGoalIDs)
@@ -1209,29 +1209,29 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     Text("Enter a whole number from 1 to 1440 minutes.")
                     personalSteps(at: now, agenda: nil, inline: inBook || wide)
                 }
-                NavigationLink("Edit this plan") {
+                RoomLink("Edit this plan") {
                     PlayPlanView(journal: goals, scope: saved.scope, sample: sample, readings: saved.readings)
                 }
                 if saved.scope.role != nil, !saved.plan.collectionNotes.isEmpty {
-                    NavigationLink("My collection notes") { CollectionNotesView(journal: goals, scope: saved.scope, sample: sample) }
+                    RoomLink("My collection notes") { CollectionNotesView(journal: goals, scope: saved.scope, sample: sample) }
                 }
                 if let checklist = saved.plan.checklist, !validMinutes(draft.minutes) {
-                    NavigationLink("Saved checklist") {
+                    RoomLink("Saved checklist") {
                         SavedChecklistView(journal: goals, scope: saved.scope, checklist: checklist, sample: sample) {
                             self.saved?.plan = $0
                         }
                     }
                 }
                 if saved.scope == .personal, !saved.plan.watches.isEmpty {
-                    NavigationLink("Check price watches") { HomeShopView() }
+                    RoomLink("Check price watches") { HomeShopView() }
                 }
                 if let card = saved.rosterCard {
-                    NavigationLink("Resident birthdays") {
+                    RoomLink("Resident birthdays") {
                         ResidentBirthdayView(card: card, journal: goals, scope: saved.scope, sample: sample) { updated in
                             self.saved?.plan = updated
                         }
                     }
-                    NavigationLink("Plan Neighbor visits") {
+                    RoomLink("Plan Neighbor visits") {
                         NeighborRoundView(card: card, journal: goals, scope: saved.scope, sample: sample,
                                           visitOrder: $draft.lowestFavorFirst) { updated in
                             self.saved?.plan = updated
@@ -1320,7 +1320,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     if book.size.width >= 490 && !dynamicTypeSize.isAccessibilitySize,
                        saved.map({ !leadsWithPublicBrief($0, agenda: currentAgenda) }) == true {
                         HStack(alignment: .top, spacing: 10) {
-                            routeList(at: now, visit: visit, agenda: currentAgenda, wide: true)
+                            routeList(at: now, visit: visit, agenda: currentAgenda, wide: true).sealed()
                             .frame(width: book.size.width * 0.55)
                             List {
                                 bookReadings(at: now)
@@ -1339,6 +1339,8 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 visitList(at: now, visit: visit, agenda: currentAgenda)
             }
         }
+        // The lists stand apart from everything below. Together their types took nearly all of a phone's stack.
+        .sealed()
         .background { if !inBook { OrbitPalette.sky.ignoresSafeArea() } }
         .safeAreaInset(edge: .bottom, spacing: 4) { standaloneDock }
         .todayBriefPage($openedBrief, goals: goals, scope: saved?.scope ?? .personal)
@@ -1445,6 +1447,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     }
             }
         }
+        .sealed()
         .sheet(isPresented: $readingShop) {
             StarmigoShopSheet(previous: shop) { display in
                 shop = try await HomeShopJournal.appDisplay.save(display)
@@ -1537,8 +1540,8 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
         }
     }
 
-    private func visitList(at now: Date, visit: PlayGoals?, agenda: PlayAgenda?) -> some View {
-        routeList(at: now, visit: visit, agenda: agenda, wide: false)
+    private func visitList(at now: Date, visit: PlayGoals?, agenda: PlayAgenda?) -> AnyView {
+        routeList(at: now, visit: visit, agenda: agenda, wide: false).sealed()
     }
 
     private func routeList(at now: Date, visit: PlayGoals?, agenda: PlayAgenda?, wide: Bool) -> some View {
@@ -1935,7 +1938,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
             } else {
                 Section("Still open today") {
                     Text("No checklist recorded. Check the game for today’s tasks.").font(.footnote)
-                    NavigationLink("Match daily tasks") {
+                    RoomLink("Match daily tasks") {
                         DailyGuideView(journal: goals, scope: saved.scope, sample: sample, sharedOnly: true)
                     }
                 }
