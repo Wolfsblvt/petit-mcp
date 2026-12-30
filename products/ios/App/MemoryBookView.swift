@@ -3929,7 +3929,10 @@ private struct JournalPostcard: View {
     @State private var views: [CGImage] = []
     @State private var preview: JournalShareImage?
     @State private var renderedCaption = ""
-    @State private var failed = false
+    @State private var problem: Problem?
+    @State private var attempt = 0
+
+    private enum Problem { case pictures, card }
 
     init(scope: PlayGoalScope, pictures: [(page: MemoryPage, index: Int)], startingCaption: String = "") {
         self.scope = scope
@@ -3945,12 +3948,21 @@ private struct JournalPostcard: View {
                         Image(uiImage: image).resizable().scaledToFit()
                             .accessibilityLabel("Postcard preview")
                             .accessibilityValue(renderedCaption)
-                    } else if !failed {
+                    } else if problem == nil {
                         ProgressView("Opening pictures…").frame(maxWidth: .infinity, minHeight: 140)
                     }
-                    if failed {
-                        Text("Couldn’t open the selected pictures. Close and reopen the page to try again.")
-                    } else {
+                    if let problem {
+                        // The two steps fail for different reasons, so each says which one it was.
+                        Group {
+                            switch problem {
+                            case .pictures: Text("Couldn’t open the selected pictures.")
+                            case .card: Text("Couldn’t make the postcard.")
+                            }
+                        }
+                        .accessibilityIdentifier("postcard-problem")
+                        Button("Try again") { attempt += 1 }
+                    }
+                    if problem != .pictures {
                         TextField("Write a caption", text: $caption, axis: .vertical)
                             .accessibilityLabel("Write a caption")
                             .accessibilityIdentifier("postcard-caption")
@@ -3982,7 +3994,7 @@ private struct JournalPostcard: View {
                     }
                 }
             }
-            .task { await loadPictures() }
+            .task(id: attempt) { await loadPictures() }
             .task(id: caption) {
                 guard !views.isEmpty else { return }
                 try? await Task.sleep(nanoseconds: 250_000_000)
@@ -3993,6 +4005,7 @@ private struct JournalPostcard: View {
     }
 
     private func loadPictures() async {
+        problem = nil
         do {
             var selected: [CGImage] = []
             for (page, index) in pictures {
@@ -4002,7 +4015,10 @@ private struct JournalPostcard: View {
             try Task.checkCancellation()
             views = selected
             render(selected, caption: caption)
-        } catch { failed = true }
+        } catch {
+            // An interrupted load starts again with the page. It is no failure to show.
+            if !Task.isCancelled { problem = .pictures }
+        }
     }
 
     @MainActor private func render(_ images: [CGImage], caption: String) {
@@ -4024,9 +4040,10 @@ private struct JournalPostcard: View {
         renderer.scale = 2
         guard let png = renderer.uiImage?.pngData() else {
             preview = nil
-            failed = true
+            problem = .card
             return
         }
+        problem = nil
         renderedCaption = caption
         preview = JournalShareImage(png: png)
     }
