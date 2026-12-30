@@ -91,6 +91,7 @@ struct DailyGuideView: View {
     @State private var addedSummary: String?
     @State private var saveError: String?
     @State private var saving = false
+    @State private var adding = false
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -101,10 +102,15 @@ struct DailyGuideView: View {
                             proxy.scrollTo("selection", anchor: .top)
                         }
                     }
-                    TaskByNameButton(journal: journal, scope: scope, checklist: checklist,
-                                     observation: screenshot?.observation) { checklist = $0.checklist }
+                    // The list below stays usable before a public guide has ever loaded.
+                    Button("Add by name") { adding = true }
                         .disabled(saving)
                 }
+            }
+            // The page reads the plan again once the form is gone. A change handed over while the form
+            // was closing reached the plan, but not always the page.
+            .sheet(isPresented: $adding, onDismiss: { Task { await readChecklist() } }) {
+                TaskByNameForm(journal: journal, scope: scope, checklist: checklist, observation: screenshot?.observation)
             }
         }
     }
@@ -218,8 +224,7 @@ struct DailyGuideView: View {
         .scrollDismissesKeyboard(.immediately)
         .searchable(text: $query, prompt: Text("Task, objective or set"))
         .task(id: [String(attempt), gameNames.code]) {
-            do { checklist = try await journal.read(scope).checklist }
-            catch { saveError = String(localized: "Couldn’t open the saved checklist.") }
+            await readChecklist()
             // Task IDs come from the English board, including when names and rewards change language.
             failure = nil
             do {
@@ -322,6 +327,11 @@ struct DailyGuideView: View {
         }
     }
 
+    private func readChecklist() async {
+        do { checklist = try await journal.read(scope).checklist }
+        catch { saveError = String(localized: "Couldn’t open the saved checklist.") }
+    }
+
     private func save(_ selection: DailyGuide.Checklist, summary: String? = nil) {
         let previous = checklist
         saving = true
@@ -378,29 +388,11 @@ struct LaunchRewardsView: View {
     }
 }
 
-/// The saved list stays usable before a public guide has ever loaded.
-private struct TaskByNameButton: View {
-    let journal: PlayGoalJournal
-    let scope: PlayGoalScope
-    let checklist: DailyGuide.Checklist?
-    var observation: DailyGuide.Checklist.Observation? = nil
-    let updated: (PlayGoals) -> Void
-    @State private var adding = false
-
-    var body: some View {
-        Button("Add by name") { adding = true }
-            .sheet(isPresented: $adding) {
-                TaskByNameForm(journal: journal, scope: scope, checklist: checklist, observation: observation, updated: updated)
-            }
-    }
-}
-
 private struct TaskByNameForm: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let checklist: DailyGuide.Checklist?
     let observation: DailyGuide.Checklist.Observation?
-    let updated: (PlayGoals) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var board = DailyGuide.Board.footprints
     @State private var title = ""
@@ -448,8 +440,7 @@ private struct TaskByNameForm: View {
                 if !number.isEmpty && setNumber == nil { throw DailyGuide.Checklist.ReportError.invalid }
                 let next = try DailyGuide.Checklist(adding: title, on: board, setNumber: setNumber, to: checklist,
                                                     observation: observation)
-                let plan = try await journal.saveChecklist(next, replacing: checklist, in: scope)
-                updated(plan)
+                _ = try await journal.saveChecklist(next, replacing: checklist, in: scope)
                 dismiss()
             } catch let error as DailyGuide.Checklist.ReportError {
                 failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.")
@@ -564,6 +555,7 @@ struct SavedChecklistView: View {
     @State private var saving = false
     @State private var clearing = false
     @State private var failed = false
+    @State private var adding = false
 
     var body: some View {
         let now = Date.now
@@ -611,11 +603,11 @@ struct SavedChecklistView: View {
         }
         .disabled(saving)
         .toolbar {
-            TaskByNameButton(journal: journal, scope: scope, checklist: checklist) { plan in
-                if let next = plan.checklist { checklist = next }
-                updated(plan)
-            }
+            Button("Add by name") { adding = true }
                 .disabled(saving)
+        }
+        .sheet(isPresented: $adding, onDismiss: readAgain) {
+            TaskByNameForm(journal: journal, scope: scope, checklist: checklist, observation: nil)
         }
         .task(id: gameLanguage) {
             catalogue = try? await DailyGuide.displayCatalogue(gameLanguage: gameLanguage)
@@ -658,6 +650,17 @@ struct SavedChecklistView: View {
         Button(title) { apply(checklist.changing(entry.id, done: done)) }
             .buttonStyle(.borderless)
             .accessibilityLabel("\(title) \(entry.label(copy: .player, title: self.title(entry)))")
+    }
+
+    /// A task added by name is in the plan once the form is gone.
+    private func readAgain() {
+        Task {
+            do {
+                let plan = try await journal.read(scope)
+                if let next = plan.checklist { checklist = next }
+                updated(plan)
+            } catch { failed = true }
+        }
     }
 
     private func apply(_ next: DailyGuide.Checklist?) {
