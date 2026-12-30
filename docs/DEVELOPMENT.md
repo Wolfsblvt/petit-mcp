@@ -666,6 +666,10 @@ For a failed run, the output directory retains the build log, device test logs a
 
 For a device build, manually run **Build unsigned iPhone app** on the desired revision. Its `planet-journal-unsigned` artifact contains `PlanetJournal-unsigned.ipa`, a Release build for `iphoneos` with bundle ID `com.wolfsblvt.petitplanet.journal`. The device and simulator jobs both use Xcode 27. The device job checks the compiler and the packaged SDK so picture prompts don’t disappear from a successful build. The workflow summary gives the SDK and the IPA’s SHA-256. A distribution operator can verify that digest and sign the build for authorized devices.
 
+The same run starts the Release app on a simulated iPhone Duo and iPhone with [`start-check.sh`](../products/ios/start-check.sh). Sign a build only after its `start` job has passed. The simulator normally gives an app 8 MB of stack on the main thread and a real iPhone 1 MB, so one build passed every journey and still closed on opening on a phone. The project now sets 1 MB for the simulator too, and the start check repeats the start with 512 KB.
+
+If a page runs out of stack, the journey’s log shows a crash in `__swift_instantiateConcreteTypeFromMangledNameV2`, and the run keeps the crash report. Large lists cause this most often. Use `RoomLink` for links in a long list, `LateRows` for groups of rows and `sealed()` between a page and the sheets around it. They live in [GuidePage.swift](../products/ios/App/GuidePage.swift).
+
 The [Planet Journal guide](planet-journal/README.md) covers the player experience on iPhone and iPad.
 
 - <a name="try-a-first-visit-offline"></a>[Try a first visit offline](planet-journal/README.md#try-a-first-visit-offline)
