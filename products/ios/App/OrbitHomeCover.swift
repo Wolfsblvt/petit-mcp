@@ -294,6 +294,14 @@ private struct OpeningFit: Layout {
     }
 }
 
+/// How the first visit fits a short cover, as on an open iPhone Duo, with every button in view.
+enum OrbitFirstVisitShape {
+    /// The greeting and planet stand beside the card.
+    case besideCard
+    /// The greeting shares a row with the planet above the card.
+    case aboveCard
+}
+
 /// An illustrated opening to the real journal. Its places are remembered names, not game-map coordinates.
 struct OrbitHomeCover<Status: View, Actions: View>: View {
     let initial: FirstMoveView.Planet?
@@ -305,6 +313,7 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
     var firstEvening = false
     var landscapeHeight: CGFloat = 246
     var landscapeBesideActions = false
+    var compactFirstVisit: OrbitFirstVisitShape?
     var openingHeight: CGFloat?
     var planetCoordinateSpace: Namespace.ID?
     var hidesPlanetArtwork = false
@@ -366,7 +375,25 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
 
     var body: some View {
         Group {
-            if landscapeBesideActions {
+            if compactFirstVisit == .besideCard {
+                HStack(alignment: .top, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        greeting
+                        planet
+                    }
+                    .frame(maxWidth: .infinity)
+                    actions().frame(maxWidth: .infinity)
+                }
+            } else if compactFirstVisit == .aboveCard {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        greetingWords
+                        planet
+                    }
+                    sourceStatus()
+                    actions()
+                }
+            } else if landscapeBesideActions {
                 HStack(spacing: 20) {
                     landscape.frame(maxWidth: .infinity)
                     VStack(spacing: 16) {
@@ -432,6 +459,14 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
 
     private var greeting: some View {
         VStack(alignment: integratedSky ? .leading : .center, spacing: 4) {
+            greetingWords
+            sourceStatus()
+        }
+        .frame(maxWidth: .infinity, alignment: integratedSky ? .leading : .center)
+    }
+
+    private var greetingWords: some View {
+        VStack(alignment: integratedSky ? .leading : .center, spacing: 4) {
             Text(firstEvening ? String(localized: "Dear little planet,") :
                  currentReading?.planetName.map { String(localized: "Dear \($0),") } ?? name)
                 .font(.system(.largeTitle, design: .serif, weight: .semibold))
@@ -450,7 +485,6 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
                 Text(initial == nil ? String(localized: "Personal journal") : String(localized: "No saved reading available"))
                     .font(.subheadline).foregroundStyle(.white.opacity(0.85))
             }
-            sourceStatus()
         }
         .frame(maxWidth: .infinity, alignment: integratedSky ? .leading : .center)
     }

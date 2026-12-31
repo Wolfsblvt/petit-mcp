@@ -748,6 +748,15 @@ struct PlanetJournalView: View {
         let todayArtworkHeight = max(120, min(wideArtworkHeight, size.height - 410))
         let artworkHeight = wide ? (bookRoom == .today ? todayArtworkHeight : max(180, wideArtworkHeight))
             : max(88, min(stackHeight, 380) - (portraitCover ? 84 : 208))
+        // Before a planet is connected the card is the page's purpose. A short cover would cut its buttons off.
+        let shortCover = wide ? size.height < 620 : size.width >= 600 && size.height < 900
+        let firstVisit: OrbitFirstVisitShape? = planets.isEmpty && !loading && errorMessage == nil && !showingCard
+            && !dynamicTypeSize.isAccessibilitySize && shortCover ? (wide ? .aboveCard : .besideCard) : nil
+        let planetHeight = switch firstVisit {
+        case .aboveCard: CGFloat(150)
+        case .besideCard: max(88, stackHeight - 234)
+        case nil: artworkHeight
+        }
         // Beside its actions the globe leaves the rest of an upright iPad to the book.
         let coverHeight = portraitCover ? min(stackHeight, artworkHeight + 150) : stackHeight
         let layout = wide ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
@@ -755,8 +764,9 @@ struct PlanetJournalView: View {
             VStack(spacing: 8) {
                 ScrollView {
                     orbitCover(planets: planets, initial: initial, bookNavigation: true,
-                               landscapeHeight: artworkHeight,
-                               landscapeBesideActions: portraitCover, findingPlanetInBook: cardInBook && showingCard)
+                               landscapeHeight: planetHeight,
+                               landscapeBesideActions: portraitCover, findingPlanetInBook: cardInBook && showingCard,
+                               compactFirstVisit: firstVisit)
                         .sealed()
                         .frame(maxWidth: .infinity)
                 }
@@ -978,7 +988,7 @@ struct PlanetJournalView: View {
     }
 
     private func homeList(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
-                          openingHeight: CGFloat? = nil) -> some View {
+                          openingHeight: CGFloat? = nil, inBook: Bool = false) -> some View {
         let cover = openingHeight != nil
         return GuideRoom(plain: cover) {
             if let openingHeight {
@@ -1066,7 +1076,8 @@ struct PlanetJournalView: View {
             if cover { almanacSections(planets: planets, initial: initial, includeOuting: false) }
             RoomLink("About Dear Little Planet") { JournalAboutView() }
         }
-        .scrollContentBackground(cover ? .hidden : .automatic)
+        // Inside the book the panel is the ground. The list's own is black there.
+        .scrollContentBackground(cover || inBook ? .hidden : .automatic)
     }
 
     @ViewBuilder private func sharedScreenshotRows(planets: [FirstMoveView.Planet],
@@ -1704,7 +1715,7 @@ struct PlanetJournalView: View {
         case .market:
             HomeShopView(screenshots: marketScreenshots)
         case .almanac:
-            homeList(planets: planets, initial: initial)
+            homeList(planets: planets, initial: initial, inBook: true)
                 .sealed()
                 .navigationTitle("Almanac")
         }
@@ -1895,7 +1906,8 @@ struct PlanetJournalView: View {
 
     private func orbitCover(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?, bookNavigation: Bool = false,
                             landscapeHeight: CGFloat = 246, landscapeBesideActions: Bool = false,
-                            findingPlanetInBook: Bool = false, openingHeight: CGFloat? = nil) -> some View {
+                            findingPlanetInBook: Bool = false, compactFirstVisit: OrbitFirstVisitShape? = nil,
+                            openingHeight: CGFloat? = nil) -> some View {
         let firstEvening = planets.isEmpty && !loading && errorMessage == nil
         let canAskSprout = !loading && !importing
         // At the largest text sizes this card is longer than the screen. A swipe there scrolls to its buttons.
@@ -1907,7 +1919,8 @@ struct PlanetJournalView: View {
         return OrbitHomeCover(initial: initial, files: journal, cards: cardJournal, bearing: $orbitBearing,
                        loading: loading, readingRevision: orbitReadingRevision, firstEvening: firstEvening,
                        landscapeHeight: firstEvening && !bookNavigation ? landscapeHeight - 28 : landscapeHeight,
-                       landscapeBesideActions: landscapeBesideActions, openingHeight: openingHeight,
+                       landscapeBesideActions: landscapeBesideActions, compactFirstVisit: compactFirstVisit,
+                       openingHeight: openingHeight,
                        planetCoordinateSpace: bookNavigation || reduceMotion ? nil : phonePlanetGeometry,
                        hidesPlanetArtwork: !bookNavigation && !reduceMotion && phonePlanetFlight != nil,
                        planetFrameChanged: { frame in
