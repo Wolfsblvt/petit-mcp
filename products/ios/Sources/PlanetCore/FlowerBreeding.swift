@@ -57,14 +57,18 @@ private struct FlowerGuide {
     }
 
     func matches(_ target: String) -> [Flower] {
-        let query = RecipeGuide.catalogueNameKey(target)
-        let words = target.split(whereSeparator: \.isWhitespace).map { RecipeGuide.catalogueNameKey(String($0)) }
+        let original = RecipeGuide.catalogueNameKey(target)
+        let words = ItemKind.words(original)
+        let specificWords = words.filter { $0 != "flower" && $0 != "flowers" }
+        let query = specificWords.isEmpty || specificWords.count == words.count
+            ? original : specificWords.joined(separator: " ")
+        let terms = ItemKind.words(query)
         var exact: [Flower] = [], partial: [Flower] = [], loose: [Flower] = []
         for flower in flowers {
             let names = [flower.name, flower.english].map(RecipeGuide.catalogueNameKey)
-            if flower.id == query || names.contains(query) { exact.append(flower) }
+            if flower.id == original || names.contains(original) { exact.append(flower) }
             else if GameNames.finds(query, in: [flower.name], aliases: [flower.english]) { partial.append(flower) }
-            else if !words.isEmpty, names.contains(where: { name in words.allSatisfy { name.contains($0) } }) { loose.append(flower) }
+            else if !terms.isEmpty, names.contains(where: { name in terms.allSatisfy { name.contains($0) } }) { loose.append(flower) }
         }
         return [exact, partial].first { !$0.isEmpty } ?? loose
     }

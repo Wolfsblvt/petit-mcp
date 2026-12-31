@@ -70,6 +70,23 @@
               "ref": "forage.4"
             }
           ]
+        },
+        {
+          "result": [
+            {
+              "ref": "forage.56214"
+            }
+          ],
+          "parentA": [
+            {
+              "ref": "forage.52061"
+            }
+          ],
+          "parentB": [
+            {
+              "ref": "forage.50217"
+            }
+          ]
         }
       ]
     },
@@ -177,6 +194,86 @@
             {
               "name": {
                 "eng": "Purple Rose Seeds"
+              }
+            }
+          ]
+        },
+        {
+          "colour": [
+            {
+              "ref": "forage.52061",
+              "name": {
+                "eng": "Yellow Bellflower",
+                "deu": "Gelbe Glockenblume"
+              }
+            }
+          ],
+          "obtained": {
+            "eng": "Seeds"
+          },
+          "seed": [
+            {
+              "name": {
+                "eng": "Yellow Bellflower Seeds",
+                "deu": "Samen einer gelben Glockenblume"
+              }
+            }
+          ]
+        },
+        {
+          "colour": [
+            {
+              "ref": "forage.50217",
+              "name": {
+                "eng": "Teal Bellflower",
+                "deu": "Türkise Glockenblume"
+              }
+            }
+          ],
+          "obtained": {
+            "eng": "Seeds"
+          },
+          "seed": [
+            {
+              "name": {
+                "eng": "Teal Bellflower Seeds",
+                "deu": "Samen einer türkisen Glockenblume"
+              }
+            }
+          ]
+        },
+        {
+          "colour": [
+            {
+              "ref": "forage.56214",
+              "name": {
+                "eng": "Sky Blue Bellflower",
+                "deu": "Himmelblaue Glockenblume"
+              }
+            }
+          ],
+          "obtained": {
+            "eng": "Breeding only"
+          }
+        },
+        {
+          "colour": [
+            {
+              "ref": "forage.50205",
+              "name": {
+                "eng": "Blue Mooncycle Rose",
+                "deu": "Blaue Edelrose"
+              }
+            }
+          ],
+          "obtained": {
+            "eng": "Seeds"
+          },
+          "seed": [
+            {
+              "name": {
+                "eng": "Blue Mooncycle Rose Seeds",
+                "deu": "Samen einer blauen Edelrose"
               }
             }
           ]

@@ -391,6 +391,20 @@ final class PublicGuideTests: XCTestCase {
         await session.close()
     }
 
+    func testBlueFlowerQuestionsKeepBlueSpeciesAsSeparateLocalizedChoices() async throws {
+        let session = try await LocalPlanetSession.openGuides(gradeReader: fixtureReader())
+        let tools = try await session.catalogue()
+        for target in ["blue flower", "blue flowers"] {
+            let answer = try await tools.perform("plan_flower_breeding",
+                argumentsJSON: #"{"target":"\#(target)","language":"deu"}"#)
+            XCTAssertTrue(answer.contains("Which flower do you want?"), answer)
+            XCTAssertTrue(answer.contains("Himmelblaue Glockenblume"), answer)
+            XCTAssertTrue(answer.contains("Blaue Edelrose"), answer)
+            XCTAssertTrue(answer.contains("Gelbe Glockenblume") && answer.contains("Türkise Glockenblume"), answer)
+        }
+        await session.close()
+    }
+
     func testFlowerPairsUseOnlyThisPlanAndKeepASetupReservation() async throws {
         let journal = PlayGoalJournal()
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "123", server: "fixture"))

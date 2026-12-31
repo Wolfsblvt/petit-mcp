@@ -72,7 +72,11 @@ def _guide(table: dict, language: str):
 
 def _matches(target: str, flowers: dict[str, Flower]) -> list[str]:
     query = catalogue.name_key(target)
-    words = target.split()
+    words = query.split()
+    specific_words = [word for word in words if word not in {"flower", "flowers"}]
+    if specific_words and len(specific_words) != len(words):
+        query = " ".join(specific_words)
+    words = query.split()
     exact, partial, loose = [], [], []
     for key, flower in flowers.items():
         names = [catalogue.name_key(name) for name in (flower.name, flower.english)]

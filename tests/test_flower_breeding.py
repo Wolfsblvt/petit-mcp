@@ -24,11 +24,16 @@ def pair(result, a, b):
 
 
 FLOWERS = {"sections": [
-    {"id": "pairs", "rows": [pair(3, 1, 1), pair(4, 3, 2), pair(5, 3, 4), pair(5, 4, 4)]},
+    {"id": "pairs", "rows": [pair(3, 1, 1), pair(4, 3, 2), pair(5, 3, 4), pair(5, 4, 4),
+                                 pair(56214, 52061, 50217)]},
     {"id": "colours", "rows": [
         flower(1, "White Lily", "Weiße Lilie", True), flower(2, "Purple Lily", "Lila Lilie", True),
         flower(3, "Coral Lily", "Korallenlilie"), flower(4, "Pink Lily", "Rosa Lilie"),
-        flower(5, "Velvet Lily", "Samtblume"), flower(6, "Purple Rose", "Lila Rose", True)]}]}
+        flower(5, "Velvet Lily", "Samtblume"), flower(6, "Purple Rose", "Lila Rose", True),
+        flower(52061, "Yellow Bellflower", "Gelbe Glockenblume", True),
+        flower(50217, "Teal Bellflower", "Türkise Glockenblume", True),
+        flower(56214, "Sky Blue Bellflower", "Himmelblaue Glockenblume"),
+        flower(50205, "Blue Mooncycle Rose", "Blaue Edelrose", True)]}]}
 SHOPS = {"sections": [{"id": "glenn-flower-tree-seeds", "rows": [
     {"item": [{"name": {"eng": "Purple Lily Seeds"}}], "price": 2, "currency": {"eng": "Dough"}}]}]}
 
@@ -76,6 +81,14 @@ class FlowerBreeding(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["status"], "no_confirmed_pairs")
         self.assertIn("planting_guidance", result)
         self.assertIn("same species next to each other", result["planting_guidance"])
+
+    async def test_blue_flower_queries_keep_each_species_and_id(self):
+        results = [await self.plan(target=target, language="deu")
+                   for target in ("blue", "blue flower", "blue flowers")]
+        expected = {"forage.56214": "Himmelblaue Glockenblume", "forage.50205": "Blaue Edelrose"}
+        for result in results:
+            self.assertEqual(result["status"], "choose_flower")
+            self.assertEqual({plan["target"]: plan["steps"][-1]["name"] for plan in result["plans"]}, expected)
 
     async def test_shared_parent_order_unknown_and_zero(self):
         server.record_bag_counts(**ROLE, counts={"forage.1": 0, "forage.2": 1})
