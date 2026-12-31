@@ -136,6 +136,22 @@ class BookRendering(unittest.TestCase):
             with self.assertRaisesRegex(book.BookProblem, "more than one journal"):
                 private_book("Ambiguous", all_journals=True, pages_in_order=[entry])
 
+    def test_a_book_with_a_sketch_and_a_later_memory_only_prints_the_memory(self):
+        with TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state}):
+            journal, ids = journal_with_pages(Path(state))
+            sketch = uuid4()
+            pages.save(journal, None, sketch, "Lamp sketch", "Try a lamp by the bench.", "",
+                       datetime(2025, 9, 3, tzinfo=UTC), GREEN_PNG, page_kind="idea")
+            order = [f"personal:{sketch}", f"fixture/42:{ids['bench']}"]
+            made, book_id = handle(private_book("A year by the river", all_journals=True, pages_in_order=order))
+            self.assertEqual(made["not_included"], order[:1])
+            self.assertEqual([page["reference"] for page in made["pages"]], order[1:])
+            self.assertEqual(made["picture_count"], 1)
+            html = server.books.file("local", book_id)["text"]
+            self.assertIn("First sunset", html)
+            self.assertNotIn("Lamp sketch", html)
+            self.assertNotIn("Hidden hollow", html)
+
     def test_combined_volumes_keep_the_exact_requested_pages_and_check_withdrawal(self):
         with TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state}), \
                 patch.object(book, "MAX_BOOK_PAGES", 2):

@@ -66,8 +66,8 @@ BOOK_COPIES_NOTE = ("This book holds print copies without the photos’ original
                     "The originals are still in your journal.")
 BOOK_ORIGINALS_NOTE = "The book keeps your originals, which can carry where and when they were taken."
 PICTURE_UNAVAILABLE = "A print copy couldn’t be made for this picture. Check the original in your journal."
-LEFT_OUT_NOTE = ("Pages kept just for you are never included or described. Pages you left out, or that have nothing "
-                 "in the chosen voices, are listed by ID only so you can put them back.")
+LEFT_OUT_NOTE = ("Books collect memories. Ideas and pages kept just for you stay out. A skipped ID can also mean "
+                 "a page was unavailable, left out or had nothing in the chosen voices.")
 
 
 class BookProblem(ValueError):
@@ -1019,8 +1019,8 @@ title and opening_words are the player's own words, exactly. If they gave no tit
 and say they can change it. For a combined book use one opening note: opening_words or assistant_words.
 Put anything you wrote yourself in assistant_words, which
 the book marks as an assistant's, with assistant_name if you have one. Saved pages stay unchanged.
-Pages kept just for the player are never included or described. not_included lists only IDs the player chose to
-leave out or that had nothing in the chosen voices.
+Books collect memories. Ideas stay in the journal. Pages kept just for the player are never included or described.
+Check not_included before saying every requested page made it. An ID alone does not say why it was skipped.
 Follow handover and tell the player whether the pictures are originals or print copies. For needs_volumes, offer the
 returned dates and page counts, explain the pages are spread over those files, then use the exact returned
 pages_in_order for a combined volume (or first_page and last_page for a single-journal volume).
