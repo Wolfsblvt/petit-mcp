@@ -6643,8 +6643,7 @@ final class JournalNavigationTests: XCTestCase {
             }
             waitUntilStill(add)
             add.tap()
-            let sample = app.buttons["Use sample screenshot"]
-            guard sample.waitForExistence(timeout: 10) else {
+            guard app.buttons["close-screenshot-import"].waitForExistence(timeout: 10) else {
                 return XCTFail("Add screenshots did nothing in \(page)\n" + app.debugDescription)
             }
             closeScreenshotImport(in: app)
