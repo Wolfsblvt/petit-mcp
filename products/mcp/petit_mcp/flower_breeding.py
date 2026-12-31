@@ -1,4 +1,4 @@
-"""Trace Miracle Parade's flower pairs against the player's dated, unreserved stacks."""
+"""Trace Miracle Parade flower pairs against whole plants reported in the garden."""
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass
@@ -12,7 +12,9 @@ TITLE = "Breed flowers and check my parents"
 DESCRIPTION = (
     "How do I start breeding flowers? Which flowers do I need for a purple one, and do I already have the parents? "
     "Pass target as a flower, color or catalogue ID, and language for game names. Show all choices for a color. "
-    "Omit target for new colors the counted bag can breed now. Omit planet for the only saved planet. "
+    "Omit target to check which new colors your whole plants in the garden can breed. "
+    "Give plants_in_bed as flower catalogue IDs and whole-plant counts; saved bag counts are picked flowers only. "
+    "Omit planet for the only saved planet. "
     "Explain dates, reservations, unknown counts, seed purchases and pairs in order. "
     "Give beginner bed steps even when counts are unknown. "
     "Breeding can take several tries."
@@ -22,13 +24,24 @@ NOTE = "Community guide. Breeding can take several tries. Check seed stock and u
 BED_GUIDANCE = (
     "Community planting guidance: plant two flowers of the same species next to each other, leave an empty space beside them, "
     "and water both flowers each day. A new color may grow in the open space on a later day; this is a chance, not a schedule. "
-    "Sources: https://gamewith.jp/petitplanet/582799 · https://wiki.biligame.com/xbgd/%E6%9D%82%E4%BA%A4"
+    "Picked flowers in the bag are not whole plants and do not count as breeding parents. "
+    "A whole-flower transplant is another route; the HoYoLAB source is from Final Beta, so check the current game. "
+    "Sources: https://gamewith.jp/petitplanet/582799 · https://wiki.biligame.com/xbgd/%E6%9D%82%E4%BA%A4 · "
+    "https://www.hoyolab.com/article/46890496"
 )
 GENERIC_FLOWER_WORDS = {"flower", "flowers", "blume", "blumen"}
 GERMAN_BLUE_FORMS = {"blaue", "blauer", "blaues", "blauen", "blauem"}
 
 SEED_ONLY = "Starting color. It grows from seeds, and the guide lists no pair that breeds it."
-NO_SELLER = "No published shop sells these seeds. Say that where they come from is unknown."
+NO_SELLER = (
+    "No published shop listing was found. Check a whole-plant transplant first. The source remains unknown."
+)
+HEXIA_CHANCE = (
+    "No shop listing was found. Check a whole-plant transplant first; these seeds are listed as a chance find in "
+    "Hexia's Starsea Voyage Surprise Chest, not a guaranteed drop. "
+    "https://starnook.ccslemon.com/items/yellow-bellflower-seeds?lang=en · "
+    "https://starnook.ccslemon.com/items/teal-bellflower-seeds?lang=en"
+)
 
 
 @dataclass(frozen=True)
@@ -167,7 +180,7 @@ def _path(target, flowers, pairs, counts):
     return [(key, required[key], chosen.get(key)) for key in order if key in required]
 
 
-async def plan(target, language, planet, records, goals, reports):
+async def plan(target, language, planet, records, goals, reports, plants_in_bed=None):
     langs = "eng" if language == "eng" else f"{language},eng"
     source = await catalogue.fetch("/datasets/flower-breeding", langs=langs)
     if source["status"] != "ok":
@@ -178,33 +191,41 @@ async def plan(target, language, planet, records, goals, reports):
         return reference_tables.source_changed()
 
     counts, evidence = await flower_bag(planet, records, goals, reports, flowers, language)
+    plants_in_bed = plants_in_bed or {}
+    unknown_plants = plants_in_bed.keys() - flowers.keys()
+    if unknown_plants:
+        return {"status": "invalid_plants_in_bed", "unknown_ids": sorted(unknown_plants),
+                "message": "plants_in_bed accepts only flower catalogue IDs from this guide."}
     answer = {"source": GUIDE, "note": NOTE, "planting_guidance": BED_GUIDANCE,
               "planet": planet.model_dump() if planet else None}
 
     def describe(key):
-        return {"id": key, "name": flowers[key].name, **evidence.get(key, {"check": "uncounted"})}
+        return {"id": key, "name": flowers[key].name,
+                "picked_in_bag": evidence.get(key, {"check": "uncounted"}),
+                **({"plants_in_bed": plants_in_bed[key]} if key in plants_in_bed else {})}
 
     if target is None:
         ready, used = [], set()
         for result, options in pairs.items():
-            if evidence.get(result, {}).get("quantity", 0) > 0:
+            if plants_in_bed.get(result, 0) > 0:
                 continue
             for pair in options:
-                if all(counts.get(key, 0) >= needed for key, needed in Counter(pair).items()):
+                if all(plants_in_bed.get(key, 0) >= needed for key, needed in Counter(pair).items()):
                     ready.append({"result": describe(result), "parents": list(pair)})
                     used.update(pair)
         return {**answer, "status": "ok" if ready else "no_confirmed_pairs", "can_breed": ready,
                 "parents": [describe(key) for key in flowers if key in used],
-                "coverage": "Only counted, available parents qualify. Check uncounted colors for existing flowers."}
+                "coverage": "Only whole plants explicitly reported in the garden qualify. Picked flowers in the bag do not confirm a parent pair."}
 
     matches = _matches(target, flowers)
     if not matches:
         return {**answer, "status": "no_match", "action": "Try the in-game flower name or a color."}
     try:
-        routes = [_path(key, flowers, pairs, counts) for key in matches]
+        routes = [_path(key, flowers, pairs, plants_in_bed) for key in matches]
     except ValueError:
         return reference_tables.source_changed()
-    seeds = {key for route in routes for key, needed, _ in route if flowers[key].seed and counts.get(key, 0) < needed}
+    seeds = {key for route in routes for key, needed, _ in route
+             if flowers[key].seed and plants_in_bed.get(key, 0) < needed}
     offers = {}
     if seeds:
         shop, listings = await reference_tables.read_shops(language)
@@ -220,21 +241,21 @@ async def plan(target, language, planet, records, goals, reports):
         steps = []
         for key, needed, pair in route:
             step = {**describe(key), "needed": needed}
-            if key in counts:
-                step["short_by"] = max(0, needed - counts[key])
+            if key in plants_in_bed:
+                step["short_by"] = max(0, needed - plants_in_bed[key])
             if flowers[key].seed:
                 step["seed"] = flowers[key].seed
                 step["origin"] = SEED_ONLY
                 if key in seeds:
                     step["offers"] = offers.get(key, [])
                     if not step["offers"] and answer["shops"]["status"] == "ok":
-                        step["seed_source"] = NO_SELLER
-            if counts.get(key, 0) >= needed:
-                step["action"] = "use_counted"
+                        step["seed_source"] = HEXIA_CHANCE if key in {"forage.52061", "forage.50217"} else NO_SELLER
+            if plants_in_bed.get(key, 0) >= needed:
+                step["action"] = "use_garden_plants"
             elif flowers[key].seed:
-                step["action"] = "buy_seeds" if key in counts else "check_before_buying"
+                step["action"] = "buy_seeds" if key in plants_in_bed else "check_before_buying"
             elif pair:
-                step.update(action="breed" if key in counts else "check_before_breeding", parents=list(pair))
+                step.update(action="breed" if key in plants_in_bed else "check_before_breeding", parents=list(pair))
                 if len(pairs[key]) > 1:
                     step["other_pairs"] = [[flowers[parent].name for parent in option]
                                            for option in pairs[key] if option != pair]

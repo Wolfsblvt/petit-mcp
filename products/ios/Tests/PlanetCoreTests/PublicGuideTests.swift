@@ -94,7 +94,7 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertNil(estimate.fundingGap)
     }
 
-    func testFlowerSeedSuggestionSubtractsOneCountedParentFromTwoNeeded() async throws {
+    func testPickedFlowersDoNotReduceWholePlantOrSeedNeeds() async throws {
         let guide = try await fixtureReader().flowerBreedingGuide(language: "eng")
         let coral = try XCTUnwrap(guide.matches("Coral Lily").first)
         var plan = PlayGoals()
@@ -103,11 +103,14 @@ final class PublicGuideTests: XCTestCase {
         let parent = try XCTUnwrap(steps.first)
         XCTAssertEqual(parent.needed, 2)
         XCTAssertEqual(parent.counted, 1)
-        XCTAssertEqual(steps.compactMap(\.seedSuggestion).map(\.englishName), ["White Lily Seeds"])
-        XCTAssertEqual(parent.seedSuggestion?.quantity, 1)
+        XCTAssertNil(parent.plantsInBed)
+        XCTAssertEqual(parent.seedSuggestion?.quantity, 2)
 
-        plan.reportedIngredients = [BagCrop(itemID: "forage.1", name: "White Lily", quantity: 2, observedAt: .now)]
-        XCTAssertTrue(try guide.path(to: coral.id, plan: plan).compactMap(\.seedSuggestion).isEmpty)
+        let partial = try guide.path(to: coral.id, plan: plan, plantsInBed: ["forage.1": 1])
+        XCTAssertEqual(partial.first?.seedSuggestion?.quantity, 1)
+        XCTAssertEqual(partial.first?.counted, 1)
+        let complete = try guide.path(to: coral.id, plan: plan, plantsInBed: ["forage.1": 2])
+        XCTAssertNil(complete.first?.seedSuggestion)
     }
 
     func testVoyageUsesReportedDockingsAndCrewWithoutInferringAccessFromTheCatalogue() async throws {
@@ -428,7 +431,7 @@ final class PublicGuideTests: XCTestCase {
         await session.close()
     }
 
-    func testNativeFlowerGuideSharesDistinctChoicesOrderedPathsAndCountedCrosses() async throws {
+    func testNativeFlowerGuideUsesWholePlantsForCrossesAndKeepsBagEvidence() async throws {
         let reader = fixtureReader()
         let guide = try await reader.flowerBreedingGuide(language: "eng")
         let blue = guide.matches("blue flower")
@@ -441,13 +444,19 @@ final class PublicGuideTests: XCTestCase {
         let date = Date(timeIntervalSince1970: 0)
         _ = try await journal.recordCrop(itemID: "forage.1", name: "White Lily", quantity: 2, in: scope, now: date)
         let plan = try await journal.read(scope)
-        let crosses = guide.possibleCrosses(plan: plan)
-        XCTAssertTrue(crosses.contains { $0.first.name == "White Lily" && $0.second.name == "White Lily" && $0.result.name == "Coral Lily" })
+        let crosses = guide.possibleCrosses()
+        XCTAssertFalse(crosses.contains { $0.result.name == "Coral Lily" })
+        let crossesFromGarden = guide.possibleCrosses(plantsInBed: ["forage.1": 2])
+        XCTAssertTrue(crossesFromGarden.contains { $0.first.name == "White Lily" && $0.second.name == "White Lily" && $0.result.name == "Coral Lily" })
 
         let path = try guide.path(to: "forage.4", plan: plan)
         XCTAssertEqual(path.map(\.flower.name), ["White Lily", "Coral Lily", "Purple Lily", "Pink Lily"])
         XCTAssertEqual(path.first?.needed, 2)
         XCTAssertEqual(path.first?.counted, 2)
+        XCTAssertNil(path.first?.plantsInBed)
+        let plantedPath = try guide.path(to: "forage.4", plan: plan, plantsInBed: ["forage.1": 1])
+        XCTAssertEqual(plantedPath.first?.plantsInBed, 1)
+        XCTAssertEqual(plantedPath.first?.seedSuggestion?.quantity, 1)
         XCTAssertEqual(path.first?.evidence.contains(AdviceLanguage.player.stamp(date)), true)
         XCTAssertEqual(path.last?.parents?.map(\.name), ["Coral Lily", "Purple Lily"])
 

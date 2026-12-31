@@ -3012,7 +3012,8 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(title=flower_breeding.TITLE, description=flower_breeding.DESCRIPTION, annotations=READ_SOURCE)
     async def plan_flower_breeding(target: Name | None = None, planet: PlanetRole | None = None,
-                                   language: Language = "eng") -> dict[str, Any]:
+                                   language: Language = "eng",
+                                   plants_in_bed: dict[ItemId, ItemCount] | None = None) -> dict[str, Any]:
         player = player_subject()
         if planet is None:
             planet, ask = week.resolve_planet(None, await journal.planning_roles(player))
@@ -3022,7 +3023,8 @@ def application(settings: CommunitySettings, keys=None):
         return await flower_breeding.plan(target, language, planet,
                                           await journal.ingredient_counts(player, **role) if planet else [],
                                           await journal.list(player) if planet else [],
-                                          await journal.gift_reports(player, **role) if planet else visits.GiftReports({}))
+                                          await journal.gift_reports(player, **role) if planet else visits.GiftReports({}),
+                                          plants_in_bed)
 
     @app.tool(title="How do I earn the most Dough tonight?", description=dough.DESCRIPTION, annotations=READ_SOURCE,
               meta={"ui": {"resourceUri": DOUGH_VIEW}})

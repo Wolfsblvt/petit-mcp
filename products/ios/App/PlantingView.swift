@@ -146,6 +146,7 @@ struct FlowerBreedingView: View {
     @State private var selectedID = ""
     @State private var steps: [FlowerBreedingGuide.Step] = []
     @State private var crosses: [FlowerBreedingGuide.Cross] = []
+    @State private var plantCountText: [String: String] = [:]
     @State private var error: String?
     @State private var bagNotice: String?
     @State private var attempt = 0
@@ -154,9 +155,11 @@ struct FlowerBreedingView: View {
         GuidePage(.growing, title: "Flower breeding") {
             GuideSection("How a cross works") {
                 Text("Plant two flowers of the same kind beside an empty space and water both each day. A new color may grow there later; it can take several tries, and the timing is unknown.")
+                Text("You can also transplant a whole flower. The linked HoYoLAB guide is from Final Beta, so check the current game.")
                 Link("Miracle Parade · Flower breeding", destination: URL(string: "https://miracleparade.com/data/flower-breeding")!)
                 Link("GameWith · Flower breeding", destination: URL(string: "https://gamewith.jp/petitplanet/582799")!)
                 Link("Biligame · Flower breeding", destination: URL(string: "https://wiki.biligame.com/xbgd/%E6%9D%82%E4%BA%A4")!)
+                Link("HoYoLAB · Final Beta flower guide", destination: URL(string: "https://www.hoyolab.com/article/46890496")!)
             }
             if let guide {
                 GuideSection("Choose a flower or color") {
@@ -203,16 +206,20 @@ struct FlowerBreedingView: View {
                 if let bagNotice { Text(bagNotice).font(.footnote) }
                 if !steps.isEmpty, let target = choices.first(where: { $0.id == selectedID }) {
                     GuideSection("Starting path to \(target.name)") {
-                        Text("Follow the steps from top to bottom. Counts come from this phone’s latest saved bag; other flowers remain unknown unless counted.")
+                        Text("Follow the steps from top to bottom. Bag counts are picked flowers. Enter whole plants currently in your garden; a blank field means unknown and 0 means none.")
                             .font(.footnote)
                         ForEach(steps.indices, id: \.self) { index in
                             let step = steps[index]
                             VStack(alignment: .leading, spacing: 5) {
                                 Text("\(index + 1). \(step.flower.name)").font(.headline)
-                                Text(step.evidence).font(.footnote)
+                                Text("Picked in bag: \(step.evidence)").font(.footnote)
+                                TextField("Whole plants in garden (blank = unknown)",
+                                          text: plantCountBinding(for: step.flower.id, guide: guide))
+                                    .keyboardType(.numberPad)
+                                    .accessibilityIdentifier("flower-plants-\(step.flower.id)")
                                 Text("Need \(step.needed)")
-                                if let counted = step.counted, counted >= step.needed {
-                                    Text("Use the counted flowers.")
+                                if let count = step.plantsInBed, count >= step.needed {
+                                    Text("Use the whole plants in your garden.")
                                 } else if let seed = step.flower.seed {
                                     Text("Starting seed: \(seed)")
                                     Text("This color is listed as seed-grown; no parent pair is listed.").font(.footnote)
@@ -239,9 +246,9 @@ struct FlowerBreedingView: View {
                         }
                     }
                 }
-                GuideSection("What can grow from my counted flowers?") {
+                GuideSection("What can grow from my garden plants?") {
                     if crosses.isEmpty {
-                        Text("No listed cross is confirmed by the counts saved on this phone. Uncounted flowers remain unknown.")
+                        Text("No listed cross is confirmed by the whole plants reported in your garden. Picked flowers in your bag do not confirm a parent pair.")
                     } else {
                         ForEach(crosses) { cross in
                             Button {
@@ -271,6 +278,7 @@ struct FlowerBreedingView: View {
             searched = false
             selectedID = ""
             steps = []
+            plantCountText = [:]
             do {
                 let loaded = try await CatalogueReader.shared.flowerBreedingGuide(language: gameNames.code)
                 var saved = PlayGoals()
@@ -279,7 +287,7 @@ struct FlowerBreedingView: View {
                 try Task.checkCancellation()
                 plan = saved
                 guide = loaded
-                crosses = loaded.possibleCrosses(plan: saved)
+                crosses = loaded.possibleCrosses()
             } catch {
                 if !Task.isCancelled {
                     self.error = PlayerError.message(error, fallback: "Couldn’t open the flower guide. Check your connection and try again.")
@@ -298,11 +306,26 @@ struct FlowerBreedingView: View {
 
     private func show(_ id: String, in guide: FlowerBreedingGuide) {
         guard !id.isEmpty else { steps = []; return }
-        do { steps = try guide.path(to: id, plan: plan) }
+        do { steps = try guide.path(to: id, plan: plan, plantsInBed: reportedPlants) }
         catch {
             steps = []
             self.guide = nil
             self.error = PlayerError.message(error, fallback: "Couldn’t open the flower guide. Check your connection and try again.")
         }
+    }
+
+    private var reportedPlants: [String: Int] {
+        plantCountText.compactMapValues { text in
+            guard !text.isEmpty, let count = Int(text), count >= 0 else { return nil }
+            return count
+        }
+    }
+
+    private func plantCountBinding(for id: String, guide: FlowerBreedingGuide) -> Binding<String> {
+        Binding(get: { plantCountText[id, default: ""] }, set: { value in
+            plantCountText[id] = value.filter { $0.isNumber }
+            show(selectedID, in: guide)
+            crosses = guide.possibleCrosses(plantsInBed: reportedPlants)
+        })
     }
 }

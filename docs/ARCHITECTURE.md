@@ -12,7 +12,7 @@ The Python application serves a single player's journal over stdio or authentica
 | `market.py` and `connect.py` | Recognize the official Starmigo shop and board responses, retain selected display fields, save observations while the player uses a dedicated profile |
 | `catalogue.py` | Read Miracle Parade reference data, share simultaneous identical public lookups within the server, honor source cache lifetimes and report request failures |
 | `hair_dye.py` | Read the entire salon table, match color groups and flower IDs locally, and compare each pair against the same dated bag as flower breeding or the counts in this question. The phone uses `HairDye.swift` |
-| `flower_breeding.py` | Join flower colors and parent pairs by catalogue ID, match seed offers by English name and trace a route against dated bag counts after goal reservations. The phone uses `FlowerBreeding.swift` and its saved plan |
+| `flower_breeding.py` | Join flower colors and parent pairs by catalogue ID, match seed offers by English name and trace planting routes from explicit whole-plant counts. Dated, reserved bag records remain picked-flower evidence and never satisfy a parent step. The phone uses `FlowerBreeding.swift` and its saved plan |
 | `achievements.py` | Match names and goals locally, group tiers and compare the next threshold with dated counters, minimums from saved marks or a count given for this answer. `AchievementGuide.swift` does the comparison on the phone |
 | `alerts.py` | Send qualifying crop watches from an opted-in collector to its configured ntfy topic and retain local receipts |
 | `recipes.py` | Turn a recipe into scaled cooking slots or crafting materials, resolving linked item names in one request |
