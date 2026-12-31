@@ -202,7 +202,9 @@ extension CatalogueReader {
             let shopLanguage = copy.isTool ? language : displayLanguage
             let shops = shopTable.map { ShopListing.read($0, language: shopLanguage) } ?? []
             var lines = [copy.core("Miracle Parade community guide · https://miracleparade.com/data/flower-breeding"),
-                         copy.core("Breeding can take several tries. Check seed stock and unlocks in game.")]
+                         copy.core("Breeding can take several tries. Check seed stock and unlocks in game."),
+                         copy.core("Community planting guidance: plant two flowers of the same species next to each other, leave an empty space beside them, and water both flowers each day. A new color may grow in the open space on a later day; this is a chance, not a schedule."),
+                         copy.core("Planting sources · https://gamewith.jp/petitplanet/582799 · https://wiki.biligame.com/xbgd/%E6%9D%82%E4%BA%A4")]
             guard target != nil else { return (lines + shownBag.possible(shownGuide, copy: copy)).joined(separator: "\n") }
             guard !matches.isEmpty else { return copy.core("No matching flower in Miracle Parade. Try the in-game name or a color.") }
             if matches.count > 1 { lines.append(copy.core("Which flower do you want? These are separate choices.")) }

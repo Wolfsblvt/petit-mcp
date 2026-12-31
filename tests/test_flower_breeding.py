@@ -49,9 +49,15 @@ class FlowerBreeding(unittest.IsolatedAsyncioTestCase):
 
     async def test_purple_choices_are_seeds_and_the_query_stays_local(self):
         tool = next(t for t in await server.mcp.list_tools() if t.name == TOOL)
-        self.assertIn("get a purple one", tool.description)
+        self.assertIn("How do I start breeding flowers?", tool.description)
+        self.assertIn("bed steps even when counts are unknown", tool.description)
         self.assertTrue(tool.annotations.readOnlyHint)
         result = await self.plan(target="purple")
+        self.assertIn("leave an empty space beside them", result["planting_guidance"])
+        self.assertIn("water both flowers each day", result["planting_guidance"])
+        self.assertIn("chance, not a schedule", result["planting_guidance"])
+        self.assertIn("https://gamewith.jp/petitplanet/582799", result["planting_guidance"])
+        self.assertIn("https://wiki.biligame.com/xbgd/%E6%9D%82%E4%BA%A4", result["planting_guidance"])
         self.assertEqual(result["status"], "choose_flower")
         lily, rose = (p["steps"][0] for p in result["plans"])
         self.assertEqual((lily["name"], rose["name"]), ("Purple Lily", "Purple Rose"))
@@ -64,6 +70,12 @@ class FlowerBreeding(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("short_by", lily)
         self.assertEqual(self.source.await_args_list, [call("/datasets/flower-breeding", langs="eng"),
                                                        call("/datasets/shops", langs="eng")])
+
+    async def test_beginner_bed_guidance_is_useful_without_counted_flowers(self):
+        result = await self.plan()
+        self.assertEqual(result["status"], "no_confirmed_pairs")
+        self.assertIn("planting_guidance", result)
+        self.assertIn("same species next to each other", result["planting_guidance"])
 
     async def test_shared_parent_order_unknown_and_zero(self):
         server.record_bag_counts(**ROLE, counts={"forage.1": 0, "forage.2": 1})

@@ -10,13 +10,20 @@ from .planning import goals_for_planet
 
 TITLE = "Breed flowers and check my parents"
 DESCRIPTION = (
-    "Which flowers do I need to breed to get a purple one, and do I already have the parents? "
+    "How do I start breeding flowers? Which flowers do I need for a purple one, and do I already have the parents? "
     "Pass target as a flower, color or catalogue ID, and language for game names. Show all choices for a color. "
     "Omit target for new colors the counted bag can breed now. Omit planet for the only saved planet. "
-    "Explain dates, reservations, unknown counts, seed purchases and pairs in order. Breeding can take several tries."
+    "Explain dates, reservations, unknown counts, seed purchases and pairs in order. "
+    "Give beginner bed steps even when counts are unknown. "
+    "Breeding can take several tries."
 )
 GUIDE = "https://miracleparade.com/data/flower-breeding"
 NOTE = "Community guide. Breeding can take several tries. Check seed stock and unlocks in game."
+BED_GUIDANCE = (
+    "Community planting guidance: plant two flowers of the same species next to each other, leave an empty space beside them, "
+    "and water both flowers each day. A new color may grow in the open space on a later day; this is a chance, not a schedule. "
+    "Sources: https://gamewith.jp/petitplanet/582799 · https://wiki.biligame.com/xbgd/%E6%9D%82%E4%BA%A4"
+)
 
 SEED_ONLY = "Starting color. It grows from seeds, and the guide lists no pair that breeds it."
 NO_SELLER = "No published shop sells these seeds. Say that where they come from is unknown."
@@ -164,7 +171,8 @@ async def plan(target, language, planet, records, goals, reports):
         return reference_tables.source_changed()
 
     counts, evidence = await flower_bag(planet, records, goals, reports, flowers, language)
-    answer = {"source": GUIDE, "note": NOTE, "planet": planet.model_dump() if planet else None}
+    answer = {"source": GUIDE, "note": NOTE, "planting_guidance": BED_GUIDANCE,
+              "planet": planet.model_dump() if planet else None}
 
     def describe(key):
         return {"id": key, "name": flowers[key].name, **evidence.get(key, {"check": "uncounted"})}

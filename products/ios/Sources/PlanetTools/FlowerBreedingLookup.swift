@@ -4,7 +4,7 @@ import PlanetCore
 
 enum FlowerBreedingLookup {
     static let tool = Tool(name: "plan_flower_breeding", title: "Breed flowers and check my parents",
-        description: "Which flowers do I need to breed to get a purple one, and do I already have the parents? Pass target as a flower, color or catalogue ID. Show all choices for a color. Omit target for new colors the counted bag can breed now. Explain dates, reservations, unknown counts, seed purchases and pairs in order. Breeding can take several tries.",
+        description: "How do I start breeding flowers, or which flowers do I need for a purple one? Pass target as a flower, color or catalogue ID. Show all choices for a color. Omit target for new colors the counted bag can breed now. Give beginner bed steps even when counts are unknown. Explain dates, reservations, seed purchases and pairs in order. Breeding can take several tries.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "target": ["type": "string", "minLength": 1, "maxLength": 300], "language": CatalogueLanguage.schema]],
         annotations: .init(readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true))
