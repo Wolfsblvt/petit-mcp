@@ -7569,6 +7569,77 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(app.textFields["Seeds for Sunbean"].value as? String, "1")
     }
 
+    func testFlowerSearchCarriesOnlyUncountedSeedNeedsIntoEditableShopping() {
+        continueAfterFailure = false
+        let app = isolatedPlayPlanApp()
+        app.launchEnvironment["JOURNAL_TEST_GUIDE_TABLES"] = #"""
+        {"datasets/flower-breeding":{"sections":[
+          {"id":"pairs","rows":[]},
+          {"id":"colours","rows":[
+            {"colour":[{"ref":"forage.1","name":{"eng":"Blue Mooncycle Rose","deu":"Blaue Edelrose"}}],
+             "obtained":{"eng":"Seeds"},"seed":[{"name":{"eng":"Blue Mooncycle Rose Seeds","deu":"Samen einer blauen Edelrose"}}]},
+            {"colour":[{"ref":"forage.2","name":{"eng":"Sky Blue Bellflower","deu":"Himmelblaue Glockenblume"}}],
+             "obtained":{"eng":"Seeds"},"seed":[{"name":{"eng":"Sky Blue Bellflower Seeds","deu":"Samen einer himmelblauen Glockenblume"}}]}
+          ]}]},
+         "datasets/crop-grades":{"sections":[{"id":"crops","rows":[{"crop":{"eng":"Sunbean"},"seed_price":7}]}]},
+         "datasets/shops":{"sections":[{"id":"glenn-flower-tree-seeds","rows":[
+           {"item":[{"name":{"eng":"Blue Mooncycle Rose Seeds","deu":"Samen einer blauen Edelrose"}}],"price":2,"currency":{"eng":"Dough"},"limit":20},
+           {"item":[{"name":{"eng":"Sky Blue Bellflower Seeds","deu":"Samen einer himmelblauen Glockenblume"}}],"price":2,"currency":{"eng":"Dough"},"limit":20}
+         ]}]}}
+        """#
+        app.launchEnvironment["JOURNAL_TEST_GAME_NAMES"] = "{}"
+        app.launchEnvironment["JOURNAL_TEST_RESET_LANGUAGE"] = "1"
+        app.launch()
+        openJournalRow("Almanac", in: app)
+        openLowerAlmanacGuide("Flower breeding", in: app)
+
+        let query = app.textFields["flower-query"]
+        XCTAssertTrue(query.waitForExistence(timeout: 10), app.debugDescription)
+        query.tap()
+        query.typeText("blue\n")
+        let first = app.buttons["flower-choice-forage.1"]
+        let second = app.buttons["flower-choice-forage.2"]
+        XCTAssertTrue(first.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(second.exists, app.debugDescription)
+        first.tap()
+
+        let shopLink = app.buttons["flower-seed-shopping"]
+        XCTAssertTrue(shopLink.waitForExistence(timeout: 10), app.debugDescription)
+        shopLink.tap()
+        XCTAssertTrue(app.navigationBars["Seed shopping"].waitForExistence(timeout: 10), app.debugDescription)
+        let seeds = app.textFields["Seeds for Blue Mooncycle Rose Seeds"]
+        XCTAssertTrue(seeds.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(seeds.value as? String, "1")
+        XCTAssertTrue(app.staticTexts["seed-count-unknown-Blue Mooncycle Rose Seeds"].exists, app.debugDescription)
+        seeds.tap()
+        seeds.typeText(XCUIKeyboardKey.delete.rawValue + "3")
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertEqual(seeds.value as? String, "3")
+    }
+
+    func testFlowerSearchExplainsWhenNoNameOrColorMatches() {
+        continueAfterFailure = false
+        let app = isolatedPlayPlanApp()
+        app.launchEnvironment["JOURNAL_TEST_GUIDE_TABLES"] = #"""
+        {"datasets/flower-breeding":{"sections":[
+          {"id":"pairs","rows":[]},
+          {"id":"colours","rows":[{"colour":[{"ref":"forage.1","name":{"eng":"Blue Mooncycle Rose"}}],
+            "obtained":{"eng":"Seeds"},"seed":[{"name":{"eng":"Blue Mooncycle Rose Seeds"}}]}]}
+        ]}}
+        """#
+        app.launchEnvironment["JOURNAL_TEST_GAME_NAMES"] = "{}"
+        app.launchEnvironment["JOURNAL_TEST_RESET_LANGUAGE"] = "1"
+        app.launch()
+        openJournalRow("Almanac", in: app)
+        openLowerAlmanacGuide("Flower breeding", in: app)
+
+        let query = app.textFields["flower-query"]
+        XCTAssertTrue(query.waitForExistence(timeout: 10), app.debugDescription)
+        query.tap()
+        query.typeText("violet\n")
+        XCTAssertTrue(app.staticTexts["flower-no-results"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
     func testGiftPageAsksWhichItemAndKeepsUnknownReactionsSeparate() {
         continueAfterFailure = false
         let app = isolatedPlayPlanApp()

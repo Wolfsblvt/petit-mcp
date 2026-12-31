@@ -166,6 +166,8 @@ Ask Sprout “What hair color can I dye with my flowers?” or “How do I get l
 
 ## Grow a flower
 
+On your phone, open **Almanac → Flower breeding**. Search a flower name or color; if several flowers match, choose the one you mean. The ordered path shows which flowers to start with and keeps your counted supplies visible. **Plan seed shopping** carries only the missing quantities for seed-grown flowers into an editable shopping list. An unchecked flower stack is marked for you to check in your bag before buying. The listed shop price and limit are catalogue references; check stock and any unlock in game.
+
 Ask Sprout “Can I breed a Black Velvet Lily with the flowers I have?” or “What new colors can I make from my bag?” The `plan_flower_breeding` tool checks your open planet’s dated counts and keeps supplies for saved goals. It shows the seeds and crosses in order, or asks which flower you mean when several share a color. For a color sold as seed, check the shop and any unlock requirements in game. Count any unchecked flowers before buying. The community guide lists pairs without odds, and breeding can take several tries. [Flower breeding](https://miracleparade.com/data/flower-breeding)
 
 ## Where do I buy it?

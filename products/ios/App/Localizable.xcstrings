@@ -5226,6 +5226,16 @@
         }
       }
     },
+    "Bag count unknown · check before buying.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bestand im Rucksack unbekannt · vor dem Kauf im Rucksack prüfen."
+          }
+        }
+      }
+    },
     "Bag screenshot": {
       "extractionState": "manual",
       "localizations": {
@@ -14438,6 +14448,16 @@
         }
       }
     },
+    "Enter a flower name or color before searching.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib vor der Suche einen Blumennamen oder eine Farbe ein."
+          }
+        }
+      }
+    },
     "Enter a count to try it instead of the saved count. Your entry stays on this screen.": {
       "extractionState": "manual",
       "localizations": {
@@ -22320,6 +22340,16 @@
         }
       }
     },
+    "No flowers match that search. Try another name or color.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu dieser Suche passt keine Blume. Versuche einen anderen Namen oder eine andere Farbe."
+          }
+        }
+      }
+    },
     "No crops were listed at home.": {
       "extractionState": "manual",
       "localizations": {
@@ -24384,6 +24414,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Es werden nur fehlende Seiten hinzugefügt. Eine Sicherung kann gelöschte Seiten zurückbringen. Prüfe vor dem Wiederherstellen die Liste."
+          }
+        }
+      }
+    },
+    "Only the missing seed quantities are prefilled. Check any uncounted seed in your bag before buying.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur die fehlenden Saatgutmengen werden eingetragen. Prüfe nicht gezählte Samen vor dem Kauf im Rucksack."
           }
         }
       }

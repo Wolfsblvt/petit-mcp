@@ -23,6 +23,14 @@ public struct FlowerBreedingGuide: Sendable {
         public let result: Flower
     }
 
+    public struct SeedNeed: Identifiable, Equatable {
+        public var id: String { flowerID }
+        public let flowerID: String
+        public let name: String
+        public let quantity: Int
+        public let counted: Int?
+    }
+
     private let guide: FlowerGuide
 
     fileprivate init(_ table: CatalogueValue, language: String) throws {
@@ -48,6 +56,16 @@ public struct FlowerBreedingGuide: Sendable {
             return Step(flower: Self.publicFlower(flower), needed: entry.needed,
                         counted: bag.counts[flower.id], evidence: bag.evidence[flower.id] ?? AdviceLanguage.player.core("Uncounted · check your bag"),
                         parents: pair)
+        }
+    }
+
+    /// Returns only seed-grown steps still missing from the counted bag.
+    public func seedNeeds(to flowerID: String, plan: PlayGoals) throws -> [SeedNeed] {
+        try path(to: flowerID, plan: plan).compactMap { step in
+            guard let seed = step.flower.seed else { return nil }
+            let shortage = max(0, step.needed - (step.counted ?? 0))
+            guard shortage > 0 else { return nil }
+            return SeedNeed(flowerID: step.flower.id, name: seed, quantity: shortage, counted: step.counted)
         }
     }
 

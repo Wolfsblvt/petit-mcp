@@ -142,6 +142,7 @@ struct FlowerBreedingView: View {
     @State private var plan = PlayGoals()
     @State private var query = ""
     @State private var choices: [FlowerBreedingGuide.Flower] = []
+    @State private var searched = false
     @State private var selectedID = ""
     @State private var steps: [FlowerBreedingGuide.Step] = []
     @State private var crosses: [FlowerBreedingGuide.Cross] = []
@@ -167,14 +168,21 @@ struct FlowerBreedingView: View {
                         .buttonStyle(GuideMainButtonStyle())
                         .accessibilityIdentifier("flower-find")
                     if !choices.isEmpty {
-                        Picker("Choose a flower", selection: $selectedID) {
-                            Text("Choose a flower").tag("")
-                            ForEach(choices) { flower in Text(flower.name).tag(flower.id) }
+                        ForEach(choices) { flower in
+                            Button(flower.name) {
+                                selectedID = flower.id
+                                show(flower.id, in: guide)
+                            }
+                            .accessibilityIdentifier("flower-choice-\(flower.id)")
+                            .foregroundStyle(GuidePagePalette.action)
                         }
-                        .accessibilityIdentifier("flower-choice")
-                        .onChange(of: selectedID) { id in show(id, in: guide) }
-                    }
-                    if choices.isEmpty {
+                    } else if searched && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text("No flowers match that search. Try another name or color.")
+                            .font(.footnote)
+                            .accessibilityIdentifier("flower-no-results")
+                    } else if searched {
+                        Text("Enter a flower name or color before searching.").font(.footnote)
+                    } else {
                         Text("Search by a color to compare every matching flower, or browse the list below.")
                             .font(.footnote)
                     }
@@ -216,6 +224,19 @@ struct FlowerBreedingView: View {
                             }
                             .padding(.vertical, 4)
                         }
+                        if let needs = try? guide.seedNeeds(to: target.id, plan: plan), !needs.isEmpty {
+                            Text("Only the missing seed quantities are prefilled. Check any uncounted seed in your bag before buying.")
+                                .font(.footnote)
+                            NavigationLink {
+                                SeedShoppingLoader(journal: journal, scope: scope,
+                                    initialCounts: Dictionary(needs.map { ($0.name, $0.quantity) },
+                                                              uniquingKeysWith: +).mapValues { String($0) },
+                                    uncountedSeeds: Set(needs.filter { $0.counted == nil }.map(\.name)))
+                            } label: {
+                                GuideLinkLabel("Plan seed shopping", symbol: "basket")
+                            }
+                            .accessibilityIdentifier("flower-seed-shopping")
+                        }
                     }
                 }
                 GuideSection("What can grow from my counted flowers?") {
@@ -247,6 +268,7 @@ struct FlowerBreedingView: View {
             guide = nil
             bagNotice = nil
             choices = []
+            searched = false
             selectedID = ""
             steps = []
             do {
@@ -267,6 +289,7 @@ struct FlowerBreedingView: View {
     }
 
     private func find(in guide: FlowerBreedingGuide) {
+        searched = true
         choices = guide.matches(query.trimmingCharacters(in: .whitespacesAndNewlines))
         selectedID = choices.count == 1 ? choices[0].id : ""
         steps = []

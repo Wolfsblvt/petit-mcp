@@ -341,6 +341,8 @@ struct SeedShoppingLoader: View {
     @Environment(\.gameNames) private var gameNames
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
+    var initialCounts: [String: String] = [:]
+    var uncountedSeeds: Set<String> = []
     @State private var table: CropTable?
     @State private var failure: String?
     @State private var attempt = 0
@@ -348,7 +350,8 @@ struct SeedShoppingLoader: View {
     var body: some View {
         Group {
             if let table {
-                SeedShoppingView(table: table, sample: false, journal: journal, scope: scope, counts: [:])
+                SeedShoppingView(table: table, sample: false, journal: journal, scope: scope,
+                                 uncountedSeeds: uncountedSeeds, counts: initialCounts)
             } else {
                 GuidePage(.growing, title: "Seed shopping") {
                     if let failure {

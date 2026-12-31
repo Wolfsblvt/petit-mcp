@@ -166,6 +166,7 @@ struct SeedShoppingView: View {
     let sample: Bool
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
+    var uncountedSeeds: Set<String> = []
     @State private var plan: PlayGoals?
     @State private var balanceUnavailable = false
     @State private var seedOffers: [CropTable.SeedOffer] = []
@@ -257,6 +258,11 @@ struct SeedShoppingView: View {
                         TextField("Quantity", text: Binding(get: { counts[name] ?? "" }, set: { counts[name] = $0 }))
                             .keyboardType(.numberPad).multilineTextAlignment(.trailing)
                             .accessibilityLabel("Seeds for \(displayName(name))").focused($typing)
+                    }
+                    if uncountedSeeds.contains(name) {
+                        Text("Bag count unknown · check before buying.")
+                            .font(.footnote)
+                            .accessibilityIdentifier("seed-count-unknown-\(name)")
                     }
                 }
             }
