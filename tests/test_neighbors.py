@@ -103,6 +103,31 @@ class GiftChoiceTests(unittest.TestCase):
 
         self.assertNotIn("affordable_first", options)
 
+    def test_equal_or_higher_price_is_not_an_affordable_swap(self):
+        choices = [
+            {"id": "forage.1", "reaction": "loved", "usable_quantity": 5, "normal_sell_price": 1},
+            {"id": "forage.2", "reaction": "loved", "usable_quantity": 2, "normal_sell_price": 1},
+            {"id": "forage.3", "reaction": "liked", "usable_quantity": 2, "normal_sell_price": 84},
+        ]
+
+        self.assertNotIn("affordable_first", neighbors.distinct_gift_options(choices, "forage.1").get("gift_options", {}))
+
+    def test_affordable_choice_needs_a_known_default_price(self):
+        choices = [
+            {"id": "forage.1", "reaction": "loved", "usable_quantity": 5},
+            {"id": "forage.2", "reaction": "loved", "usable_quantity": 2, "normal_sell_price": 1},
+        ]
+
+        self.assertNotIn("affordable_first", neighbors.distinct_gift_options(choices, "forage.1").get("gift_options", {}))
+
+    def test_round_choice_missing_from_usable_alternatives_is_not_repriced_against_another_choice(self):
+        choices = [
+            {"id": "forage.2", "reaction": "loved", "usable_quantity": 2, "normal_sell_price": 100},
+            {"id": "forage.3", "reaction": "liked", "usable_quantity": 1, "normal_sell_price": 84},
+        ]
+
+        self.assertNotIn("affordable_first", neighbors.distinct_gift_options(choices, "forage.1").get("gift_options", {}))
+
 
 class CookedGiftBudgetCatalogue:
     """One stack to share between a ready gift, a cooked gift, a recipe and a sale."""

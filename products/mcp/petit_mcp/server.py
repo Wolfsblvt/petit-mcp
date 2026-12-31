@@ -129,7 +129,7 @@ instructions = (
     "Check future_reports in the cooking report or reward check. Ask about the capture times before using those readings. "
     "Check future_recipe_marks before suggesting learned dishes. A pending mark needs a time check before it can establish an unlock. "
     "For gift_timing_uncertain, ask the player to check whether the gift already counts. Treat gift_if_needed and cooking_gift_if_needed as unreserved choices. "
-    "When gift_options is present, preserve the variety-first or surplus-first choices and offer affordable_first when listed. It is a same-stop swap from counted spare stock; explain its normal sale value forgone and remaining count when supplied. A normal catalogue price is not today's bid. "
+    "When gift_options is present, preserve the variety-first or surplus-first choices and offer affordable_first when listed. It is a same-stop swap from counted spare stock, known to have a lower normal sale price than the selected gift; explain its listed reaction, normal sale value forgone and remaining count when supplied. A liked gift is not equally loved, and a normal catalogue price is not today's bid. "
     "Use plan_gathering_trip for replenishment routes. Use get_neighbor_wardrobe_guide for clothing gifts, outfit suggestions and dyeing rules. For hair colors use plan_hair_dye. Cite the dated sources and check the in-game Memo and item fit. "
     "Use search_game_guides for public gameplay questions such as how to raise Bond or events. "
     "Use plan_neighbor_bonds for the next unlock or whose friendship to raise. Never equate favor with Bond. "
@@ -1409,8 +1409,9 @@ async def plan_neighbor_gift_round(uid: PlanetUid | None = None, server: Region 
     Omit limit to include every named stop. Check whether any dated Card favor level or listed Bond Memo still applies.
     Use keep_in_bag for confirmed reserves and goal_ids for competing open recipe goals. Learned cooking choices share
     the remaining bag; check cookware, stale counts and unknown recipes. When gift_options is present, offer the varied
-    and surplus-first choices and any affordable_first alternative. Each is a swap for this one stop, with the other
-    allocations held. State normal sale value forgone only when the catalogue price is listed; it is not today's bid."""
+    and surplus-first choices and the affordable_first alternative only when its known normal price is below the
+    selected gift's. Each is a swap for this one stop, with the other allocations held. Preserve the listed reaction;
+    liked is not loved. State normal sale value forgone and remaining count when listed; it is not today's bid."""
     if gifted_since is None and since is None:
         clock = before_reset.clock_for(clock, server)
     gifted_since, timing = before_reset.gift_round_timing(clock, gifted_since, since, for_tomorrow=for_tomorrow)
@@ -1479,8 +1480,9 @@ async def plan_neighbor_gift_from_journal(slug: str, uid: PlanetUid | None = Non
     """Use when the player asks what they can bring from their bag. Compare listed favorites with this planet's dated
     counts. Prefer usable surplus and variety, show the last actual gift, and use keep_in_bag for known reserves
     or goal_ids to reserve ingredients for competing open recipe goals.
-    When gift_options is present, offer the varied and surplus-first choices plus any affordable_first alternative.
-    Explain its listed normal sale value forgone and remaining count when provided; this is not today's bid.
+    When gift_options is present, offer the varied and surplus-first choices plus an affordable_first alternative only
+    when its known normal sale price is lower than the selected gift. Preserve the listed reaction: liked is not loved.
+    Explain its normal sale value forgone and remaining count when provided; this is not today's bid.
     Report the count date, note later gifts that call for a recount, and keep uncounted items unknown.
     If no counted item suits them, dishes_to_cook names dishes the counted ingredients can make. Offer those too.
     Set include_cooking for dishes the Neighbor likes, or learned_only for just this planet's recorded learned recipes.

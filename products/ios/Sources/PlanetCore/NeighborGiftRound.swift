@@ -488,13 +488,15 @@ private struct GiftRoundStop {
                plentiful.id != id, mayRepeat(id: plentiful.id, name: plentiful.gift.title) {
                 lines.append(copy.core("Surplus-first swap: %@ · %@ usable here · possible repeat.", plentiful.gift.title, substitutes[plentiful.id] ?? 0))
             }
-            if let affordable = options.filter({ $0.id != id && normalPrices[$0.id] != nil })
+            if let selectedPrice = normalPrices[id],
+               let affordable = options.filter({ $0.id != id && normalPrices[$0.id].map { $0 < selectedPrice } == true })
                 .min(by: { (normalPrices[$0.id]!, $0.gift.reaction == .loved ? 0 : 1, $0.id) <
                            (normalPrices[$1.id]!, $1.gift.reaction == .loved ? 0 : 1, $1.id) }),
                let price = normalPrices[affordable.id] {
                 let left = max(0, (substitutes[affordable.id] ?? 0) - 1)
-                lines.append(copy.core("Affordable spare favorite: %@ · normal sale value forgone %@ Dough · %@ left after this swap.",
-                                       affordable.gift.title, copy.number(price), copy.number(left)))
+                lines.append(copy.core("Affordable spare favorite: %@ · listed %@ · normal sale value forgone %@ Dough · %@ left after this swap.",
+                                       affordable.gift.title, affordable.gift.reaction.label(copy: copy).lowercased(),
+                                       copy.number(price), copy.number(left)))
             }
         } else if let gift = prepared, let check = gift.cookwareCheck {
             lines.append(copy.core("%@ · learned recipe · %@. %@", itemLabel(gift.dish.name, gift.dish.id), gift.dish.reason, check))

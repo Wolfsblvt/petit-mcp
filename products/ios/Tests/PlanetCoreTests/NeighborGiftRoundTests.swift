@@ -748,11 +748,11 @@ final class NeighborGiftRoundTests: XCTestCase {
             #"{"candidates":["Apiary"],"gifted_since":"2026-03-08T00:00:00Z"}"#)
         XCTAssertTrue(answer.contains("Bring Pocket Bell"), answer)
         XCTAssertTrue(answer.contains("Surplus-first swap: Dried Pear · 4 usable here · possible repeat"), answer)
-        XCTAssertTrue(answer.contains("Affordable spare favorite: Shared Button · normal sale value forgone 1 Dough · 1 left after this swap."), answer)
+        XCTAssertTrue(answer.contains("Affordable spare favorite: Shared Button · listed loved · normal sale value forgone 1 Dough · 1 left after this swap."), answer)
         XCTAssertFalse(answer.contains("Recount before using"), answer)
         let german = try await tools.perform("plan_neighbor_gift_round", argumentsJSON:
             #"{"candidates":["Apiary"],"language":"deu","gifted_since":"2026-03-08T00:00:00Z"}"#)
-        XCTAssertTrue(german.contains("Günstiger Vorratsfavorit: Shared Button · entgangener normaler Verkaufserlös: 1 Moneten · danach noch 1 übrig."), german)
+        XCTAssertTrue(german.contains("Günstiger Vorratsfavorit: Shared Button · laut Katalog: liebt es · entgangener normaler Verkaufserlös: 1 Moneten · danach noch 1 übrig."), german)
         let now = Date.now
         try await journal.recordGift(.init(name: "Apiary", gift: "Pocket Bell", timing: .instant(
             now.addingTimeInterval(-60 * 60))), in: scope)
