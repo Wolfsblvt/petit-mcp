@@ -1094,13 +1094,15 @@ struct PlanetJournalView: View {
     }
 
     private func journalRoom(planets: [FirstMoveView.Planet], showChrome: Bool = true,
+                             title: String = BookRoom.journal.navigationTitle,
                              openScreenshotReview: ((PlayGoalScope, String, String?) -> Void)? = nil) -> some View {
         let openShared: ((SharedScreenshots.Batch, FirstMoveView.Planet?) -> Void)? = openScreenshotReview.map { _ in
             { batch, planet in bookScreenshotReview = .shared(batch, planet, returnToInbox: false) }
         }
         return JournalRoom(files: journal, cards: cardJournal, planets: planets, openScreenshotReview: openScreenshotReview,
                     pendingScreenshots: sharedScreenshotCount,
-                    screenshotsUnavailable: !loading && sharedPicturesUnavailable, showChrome: showChrome) {
+                    screenshotsUnavailable: !loading && sharedPicturesUnavailable, showChrome: showChrome,
+                    title: title) {
             sharedScreenshotList(planets: planets, openInBook: openShared)
         }
     }
@@ -1143,6 +1145,7 @@ struct PlanetJournalView: View {
         let pendingScreenshots: Int
         let screenshotsUnavailable: Bool
         let showChrome: Bool
+        let title: String
         @ViewBuilder let review: () -> Review
         @State private var showingReview = false
 
@@ -1168,10 +1171,10 @@ struct PlanetJournalView: View {
                     .accessibilityIdentifier("open-shared-journal-screenshots")
                 }
                 MemoryBookView(files: files, cards: cards, planets: planets, openScreenshotReview: openScreenshotReview,
-                               showRoomChrome: showChrome)
+                               showRoomChrome: showChrome, title: title)
             }
             .guideRoomGround()
-            .navigationTitle("My journal")
+            .navigationTitle(title)
             .navigationDestination(isPresented: $showingReview, destination: review)
         }
     }
@@ -1744,6 +1747,8 @@ struct PlanetJournalView: View {
         let edge = RoundedRectangle(cornerRadius: 28)
         let fill = reduceTransparency ? OrbitPalette.night : OrbitPalette.panel
         let bars = swipedFrom ?? room
+        // Pages beside the open room stay loaded, and any of them can win the title bar. They all name the open room.
+        let title = room.navigationTitle
         return VStack(spacing: 0) {
             TabView(selection: Binding(get: { phoneRoom ?? room }, set: {
                 guard $0 != phoneRoom else { return }
@@ -1753,20 +1758,21 @@ struct PlanetJournalView: View {
                 FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial,
                               inBook: true, openReadingStatus: clearingSignIn ? nil : { orbitDestination = .readingStatus },
                               sharedDraft: todayDraft, showRoomChrome: bars == .today)
+                    .navigationTitle(title)
                     .tag(BookRoom.today)
-                journalRoom(planets: planets, showChrome: bars == .journal)
+                journalRoom(planets: planets, showChrome: bars == .journal, title: title)
                     .tag(BookRoom.journal)
                 // The phone book already provides an import action in its navigation bar.
                 HomeShopView(screenshots: nil, receivesReminders: false,
-                             priceBags: NormalSellPriceBags(planets: planets, files: journal, cards: cardJournal))
+                             priceBags: NormalSellPriceBags(planets: planets, files: journal, cards: cardJournal),
+                             title: title)
                     .tag(BookRoom.market)
                 GuideRoom {
                     almanacSections(planets: planets, initial: initial)
                     RoomLink("About Dear Little Planet") { JournalAboutView() }
                 }
                 .scrollContentBackground(.hidden)
-                // Without its own title, this page shows the one its neighbor in the pager left behind.
-                .navigationTitle(BookRoom.almanac.navigationTitle)
+                .navigationTitle(title)
                 .accessibilityIdentifier("phone-almanac")
                 .tag(BookRoom.almanac)
             }

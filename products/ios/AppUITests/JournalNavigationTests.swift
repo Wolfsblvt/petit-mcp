@@ -3262,6 +3262,35 @@ final class JournalNavigationTests: XCTestCase {
         }
     }
 
+    func testTheTitleNamesTheOpenRoom() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "The iPad names its rooms inside the book.")
+        let app = screenshotJournalApp()
+        app.launch()
+        func open(_ room: String, title: String) {
+            openJournalRow(room, in: app)
+            let bar = app.navigationBars[title].firstMatch
+            XCTAssertTrue(bar.waitForExistence(timeout: 10), "\(room) should be called \(title)\n" + app.debugDescription)
+            XCTAssertTrue(app.buttons[room].firstMatch.isSelected, app.debugDescription)
+        }
+        openJournalRow("Today", in: app)
+        open("Open my journal", title: "My journal")
+        openJournalSheetRow("Open page", in: app)
+        app.buttons["Done"].firstMatch.tap()
+        open("Almanac", title: "Almanac")
+        openPersonalPlayPlan(in: app)
+        goBack(in: app)
+        open("Market", title: "Home crop bids")
+        openJournalRow("Explore a sample shop", in: app)
+        app.swipeUp()
+        let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        picture.name = "Market under its own title"
+        picture.lifetime = .keepAlways
+        add(picture)
+        XCTAssertTrue(app.navigationBars["Home crop bids"].firstMatch.exists, app.debugDescription)
+        open("Open my journal", title: "My journal")
+        open("Market", title: "Home crop bids")
+    }
+
     func testResumeUnfinishedJournalPageAfterRelaunch() {
         let app = quietApp()
         app.launch()

@@ -44,6 +44,7 @@ struct MemoryBookView: View {
     let planets: [FirstMoveView.Planet]
     var openScreenshotReview: ((PlayGoalScope, String, String?) -> Void)? = nil
     var showRoomChrome = true
+    var title = String(localized: "My journal")
     @State private var selected: FirstMoveView.Planet?
     @State private var loaded: FirstMoveView.Planet?
     @State private var scope: PlayGoalScope?
@@ -75,7 +76,7 @@ struct MemoryBookView: View {
         // The ground reaches the edges while the journal opens, not only once its list is there.
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .guideRoomGround()
-        .navigationTitle("My journal")
+        .navigationTitle(title)
         .task(id: selected) { await load() }
         .task(id: planets) { await loadPlanetNames() }
     }
