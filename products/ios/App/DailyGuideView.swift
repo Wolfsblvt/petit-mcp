@@ -836,6 +836,7 @@ struct BeforeResetView: View {
             Toggle("Compare deadlines with my return time", isOn: $compareReturnTime)
             if compareReturnTime {
                 DatePicker("Next return (local time)", selection: $returnAt, in: Date.now...)
+                    .accessibilityIdentifier("before-reset-return")
                 Text("A deadline shows when time runs out. Check in game whether the task, item, or reward is still available.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
