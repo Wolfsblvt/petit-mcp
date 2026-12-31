@@ -45341,7 +45341,33 @@
           }
         }
       }
-    }
+    },
+    "Flower breeding": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Blumen züchten"}}}},
+    "How a cross works": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "So klappt die Kreuzung"}}}},
+    "Plant two flowers of the same kind beside an empty space and water both each day. A new color may grow there later; it can take several tries, and the timing is unknown.": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Pflanze zwei Blumen derselben Art neben einem freien Feld und gieße beide täglich. Später kann dort eine neue Farbe wachsen. Es kann mehrere Versuche dauern; wann genau, ist unbekannt."}}}},
+    "Miracle Parade · Flower breeding": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Miracle Parade · Blumenzucht"}}}},
+    "GameWith · Flower breeding": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "GameWith · Blumenzucht"}}}},
+    "Biligame · Flower breeding": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Biligame · Blumenzucht"}}}},
+    "Choose a flower or color": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Blume oder Farbe auswählen"}}}},
+    "Flower name or color": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Blumenname oder Farbe"}}}},
+    "Find flowers": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Blumen suchen"}}}},
+    "Choose a flower": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Blume auswählen"}}}},
+    "Search by a color to compare every matching flower, or browse the list below.": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Suche nach einer Farbe, um alle passenden Blumen zu vergleichen, oder stöbere in der Liste."}}}},
+    "Flower list": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Blumenliste"}}}},
+    "Browse all flowers": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Alle Blumen ansehen"}}}},
+    "Couldn’t open the saved bag. You can still browse flower pairs.": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Der gespeicherte Rucksack ließ sich nicht öffnen. Du kannst weiterhin Blumenpaare ansehen."}}}},
+    "Starting path to %@": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Weg zu %@"}}}},
+    "Follow the steps from top to bottom. Counts come from this phone’s latest saved bag; other flowers remain unknown unless counted.": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Geh die Schritte von oben nach unten durch. Die Mengen stammen aus dem zuletzt gespeicherten Rucksack auf diesem Handy. Andere Blumen bleiben unbekannt, bis du sie zählst."}}}},
+    "Need %lld": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Benötigt: %lld"}}}},
+    "Use the counted flowers.": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Verwende die gezählten Blumen."}}}},
+    "Starting seed: %@": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Ausgangssamen: %@"}}}},
+    "This color is listed as seed-grown; no parent pair is listed.": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Für diese Farbe sind Samen aufgeführt, aber kein Elternpaar."}}}},
+    "Breed: %@": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Züchte aus: %@"}}}},
+    "No parent pair is listed for this step.": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Für diesen Schritt ist kein Elternpaar aufgeführt."}}}},
+    "What can grow from my counted flowers?": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Was kann aus meinen gezählten Blumen wachsen?"}}}},
+    "No listed cross is confirmed by the counts saved on this phone. Uncounted flowers remain unknown.": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Keine aufgeführte Kreuzung ist durch die auf diesem Handy gespeicherten Mengen bestätigt. Nicht gezählte Blumen bleiben unbekannt."}}}},
+    "Opening the flower table…": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Blumentabelle wird geöffnet …"}}}},
+    "Couldn’t open the flower guide. Check your connection and try again.": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Der Blumenguide ließ sich nicht öffnen. Prüfe deine Verbindung und versuche es erneut."}}}}
   },
   "version": "1.0"
 }

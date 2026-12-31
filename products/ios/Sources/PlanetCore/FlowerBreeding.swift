@@ -1,5 +1,75 @@
 import Foundation
 
+/// A typed view of the public flower table, shared by the player guide and the MCP answer.
+public struct FlowerBreedingGuide {
+    public struct Flower: Identifiable, Equatable {
+        public let id: String
+        public let name: String
+        public let seed: String?
+    }
+
+    public struct Step: Equatable {
+        public let flower: Flower
+        public let needed: Int
+        public let counted: Int?
+        public let evidence: String
+        public let parents: [Flower]?
+    }
+
+    public struct Cross: Identifiable, Equatable {
+        public var id: String { "\(result.id):\(first.id):\(second.id)" }
+        public let first: Flower
+        public let second: Flower
+        public let result: Flower
+    }
+
+    private let guide: FlowerGuide
+
+    fileprivate init(_ table: CatalogueValue, language: String) throws {
+        guide = try FlowerGuide(table, language: language)
+    }
+
+    public var flowers: [Flower] { guide.flowers.map { Flower(id: $0.id, name: $0.name, seed: $0.seed) } }
+
+    /// Returns every distinct catalogue match so a color never silently chooses one flower.
+    public func matches(_ query: String) -> [Flower] {
+        guide.matches(query).map { Flower(id: $0.id, name: $0.name, seed: $0.seed) }
+    }
+
+    /// Builds the ordered starting path and preserves the bag's dated or unknown evidence.
+    public func path(to flowerID: String, plan: PlayGoals) throws -> [Step] {
+        guard let target = guide.byID[flowerID] else { return [] }
+        let bag = FlowerBag(plan, names: guide.flowers.map { ($0.id, $0.name) }, copy: .player)
+        return try guide.path(to: target, counts: bag.counts).map { entry in
+            let flower = entry.flower
+            let pair = entry.pair.map { pair in
+                [guide.byID[pair.a], guide.byID[pair.b]].compactMap { $0 }.map(Self.publicFlower)
+            }
+            return Step(flower: Self.publicFlower(flower), needed: entry.needed,
+                        counted: bag.counts[flower.id], evidence: bag.evidence[flower.id] ?? String(localized: "Uncounted · check your bag"),
+                        parents: pair)
+        }
+    }
+
+    /// Finds listed crosses whose two parents are present in the latest unreserved counts.
+    public func possibleCrosses(plan: PlayGoals) -> [Cross] {
+        let bag = FlowerBag(plan, names: guide.flowers.map { ($0.id, $0.name) }, copy: .player)
+        var result: [Cross] = []
+        for flower in guide.flowers where !bag.owned.contains(flower.id) {
+            for pair in guide.pairs[flower.id] ?? [] where pair.needs.allSatisfy({ bag.counts[$0.key, default: 0] >= $0.value }) {
+                guard let first = guide.byID[pair.a], let second = guide.byID[pair.b] else { continue }
+                result.append(Cross(first: Self.publicFlower(first), second: Self.publicFlower(second),
+                                    result: Self.publicFlower(flower)))
+            }
+        }
+        return result
+    }
+
+    private static func publicFlower(_ flower: FlowerGuide.Flower) -> Flower {
+        Flower(id: flower.id, name: flower.name, seed: flower.seed)
+    }
+}
+
 /// A flower is identified by its catalogue ID. Seed listings have names but no flower IDs.
 private struct FlowerGuide {
     struct Flower {
@@ -173,6 +243,13 @@ struct FlowerBag {
 }
 
 extension CatalogueReader {
+    /// Reads the public reference table for the native flower guide.
+    public func flowerBreedingGuide(language: String) async throws -> FlowerBreedingGuide {
+        let table = try await read(CatalogueValue.self, path: "datasets/flower-breeding", route: "datasets",
+                                   params: [], language: language, publicGuide: true)
+        return try FlowerBreedingGuide(table, language: language)
+    }
+
     /// Only fixed public table paths and the game language leave the phone.
     public func flowerPlan(target: String?, language: String, plan: PlayGoals?) async throws -> String {
         try await flowerPlanAnswer(target: target, language: language, plan: plan, showPlayer: false).text

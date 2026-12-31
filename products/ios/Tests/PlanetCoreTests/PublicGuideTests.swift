@@ -391,6 +391,33 @@ final class PublicGuideTests: XCTestCase {
         await session.close()
     }
 
+    func testNativeFlowerGuideSharesDistinctChoicesOrderedPathsAndCountedCrosses() async throws {
+        let reader = fixtureReader()
+        let guide = try await reader.flowerBreedingGuide(language: "eng")
+        let blue = guide.matches("blue flower")
+        XCTAssertGreaterThan(blue.count, 1)
+        XCTAssertTrue(blue.contains { $0.name == "Sky Blue Bellflower" })
+        XCTAssertTrue(blue.contains { $0.name == "Blue Mooncycle Rose" })
+
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "123", server: "fixture"))
+        let date = Date(timeIntervalSince1970: 0)
+        _ = try await journal.recordCrop(itemID: "forage.1", name: "White Lily", quantity: 2, in: scope, now: date)
+        let plan = try await journal.read(scope)
+        let crosses = guide.possibleCrosses(plan: plan)
+        XCTAssertTrue(crosses.contains { $0.first.name == "White Lily" && $0.second.name == "White Lily" && $0.result.name == "Coral Lily" })
+
+        let path = try guide.path(to: "forage.4", plan: plan)
+        XCTAssertEqual(path.map(\.flower.name), ["White Lily", "Coral Lily", "Purple Lily", "Pink Lily"])
+        XCTAssertEqual(path.first?.needed, 2)
+        XCTAssertEqual(path.first?.counted, 2)
+        XCTAssertEqual(path.first?.evidence.contains("1970-01-01"), true)
+        XCTAssertEqual(path.last?.parents?.map(\.name), ["Coral Lily", "Purple Lily"])
+
+        let german = try await reader.flowerBreedingGuide(language: "deu")
+        XCTAssertTrue(german.matches("blue flower").contains { $0.name == "Himmelblaue Glockenblume" })
+    }
+
     func testBlueFlowerQuestionsKeepBlueSpeciesAsSeparateLocalizedChoices() async throws {
         let session = try await LocalPlanetSession.openGuides(gradeReader: fixtureReader())
         let tools = try await session.catalogue()
