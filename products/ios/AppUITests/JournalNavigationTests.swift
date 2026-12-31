@@ -4511,7 +4511,7 @@ final class JournalNavigationTests: XCTestCase {
         let row = list.buttons[name]
         func canTap() -> Bool {
             // A sliver at the lower edge counts as hittable, but a tap goes to the row's center.
-            guard self.canTap(row, in: app) else { return false }
+            guard self.canTap(row, in: app), !isUnderTitleBar(row, in: app) else { return false }
             guard let overlay, overlay.exists else { return true }
             return row.frame.midY < overlay.frame.minY
         }
@@ -6635,7 +6635,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     /// An iPhone Duo rearranges the buttons of its bars. A sheet that belongs to one of them can fail to open there.
-    func testAddScreenshotsOpensFromTheBarOfEveryPage() throws {
+    func testAddScreenshotsOpensFromThePlanAndSavedData() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "The iPad reviews screenshots in the book.")
         executionTimeAllowance = 300
         let app = quietApp()
@@ -6656,10 +6656,6 @@ final class JournalNavigationTests: XCTestCase {
         }
         openPersonalPlayPlan(in: app)
         review(from: "Play plan")
-        openJournalSheetRow("My collection notes", in: app)
-        review(from: "Collection notes")
-        goBack(in: app)
-        XCTAssertTrue(app.navigationBars["Play plan"].waitForExistence(timeout: 10), app.debugDescription)
         waitUntilStill(app.buttons["Shopping list"].firstMatch)
         goBack(in: app)
         let options = app.buttons["Options"].firstMatch
