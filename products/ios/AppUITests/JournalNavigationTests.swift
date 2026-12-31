@@ -2442,6 +2442,15 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Footprints · Check the orchard"].waitForExistence(timeout: 10), app.debugDescription)
 
         openJournalSheetRow("Plan before reset", in: app)
+        let compareReturnTime = app.switches["Compare deadlines with my return time"]
+        for _ in 0..<4 where !compareReturnTime.isHittable { app.swipeUp() }
+        XCTAssertTrue(compareReturnTime.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(compareReturnTime.value as? String, "0")
+        compareReturnTime.tap()
+        XCTAssertTrue(app.datePickers["Next return (local time)"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts[
+            "A deadline shows when time runs out. Check in game whether the task, item, or reward is still available."
+        ].exists, app.debugDescription)
         openJournalSheetRow("Check what to do before reset", in: app)
         let unknownReset = app.staticTexts["Next game reset unconfirmed."].firstMatch
         for _ in 0..<4 where !unknownReset.isHittable { app.swipeUp() }
