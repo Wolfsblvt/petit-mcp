@@ -990,6 +990,8 @@ struct PlanetJournalView: View {
     private func homeList(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
                           openingHeight: CGFloat? = nil, inBook: Bool = false) -> some View {
         let cover = openingHeight != nil
+        // A plain list has no margin of its own on an iPhone Duo. Its words would start at the edge of the glass.
+        let insets = cover ? EdgeInsets(top: 11, leading: 20, bottom: 11, trailing: 20) : nil
         return GuideRoom(plain: cover) {
             if let openingHeight {
                 orbitCover(planets: planets, initial: initial, openingHeight: openingHeight)
@@ -1000,81 +1002,87 @@ struct PlanetJournalView: View {
             } else {
                 almanacSections(planets: planets, initial: initial)
             }
-            if !cover { sharedScreenshotRows(planets: planets) }
-            if cover { outingLink(planets: planets, initial: initial) }
-            if !cover && !loading && planets.isEmpty {
-                Button {
-                    orbitDestination = .sample
-                } label: {
-                    HStack(spacing: 12) {
-                        if let sprout = Self.sprout {
-                            Image(uiImage: sprout)
-                                .renderingMode(.original)
-                                .resizable()
-                                .frame(width: 52, height: 52)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .accessibilityHidden(true)
+            Group {
+                if !cover { sharedScreenshotRows(planets: planets) }
+                if cover { outingLink(planets: planets, initial: initial) }
+                if !cover && !loading && planets.isEmpty {
+                    Button {
+                        orbitDestination = .sample
+                    } label: {
+                        HStack(spacing: 12) {
+                            if let sprout = Self.sprout {
+                                Image(uiImage: sprout)
+                                    .renderingMode(.original)
+                                    .resizable()
+                                    .frame(width: 52, height: 52)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .accessibilityHidden(true)
+                            }
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Explore a sample planet").font(.headline)
+                                Text("Try it offline without signing in.")
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                            }
                         }
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Explore a sample planet").font(.headline)
-                            Text("Try it offline without signing in.")
-                                .font(.subheadline).foregroundStyle(.secondary)
-                        }
+                        .padding(.vertical, 4)
                     }
-                    .padding(.vertical, 4)
+                    .accessibilityLabel("Explore a sample planet")
+                    .accessibilityHint("Try it offline without signing in.")
                 }
-                .accessibilityLabel("Explore a sample planet")
-                .accessibilityHint("Try it offline without signing in.")
-            }
-            RoomLink("Find goals and clues") {
-                SavedGoalSearch(files: journal, cards: cardJournal, planets: planets)
-            }
-            .disabled(loading || importing)
-            Section {
-                RoomLink("Reading status") {
-                    readingStatus(planets: planets)
+                RoomLink("Find goals and clues") {
+                    SavedGoalSearch(files: journal, cards: cardJournal, planets: planets)
                 }
-                .disabled(clearingSignIn)
-                if !planets.isEmpty {
-                    Button("Open HoYoLAB Planet Card", action: openPlanetCard)
-                        .disabled(loading || importing || clearingSignIn)
-                }
-                ForEach(savedCards, id: \.self) { role in
-                    NavigationLink {
-                        SavedPlanetView(role: role, journal: cardJournal)
-                            .onAppear { recentPlanet = .init(origin: .planetCard, role: role) }
-                    } label: { PlanetLabel(role: role, journal: cardJournal, updating: showingCard) }
-                    .accessibilityIdentifier("saved-card-\(role.uid)-\(role.server)")
-                }
-            } header: { GuideHeading("Planet Cards") } footer: {
-                Text("Sign in on HoYoLAB, open a planet and review its progress before saving it here.")
-            }
-            GuideSection("Imported planets") {
-                if loading {
-                    ProgressView()
-                } else if roles.isEmpty {
-                    Text(savedCards.isEmpty ? String(localized: "No readings saved on this device.") : String(localized: "No readings imported from Files.")).foregroundStyle(.secondary)
-                }
-                ForEach(roles, id: \.self) { role in
-                    NavigationLink(value: role) {
-                        PlanetLabel(role: role, journal: journal, updating: importing)
-                    }
-                }
-            }
-            Section {
-                JournalImportButton(title: importing ? String(localized: "Importing…") : String(localized: "Import progress readings"),
-                                    select: importReadings, choosing: $choosingFile, fileKind: .readings)
-                    .disabled(loading || importing)
-            } footer: {
-                Text("Import planet and galaxy names, progress, resident rosters and any profile activity from a readings file, including login times and status when checked.")
-            }
-            if !planets.isEmpty {
+                .disabled(loading || importing)
                 Section {
-                    Button("Explore a sample planet") { orbitDestination = .sample }
+                    RoomLink("Reading status") {
+                        readingStatus(planets: planets)
+                    }
+                    .disabled(clearingSignIn)
+                    if !planets.isEmpty {
+                        Button("Open HoYoLAB Planet Card", action: openPlanetCard)
+                            .disabled(loading || importing || clearingSignIn)
+                    }
+                    ForEach(savedCards, id: \.self) { role in
+                        NavigationLink {
+                            SavedPlanetView(role: role, journal: cardJournal)
+                                .onAppear { recentPlanet = .init(origin: .planetCard, role: role) }
+                        } label: { PlanetLabel(role: role, journal: cardJournal, updating: showingCard) }
+                        .accessibilityIdentifier("saved-card-\(role.uid)-\(role.server)")
+                    }
+                } header: { GuideHeading("Planet Cards") } footer: {
+                    Text("Sign in on HoYoLAB, open a planet and review its progress before saving it here.")
+                        .listRowInsets(insets)
                 }
+                GuideSection("Imported planets") {
+                    if loading {
+                        ProgressView()
+                    } else if roles.isEmpty {
+                        Text(savedCards.isEmpty ? String(localized: "No readings saved on this device.") : String(localized: "No readings imported from Files.")).foregroundStyle(.secondary)
+                    }
+                    ForEach(roles, id: \.self) { role in
+                        NavigationLink(value: role) {
+                            PlanetLabel(role: role, journal: journal, updating: importing)
+                        }
+                    }
+                }
+                Section {
+                    JournalImportButton(title: importing ? String(localized: "Importing…") : String(localized: "Import progress readings"),
+                                        select: importReadings, choosing: $choosingFile, fileKind: .readings)
+                        .disabled(loading || importing)
+                } footer: {
+                    Text("Import planet and galaxy names, progress, resident rosters and any profile activity from a readings file, including login times and status when checked.")
+                        .listRowInsets(insets)
+                }
+                if !planets.isEmpty {
+                    Section {
+                        Button("Explore a sample planet") { orbitDestination = .sample }
+                    }
+                }
+                if cover { almanacSections(planets: planets, initial: initial, includeOuting: false) }
+                RoomLink("About Dear Little Planet") { JournalAboutView() }
             }
-            if cover { almanacSections(planets: planets, initial: initial, includeOuting: false) }
-            RoomLink("About Dear Little Planet") { JournalAboutView() }
+            .listRowInsets(insets)
+            .environment(\.guideRowInsets, insets)
         }
         // Inside the book the panel is the ground. The list's own is black there.
         .scrollContentBackground(cover || inBook ? .hidden : .automatic)

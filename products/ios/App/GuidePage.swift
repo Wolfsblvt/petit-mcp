@@ -65,7 +65,17 @@ private struct OnGuidePageKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct GuideRowInsetsKey: EnvironmentKey {
+    static let defaultValue: EdgeInsets? = nil
+}
+
 extension EnvironmentValues {
+    /// The margin a list gives its headings along with its rows. Without one, a heading keeps the list's own.
+    var guideRowInsets: EdgeInsets? {
+        get { self[GuideRowInsetsKey.self] }
+        set { self[GuideRowInsetsKey.self] = newValue }
+    }
+
     /// A section shared with a page that is still a plain list reads this to keep that page's look.
     var onGuidePage: Bool {
         get { self[OnGuidePageKey.self] }
@@ -522,6 +532,7 @@ struct GuideHeading: View {
     private let figures: Bool
     @ScaledMetric(relativeTo: .headline) private var stroke: CGFloat = 9
     @Environment(\.onGuidePage) private var onGuidePage
+    @Environment(\.guideRowInsets) private var rowInsets
 
     init(_ key: LocalizedStringKey, figures: Bool = false) {
         text = Text(key)
@@ -537,7 +548,7 @@ struct GuideHeading: View {
 
     var body: some View {
         if !onGuidePage {
-            text
+            text.listRowInsets(rowInsets)
         } else if figures {
             text.font(.subheadline.weight(.semibold)).monospacedDigit()
                 .foregroundStyle(GuidePagePalette.quiet)
