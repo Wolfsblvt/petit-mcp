@@ -41,7 +41,7 @@ from .ingredients import (BagCounts, BagItemIDs, BagSource, ItemCount, ItemId, P
                           saved_bag)
 from .market import (SaleTravel, comparison_deadline, crop_quotes, include_price_watches, latest_market,
                      observation_pending, period, saved_market, stock_matches, unix_seconds, watch_result)
-from .goal_edits import GoalEdits, GoalPage
+from .goal_edits import EDIT_GOAL_DESCRIPTION, GoalEdits, GoalPage
 from .planning import Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, goal_list, goals_for_planet, plan_goals, session_settings
 from .progress import CollectionFocus, ReadingSource, collection_progress, collection_suggestion
 from .sample import sample_active
@@ -99,7 +99,7 @@ PLAYER_QUESTIONS = (
     "When they say they finished, built or finally got something, look in list_goals even if they ask nothing. "
     "Mark the matching goal with finish_goal, say so, and offer to keep the moment with remember_journal_page. "
     "For a mystery, a nicknamed creature or anything they keep trying, look in list_goals first. Start one with save_goal under "
-    "the player's own name for it, then add every attempt or guess with edit_goal story_entry, so the story stays together. "
+    "the player's own name for it. Call edit_goal with id and changes.story_entry for each attempt or guess. "
     "For a keepsake they can keep, print or give, such as \"something I could keep\" or a little book of their planet, use make_journal_book "
     "rather than a summary in chat. For one book from all their pages, use all_journals=true without planet. "
     "Use make_journal_postcard for one or two pictures to send a friend. "
@@ -2409,7 +2409,7 @@ def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=3
               setup: gathering.SavedSetup | None = None, look: decorating.DecoratingLook | None = None,
               journal_page: GoalPage | None = None) -> dict[str, Any]:
     """Create or replace a player goal. Priority 5 is highest. Omit note, bookmark, crafts (recipe slugs to batch counts), setup or look to keep them.
-    A local legend, such as a creature that keeps getting away, is a goal too. Add each attempt with edit_goal story_entry.
+    A local legend, such as a creature that keeps getting away, is a goal too. Add each attempt with edit_goal under changes.story_entry.
     Use setup for a saved screenshot checklist or the setup_draft returned by plan_vignette for one planet.
     Use look for the look_draft returned by plan_decorating, so the player can come back to a room or garden they chose.
     To save a goal from a journal page, pass journal_page with scope and entry_id from search_journal_pages.
@@ -2454,10 +2454,9 @@ async def find_goals_by_ingredient(ingredient: recipes.IngredientQuery, language
     return await recipes.goal_uses(journal().list_goals(), ingredient, language, offset)
 
 
-@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False))
+@mcp.tool(description=EDIT_GOAL_DESCRIPTION,
+          annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False))
 def edit_goal(id: GoalId, changes: GoalEdits) -> dict[str, Any]:
-    """Change only the named fields of an existing goal. Use story_entry to append the player's reported attempt or guess in their own words. Null clears minutes, note, bookmark, crafts, setup or look. Set paused to true to put an unfinished goal away until paused is false. This releases its time and linked supplies without changing counts. Use skip_goal_ids for just one visit. Set done to false to reopen.
-    Use add_journal_page to add a later page to the story, journal_page to set the original, or remove_journal_page to unlink one. Pass only scope and entry_id from search_journal_pages. Unlinking keeps the page."""
     return journal().edit_goal(id, changes)
 
 
