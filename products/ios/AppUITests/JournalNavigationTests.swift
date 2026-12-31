@@ -2864,6 +2864,7 @@ final class JournalNavigationTests: XCTestCase {
         app.terminate()
         app.launch()
         openJournalRow("Open imported readings", in: app)
+        XCTAssertTrue(app.navigationBars["Mooncake"].waitForExistence(timeout: 20), app.debugDescription)
         openJournalRow("Plan this planet visit", in: app)
         openSavedJournalGoal(name, in: app)
         let requirement = app.staticTexts["Garden Bench × 2 required · exact item unconfirmed"]
@@ -7068,6 +7069,7 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Review this card"].tap()
         openJournalSheetRow("Save to this device", in: app)
         openJournalRow("saved-card-\(uid)-\(region)", in: app)
+        XCTAssertTrue(app.navigationBars["Quiet Landing"].waitForExistence(timeout: 20), app.debugDescription)
         openJournalRow("Chat on this device", in: app)
         let market = app.buttons["Read current Starmigo prices"]
         XCTAssertTrue(market.waitForExistence(timeout: 10), app.debugDescription)
@@ -8154,8 +8156,18 @@ final class JournalNavigationTests: XCTestCase {
             self.revealVisitRow(row, in: app, towardStart: towardStart)
         }
 
-        app.buttons["Today"].tap()
+        openJournalRow("Today", in: app)
         let budget = app.textFields["Minutes for this visit"]
+        let visit = app.collectionViews["orbit-room-pages"].firstMatch
+        let page = visit.waitForExistence(timeout: 10) ? visit : app.collectionViews.firstMatch
+        guard page.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        // XCTest's automatic scroll can put the field under the room buttons.
+        func budgetInPage() -> Bool {
+            guard let frame = frameIfShown(budget), let visible = frameIfShown(page) else { return false }
+            return canTap(budget, in: app) && frame.midY < visible.maxY - 12
+        }
+        for _ in 0..<4 where !budgetInPage() { stepBack(in: page, towardEnd: true) }
+        guard budgetInPage() else { return XCTFail(app.debugDescription) }
         enterVisitMinutes("15", in: budget, app: app)
         let addGoal = app.buttons["first-move-add-goal"]
         revealVisitRow(addGoal, towardStart: true)
@@ -8517,9 +8529,18 @@ final class JournalNavigationTests: XCTestCase {
         photographGuidePage("Ask · no model · a choice")
         ask("Could you turn my lamp off?", expecting: "find one clear answer")
         photographGuidePage("Ask · no model · nothing recognized")
-        let almanac = app.buttons["Almanac"].firstMatch
-        XCTAssertTrue(almanac.waitForExistence(timeout: 5), app.debugDescription)
-        openJournalSheetRow("Almanac", in: app)
+        let history = app.scrollViews.containing(.staticText, identifier: "Sprout").firstMatch
+        let keyboard = app.keyboards.firstMatch
+        if keyboard.exists {
+            guard history.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+            history.swipeUp()
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), app.debugDescription)
+        }
+        // The previous answer offers its own Almanac link. Follow the latest answer's link.
+        let almanac = history.buttons.matching(identifier: "Almanac").allElementsBoundByIndex.last
+        guard let almanac else { return XCTFail(app.debugDescription) }
+        scrollIntoView(almanac, of: history, in: app)
+        almanac.tap()
         XCTAssertTrue(app.navigationBars["Almanac"].waitForExistence(timeout: 10), app.debugDescription)
         openJournalRow("Game guides", in: app)
         XCTAssertTrue(app.navigationBars["Game guides"].waitForExistence(timeout: 10), app.debugDescription)
@@ -9991,6 +10012,10 @@ final class JournalNavigationTests: XCTestCase {
             if room.0 != "Today" {
                 XCTAssertTrue(app.navigationBars[room.1].waitForExistence(timeout: 10), app.debugDescription)
             }
+            if room.0 == "Open my journal" {
+                let page = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "An afternoon harvest")).firstMatch
+                XCTAssertTrue(page.waitForExistence(timeout: 10), app.debugDescription)
+            }
             found += try auditFindings(room.1, in: app)
         }
         return found
@@ -10000,7 +10025,8 @@ final class JournalNavigationTests: XCTestCase {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
         continueAfterFailure = false
         executionTimeAllowance = 420
-        let app = isolatedPlayPlanApp()
+        let app = screenshotJournalApp()
+        app.launchEnvironment["JOURNAL_TEST_PLAY_PLAN"] = UUID().uuidString
         app.launch()
         let found = try auditRooms(in: app)
         XCTAssertTrue(found.isEmpty, "\n" + found.joined(separator: "\n"))
@@ -10010,7 +10036,8 @@ final class JournalNavigationTests: XCTestCase {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
         continueAfterFailure = false
         executionTimeAllowance = 420
-        let app = isolatedPlayPlanApp()
+        let app = screenshotJournalApp()
+        app.launchEnvironment["JOURNAL_TEST_PLAY_PLAN"] = UUID().uuidString
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
         let found = try auditRooms(in: app)
@@ -10057,9 +10084,23 @@ final class JournalNavigationTests: XCTestCase {
     /// The first visit's choices sit below the fold at the largest text size.
     private func openLargeTextSamplePlanet(in app: XCUIApplication) throws -> [String] {
         let sample = app.buttons["Explore a sample planet"].firstMatch
-        revealAuditControl(sample, in: app.collectionViews.firstMatch)
+        let cover = app.collectionViews.firstMatch
+        func revealSample() {
+            // Pulling the opening card itself opens Today. Scroll the list from beside the card.
+            guard cover.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+            let upper = cover.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.35))
+            let lower = cover.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.75))
+            func ready() -> Bool {
+                guard let frame = frameIfShown(sample), let visible = frameIfShown(cover) else { return false }
+                return canTap(sample, in: app) && !isUnderTitleBar(sample, in: app) && frame.midY < visible.maxY - 12
+            }
+            for _ in 0..<10 where !ready() { lower.press(forDuration: 0.05, thenDragTo: upper) }
+            for _ in 0..<10 where !ready() { upper.press(forDuration: 0.05, thenDragTo: lower) }
+            XCTAssertTrue(ready(), "Could not reach the sample planet.\n" + app.debugDescription)
+        }
+        revealSample()
         let found = try auditFindings("Orbit · first visit choices", in: app)
-        revealAuditControl(sample, in: app.collectionViews.firstMatch)
+        revealSample()
         sample.tap()
         XCTAssertTrue(app.navigationBars["Sample planet"].waitForExistence(timeout: 10), app.debugDescription)
         return found

@@ -1317,6 +1317,7 @@ private struct ApplePlanetChat: View {
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading).padding()
                 }
+                .scrollDismissesKeyboard(.immediately)
                 .onChange(of: messages.last?.id) { _ in scroll.show(messages.last) }
             }
             if !textSize.isAccessibilitySize && (catalogue != nil || !provider.isCloud) {
