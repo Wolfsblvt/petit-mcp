@@ -201,6 +201,7 @@ struct PlanetJournalView: View {
     @State private var bookPageFrame: CGRect?
     @Namespace private var journalWindowSpace
     @State private var phoneRoom: BookRoom?
+    @State private var typingInSheet = false
     /// The iPad and the unfolded phone show the book beside or below Orbit instead of one compact room.
     @State private var showsWideBook = false
     /// The room a swipe started from. Its bars stay until the swipe settles, because a bar that
@@ -311,6 +312,10 @@ struct PlanetJournalView: View {
                     } else {
                         compactOpening(planets: planets, initial: initial)
                             .sealed()
+                            // On a short screen the keyboard of a sheet can squeeze the book behind it to nothing.
+                            // The pager then falls back to Today, and a page saved in the journal does not open.
+                            .ignoresSafeArea(typingInSheet ? .keyboard : [], edges: .bottom)
+                            .onReceive(Self.typingBegan) { typingInSheet = Self.isInSheet($0.object as? UIView) }
                             .disabled(bookScreenshotReview != nil)
                             .accessibilityHidden(bookScreenshotReview != nil)
                             .allowsHitTesting(bookScreenshotReview == nil)
@@ -846,6 +851,14 @@ struct PlanetJournalView: View {
                 ScreenshotInbox(scope: .personal, name: String(localized: "Personal journal"), shared: batch, inBook: true, close: close)
             }
         }
+    }
+
+    private static let typingBegan = NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)
+        .merge(with: NotificationCenter.default.publisher(for: UITextView.textDidBeginEditingNotification))
+
+    private static func isInSheet(_ field: UIView?) -> Bool {
+        guard let sheet = field?.window?.rootViewController?.presentedViewController else { return false }
+        return !(sheet is UISearchController)
     }
 
     private func compactOpening(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?) -> some View {
