@@ -803,8 +803,10 @@ final class JournalNavigationTests: XCTestCase {
         for button in [find, app.buttons["Explore a sample planet"].firstMatch, app.buttons["Write a page"].firstMatch] {
             XCTAssertTrue(button.isHittable, app.debugDescription)
             XCTAssertGreaterThanOrEqual(button.frame.height, 44, button.label)
-            // Half a button above the room buttons still counts as hittable.
-            XCTAssertLessThanOrEqual(button.frame.maxY, app.buttons["Today"].firstMatch.frame.minY, button.label)
+            // Half a button above the room buttons still counts as hittable. The iPad shows its rooms beside the planet.
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                XCTAssertLessThanOrEqual(button.frame.maxY, app.buttons["Today"].firstMatch.frame.minY, button.label)
+            }
         }
         let opening = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         opening.name = "First evening on Orbit"
