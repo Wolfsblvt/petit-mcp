@@ -4577,13 +4577,37 @@ final class JournalNavigationTests: XCTestCase {
         let title = app.textFields["Task title in game"]
         XCTAssertTrue(title.waitForExistence(timeout: 5), app.debugDescription)
         title.tap()
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 5) { title.tap() }
         title.typeText("Orchard")
         app.buttons["Add task"].tap()
 
         let saved = app.buttons["Saved checklist"]
         XCTAssertTrue(saved.waitForExistence(timeout: 5), app.debugDescription)
         saved.tap()
-        XCTAssertTrue(app.buttons["Mark done Footprints · Orchard"].waitForExistence(timeout: 5), app.debugDescription)
+        let markOrchard = app.buttons["Mark done Footprints · Orchard"]
+        XCTAssertTrue(markOrchard.waitForExistence(timeout: 5), app.debugDescription)
+        markOrchard.tap()
+        let reopenOrchard = app.buttons["Reopen Footprints · Orchard"]
+        XCTAssertTrue(reopenOrchard.waitForExistence(timeout: 5), app.debugDescription)
+
+        XCTAssertTrue(addByName.waitForExistence(timeout: 5), app.debugDescription)
+        addByName.tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 5), app.debugDescription)
+        title.tap()
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 5) { title.tap() }
+        title.typeText("Water the garden")
+        app.buttons["Add task"].tap()
+
+        let markGarden = app.buttons["Mark done Footprints · Water the garden"]
+        XCTAssertTrue(markGarden.waitForExistence(timeout: 5), app.debugDescription)
+        let list = app.collectionViews.firstMatch
+        scrollIntoView(reopenOrchard, of: list, in: app)
+
+        goBack(in: app)
+        XCTAssertTrue(saved.waitForExistence(timeout: 5), app.debugDescription)
+        saved.tap()
+        XCTAssertTrue(markGarden.waitForExistence(timeout: 5), app.debugDescription)
+        scrollIntoView(reopenOrchard, of: list, in: app)
     }
 
     func testCheckOneBoardAndUndoOnThePlanet() {
