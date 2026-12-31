@@ -4566,6 +4566,26 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Reopen Footprints · Garden day · Set 1"].exists)
     }
 
+    func testAddingTaskByNameUpdatesTheCurrentDailyGuideAndSavedChecklist() {
+        continueAfterFailure = false
+        let app = isolatedPlayPlanApp()
+        openSampleGuide("Daily tasks", in: app)
+
+        let addByName = app.buttons["Add by name"]
+        XCTAssertTrue(addByName.waitForExistence(timeout: 5), app.debugDescription)
+        addByName.tap()
+        let title = app.textFields["Task title in game"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5), app.debugDescription)
+        title.tap()
+        title.typeText("Orchard")
+        app.buttons["Add task"].tap()
+
+        let saved = app.buttons["Saved checklist"]
+        XCTAssertTrue(saved.waitForExistence(timeout: 5), app.debugDescription)
+        saved.tap()
+        XCTAssertTrue(app.buttons["Mark done Footprints · Orchard"].waitForExistence(timeout: 5), app.debugDescription)
+    }
+
     func testCheckOneBoardAndUndoOnThePlanet() {
         continueAfterFailure = false
         let app = isolatedPlayPlanApp()
@@ -7212,7 +7232,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(shortcut.waitForExistence(timeout: 10))
         shortcut.tap()
         let wheat = app.buttons["ingredient-crop.1"]
-        XCTAssertTrue(wheat.waitForExistence(timeout: 10))
+        XCTAssertTrue(arrives(wheat, timeout: 10, in: app), app.debugDescription)
         if !wheat.isHittable { app.swipeUp() }
         wheat.tap()
         let units = app.textFields["Units counted"]
@@ -8276,7 +8296,7 @@ final class JournalNavigationTests: XCTestCase {
         let mixed = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "These sources may count differently")).firstMatch
         guard mixed.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         let comparison = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Open this comparison")).firstMatch
-        guard comparison.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        guard arrives(comparison, in: app) else { return XCTFail(app.debugDescription) }
         comparison.tap()
         let changes = app.navigationBars["Reading changes"]
         guard changes.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
@@ -8874,7 +8894,7 @@ final class JournalNavigationTests: XCTestCase {
         }
         app.navigationBars["Collection notes"].buttons.firstMatch.tap()
         let next = app.buttons["Next reports"]
-        guard next.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        guard arrives(next, timeout: 8, in: app) else { return XCTFail(app.debugDescription) }
         if !next.isHittable { app.swipeUp() }
         next.tap()
         let last = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Gold fish ·")).firstMatch
@@ -9712,7 +9732,8 @@ final class JournalNavigationTests: XCTestCase {
     private func startLargeTextAudit(_ app: XCUIApplication) throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
         continueAfterFailure = false
-        executionTimeAllowance = 420
+        // The longest passes in about 400 seconds. A busy runner needs more.
+        executionTimeAllowance = 600
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
         XCTAssertTrue(app.buttons["Today"].firstMatch.waitForExistence(timeout: 20), app.debugDescription)

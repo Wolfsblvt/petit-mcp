@@ -107,9 +107,8 @@ struct DailyGuideView: View {
                         .disabled(saving)
                 }
             }
-            // The page reads the plan again once the form is gone. A change handed over while the form
-            // was closing reached the plan, but not always the page.
-            .sheet(isPresented: $adding, onDismiss: { Task { await readChecklist() } }) {
+            // A checklist save can finish while this page is covered by the form.
+            .sheet(isPresented: $adding) {
                 TaskByNameForm(journal: journal, scope: scope, checklist: checklist, observation: screenshot?.observation)
             }
         }
@@ -223,6 +222,10 @@ struct DailyGuideView: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .searchable(text: $query, prompt: Text("Task, objective or set"))
+        .onReceive(NotificationCenter.default.publisher(for: PlayGoalJournal.checklistSaved).receive(on: RunLoop.main)) { change in
+            guard change.object as? PlayGoalScope == scope else { return }
+            Task { await readChecklist() }
+        }
         .task(id: [String(attempt), gameNames.code]) {
             await readChecklist()
             // Task IDs come from the English board, including when names and rewards change language.
