@@ -24,6 +24,8 @@ BED_GUIDANCE = (
     "and water both flowers each day. A new color may grow in the open space on a later day; this is a chance, not a schedule. "
     "Sources: https://gamewith.jp/petitplanet/582799 · https://wiki.biligame.com/xbgd/%E6%9D%82%E4%BA%A4"
 )
+GENERIC_FLOWER_WORDS = {"flower", "flowers", "blume", "blumen"}
+GERMAN_BLUE_FORMS = {"blaue", "blauer", "blaues", "blauen", "blauem"}
 
 SEED_ONLY = "Starting color. It grows from seeds, and the guide lists no pair that breeds it."
 NO_SELLER = "No published shop sells these seeds. Say that where they come from is unknown."
@@ -73,8 +75,9 @@ def _guide(table: dict, language: str):
 def _matches(target: str, flowers: dict[str, Flower]) -> list[str]:
     query = catalogue.name_key(target)
     words = query.split()
-    specific_words = [word for word in words if word not in {"flower", "flowers"}]
-    if specific_words and len(specific_words) != len(words):
+    specific_words = ["blau" if word in GERMAN_BLUE_FORMS else word
+                      for word in words if word not in GENERIC_FLOWER_WORDS]
+    if specific_words and specific_words != words:
         query = " ".join(specific_words)
     words = query.split()
     exact, partial, loose = [], [], []

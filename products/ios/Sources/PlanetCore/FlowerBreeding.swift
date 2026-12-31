@@ -15,6 +15,8 @@ private struct FlowerGuide {
     let flowers: [Flower]
     let byID: [String: Flower]
     let pairs: [String: [Pair]]
+    private static let genericFlowerWords: Set<String> = ["flower", "flowers", "blume", "blumen"]
+    private static let germanBlueForms: Set<String> = ["blaue", "blauer", "blaues", "blauen", "blauem"]
 
     init(_ table: CatalogueValue, language: String) throws {
         let sections = table["sections"]?.array ?? []
@@ -59,8 +61,10 @@ private struct FlowerGuide {
     func matches(_ target: String) -> [Flower] {
         let original = RecipeGuide.catalogueNameKey(target)
         let words = ItemKind.words(original)
-        let specificWords = words.filter { $0 != "flower" && $0 != "flowers" }
-        let query = specificWords.isEmpty || specificWords.count == words.count
+        let specificWords = words.filter { !Self.genericFlowerWords.contains($0) }.map {
+            Self.germanBlueForms.contains($0) ? "blau" : $0
+        }
+        let query = specificWords.isEmpty || specificWords == words
             ? original : specificWords.joined(separator: " ")
         let terms = ItemKind.words(query)
         var exact: [Flower] = [], partial: [Flower] = [], loose: [Flower] = []

@@ -84,7 +84,7 @@ class FlowerBreeding(unittest.IsolatedAsyncioTestCase):
 
     async def test_blue_flower_queries_keep_each_species_and_id(self):
         results = [await self.plan(target=target, language="deu")
-                   for target in ("blue", "blue flower", "blue flowers")]
+                   for target in ("blue", "blue flower", "blue flowers", "blau", "blaue", "blaue Blume", "blaue Blumen")]
         expected = {"forage.56214": "Himmelblaue Glockenblume", "forage.50205": "Blaue Edelrose"}
         for result in results:
             self.assertEqual(result["status"], "choose_flower")

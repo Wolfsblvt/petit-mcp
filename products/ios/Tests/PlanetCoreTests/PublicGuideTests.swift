@@ -394,7 +394,7 @@ final class PublicGuideTests: XCTestCase {
     func testBlueFlowerQuestionsKeepBlueSpeciesAsSeparateLocalizedChoices() async throws {
         let session = try await LocalPlanetSession.openGuides(gradeReader: fixtureReader())
         let tools = try await session.catalogue()
-        for target in ["blue flower", "blue flowers"] {
+        for target in ["blue flower", "blue flowers", "blaue", "blaue Blume", "blaue Blumen"] {
             let answer = try await tools.perform("plan_flower_breeding",
                 argumentsJSON: #"{"target":"\#(target)","language":"deu"}"#)
             XCTAssertTrue(answer.contains("Which flower do you want?"), answer)
