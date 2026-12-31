@@ -4394,9 +4394,11 @@ final class JournalNavigationTests: XCTestCase {
         row.tap()
     }
 
-    private func stepBack(in list: XCUIElement) {
-        let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
-        start.press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
+    private func stepBack(in list: XCUIElement, towardEnd: Bool = false) {
+        let upper = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        let lower = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+        let (start, end) = towardEnd ? (lower, upper) : (upper, lower)
+        start.press(forDuration: 0.05, thenDragTo: end)
     }
 
     /// On an iPhone Duo the keyboard covers the middle of the page, where a swipe starts. The keys don't move the page.
@@ -4506,7 +4508,8 @@ final class JournalNavigationTests: XCTestCase {
         // The last bar belongs to the sheet or page in front.
         guard row.exists, let bar = app.navigationBars.allElementsBoundByIndex.last,
               !bar.buttons[row.label].exists else { return false }
-        return bar.frame.contains(CGPoint(x: row.frame.midX, y: row.frame.midY))
+        // The glass fades out below the bar's own frame. A tap on that edge scrolls the page to its top.
+        return bar.frame.insetBy(dx: 0, dy: -16).contains(CGPoint(x: row.frame.midX, y: row.frame.midY))
     }
 
     private func verifyNoSavedPlanetReadings(in app: XCUIApplication) {
@@ -5840,7 +5843,7 @@ final class JournalNavigationTests: XCTestCase {
         revealVisitRow(bond, in: app)
         bond.tap()
         bond.typeText("2")
-        openJournalRow("Save report", in: app)
+        openJournalSheetRow("Save report", in: app)
         let progress = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Bond 2 · ")).firstMatch
         XCTAssertTrue(app.staticTexts["Saved on this device."].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
@@ -7661,7 +7664,7 @@ final class JournalNavigationTests: XCTestCase {
         berry.tap()
         XCTAssertTrue(app.staticTexts["Aster · loved"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(app.staticTexts["Exact gift listing · loved"].exists)
-        XCTAssertTrue(app.staticTexts["Cove · disliked"].exists)
+        scrollIntoView(app.staticTexts["Cove · disliked"], of: app.collectionViews.firstMatch, in: app)
         let unknown = app.staticTexts["No gift preferences published · Elm"]
         scrollIntoView(unknown, of: app.collectionViews.firstMatch, in: app)
         let page = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -7905,9 +7908,7 @@ final class JournalNavigationTests: XCTestCase {
         }
         // A fast swipe can pass a short row. Look back in smaller steps before calling it missing.
         // Four fast swipes cross more than eight small steps bring back.
-        for _ in 0..<20 where !row.isHittable {
-            if towardStart { list.swipeUp(velocity: .slow) } else { list.swipeDown(velocity: .slow) }
-        }
+        for _ in 0..<20 where !row.isHittable { stepBack(in: list, towardEnd: towardStart) }
         XCTAssertTrue(row.isHittable, app.debugDescription)
     }
 
@@ -9797,7 +9798,8 @@ final class JournalNavigationTests: XCTestCase {
         let app = quietApp()
         // A row under the clear navigation bar still counts as hittable. A tap there reaches the bar or the clock.
         func canUse() -> Bool {
-            guard control.isHittable else { return false }
+            // A sliver at the lower edge counts as hittable, but a tap goes to the control's center.
+            guard control.isHittable, control.frame.midY < app.frame.maxY - 8 else { return false }
             let bars = app.navigationBars.allElementsBoundByIndex
             // The bar's own buttons, such as Save, belong up there.
             if bars.last?.buttons[control.label].exists == true { return true }
