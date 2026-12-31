@@ -468,7 +468,20 @@ final class NativeToolParityTests: XCTestCase {
     func testTheVisitPageExplainsVisitsAndLeavesOutWhatOnlyFitsAChat() async throws {
         let going = FriendVisitGuide.steps(hosting: false)
         XCTAssertTrue(going.contains { $0.contains("Multiplayer Settings") }, going.joined(separator: "\n"))
+        XCTAssertTrue(going.contains { $0.contains("Water your host’s flowers") }, going.joined(separator: "\n"))
+        XCTAssertTrue(going.contains { $0.contains("Any flower you own") }, going.joined(separator: "\n"))
+        XCTAssertTrue(going.contains { $0.contains("Agree what you may gather and where") }, going.joined(separator: "\n"))
+        let hosting = FriendVisitGuide.steps(hosting: true).joined(separator: "\n")
+        XCTAssertTrue(hosting.contains("guest can water yours"), hosting)
+        XCTAssertTrue(hosting.contains("Agree what they may gather and where"), hosting)
         XCTAssertFalse((going + FriendVisitGuide.steps(hosting: true)).contains { $0.contains("https://") })
+
+        let german = PlayerPassage.render(identifier: "de", locale: Locale(identifier: "de")) { passage in
+            FriendVisit.steps(hosting: false, copy: .passage(passage)).joined(separator: "\n")
+        }
+        XCTAssertTrue(german?.contains("Rucksack") == true, german ?? "Missing German passage")
+        XCTAssertTrue(german?.contains("Gieße die Blumen") == true, german ?? "Missing German passage")
+        XCTAssertTrue(german?.contains("Vereinbart") == true, german ?? "Missing German passage")
 
         let lines = try await reader().friendVisitPage(hosting: false, plan: nil, question: CatchGuide.Question())
         XCTAssertTrue(lines.contains { $0.hasPrefix("Friendship Surprise Box") }, lines.joined(separator: "\n"))
