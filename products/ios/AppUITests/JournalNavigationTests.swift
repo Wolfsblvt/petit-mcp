@@ -803,11 +803,14 @@ final class JournalNavigationTests: XCTestCase {
         for button in [find, app.buttons["Explore a sample planet"].firstMatch, app.buttons["Write a page"].firstMatch] {
             XCTAssertTrue(button.isHittable, app.debugDescription)
             XCTAssertGreaterThanOrEqual(button.frame.height, 44, button.label)
+            // Half a button above the room buttons still counts as hittable.
+            XCTAssertLessThanOrEqual(button.frame.maxY, app.buttons["Today"].firstMatch.frame.minY, button.label)
         }
         let opening = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         opening.name = "First evening on Orbit"
         opening.lifetime = .keepAlways
         add(opening)
+        if UIDevice.current.userInterfaceIdiom == .phone { checkTheSkyReachesTheEdge("Opening") }
 
         openJournalRow("Write a page", in: app)
         XCTAssertTrue(app.navigationBars["New page"].waitForExistence(timeout: 10), app.debugDescription)
@@ -840,6 +843,41 @@ final class JournalNavigationTests: XCTestCase {
         keep.tap()
         expectation(for: NSPredicate(format: "label == %@", "Dear Evening Landing,"), evaluatedWith: heading)
         waitForExpectations(timeout: 20)
+    }
+
+    func testRoomsReachTheEdgeOfTheScreen() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "The iPad shows its rooms inside the book.")
+        let app = quietApp()
+        app.launch()
+        for (button, page) in [("Today", "Today"), ("Open my journal", "Journal"), ("Market", "Market"), ("Almanac", "Almanac")] {
+            openJournalRow(button, in: app)
+            let selected = NSPredicate { row, _ in (row as? XCUIElement)?.isSelected == true }
+            expectation(for: selected, evaluatedWith: app.buttons[button].firstMatch)
+            waitForExpectations(timeout: 10)
+            waitUntilStill(app.buttons[button].firstMatch)
+            checkTheSkyReachesTheEdge(page)
+        }
+    }
+
+    /// On an iPhone Duo the clock has its own column beside the page. The page's sky belongs behind it too.
+    private func checkTheSkyReachesTheEdge(_ page: String) {
+        let screen = XCUIScreen.main.screenshot()
+        let picture = XCTAttachment(screenshot: screen)
+        picture.name = "Edge of the screen - \(page)"
+        picture.lifetime = .keepAlways
+        add(picture)
+        guard let image = screen.image.cgImage else { return XCTFail("No picture of \(page)") }
+        for height in [0.02, 0.5, 0.75, 0.97] {
+            let x = image.width - 8, y = Int(Double(image.height) * height)
+            var color = [UInt8](repeating: 255, count: 4)
+            guard let dot = image.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)),
+                  let canvas = CGContext(data: &color, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                         space: CGColorSpaceCreateDeviceRGB(),
+                                         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            else { return XCTFail("Could not read the picture of \(page)") }
+            canvas.draw(dot, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            XCTAssertLessThan(Int(color[0]), 128, "\(page) is bright at the edge, \(Int(height * 100))% down")
+        }
     }
 
     func testGermanFirstVisitAndJournalSave() {

@@ -870,7 +870,7 @@ struct PlanetJournalView: View {
                             .sealed()
                             .listStyle(.plain)
                     }
-                    .clipped()
+                    .clipShape(ClippedBelow())
                     orbitSharedScreenshots { orbitDestination = .sharedScreenshots }
                     phoneRoomControls()
                 }
@@ -883,7 +883,7 @@ struct PlanetJournalView: View {
             }
         }
         .coordinateSpace(name: phonePlanetGeometry)
-        .clipped()
+        .clipShape(ClippedBelow())
         .background {
             if phoneRoom == nil {
                 TimelineView(.everyMinute) { clock in
@@ -891,9 +891,9 @@ struct PlanetJournalView: View {
                     let late = OrbitPalette.usesLateSky(at: clock.date, firstEvening: firstEvening)
                     late ? OrbitPalette.lateHorizon : OrbitPalette.dayHorizon
                 }
-                .ignoresSafeArea(edges: .bottom)
+                .ignoresSafeArea()
             } else {
-                OrbitPalette.sky.ignoresSafeArea(edges: .bottom)
+                OrbitPalette.sky.ignoresSafeArea()
             }
         }
     }
@@ -977,7 +977,8 @@ struct PlanetJournalView: View {
                 orbitCover(planets: planets, initial: initial, openingHeight: openingHeight)
                     .sealed()
                     .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
+                    // The row's background also reaches under the clock beside the page on an iPhone Duo.
+                    .listRowBackground(OrbitCoverSky(firstEvening: planets.isEmpty && !loading && errorMessage == nil))
                     .listRowSeparator(.hidden)
             } else {
                 almanacSections(planets: planets, initial: initial)
