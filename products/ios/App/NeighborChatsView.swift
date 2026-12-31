@@ -185,6 +185,7 @@ private struct NeighborChatEditor: View {
                 if let problem { Text(problem) }
             }
             .navigationTitle("Confirmed Neighbor chat")
+            .barStays()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(saving) } }
             .interactiveDismissDisabled(saving)
             .confirmationDialog("Forget this chat?", isPresented: $confirmingForget, titleVisibility: .visible) {

@@ -1433,6 +1433,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                     personalEditor(step) { sheetStep = nil }
                 }
                 .navigationTitle("A step of your own")
+                .barStays()
                 .navigationBarTitleDisplayMode(.inline)
             }
         }

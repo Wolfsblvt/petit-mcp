@@ -383,6 +383,7 @@ struct ScreenshotInbox: View {
                     }.padding()
                 }
                 .navigationTitle("Review backpack batch")
+                .barStays()
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { reviewingBackpack = false } } }
             }
         }
@@ -1411,6 +1412,7 @@ struct ScreenshotDetail: View {
                 }
             }
             .navigationTitle("Screenshot")
+            .barStays()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Done", action: close) }
@@ -1471,6 +1473,7 @@ struct RecipeBookReviewButton: View {
                     NavigationStack {
                         RecipeBookReview(scope: scope, page: page, key: key, recognizedLines: recognizedLines)
                             .navigationTitle("Review recipe book")
+                            .barStays()
                             .toolbar {
                                 ToolbarItem(placement: .cancellationAction) { Button("Done") { reviewing = false } }
                             }
@@ -1955,6 +1958,7 @@ struct SetupBagReviewButton: View {
                         }
                     }
                     .navigationTitle("Setup and backpack")
+                    .barStays()
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showing = false } } }
                     .sheet(item: $setupDraft) { goal in
                         PlayGoalEditor(goal: goal, existing: comparison?.plan.goals.contains { $0.id == goal.id } == true,

@@ -45,6 +45,7 @@ struct DailyTaskReviewButton: View {
                         }
                     }
                     .navigationTitle("Review open tasks")
+                    .barStays()
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) { Button("Done") { reviewing = false } }
                     }

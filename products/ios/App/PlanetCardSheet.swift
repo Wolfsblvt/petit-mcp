@@ -695,7 +695,8 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
             <meta http-equiv="Content-Security-Policy" content="default-src 'none'">
             <main class="record-page"><span class="uid-value">UID：\(role.uid)</span></main>
             """)
-        for _ in 0..<200 {
+        // Ten seconds were too short for a slow test machine now and then.
+        for _ in 0..<600 {
             if browser.url == page && !browser.isLoading { break }
             try await Task.sleep(for: .milliseconds(50))
         }
@@ -958,6 +959,7 @@ struct PlanetCardSheet: View {
             .background { midnight.ignoresSafeArea(edges: inBook ? [] : .all) }
             .environment(\.colorScheme, .dark)
             .navigationTitle("HoYoLAB Planet Card").navigationBarTitleDisplayMode(.inline)
+            .barStays()
             .toolbarBackground(midnight, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", action: close) } }

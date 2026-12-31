@@ -201,6 +201,8 @@ struct PlanetJournalView: View {
     @State private var bookPageFrame: CGRect?
     @Namespace private var journalWindowSpace
     @State private var phoneRoom: BookRoom?
+    @State private var phoneJournalQuery = ""
+    @State private var typingInSheet = false
     /// The iPad and the unfolded phone show the book beside or below Orbit instead of one compact room.
     @State private var showsWideBook = false
     /// The room a swipe started from. Its bars stay until the swipe settles, because a bar that
@@ -311,6 +313,10 @@ struct PlanetJournalView: View {
                     } else {
                         compactOpening(planets: planets, initial: initial)
                             .sealed()
+                            // On a short screen the keyboard of a sheet can squeeze the book behind it to nothing.
+                            // The pager then falls back to Today, and a page saved in the journal does not open.
+                            .ignoresSafeArea(typingInSheet ? .keyboard : [], edges: .bottom)
+                            .onReceive(Self.typingBegan) { typingInSheet = Self.isInSheet($0.object as? UIView) }
                             .disabled(bookScreenshotReview != nil)
                             .accessibilityHidden(bookScreenshotReview != nil)
                             .allowsHitTesting(bookScreenshotReview == nil)
@@ -580,7 +586,8 @@ struct PlanetJournalView: View {
             } catch { errorMessage = "Card retirement fixture failed: \(error)" }
         }
         if environment["JOURNAL_TEST_CANCEL_CARD_CHECK"] == "1" {
-            errorMessage = try await PlanetCardBrowser.qualifyCancelledCardCheck(in: cardJournal)
+            do { errorMessage = try await PlanetCardBrowser.qualifyCancelledCardCheck(in: cardJournal) }
+            catch { errorMessage = "Cancelled Card fixture failed: \(error)" }
         }
         if environment["JOURNAL_TEST_CARD_SESSION"] == "1" {
             do { errorMessage = try await PlanetCardBrowser.qualifySessionContinuity(in: cardJournal) }
@@ -748,6 +755,15 @@ struct PlanetJournalView: View {
         let todayArtworkHeight = max(120, min(wideArtworkHeight, size.height - 410))
         let artworkHeight = wide ? (bookRoom == .today ? todayArtworkHeight : max(180, wideArtworkHeight))
             : max(88, min(stackHeight, 380) - (portraitCover ? 84 : 208))
+        // Before a planet is connected the card is the page's purpose. A short cover would cut its buttons off.
+        let shortCover = wide ? size.height < 620 : size.width >= 600 && size.height < 900
+        let firstVisit: OrbitFirstVisitShape? = planets.isEmpty && !loading && errorMessage == nil && !showingCard
+            && !dynamicTypeSize.isAccessibilitySize && shortCover ? (wide ? .aboveCard : .besideCard) : nil
+        let planetHeight = switch firstVisit {
+        case .aboveCard: CGFloat(150)
+        case .besideCard: max(88, stackHeight - 234)
+        case nil: artworkHeight
+        }
         // Beside its actions the globe leaves the rest of an upright iPad to the book.
         let coverHeight = portraitCover ? min(stackHeight, artworkHeight + 150) : stackHeight
         let layout = wide ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
@@ -755,8 +771,9 @@ struct PlanetJournalView: View {
             VStack(spacing: 8) {
                 ScrollView {
                     orbitCover(planets: planets, initial: initial, bookNavigation: true,
-                               landscapeHeight: artworkHeight,
-                               landscapeBesideActions: portraitCover, findingPlanetInBook: cardInBook && showingCard)
+                               landscapeHeight: planetHeight,
+                               landscapeBesideActions: portraitCover, findingPlanetInBook: cardInBook && showingCard,
+                               compactFirstVisit: firstVisit)
                         .sealed()
                         .frame(maxWidth: .infinity)
                 }
@@ -849,9 +866,24 @@ struct PlanetJournalView: View {
         }
     }
 
+    private static let typingBegan = NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)
+        .merge(with: NotificationCenter.default.publisher(for: UITextView.textDidBeginEditingNotification))
+
+    private static func isInSheet(_ field: UIView?) -> Bool {
+        guard let sheet = field?.window?.rootViewController?.presentedViewController else { return false }
+        return !(sheet is UISearchController)
+    }
+
     private func compactOpening(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?) -> some View {
         let openingTransition: AnyTransition = reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)
         return ZStack(alignment: .top) {
+            // The book carries the journal's search. On an iPhone Duo the title bar never shows one
+            // that a page inside the book brings along while its saved pages are already there.
+            if phoneRoom != nil {
+                Color.clear.frame(height: 0).accessibilityHidden(true)
+                    .modifier(JournalRoomSearch(active: (swipedFrom ?? phoneRoom) == .journal, query: $phoneJournalQuery))
+                    .onDisappear { phoneJournalQuery = "" }
+            }
             if let phoneRoom {
                 phoneBook(room: phoneRoom, planets: planets, initial: initial)
                     .sealed()
@@ -978,8 +1010,10 @@ struct PlanetJournalView: View {
     }
 
     private func homeList(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?,
-                          openingHeight: CGFloat? = nil) -> some View {
+                          openingHeight: CGFloat? = nil, inBook: Bool = false) -> some View {
         let cover = openingHeight != nil
+        // A plain list has no margin of its own on an iPhone Duo. Its words would start at the edge of the glass.
+        let insets = cover ? EdgeInsets(top: 11, leading: 20, bottom: 11, trailing: 20) : nil
         return GuideRoom(plain: cover) {
             if let openingHeight {
                 orbitCover(planets: planets, initial: initial, openingHeight: openingHeight)
@@ -990,83 +1024,90 @@ struct PlanetJournalView: View {
             } else {
                 almanacSections(planets: planets, initial: initial)
             }
-            if !cover { sharedScreenshotRows(planets: planets) }
-            if cover { outingLink(planets: planets, initial: initial) }
-            if !cover && !loading && planets.isEmpty {
-                Button {
-                    orbitDestination = .sample
-                } label: {
-                    HStack(spacing: 12) {
-                        if let sprout = Self.sprout {
-                            Image(uiImage: sprout)
-                                .renderingMode(.original)
-                                .resizable()
-                                .frame(width: 52, height: 52)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .accessibilityHidden(true)
+            Group {
+                if !cover { sharedScreenshotRows(planets: planets) }
+                if cover { outingLink(planets: planets, initial: initial) }
+                if !cover && !loading && planets.isEmpty {
+                    Button {
+                        orbitDestination = .sample
+                    } label: {
+                        HStack(spacing: 12) {
+                            if let sprout = Self.sprout {
+                                Image(uiImage: sprout)
+                                    .renderingMode(.original)
+                                    .resizable()
+                                    .frame(width: 52, height: 52)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .accessibilityHidden(true)
+                            }
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Explore a sample planet").font(.headline)
+                                Text("Try it offline without signing in.")
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                            }
                         }
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Explore a sample planet").font(.headline)
-                            Text("Try it offline without signing in.")
-                                .font(.subheadline).foregroundStyle(.secondary)
-                        }
+                        .padding(.vertical, 4)
                     }
-                    .padding(.vertical, 4)
+                    .accessibilityLabel("Explore a sample planet")
+                    .accessibilityHint("Try it offline without signing in.")
                 }
-                .accessibilityLabel("Explore a sample planet")
-                .accessibilityHint("Try it offline without signing in.")
-            }
-            RoomLink("Find goals and clues") {
-                SavedGoalSearch(files: journal, cards: cardJournal, planets: planets)
-            }
-            .disabled(loading || importing)
-            Section {
-                RoomLink("Reading status") {
-                    readingStatus(planets: planets)
+                RoomLink("Find goals and clues") {
+                    SavedGoalSearch(files: journal, cards: cardJournal, planets: planets)
                 }
-                .disabled(clearingSignIn)
-                if !planets.isEmpty {
-                    Button("Open HoYoLAB Planet Card", action: openPlanetCard)
-                        .disabled(loading || importing || clearingSignIn)
-                }
-                ForEach(savedCards, id: \.self) { role in
-                    NavigationLink {
-                        SavedPlanetView(role: role, journal: cardJournal)
-                            .onAppear { recentPlanet = .init(origin: .planetCard, role: role) }
-                    } label: { PlanetLabel(role: role, journal: cardJournal, updating: showingCard) }
-                    .accessibilityIdentifier("saved-card-\(role.uid)-\(role.server)")
-                }
-            } header: { GuideHeading("Planet Cards") } footer: {
-                Text("Sign in on HoYoLAB, open a planet and review its progress before saving it here.")
-            }
-            GuideSection("Imported planets") {
-                if loading {
-                    ProgressView()
-                } else if roles.isEmpty {
-                    Text(savedCards.isEmpty ? String(localized: "No readings saved on this device.") : String(localized: "No readings imported from Files.")).foregroundStyle(.secondary)
-                }
-                ForEach(roles, id: \.self) { role in
-                    NavigationLink(value: role) {
-                        PlanetLabel(role: role, journal: journal, updating: importing)
-                    }
-                }
-            }
-            Section {
-                JournalImportButton(title: importing ? String(localized: "Importing…") : String(localized: "Import progress readings"),
-                                    select: importReadings, choosing: $choosingFile, fileKind: .readings)
-                    .disabled(loading || importing)
-            } footer: {
-                Text("Import planet and galaxy names, progress, resident rosters and any profile activity from a readings file, including login times and status when checked.")
-            }
-            if !planets.isEmpty {
+                .disabled(loading || importing)
                 Section {
-                    Button("Explore a sample planet") { orbitDestination = .sample }
+                    RoomLink("Reading status") {
+                        readingStatus(planets: planets)
+                    }
+                    .disabled(clearingSignIn)
+                    if !planets.isEmpty {
+                        Button("Open HoYoLAB Planet Card", action: openPlanetCard)
+                            .disabled(loading || importing || clearingSignIn)
+                    }
+                    ForEach(savedCards, id: \.self) { role in
+                        NavigationLink {
+                            SavedPlanetView(role: role, journal: cardJournal)
+                                .onAppear { recentPlanet = .init(origin: .planetCard, role: role) }
+                        } label: { PlanetLabel(role: role, journal: cardJournal, updating: showingCard) }
+                        .accessibilityIdentifier("saved-card-\(role.uid)-\(role.server)")
+                    }
+                } header: { GuideHeading("Planet Cards") } footer: {
+                    Text("Sign in on HoYoLAB, open a planet and review its progress before saving it here.")
+                        .listRowInsets(insets)
                 }
+                GuideSection("Imported planets") {
+                    if loading {
+                        ProgressView()
+                    } else if roles.isEmpty {
+                        Text(savedCards.isEmpty ? String(localized: "No readings saved on this device.") : String(localized: "No readings imported from Files.")).foregroundStyle(.secondary)
+                    }
+                    ForEach(roles, id: \.self) { role in
+                        NavigationLink(value: role) {
+                            PlanetLabel(role: role, journal: journal, updating: importing)
+                        }
+                    }
+                }
+                Section {
+                    JournalImportButton(title: importing ? String(localized: "Importing…") : String(localized: "Import progress readings"),
+                                        select: importReadings, choosing: $choosingFile, fileKind: .readings)
+                        .disabled(loading || importing)
+                } footer: {
+                    Text("Import planet and galaxy names, progress, resident rosters and any profile activity from a readings file, including login times and status when checked.")
+                        .listRowInsets(insets)
+                }
+                if !planets.isEmpty {
+                    Section {
+                        Button("Explore a sample planet") { orbitDestination = .sample }
+                    }
+                }
+                if cover { almanacSections(planets: planets, initial: initial, includeOuting: false) }
+                RoomLink("About Dear Little Planet") { JournalAboutView() }
             }
-            if cover { almanacSections(planets: planets, initial: initial, includeOuting: false) }
-            RoomLink("About Dear Little Planet") { JournalAboutView() }
+            .listRowInsets(insets)
+            .environment(\.guideRowInsets, insets)
         }
-        .scrollContentBackground(cover ? .hidden : .automatic)
+        // Inside the book the panel is the ground. The list's own is black there.
+        .scrollContentBackground(cover || inBook ? .hidden : .automatic)
     }
 
     @ViewBuilder private func sharedScreenshotRows(planets: [FirstMoveView.Planet],
@@ -1102,13 +1143,15 @@ struct PlanetJournalView: View {
     }
 
     private func journalRoom(planets: [FirstMoveView.Planet], showChrome: Bool = true,
+                             title: String = BookRoom.journal.navigationTitle, query: Binding<String>? = nil,
                              openScreenshotReview: ((PlayGoalScope, String, String?) -> Void)? = nil) -> some View {
         let openShared: ((SharedScreenshots.Batch, FirstMoveView.Planet?) -> Void)? = openScreenshotReview.map { _ in
             { batch, planet in bookScreenshotReview = .shared(batch, planet, returnToInbox: false) }
         }
         return JournalRoom(files: journal, cards: cardJournal, planets: planets, openScreenshotReview: openScreenshotReview,
                     pendingScreenshots: sharedScreenshotCount,
-                    screenshotsUnavailable: !loading && sharedPicturesUnavailable, showChrome: showChrome) {
+                    screenshotsUnavailable: !loading && sharedPicturesUnavailable, showChrome: showChrome,
+                    title: title, query: query) {
             sharedScreenshotList(planets: planets, openInBook: openShared)
         }
     }
@@ -1151,6 +1194,8 @@ struct PlanetJournalView: View {
         let pendingScreenshots: Int
         let screenshotsUnavailable: Bool
         let showChrome: Bool
+        let title: String
+        let query: Binding<String>?
         @ViewBuilder let review: () -> Review
         @State private var showingReview = false
 
@@ -1176,10 +1221,10 @@ struct PlanetJournalView: View {
                     .accessibilityIdentifier("open-shared-journal-screenshots")
                 }
                 MemoryBookView(files: files, cards: cards, planets: planets, openScreenshotReview: openScreenshotReview,
-                               showRoomChrome: showChrome)
+                               showRoomChrome: showChrome, title: title, roomQuery: query)
             }
             .guideRoomGround()
-            .navigationTitle("My journal")
+            .navigationTitle(title)
             .navigationDestination(isPresented: $showingReview, destination: review)
         }
     }
@@ -1426,6 +1471,7 @@ struct PlanetJournalView: View {
                         .scrollContentBackground(.hidden)
                         .background { OrbitPalette.sky.ignoresSafeArea() }
                         .navigationTitle("Your planet")
+                        .barStays()
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbarBackground(.hidden, for: .navigationBar)
                         .toolbar {
@@ -1704,7 +1750,7 @@ struct PlanetJournalView: View {
         case .market:
             HomeShopView(screenshots: marketScreenshots)
         case .almanac:
-            homeList(planets: planets, initial: initial)
+            homeList(planets: planets, initial: initial, inBook: true)
                 .sealed()
                 .navigationTitle("Almanac")
         }
@@ -1752,6 +1798,8 @@ struct PlanetJournalView: View {
         let edge = RoundedRectangle(cornerRadius: 28)
         let fill = reduceTransparency ? OrbitPalette.night : OrbitPalette.panel
         let bars = swipedFrom ?? room
+        // Pages beside the open room stay loaded, and any of them can win the title bar. They all name the open room.
+        let title = room.navigationTitle
         return VStack(spacing: 0) {
             TabView(selection: Binding(get: { phoneRoom ?? room }, set: {
                 guard $0 != phoneRoom else { return }
@@ -1761,20 +1809,21 @@ struct PlanetJournalView: View {
                 FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial,
                               inBook: true, openReadingStatus: clearingSignIn ? nil : { orbitDestination = .readingStatus },
                               sharedDraft: todayDraft, showRoomChrome: bars == .today)
+                    .navigationTitle(title)
                     .tag(BookRoom.today)
-                journalRoom(planets: planets, showChrome: bars == .journal)
+                journalRoom(planets: planets, showChrome: bars == .journal, title: title, query: $phoneJournalQuery)
                     .tag(BookRoom.journal)
                 // The phone book already provides an import action in its navigation bar.
                 HomeShopView(screenshots: nil, receivesReminders: false,
-                             priceBags: NormalSellPriceBags(planets: planets, files: journal, cards: cardJournal))
+                             priceBags: NormalSellPriceBags(planets: planets, files: journal, cards: cardJournal),
+                             title: title)
                     .tag(BookRoom.market)
                 GuideRoom {
                     almanacSections(planets: planets, initial: initial)
                     RoomLink("About Dear Little Planet") { JournalAboutView() }
                 }
                 .scrollContentBackground(.hidden)
-                // Without its own title, this page shows the one its neighbor in the pager left behind.
-                .navigationTitle(BookRoom.almanac.navigationTitle)
+                .navigationTitle(title)
                 .accessibilityIdentifier("phone-almanac")
                 .tag(BookRoom.almanac)
             }
@@ -1895,7 +1944,8 @@ struct PlanetJournalView: View {
 
     private func orbitCover(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?, bookNavigation: Bool = false,
                             landscapeHeight: CGFloat = 246, landscapeBesideActions: Bool = false,
-                            findingPlanetInBook: Bool = false, openingHeight: CGFloat? = nil) -> some View {
+                            findingPlanetInBook: Bool = false, compactFirstVisit: OrbitFirstVisitShape? = nil,
+                            openingHeight: CGFloat? = nil) -> some View {
         let firstEvening = planets.isEmpty && !loading && errorMessage == nil
         let canAskSprout = !loading && !importing
         // At the largest text sizes this card is longer than the screen. A swipe there scrolls to its buttons.
@@ -1907,7 +1957,8 @@ struct PlanetJournalView: View {
         return OrbitHomeCover(initial: initial, files: journal, cards: cardJournal, bearing: $orbitBearing,
                        loading: loading, readingRevision: orbitReadingRevision, firstEvening: firstEvening,
                        landscapeHeight: firstEvening && !bookNavigation ? landscapeHeight - 28 : landscapeHeight,
-                       landscapeBesideActions: landscapeBesideActions, openingHeight: openingHeight,
+                       landscapeBesideActions: landscapeBesideActions, compactFirstVisit: compactFirstVisit,
+                       openingHeight: openingHeight,
                        planetCoordinateSpace: bookNavigation || reduceMotion ? nil : phonePlanetGeometry,
                        hidesPlanetArtwork: !bookNavigation && !reduceMotion && phonePlanetFlight != nil,
                        planetFrameChanged: { frame in
@@ -2260,6 +2311,7 @@ struct JournalImportButton: View {
                     }
                 }
                 .navigationTitle("Choose a file")
+                .barStays()
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { listing = nil } } }
             }
         }
@@ -2905,8 +2957,10 @@ private struct PlanetTimeline: View {
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Dear sample planet,").font(.system(.title2, design: .serif, weight: .semibold))
+                                .fixedSize(horizontal: false, vertical: true)
                             Text("Practice with made-up readings. Your changes stay in this temporary visit.")
                                 .font(.subheadline).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     NavigationLink {
@@ -3701,6 +3755,7 @@ struct PlanetQuestions: View {
             }
         }
         .navigationTitle("Planet questions")
+        .barStays()
         .searchable(text: $questionSearch, placement: .navigationBarDrawer(displayMode: .always),
                     prompt: Text("Find a journal question"))
         .sheet(item: $selected) { choice in
@@ -3784,6 +3839,7 @@ private struct JournalAnswer: View {
     @State private var countedGrades: [BagCrop] = []
     @State private var gradeReadFailed = false
     @FocusState private var editingAnswer: Bool
+    @State private var readingMarket = false
     @State private var answer: String?
     @State private var collections: Set<CollectionNote.Category> = []
     @State private var nextOffset: Int?
@@ -4061,12 +4117,18 @@ private struct JournalAnswer: View {
             .scrollDismissesKeyboard(.immediately)
             .onDisappear { editingAnswer = false }
             .navigationTitle("Journal answer")
+            .barStays()
+            // The page presents this. On an iPhone Duo a sheet that belongs to a button in the bar does not open.
+            .readsStarmigo(when: $readingMarket) { options.savedMarketUpdates += 1 }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
                     if usesMarket {
-                        ReadStarmigoButton(title: String(localized: "Market"), beforeOpening: { editingAnswer = false },
-                                           saved: { options.savedMarketUpdates += 1 })
+                        Button("Market") {
+                            editingAnswer = false
+                            readingMarket = true
+                        }
+                            .disabled(readingMarket)
                             .accessibilityLabel("Read current Starmigo prices")
                             .accessibilityIdentifier("journal-answer-market")
                     }
