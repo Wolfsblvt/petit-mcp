@@ -762,6 +762,7 @@ private struct ScreenshotGradePicker: View {
             }
             .searchable(text: $query, prompt: Text("Crop name"))
             .navigationTitle("Add a crop grade")
+            .barStays()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
     }
@@ -891,6 +892,7 @@ struct BagSaleView: View {
             }
         }
         .navigationTitle("Bag surplus")
+        .barStays()
         .task(id: gameNames.code) {
             guard !savedPlan.harvestCountsWithoutMarketGrade.isEmpty,
                   let grades = try? await CatalogueReader.shared.cropGrades(language: gameNames.code), !Task.isCancelled else { return }

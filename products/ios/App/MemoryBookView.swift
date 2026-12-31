@@ -1597,6 +1597,7 @@ private struct KeepsakeEditor: View {
                         }
                     }
                     .navigationTitle(edition.title)
+                    .barStays()
                     .toolbar { Button("Done") { presentation = nil } }
                 }
             case .export(let file):
@@ -1981,6 +1982,7 @@ private struct KeepsakeBookPreview: View {
                 }
             }
             .navigationTitle("Book preview")
+            .barStays()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
@@ -2234,6 +2236,7 @@ struct WriteMemoryPage: View {
                 }
                 .disabled(saving)
                 .navigationTitle("Journal page saved")
+                .barStays()
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", action: closeEditor) } }
             } else if let saved {
                 ReviewMemoryPage(scope: scope, page: saved, moveDestinations: moveDestinations, didMove: didMove)
@@ -2602,6 +2605,7 @@ private struct AddPagePictures: View {
             }
             .disabled(saving)
             .navigationTitle("Add pictures")
+            .barStays()
             .toolbar { Button("Cancel") { dismiss() }.disabled(saving) }
             .interactiveDismissDisabled(saving)
             #if targetEnvironment(simulator)
@@ -3636,6 +3640,7 @@ private struct PictureReunion: View {
                     }
                 }
                 .navigationTitle("Choose a view")
+                .barStays()
                 .toolbar { Button("Cancel") { choosing = false } }
             }
         }

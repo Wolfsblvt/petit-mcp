@@ -1419,6 +1419,7 @@ struct PlanetJournalView: View {
                         .scrollContentBackground(.hidden)
                         .background { OrbitPalette.sky.ignoresSafeArea() }
                         .navigationTitle("Your planet")
+                        .barStays()
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbarBackground(.hidden, for: .navigationBar)
                         .toolbar {
@@ -2253,6 +2254,7 @@ struct JournalImportButton: View {
                     }
                 }
                 .navigationTitle("Choose a file")
+                .barStays()
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { listing = nil } } }
             }
         }
@@ -3694,6 +3696,7 @@ struct PlanetQuestions: View {
             }
         }
         .navigationTitle("Planet questions")
+        .barStays()
         .searchable(text: $questionSearch, placement: .navigationBarDrawer(displayMode: .always),
                     prompt: Text("Find a journal question"))
         .sheet(item: $selected) { choice in
@@ -4054,6 +4057,7 @@ private struct JournalAnswer: View {
             .scrollDismissesKeyboard(.immediately)
             .onDisappear { editingAnswer = false }
             .navigationTitle("Journal answer")
+            .barStays()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {

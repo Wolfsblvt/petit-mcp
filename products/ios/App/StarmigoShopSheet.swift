@@ -678,6 +678,7 @@ struct StarmigoShopSheet: View {
                 }
             }
             .navigationTitle("Starmigo").navigationBarTitleDisplayMode(.inline)
+            .barStays()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
             .alert("Starmigo", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                 Button("OK") { message = nil }

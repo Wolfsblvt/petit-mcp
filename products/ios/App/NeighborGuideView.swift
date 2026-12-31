@@ -1233,6 +1233,7 @@ private struct NeighborBondEditor: View {
                 if let message { Text(message).foregroundStyle(.secondary) }
             }
             .navigationTitle(previous == nil ? String(localized: "Record Bond") : String(localized: "Edit Bond reading"))
+            .barStays()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(busy) } }
             .confirmationDialog("Forget this Bond reading?", isPresented: $confirmForget, titleVisibility: .visible) {
                 Button("Forget reading", role: .destructive) { change(forget: true) }

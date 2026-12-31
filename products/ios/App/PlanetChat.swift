@@ -238,6 +238,7 @@ struct PlanetChat: View {
             NavigationStack {
                 APIChatSetup(scope: scope, cards: currentCards.map(\.withoutProfileNames), goals: goals, sample: sample)
                     .navigationTitle("API chat").navigationBarTitleDisplayMode(.inline)
+                    .barStays()
                     .toolbar { Button("Done") { showingAPI = false } }
             }
         }

@@ -426,6 +426,7 @@ struct HomeShopView: View {
         // The sample replaces the empty shop. Start at its heading instead of retaining the opener's scroll position.
         .id(sample != nil)
         .navigationTitle("Home crop bids")
+        .barStays()
         .accessibilityIdentifier("home-crop-bids")
         .toolbar { if sample == nil, let screenshots { screenshots } }
         .toolbar {
@@ -927,6 +928,7 @@ private struct HarvestView: View {
         .tint(HarvestSlipPalette.honey)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .navigationTitle("Compare my harvest")
+        .barStays()
         .sheet(isPresented: $readingShop) {
             StarmigoShopSheet(previous: reading) { display in
                 let saved = try await HomeShopJournal.appDisplay.save(display)
