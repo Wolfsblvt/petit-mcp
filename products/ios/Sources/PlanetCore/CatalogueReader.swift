@@ -340,6 +340,29 @@ public actor CatalogueReader {
         public let end: String?
         private let name, when, rewards: LocalText?
         private let href, untilClaimed: String?
+        public let parentEvent: String?
+        private let activityAction: LocalText?
+        fileprivate init(id: String, start: String, end: String?, name: LocalText?, when: LocalText?, rewards: LocalText?,
+                         href: String?, untilClaimed: String?, parentEvent: String?, activityAction: LocalText?) {
+            self.id = id
+            self.start = start
+            self.end = end
+            self.name = name
+            self.when = when
+            self.rewards = rewards
+            self.href = href
+            self.untilClaimed = untilClaimed
+            self.parentEvent = parentEvent
+            self.activityAction = activityAction
+        }
+        fileprivate static func curated(_ activity: EventActivity) -> EventWindow {
+            EventWindow(id: activity.id, start: activity.start, end: activity.end,
+                        name: LocalText(names: ["eng": activity.title, "deu": activity.localizedName(.deu)]),
+                        when: LocalText(names: ["eng": activity.serverTime]),
+                        rewards: nil, href: activity.announcementURL?.absoluteString, untilClaimed: nil,
+                        parentEvent: activity.parentTitle,
+                        activityAction: LocalText(names: ["eng": activity.action, "deu": activity.germanInstructions]))
+        }
         public var title: String { name?.eng ?? "" }
         func title(in language: String) -> String { name?.localized(language) ?? title }
         public func playerTitle(in language: GameLanguage) -> String {
@@ -354,10 +377,16 @@ public actor CatalogueReader {
             return timing
         }
         public var rewardSummary: String? { rewards?.eng }
+        public func playerAction(copy: AdviceLanguage) -> String? {
+            guard let activityAction else { return nil }
+            let playerUsesGerman = !copy.isTool &&
+                Locale.Language(identifier: PlayerLanguage.identifier).languageCode?.identifier == "de"
+            return playerUsesGerman ? activityAction.names["deu"] ?? activityAction.eng : activityAction.eng
+        }
         public var continuesUntilClaimed: Bool { untilClaimed == "yes" }
         public var announcementURL: URL? {
             guard let href, let url = URL(string: href), url.scheme == "https", url.user == nil, url.password == nil,
-                  url.port == nil, ["planet.hoyoverse.com", "www.instagram.com"].contains(url.host ?? "") else { return nil }
+                  url.port == nil, ["planet.hoyoverse.com", "www.instagram.com", "www.hoyolab.com"].contains(url.host ?? "") else { return nil }
             return url
         }
         public func upcoming(on day: String, at now: Date? = nil) -> Bool {
@@ -365,7 +394,7 @@ public actor CatalogueReader {
             return String(start.prefix(10)) > day
         }
         public var reminder: ReminderOccasion? {
-            guard let end else { return nil }
+            guard parentEvent == nil, let end else { return nil }
             return ReminderOccasion(kind: .event, sourceID: id, title: title, published: end)
         }
         public var endingLabel: String {
@@ -379,7 +408,6 @@ public actor CatalogueReader {
 
     public struct EventCalendar: Sendable {
         public let events: [EventWindow]
-        public let activities: [EventActivity]
         public let totalMatching: Int
         public let weekDeadlineCount: Int
     }
@@ -387,25 +415,27 @@ public actor CatalogueReader {
     /// One official activity may close before its parent event. These dates are game dates; the notice's server-time
     /// wording stays separate because it does not publish an offset or identify a device timezone.
     public struct EventActivity: Sendable, Identifiable {
-        public let id, parentTitle, title, start, end: String
+        public let id, parentTitle, title, start, end, announcedOn: String
         public let serverTime, action: String
-        private let germanTitle, germanServerTime, germanAction: String
+        private let germanTitle, germanAction: String
+        fileprivate var germanInstructions: String { germanAction }
         public var announcementURL: URL? { URL(string: "https://www.hoyolab.com/article/47991532") }
-        fileprivate init(id: String, parentTitle: String = "New Year Fireworks", title: String, start: String, end: String, serverTime: String, action: String,
-                        germanTitle: String, germanServerTime: String, germanAction: String) {
+        fileprivate init(id: String, parentTitle: String = "New Year Fireworks", title: String, start: String, end: String,
+                        announcedOn: String = "2026-12-31", serverTime: String, action: String,
+                        germanTitle: String, germanAction: String) {
             self.id = id
             self.parentTitle = parentTitle
             self.title = title
             self.start = start
             self.end = end
+            self.announcedOn = announcedOn
             self.serverTime = serverTime
             self.action = action
             self.germanTitle = germanTitle
-            self.germanServerTime = germanServerTime
             self.germanAction = germanAction
         }
-        public func localized(_ language: GameLanguage) -> (title: String, serverTime: String, action: String) {
-            language == .eng ? (title, serverTime, action) : (germanTitle, germanServerTime, germanAction)
+        public func localizedName(_ language: GameLanguage) -> String {
+            language == .deu ? germanTitle : title
         }
     }
 
@@ -413,22 +443,22 @@ public actor CatalogueReader {
         .init(id: "new-year-2027/dear-future-me", title: "Dear Future Me", start: "2026-12-31", end: "2027-01-04",
               serverTime: "2026/12/31 06:00 – 2027/01/04 05:59 (Server Time)",
               action: "Send one Star Note to your future self from an Epistolarian's Desk placed in your home. It cannot be edited after sending.",
-              germanTitle: "Liebes zukünftiges Ich", germanServerTime: "31.12.2026, 06:00 – 04.01.2027, 05:59 (Serverzeit)",
+              germanTitle: "Liebes zukünftiges Ich",
               germanAction: "Sende einmalig eine Sternennotiz von einem in deinem Zuhause platzierten Epistolarier-Schreibtisch an dein zukünftiges Ich. Nach dem Senden kann sie nicht bearbeitet werden."),
         .init(id: "new-year-2027/fireworks-with-neighbors", title: "Fireworks with Neighbors", start: "2026-12-31", end: "2027-01-01",
               serverTime: "2026/12/31 18:00 – 2027/01/01 05:59 (Server Time)",
               action: "Talk to Mobai and invite your Neighbors to watch fireworks by the sea. Participation earns the exclusive title Hello, 2027.",
-              germanTitle: "Feuerwerk mit Nachbarn", germanServerTime: "31.12.2026, 18:00 – 01.01.2027, 05:59 (Serverzeit)",
+              germanTitle: "Feuerwerk mit Nachbarn",
               germanAction: "Sprich mit Mobai und lade deine Nachbarn ein, am Meer das Feuerwerk anzusehen. Für die Teilnahme gibt es den exklusiven Titel Hello, 2027."),
         .init(id: "new-year-2027/bazaar-fireworks-show", title: "Bazaar Fireworks Show", start: "2026-12-31", end: "2027-01-01",
               serverTime: "2026/12/31 23:58 – 2027/01/01 01:00 (Server Time)",
               action: "Invite your Friends to the Galactic Bazaar early and watch the New Year's Eve countdown fireworks.",
-              germanTitle: "Feuerwerk auf dem Basar", germanServerTime: "31.12.2026, 23:58 – 01.01.2027, 01:00 (Serverzeit)",
+              germanTitle: "Feuerwerk auf dem Basar",
               germanAction: "Lade deine Freunde früh zum Galaktischen Basar ein und sieh dir das Feuerwerk zum Jahreswechsel an."),
         .init(id: "new-year-2027/jumpstart-the-new-year", title: "Jumpstart the New Year", start: "2027-01-01", end: "2027-01-02",
               serverTime: "2027/01/01 06:00 – 2027/01/02 05:59 (Server Time)",
               action: "Talk to Elsasani, join your Neighbors for a group workout, and complete the related quests to earn Lucasprout ×80.",
-              germanTitle: "Mit Schwung ins neue Jahr", germanServerTime: "01.01.2027, 06:00 – 02.01.2027, 05:59 (Serverzeit)",
+              germanTitle: "Mit Schwung ins neue Jahr",
               germanAction: "Sprich mit Elsasani, mach mit deinen Nachbarn beim Gruppentraining mit und schließe die zugehörigen Quests ab, um 80 Lucasprout zu erhalten.")
     ]
 
@@ -466,13 +496,30 @@ public actor CatalogueReader {
             let second = $1.event.id == focusedEventID ? -1 : $1.priority
             return (first, $0.day) < (second, $1.day)
         }
-        let activities = Self.curatedEventActivities.filter { $0.end >= starting }
+        let activities = Self.curatedEventActivities.filter { $0.announcedOn <= starting && $0.end >= starting }
         weekDeadlineCount += activities.filter { activity in
             guard let end = NeighborGuide.BirthdayCalendar.gameDate(activity.end) else { return false }
             return end < nextWeek
         }.count
-        return EventCalendar(events: Array(ordered.prefix(limit).map(\.event)), activities: activities,
-                             totalMatching: ranked.count + activities.count, weekDeadlineCount: weekDeadlineCount)
+        // Activities follow the same page limit and ordering as source events. Their published clock wording
+        // remains attached as supplemental timing because the source gives no timezone offset.
+        let activityRows = activities.map { activity in
+            EventWindow.curated(activity)
+        }
+        let activityRanked = activityRows.compactMap { event -> (priority: Int, day: Date, event: EventWindow)? in
+            guard let start = NeighborGuide.BirthdayCalendar.gameDate(event.start),
+                  let end = event.end.flatMap(NeighborGuide.BirthdayCalendar.gameDate) else { return nil }
+            let priority = end < nextWeek ? 0 : (start <= startDay ? 1 : 3)
+            return (priority, priority == 0 || priority == 1 ? end : start, event)
+        }
+        let combined = (ordered + activityRanked.sorted { ($0.priority, $0.day) < ($1.priority, $1.day) })
+            .enumerated().sorted { left, right in
+                if left.element.priority != right.element.priority { return left.element.priority < right.element.priority }
+                if left.element.day != right.element.day { return left.element.day < right.element.day }
+                return left.offset < right.offset
+            }.map(\.element)
+        return EventCalendar(events: Array(combined.prefix(limit).map(\.event)),
+                             totalMatching: combined.count, weekDeadlineCount: weekDeadlineCount)
     }
 
     /// Look up the saved source ID even when its deadline moved outside the visible calendar page.

@@ -29,6 +29,7 @@ SOURCE = "https://miracleparade.com"
 CURATED_EVENT_ACTIVITIES = (
     {
         "id": "new-year-2027/dear-future-me",
+        "announced_on": "2026-12-31",
         "name": {"eng": "Dear Future Me", "deu": "Liebes zukünftiges Ich"},
         "starts": "2026-12-31", "ends": "2027-01-04",
         "when": {"eng": "2026/12/31 06:00 – 2027/01/04 05:59 (Server Time)",
@@ -38,6 +39,7 @@ CURATED_EVENT_ACTIVITIES = (
     },
     {
         "id": "new-year-2027/fireworks-with-neighbors",
+        "announced_on": "2026-12-31",
         "name": {"eng": "Fireworks with Neighbors", "deu": "Feuerwerk mit Nachbarn"},
         "starts": "2026-12-31", "ends": "2027-01-01",
         "when": {"eng": "2026/12/31 18:00 – 2027/01/01 05:59 (Server Time)",
@@ -47,6 +49,7 @@ CURATED_EVENT_ACTIVITIES = (
     },
     {
         "id": "new-year-2027/bazaar-fireworks-show",
+        "announced_on": "2026-12-31",
         "name": {"eng": "Bazaar Fireworks Show", "deu": "Feuerwerk auf dem Basar"},
         "starts": "2026-12-31", "ends": "2027-01-01",
         "when": {"eng": "2026/12/31 23:58 – 2027/01/01 01:00 (Server Time)",
@@ -56,6 +59,7 @@ CURATED_EVENT_ACTIVITIES = (
     },
     {
         "id": "new-year-2027/jumpstart-the-new-year",
+        "announced_on": "2026-12-31",
         "name": {"eng": "Jumpstart the New Year", "deu": "Mit Schwung ins neue Jahr"},
         "starts": "2027-01-01", "ends": "2027-01-02",
         "when": {"eng": "2027/01/01 06:00 – 2027/01/02 05:59 (Server Time)",
@@ -448,7 +452,7 @@ def announcement_list(result: dict, raw: list, since: date | None, limit: int, l
             "coverage": "Official announcement links indexed by Miracle Parade. Community summaries may be missing. Read the original official notice for event dates, eligibility and complete rules. Player progress and participation are unknown."}
 
 
-async def event_calendar(starting: date, limit: int, language: str, *, include_curated_activities: bool = False) -> dict:
+async def event_calendar(starting: date, limit: int, language: str) -> dict:
     """Keep the seven-day deadline count before applying the item limit."""
     reply = await event_windows(language)
     if reply["status"] != "ok":
@@ -471,7 +475,9 @@ async def event_calendar(starting: date, limit: int, language: str, *, include_c
             rank = (3, start)
         events.append((rank, item))
     language = language if language in ("eng", "deu") else "eng"
-    for activity in CURATED_EVENT_ACTIVITIES if include_curated_activities else ():
+    for activity in CURATED_EVENT_ACTIVITIES:
+        if starting < date.fromisoformat(activity["announced_on"]):
+            continue
         start = date.fromisoformat(activity["starts"])
         end = date.fromisoformat(activity["ends"])
         if end < starting:
@@ -483,6 +489,7 @@ async def event_calendar(starting: date, limit: int, language: str, *, include_c
                 "when": activity["when"].get(language, activity["when"]["eng"]),
                 "rewards": activity["rewards"].get(language, activity["rewards"]["eng"]),
                 "announcement_url": CURATED_EVENT_ANNOUNCEMENT}
+        item["window"] = "upcoming" if start > starting else "listed_current"
         if (end - starting).days < 7:
             rank = (0, end)
         elif start > starting:

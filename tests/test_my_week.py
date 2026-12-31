@@ -113,12 +113,23 @@ class MyWeek(PublicTables):
 
         later = await call(TOOL, {"starting": "2027-01-01"})
 
-        # Fireworks are running by now, and still carry the tick made before they began.
-        running = later["items"][0]
+        # The source event and the official activity both show at this date; find the saved source event by name.
+        running = next(item for item in later["items"] if item.get("name") == "Fireworks")
         self.assertEqual((running["kind"], running["name"], running["done"]), ("event_ends", "Fireworks", True))
         self.assertEqual(running["by_utc"], "2027-01-03T21:59:59+00:00")
         self.assertEqual([(row["title"], row["done"]) for row in later["day_has_passed"]], [("Festival", True), ("Cove", False)])
         self.assertNotIn("Cove", str(later["items"]))
+
+    async def test_week_includes_official_activity_deadlines_and_published_timing(self):
+        self.residents("Cove")
+        answer = await call(TOOL, {"starting": "2026-12-31"})
+        activities = [item for item in answer["items"] if item.get("kind") in {"event_starts", "event_ends"}
+                      and item.get("announcement_url") == "https://www.hoyolab.com/article/47991532"]
+        self.assertEqual(len(activities), 4)
+        bazaar = next(item for item in activities if item["name"] == "Bazaar Fireworks Show")
+        self.assertIn("23:58", bazaar["when"])
+        self.assertIn("Server Time", bazaar["when"])
+        self.assertIn("Galactic Bazaar", bazaar["rewards"])
 
     async def test_what_did_not_load_stays_unknown(self):
         answer = await call(TOOL, START)

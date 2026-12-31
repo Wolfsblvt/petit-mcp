@@ -56,7 +56,7 @@ def event_items(events: list[dict], starting: date, last: date) -> tuple[list[di
         key = event.get("event_id") or event["name"]
         starts, ends = date.fromisoformat(event["starts"][:10]), date.fromisoformat(event["ends"][:10]) if event.get("ends") else None
         same = {"id": item_id("event", key, event.get("ends") or event["starts"])}
-        about = {field: event[field] for field in ("name", "rewards", "announcement_url") if event.get(field)}
+        about = {field: event[field] for field in ("name", "rewards", "when", "announcement_url") if event.get(field)}
         if starting < starts <= last:
             items.append({**same, "kind": "event_starts", "on": event["starts"],
                           **({"ends": event["ends"]} if ends else {}), **about})

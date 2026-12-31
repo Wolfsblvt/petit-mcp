@@ -281,10 +281,9 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             limited = await get_event_calendar(date(2026, 12, 15), limit=1)
         self.assertEqual([row["name"] for row in result["events"]], [
             "Deadline", "Date only", "Short weekend event", "Long-running", "Ongoing rewards", "Later event",
-            "Dear Future Me", "Fireworks with Neighbors", "Bazaar Fireworks Show", "Jumpstart the New Year",
         ])
         self.assertEqual(limited["week_deadline_count"], 3)
-        self.assertEqual(limited["total_matching"], 10)
+        self.assertEqual(limited["total_matching"], 6)
         self.assertEqual([row["name"] for row in limited["events"]], ["Deadline"])
         deadline, date_only, short, _, ongoing, upcoming = result["events"][:6]
         self.assertEqual(deadline["ends"], "2026-12-15T05:59:59+08:00")
@@ -302,11 +301,13 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
 
         source = lambda: {"status": "ok", "source": catalogue.SOURCE, "data": {"sections": [{"rows": []}]}}
         with patch.object(catalogue, "fetch", side_effect=lambda *args, **kwargs: source()):
+            before_announcement = await get_event_calendar(date(2026, 12, 30), language="eng")
             today = await get_event_calendar(date(2026, 12, 31), language="eng")
             historic = await get_event_calendar(date(2027, 1, 3), language="deu")
             closed = await get_event_calendar(date(2027, 1, 5), language="eng")
 
         self.assertEqual(today["week_deadline_count"], 4)
+        self.assertEqual(before_announcement["events"], [])
         self.assertEqual(today["total_matching"], 4)
         by_id = {row["event_id"]: row for row in today["events"]}
         self.assertEqual(set(by_id), {
@@ -320,6 +321,21 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Serverzeit", historic["events"][0]["when"])
         self.assertEqual(len(historic["events"]), 1)
         self.assertEqual(closed["events"], [])
+
+    async def test_week_answer_keeps_curated_activity_timing_and_actions(self):
+        from petit_mcp.my_week import event_items
+
+        activity = next(row for row in catalogue.CURATED_EVENT_ACTIVITIES
+                        if row["id"] == "new-year-2027/bazaar-fireworks-show")
+        event = {"event_id": activity["id"], "name": activity["name"]["eng"],
+                 "starts": activity["starts"], "ends": activity["ends"],
+                 "when": activity["when"]["eng"], "rewards": activity["rewards"]["eng"],
+                 "announcement_url": catalogue.CURATED_EVENT_ANNOUNCEMENT}
+        items, _ = event_items([event], date(2026, 12, 31), date(2027, 1, 2))
+        self.assertEqual(items[0]["kind"], "event_ends")
+        self.assertEqual(items[0]["when"], activity["when"]["eng"])
+        self.assertEqual(items[0]["rewards"], activity["rewards"]["eng"])
+        self.assertEqual(items[0]["announcement_url"], catalogue.CURATED_EVENT_ANNOUNCEMENT)
 
     async def test_name_search_never_offers_more_results_than_the_source_allows(self):
         offered = next(tool for tool in await server.mcp.list_tools() if tool.name == "search_catalogue")

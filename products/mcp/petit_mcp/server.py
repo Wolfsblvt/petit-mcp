@@ -1031,8 +1031,7 @@ async def get_event_calendar(starting: date | None = None, limit: Annotated[int,
                              language: Language = "eng") -> dict[str, Any]:
     """Find published game events from the player's in-game date, today by default. The next seven game days' deadlines appear first, with a count across the source before the list limit. Some longer events have separate activities with their own dates, server times, and short actions; distinguish these from the parent event.
     Keep supplied offsets and date-only boundaries. Until-claimed rewards and personal eligibility need checking in game. Never enrol the player or set reminders."""
-    return await catalogue.event_calendar(starting or datetime.now(UTC).date(), limit, language,
-                                          include_curated_activities=True)
+    return await catalogue.event_calendar(starting or datetime.now(UTC).date(), limit, language)
 
 
 @mcp.tool(annotations=READ_SOURCE)

@@ -113,16 +113,12 @@ enum CatalogueLookup {
             if event.upcoming(on: day) { status = "Upcoming" }
             else if event.end == nil && !event.continuesUntilClaimed { status = "End unknown" }
             else { status = "Listed current" }
-            lines.append("\(event.title) · \(status) · Starts \(event.start) · \(event.end == nil ? event.endingLabel : "Ends " + event.endingLabel)")
+            let title = [event.parentEvent, event.title].compactMap { $0 }.joined(separator: " · ")
+            lines.append("\(title) · \(status) · Starts \(event.start) · \(event.end == nil ? event.endingLabel : "Ends " + event.endingLabel)")
             if let timing = event.supplementalTiming { lines.append("Published timing: " + timing) }
+            if let action = event.playerAction(copy: .tool) { lines.append(action) }
             if let reward = event.rewardSummary { lines.append(reward) }
             if let url = event.announcementURL { lines.append(url.absoluteString) }
-        }
-        if !calendar.activities.isEmpty { lines.append("Closing activities inside the longer New Year event:") }
-        for activity in calendar.activities {
-            lines.append("\(activity.parentTitle) · \(activity.title) · \(activity.start)–\(activity.end) · \(activity.serverTime)")
-            lines.append(activity.action)
-            if let url = activity.announcementURL { lines.append(url.absoluteString) }
         }
         lines.append("Published timing only. Date-only endings have no exact cutoff time. Check the original notice and in-game eligibility, progress and claims.")
         let text = lines.joined(separator: "\n")
@@ -143,18 +139,12 @@ enum CatalogueLookup {
             let end: String
             if let date = event.end { end = copy.tools("Ends %@", copy.publishedTime(date)) }
             else { end = event.continuesUntilClaimed ? copy.tools("Until claimed · check eligibility") : copy.tools("End date unknown") }
-            display.append(copy.tools("%@ · %@ · Starts %@ · %@", event.playerTitle(in: language), status, copy.publishedTime(event.start), end))
+            let title = [event.parentEvent, event.playerTitle(in: language)].compactMap { $0 }.joined(separator: " · ")
+            display.append(copy.tools("%@ · %@ · Starts %@ · %@", title, status, copy.publishedTime(event.start), end))
             if let timing = event.supplementalTiming { display.append(copy.tools("Published timing (original wording): %@", timing)) }
+            if let action = event.playerAction(copy: .player) { display.append(action) }
             if let reward = event.rewardSummary { display.append(copy.tools("Published rewards (original wording): %@", reward)) }
             if let url = event.announcementURL { display.append(url.absoluteString) }
-        }
-        if !published.activities.isEmpty { display.append(copy.tools("Closing activities inside the longer New Year event:")) }
-        for activity in published.activities {
-            let facts = activity.localized(language)
-            display.append(copy.tools("%@ · %@ · %@–%@ · %@", activity.parentTitle, facts.title, copy.publishedTime(activity.start),
-                                      copy.publishedTime(activity.end), facts.serverTime))
-            display.append(facts.action)
-            if let url = activity.announcementURL { display.append(url.absoluteString) }
         }
         display.append(copy.tools("Published timing only. Date-only endings have no exact cutoff time. Check the original notice and in-game eligibility, progress and claims."))
         return (text, display.joined(separator: "\n"))
