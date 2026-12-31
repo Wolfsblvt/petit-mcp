@@ -4721,11 +4721,17 @@ final class JournalNavigationTests: XCTestCase {
         // It arrives a moment after the page, and the bar's first button is then another one.
         if app.toolbars.firstMatch.exists { _ = separateBack.firstMatch.waitForExistence(timeout: 2) }
         // A page behind a sheet keeps its own Back button at the same place. The open page's comes last.
-        for index in (0..<separateBack.count).reversed() {
-            let back = separateBack.element(boundBy: index)
-            guard back.exists, back.isHittable else { continue }
-            back.tap()
-            return
+        // It can't be tapped while the page still slides in.
+        for _ in 0..<8 {
+            let count = separateBack.count
+            for index in (0..<count).reversed() {
+                let back = separateBack.element(boundBy: index)
+                guard back.exists, back.isHittable else { continue }
+                back.tap()
+                return
+            }
+            guard count > 0 else { break }
+            Thread.sleep(forTimeInterval: 0.25)
         }
         // A compact Orbit room has its own return control and no navigation Back button.
         let orbit = app.buttons["Return to Orbit"].firstMatch
