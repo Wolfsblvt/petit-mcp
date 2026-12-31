@@ -13,7 +13,7 @@ from .journal import Journal
 from .planning import PlayPreferences
 
 sample_active = ContextVar("sample_active", default=False)
-SAMPLE_WHEAT_ID = "forage.1"
+SAMPLE_WHEAT_ID = "crop.1"
 
 
 def crop_grades() -> dict:

@@ -84,7 +84,7 @@ class PracticeServerTests(unittest.IsolatedAsyncioTestCase):
                 wheat, = harvest["stacks"]
                 self.assertEqual((wheat["item_id"], wheat["quantity"], wheat["keep_quantity"],
                                   wheat["available_to_sell"], wheat["status"]),
-                                 ("forage.1", 4, 3, 1, "priced"))
+                                 ("crop.1", 4, 3, 1, "priced"))
                 self.assertEqual(harvest["unmatched_crop_ids"], [])
                 self.assertEqual(harvest["catalogue"]["source"], "Fictional sample grade table")
                 self.assertEqual(harvest["sale"]["home"]["total_proceeds"], 17)
@@ -148,13 +148,13 @@ class PracticeServerTests(unittest.IsolatedAsyncioTestCase):
                 result = await client.call_tool("record_neighbor_visit", {**role, "name": "Cove", "gift": "Wheat",
                                                 "gifted_on": "2026-03-01", "time_zone": "America/New_York"})
                 self.assertFalse(result.isError, result.content)
-                for which, item, amount in ((role, "forage.1", 12), (role, "crop.2", 4),
+                for which, item, amount in ((role, "crop.1", 12), (role, "crop.2", 4),
                                            ({"uid": "43", "server": "two"}, "crop.2", 1)):
                     result = await client.call_tool("record_ingredient_count", {**which, "item_id": item,
                                               "quantity": amount, "observed_at": today})
                     self.assertFalse(result.isError, result.content)
             async with connect_gift_fixture(state) as (client, _):
-                reserves = {"forage.1": 2, "crop.2": 1}
+                reserves = {"crop.1": 2, "crop.2": 1}
                 result = await client.call_tool("plan_neighbor_gift_round", {**role, "gifted_since": today,
                                                                             "keep_in_bag": reserves})
                 self.assertFalse(result.isError, result.content)
@@ -162,11 +162,11 @@ class PracticeServerTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(stops["Cove"]["last_reported_gift"]["gift"], "Wheat")
                 self.assertEqual(stops["Cove"]["last_reported_gift"]["gifted_on"], "2026-03-01")
                 self.assertNotIn("visited_at", stops["Cove"]["last_reported_gift"])
-                self.assertEqual(stops["Cove"]["gift"]["id"], "forage.1")
-                self.assertEqual(stops["Dawn"]["gift"]["id"], "forage.1")
-                self.assertEqual(stops["Vale"]["gift"]["id"], "forage.1")
+                self.assertEqual(stops["Cove"]["gift"]["id"], "crop.1")
+                self.assertEqual(stops["Dawn"]["gift"]["id"], "crop.1")
+                self.assertEqual(stops["Vale"]["gift"]["id"], "crop.1")
                 choices = stops["Cove"]["gift_options"]
-                self.assertEqual(choices["surplus_first"]["id"], "forage.1")
+                self.assertEqual(choices["surplus_first"]["id"], "crop.1")
                 self.assertTrue(choices["surplus_first"]["repeats_last_reported_gift"])
                 self.assertEqual(choices["variety_first"]["id"], "crop.2")
                 self.assertEqual(choices["variety_first"]["remaining_if_substituted"], 3)
@@ -177,7 +177,7 @@ class PracticeServerTests(unittest.IsolatedAsyncioTestCase):
                                                                                  "keep_in_bag": reserves})
                 self.assertFalse(solo.isError, solo.content)
                 self.assertEqual(solo.structuredContent["gift_options"]["variety_first"]["id"], "crop.2")
-                self.assertEqual(solo.structuredContent["gift_options"]["surplus_first"]["id"], "forage.1")
+                self.assertEqual(solo.structuredContent["gift_options"]["surplus_first"]["id"], "crop.1")
                 later_gift = await client.call_tool("record_neighbor_visit", {**role, "name": "Dawn",
                     "visited_at": "2026-03-02T11:00:00Z", "gift": "Sample beans"})
                 self.assertFalse(later_gift.isError, later_gift.content)
@@ -208,7 +208,7 @@ class PracticeServerTests(unittest.IsolatedAsyncioTestCase):
             async with connect_gift_fixture(str(state)) as (client, _):
                 self.assertEqual((await tool(client, "record_neighbor_visit", {**day, "gift": "Wheat",
                     "gift_source": "screenshot"}))["precision"], "day")
-                await tool(client, "record_ingredient_count", {**role, "item_id": "forage.1", "quantity": 3,
+                await tool(client, "record_ingredient_count", {**role, "item_id": "crop.1", "quantity": 3,
                                                                "observed_at": "2026-03-08T16:00:00Z"})
                 await tool(client, "record_neighbor_visit", {**role, "name": "Cove", "visited_at": exact_at})
 
@@ -280,7 +280,7 @@ class PracticeServerTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(week.structuredContent["packing_list"][0]["pack_quantity"], 2)
                 self.assertEqual(week.structuredContent["gift_reference"]["source"], "Fictional sample calendar")
                 self.assertEqual([s["name"] for s in week.structuredContent["suggestions"]], ["Cove", "Dawn"])
-                gift_request = {"slug": "sample-cove", "candidates": ["forage.1", "item.2"]}
+                gift_request = {"slug": "sample-cove", "candidates": ["crop.1", "item.2"]}
                 comparison = await client.call_tool("show_neighbor_gift_comparison", gift_request)
                 self.assertEqual(comparison.structuredContent["gifts"]["loved"][0]["name"], "Wheat")
                 self.assertEqual(comparison.structuredContent["gifts"]["unlisted"], [{"id": "item.2"}])
