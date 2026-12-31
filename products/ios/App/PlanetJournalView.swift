@@ -756,7 +756,7 @@ struct PlanetJournalView: View {
         let artworkHeight = wide ? (bookRoom == .today ? todayArtworkHeight : max(180, wideArtworkHeight))
             : max(88, min(stackHeight, 380) - (portraitCover ? 84 : 208))
         // Before a planet is connected the card is the page's purpose. A short cover would cut its buttons off.
-        let shortCover = wide ? size.height < 620 : size.width >= 600 && size.height < 900
+        let shortCover = wide ? size.height < 720 : size.width >= 600 && size.height < 900
         let firstVisit: OrbitFirstVisitShape? = planets.isEmpty && !loading && errorMessage == nil && !showingCard
             && !dynamicTypeSize.isAccessibilitySize && shortCover ? (wide ? .aboveCard : .besideCard) : nil
         let planetHeight = switch firstVisit {

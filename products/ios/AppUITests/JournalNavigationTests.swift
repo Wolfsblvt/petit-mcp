@@ -1495,8 +1495,9 @@ final class JournalNavigationTests: XCTestCase {
                 waitUntilStill(window)
             }
             let rooms = language == "de" ? ["Heute", "Tagebuch", "Markt", "Almanach"] : ["Today", "Journal", "Market", "Almanac"]
-            for (turned, orientation) in [("upright", UIDeviceOrientation.portrait), ("turned", .landscapeLeft)] {
-                turn(orientation, wide: turned == "turned")
+            // The open phone is wide in the orientation it calls portrait.
+            for (turned, orientation) in [("wide", UIDeviceOrientation.portrait), ("tall", .landscapeLeft)] {
+                turn(orientation, wide: turned == "wide")
                 for room in rooms {
                     let button = app.buttons[room].firstMatch
                     guard button.waitForExistence(timeout: 15) else {
@@ -1516,7 +1517,7 @@ final class JournalNavigationTests: XCTestCase {
                     }
                 }
             }
-            turn(.portrait, wide: false)
+            turn(.portrait, wide: true)
             let options = app.buttons[language == "de" ? "Optionen" : "Options"].firstMatch
             if options.waitForExistence(timeout: 10), options.isHittable {
                 options.tap()
