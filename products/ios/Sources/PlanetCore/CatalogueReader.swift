@@ -379,9 +379,58 @@ public actor CatalogueReader {
 
     public struct EventCalendar: Sendable {
         public let events: [EventWindow]
+        public let activities: [EventActivity]
         public let totalMatching: Int
         public let weekDeadlineCount: Int
     }
+
+    /// One official activity may close before its parent event. These dates are game dates; the notice's server-time
+    /// wording stays separate because it does not publish an offset or identify a device timezone.
+    public struct EventActivity: Sendable, Identifiable {
+        public let id, parentTitle, title, start, end: String
+        public let serverTime, action: String
+        private let germanTitle, germanServerTime, germanAction: String
+        public var announcementURL: URL? { URL(string: "https://www.hoyolab.com/article/47991532") }
+        fileprivate init(id: String, parentTitle: String = "New Year Fireworks", title: String, start: String, end: String, serverTime: String, action: String,
+                        germanTitle: String, germanServerTime: String, germanAction: String) {
+            self.id = id
+            self.parentTitle = parentTitle
+            self.title = title
+            self.start = start
+            self.end = end
+            self.serverTime = serverTime
+            self.action = action
+            self.germanTitle = germanTitle
+            self.germanServerTime = germanServerTime
+            self.germanAction = germanAction
+        }
+        public func localized(_ language: GameLanguage) -> (title: String, serverTime: String, action: String) {
+            language == .eng ? (title, serverTime, action) : (germanTitle, germanServerTime, germanAction)
+        }
+    }
+
+    private static let curatedEventActivities: [EventActivity] = [
+        .init(id: "new-year-2027/dear-future-me", title: "Dear Future Me", start: "2026-12-31", end: "2027-01-04",
+              serverTime: "2026/12/31 06:00 – 2027/01/04 05:59 (Server Time)",
+              action: "Send one Star Note to your future self from an Epistolarian's Desk placed in your home. It cannot be edited after sending.",
+              germanTitle: "Liebes zukünftiges Ich", germanServerTime: "31.12.2026, 06:00 – 04.01.2027, 05:59 (Serverzeit)",
+              germanAction: "Sende einmalig eine Sternennotiz von einem in deinem Zuhause platzierten Epistolarier-Schreibtisch an dein zukünftiges Ich. Nach dem Senden kann sie nicht bearbeitet werden."),
+        .init(id: "new-year-2027/fireworks-with-neighbors", title: "Fireworks with Neighbors", start: "2026-12-31", end: "2027-01-01",
+              serverTime: "2026/12/31 18:00 – 2027/01/01 05:59 (Server Time)",
+              action: "Talk to Mobai and invite your Neighbors to watch fireworks by the sea. Participation earns the exclusive title Hello, 2027.",
+              germanTitle: "Feuerwerk mit Nachbarn", germanServerTime: "31.12.2026, 18:00 – 01.01.2027, 05:59 (Serverzeit)",
+              germanAction: "Sprich mit Mobai und lade deine Nachbarn ein, am Meer das Feuerwerk anzusehen. Für die Teilnahme gibt es den exklusiven Titel Hello, 2027."),
+        .init(id: "new-year-2027/bazaar-fireworks-show", title: "Bazaar Fireworks Show", start: "2026-12-31", end: "2027-01-01",
+              serverTime: "2026/12/31 23:58 – 2027/01/01 01:00 (Server Time)",
+              action: "Invite your Friends to the Galactic Bazaar early and watch the New Year's Eve countdown fireworks.",
+              germanTitle: "Feuerwerk auf dem Basar", germanServerTime: "31.12.2026, 23:58 – 01.01.2027, 01:00 (Serverzeit)",
+              germanAction: "Lade deine Freunde früh zum Galaktischen Basar ein und sieh dir das Feuerwerk zum Jahreswechsel an."),
+        .init(id: "new-year-2027/jumpstart-the-new-year", title: "Jumpstart the New Year", start: "2027-01-01", end: "2027-01-02",
+              serverTime: "2027/01/01 06:00 – 2027/01/02 05:59 (Server Time)",
+              action: "Talk to Elsasani, join your Neighbors for a group workout, and complete the related quests to earn Lucasprout ×80.",
+              germanTitle: "Mit Schwung ins neue Jahr", germanServerTime: "01.01.2027, 06:00 – 02.01.2027, 05:59 (Serverzeit)",
+              germanAction: "Sprich mit Elsasani, mach mit deinen Nachbarn beim Gruppentraining mit und schließe die zugehörigen Quests ab, um 80 Lucasprout zu erhalten.")
+    ]
 
     private struct EventTable: Decodable {
         struct Section: Decodable { let rows: [EventWindow] }
@@ -417,8 +466,13 @@ public actor CatalogueReader {
             let second = $1.event.id == focusedEventID ? -1 : $1.priority
             return (first, $0.day) < (second, $1.day)
         }
-        return EventCalendar(events: Array(ordered.prefix(limit).map(\.event)), totalMatching: ranked.count,
-                             weekDeadlineCount: weekDeadlineCount)
+        let activities = Self.curatedEventActivities.filter { $0.end >= starting }
+        weekDeadlineCount += activities.filter { activity in
+            guard let end = NeighborGuide.BirthdayCalendar.gameDate(activity.end) else { return false }
+            return end < nextWeek
+        }.count
+        return EventCalendar(events: Array(ordered.prefix(limit).map(\.event)), activities: activities,
+                             totalMatching: ranked.count + activities.count, weekDeadlineCount: weekDeadlineCount)
     }
 
     /// Look up the saved source ID even when its deadline moved outside the visible calendar page.

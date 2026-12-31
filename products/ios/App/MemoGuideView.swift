@@ -464,8 +464,27 @@ struct GameEventCalendarView: View {
                     ForEach(calendar.events) { event in
                         GuidePaper { eventDetails(event, on: loadedDay) }
                     }
-                    if calendar.totalMatching > calendar.events.count {
-                        Text("Showing \(calendar.events.count) of \(calendar.totalMatching) published events.").font(.footnote).foregroundStyle(.secondary)
+                    if !calendar.activities.isEmpty {
+                        Text(calendar.activities[0].parentTitle).font(.guideAnswerLead)
+                        Text("Event deadlines").font(.subheadline).foregroundStyle(.secondary)
+                        ForEach(calendar.activities) { activity in
+                            let facts = activity.localized(gameNames.language)
+                            GuidePaper {
+                                VStack(alignment: .leading, spacing: 7) {
+                                    Text(facts.title).font(.headline)
+                                    Text("\(activity.start)–\(activity.end) · \(facts.serverTime)")
+                                        .font(.subheadline.weight(.semibold))
+                                    Text(facts.action).font(.subheadline)
+                                    if let link = activity.announcementURL {
+                                        Link("Read announcement", destination: link).font(.subheadline)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    let shownEvents = calendar.events.count + calendar.activities.count
+                    if calendar.totalMatching > shownEvents {
+                        Text("Showing \(shownEvents) of \(calendar.totalMatching) published events.").font(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 if let failure {

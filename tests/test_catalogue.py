@@ -281,11 +281,12 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             limited = await get_event_calendar(date(2026, 12, 15), limit=1)
         self.assertEqual([row["name"] for row in result["events"]], [
             "Deadline", "Date only", "Short weekend event", "Long-running", "Ongoing rewards", "Later event",
+            "Dear Future Me", "Fireworks with Neighbors", "Bazaar Fireworks Show", "Jumpstart the New Year",
         ])
         self.assertEqual(limited["week_deadline_count"], 3)
-        self.assertEqual(limited["total_matching"], 6)
+        self.assertEqual(limited["total_matching"], 10)
         self.assertEqual([row["name"] for row in limited["events"]], ["Deadline"])
-        deadline, date_only, short, _, ongoing, upcoming = result["events"]
+        deadline, date_only, short, _, ongoing, upcoming = result["events"][:6]
         self.assertEqual(deadline["ends"], "2026-12-15T05:59:59+08:00")
         self.assertEqual(deadline["when"], "Available after daily reset")
         self.assertEqual(deadline["announcement_url"], "https://planet.hoyoverse.com/en-us/news?detail=123")
@@ -295,6 +296,30 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(ongoing["ends"])
         self.assertEqual(short["window"], "upcoming")
         self.assertEqual(upcoming["window"], "upcoming")
+
+    async def test_event_calendar_keeps_individual_new_year_activity_deadlines(self):
+        from petit_mcp.server import get_event_calendar
+
+        source = lambda: {"status": "ok", "source": catalogue.SOURCE, "data": {"sections": [{"rows": []}]}}
+        with patch.object(catalogue, "fetch", side_effect=lambda *args, **kwargs: source()):
+            today = await get_event_calendar(date(2026, 12, 31), language="eng")
+            historic = await get_event_calendar(date(2027, 1, 3), language="deu")
+            closed = await get_event_calendar(date(2027, 1, 5), language="eng")
+
+        self.assertEqual(today["week_deadline_count"], 4)
+        self.assertEqual(today["total_matching"], 4)
+        by_id = {row["event_id"]: row for row in today["events"]}
+        self.assertEqual(set(by_id), {
+            "new-year-2027/dear-future-me", "new-year-2027/fireworks-with-neighbors",
+            "new-year-2027/bazaar-fireworks-show", "new-year-2027/jumpstart-the-new-year",
+        })
+        self.assertIn("Server Time", by_id["new-year-2027/bazaar-fireworks-show"]["when"])
+        self.assertIn("cannot be edited", by_id["new-year-2027/dear-future-me"]["rewards"])
+        self.assertEqual(by_id["new-year-2027/bazaar-fireworks-show"]["parent_event"], "New Year Fireworks")
+        self.assertEqual(by_id["new-year-2027/fireworks-with-neighbors"]["announcement_url"], "https://www.hoyolab.com/article/47991532")
+        self.assertIn("Serverzeit", historic["events"][0]["when"])
+        self.assertEqual(len(historic["events"]), 1)
+        self.assertEqual(closed["events"], [])
 
     async def test_name_search_never_offers_more_results_than_the_source_allows(self):
         offered = next(tool for tool in await server.mcp.list_tools() if tool.name == "search_catalogue")

@@ -92,7 +92,7 @@ enum CatalogueLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let events = Tool(name: "get_event_calendar", title: "Which game events end soon?",
-        description: "Find published event deadlines and rewards by the player's explicit in-game date. The next seven game days' deadlines appear first, with a count across the source before the list limit. Check original notices and in-game eligibility.",
+        description: "Find published event deadlines and rewards by the player's explicit in-game date. The next seven game days' deadlines appear first, with a count across the source before the list limit. Distinguish activities closing inside a longer event and give their short actions. Check original notices and in-game eligibility; do not enrol the player or set reminders.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["starting"],
                       "properties": ["starting": ["type": "string", "format": "date"],
                                      "limit": ["type": "integer", "minimum": 1, "maximum": 30]]],
@@ -118,6 +118,12 @@ enum CatalogueLookup {
             if let reward = event.rewardSummary { lines.append(reward) }
             if let url = event.announcementURL { lines.append(url.absoluteString) }
         }
+        if !calendar.activities.isEmpty { lines.append("Closing activities inside the longer New Year event:") }
+        for activity in calendar.activities {
+            lines.append("\(activity.parentTitle) · \(activity.title) · \(activity.start)–\(activity.end) · \(activity.serverTime)")
+            lines.append(activity.action)
+            if let url = activity.announcementURL { lines.append(url.absoluteString) }
+        }
         lines.append("Published timing only. Date-only endings have no exact cutoff time. Check the original notice and in-game eligibility, progress and claims.")
         let text = lines.joined(separator: "\n")
         guard showTranslation else { return (text, nil) }
@@ -141,6 +147,14 @@ enum CatalogueLookup {
             if let timing = event.supplementalTiming { display.append(copy.tools("Published timing (original wording): %@", timing)) }
             if let reward = event.rewardSummary { display.append(copy.tools("Published rewards (original wording): %@", reward)) }
             if let url = event.announcementURL { display.append(url.absoluteString) }
+        }
+        if !published.activities.isEmpty { display.append(copy.tools("Closing activities inside the longer New Year event:")) }
+        for activity in published.activities {
+            let facts = activity.localized(language)
+            display.append(copy.tools("%@ · %@ · %@–%@ · %@", activity.parentTitle, facts.title, copy.publishedTime(activity.start),
+                                      copy.publishedTime(activity.end), facts.serverTime))
+            display.append(facts.action)
+            if let url = activity.announcementURL { display.append(url.absoluteString) }
         }
         display.append(copy.tools("Published timing only. Date-only endings have no exact cutoff time. Check the original notice and in-game eligibility, progress and claims."))
         return (text, display.joined(separator: "\n"))

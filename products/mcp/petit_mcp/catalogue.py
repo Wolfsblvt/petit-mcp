@@ -22,6 +22,49 @@ from .account import now
 
 BASE = "https://api.miracleparade.com/v1"
 SOURCE = "https://miracleparade.com"
+
+# The official notice has four independently closing activities inside the
+# longer New Year event. Keep these in the same calendar result as the source
+# index so date-based answers do not collapse the event into one deadline.
+CURATED_EVENT_ACTIVITIES = (
+    {
+        "id": "new-year-2027/dear-future-me",
+        "name": {"eng": "Dear Future Me", "deu": "Liebes zukünftiges Ich"},
+        "starts": "2026-12-31", "ends": "2027-01-04",
+        "when": {"eng": "2026/12/31 06:00 – 2027/01/04 05:59 (Server Time)",
+                 "deu": "31.12.2026, 06:00 – 04.01.2027, 05:59 (Serverzeit)"},
+        "rewards": {"eng": "Send one Star Note to your future self from an Epistolarian's Desk placed in your home. It cannot be edited after sending.",
+                    "deu": "Sende einmalig eine Sternennotiz von einem in deinem Zuhause platzierten Epistolarier-Schreibtisch an dein zukünftiges Ich. Nach dem Senden kann sie nicht bearbeitet werden."},
+    },
+    {
+        "id": "new-year-2027/fireworks-with-neighbors",
+        "name": {"eng": "Fireworks with Neighbors", "deu": "Feuerwerk mit Nachbarn"},
+        "starts": "2026-12-31", "ends": "2027-01-01",
+        "when": {"eng": "2026/12/31 18:00 – 2027/01/01 05:59 (Server Time)",
+                 "deu": "31.12.2026, 18:00 – 01.01.2027, 05:59 (Serverzeit)"},
+        "rewards": {"eng": "Talk to Mobai and invite your Neighbors to watch fireworks by the sea. Participation earns the exclusive title Hello, 2027.",
+                    "deu": "Sprich mit Mobai und lade deine Nachbarn ein, am Meer das Feuerwerk anzusehen. Für die Teilnahme gibt es den exklusiven Titel Hello, 2027."},
+    },
+    {
+        "id": "new-year-2027/bazaar-fireworks-show",
+        "name": {"eng": "Bazaar Fireworks Show", "deu": "Feuerwerk auf dem Basar"},
+        "starts": "2026-12-31", "ends": "2027-01-01",
+        "when": {"eng": "2026/12/31 23:58 – 2027/01/01 01:00 (Server Time)",
+                 "deu": "31.12.2026, 23:58 – 01.01.2027, 01:00 (Serverzeit)"},
+        "rewards": {"eng": "Invite your Friends to the Galactic Bazaar early and watch the New Year's Eve countdown fireworks.",
+                    "deu": "Lade deine Freunde früh zum Galaktischen Basar ein und sieh dir das Feuerwerk zum Jahreswechsel an."},
+    },
+    {
+        "id": "new-year-2027/jumpstart-the-new-year",
+        "name": {"eng": "Jumpstart the New Year", "deu": "Mit Schwung ins neue Jahr"},
+        "starts": "2027-01-01", "ends": "2027-01-02",
+        "when": {"eng": "2027/01/01 06:00 – 2027/01/02 05:59 (Server Time)",
+                 "deu": "01.01.2027, 06:00 – 02.01.2027, 05:59 (Serverzeit)"},
+        "rewards": {"eng": "Talk to Elsasani, join your Neighbors for a group workout, and complete the related quests to earn Lucasprout ×80.",
+                    "deu": "Sprich mit Elsasani, mach mit deinen Nachbarn beim Gruppentraining mit und schließe die zugehörigen Quests ab, um 80 Lucasprout zu erhalten."},
+    },
+)
+CURATED_EVENT_ANNOUNCEMENT = "https://www.hoyolab.com/article/47991532"
 SEGMENT = re.compile(r"[a-z0-9][a-z0-9-]{0,119}")
 PUBLIC_ITEM = re.compile(r"(forage|item|recipe|clothing|furniture|crop|critter|currency)\.[0-9]{1,24}")
 _responses: OrderedDict[tuple, tuple[float, dict]] = OrderedDict()
@@ -405,13 +448,14 @@ def announcement_list(result: dict, raw: list, since: date | None, limit: int, l
             "coverage": "Official announcement links indexed by Miracle Parade. Community summaries may be missing. Read the original official notice for event dates, eligibility and complete rules. Player progress and participation are unknown."}
 
 
-async def event_calendar(starting: date, limit: int, language: str) -> dict:
+async def event_calendar(starting: date, limit: int, language: str, *, include_curated_activities: bool = False) -> dict:
     """Keep the seven-day deadline count before applying the item limit."""
     reply = await event_windows(language)
     if reply["status"] != "ok":
         return reply
     events = []
-    for item in reply.pop("events"):
+    source_events = reply.pop("events")
+    for item in source_events:
         start = datetime.fromisoformat(item["starts"]).date()
         end = datetime.fromisoformat(item["ends"]).date() if item["ends"] else None
         if end and end < starting:
@@ -425,6 +469,26 @@ async def event_calendar(starting: date, limit: int, language: str) -> dict:
             rank = (1, end) if end else (2, start)
         else:
             rank = (3, start)
+        events.append((rank, item))
+    language = language if language in ("eng", "deu") else "eng"
+    for activity in CURATED_EVENT_ACTIVITIES if include_curated_activities else ():
+        start = date.fromisoformat(activity["starts"])
+        end = date.fromisoformat(activity["ends"])
+        if end < starting:
+            continue
+        item = {"name": activity["name"].get(language, activity["name"]["eng"]),
+                "event_id": activity["id"], "kind": "official_event_activity",
+                "parent_event": "New Year Fireworks",
+                "starts": activity["starts"], "ends": activity["ends"], "until_claimed": False,
+                "when": activity["when"].get(language, activity["when"]["eng"]),
+                "rewards": activity["rewards"].get(language, activity["rewards"]["eng"]),
+                "announcement_url": CURATED_EVENT_ANNOUNCEMENT}
+        if (end - starting).days < 7:
+            rank = (0, end)
+        elif start > starting:
+            rank = (3, start)
+        else:
+            rank = (1, end)
         events.append((rank, item))
     events.sort(key=lambda entry: entry[0])
     return {**reply, "starting": starting.isoformat(), "events": [item for _, item in events[:limit]],
@@ -467,7 +531,7 @@ async def event_windows(language: str) -> dict:
                 pass
         events.append(item)
     return {**reply, "events": events, "reference_url": SOURCE + "/data/events",
-            "coverage": "Published event windows compared by the listed date. Preserve supplied time offsets; date-only endings have no exact cutoff time. Until-claimed events require an in-game eligibility and reward check. The listing does not establish personal progress, availability or claims. Read the linked announcement before relying on a deadline."}
+            "coverage": "Published event windows compared by the listed date. Preserve supplied time offsets; a date-only ending has no exact cutoff by itself, while separately published server times remain in the supplied wording. Until-claimed events require an in-game eligibility and reward check. The listing does not establish personal progress, availability or claims. Read the linked announcement before relying on a deadline."}
 
 
 async def detail(kind: str, slug: str, language: str) -> dict:

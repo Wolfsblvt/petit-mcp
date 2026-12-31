@@ -137,7 +137,7 @@ instructions = (
     "Use only confirmed snow, open Footprints, placement space and harvest quantities. Keep the crop rotation separate from current bids. "
     "Use show_game_calendar when an interactive crop rotation or season calendar would help the player. "
     "Use get_game_news for official announcements indexed by Miracle Parade when the player asks what changed publicly or how to find new event notices. "
-    "Use get_event_calendar with the player's current game date to identify published event deadlines, ongoing rewards and upcoming events. Check personal eligibility in game. "
+    "Use get_event_calendar with the player's current game date to identify published event deadlines, ongoing rewards and upcoming events. When it lists activities within a longer event, distinguish that overall event from each activity's own closing time and action. Check personal eligibility in game; do not enrol the player or set reminders. "
     "Use lookup_game_reference for detailed tables such as Bond Memos, Neighbor requests, achievements, weather and Vignettes. Omit table to discover available tables. "
     "For a home galaxy the player wants remembered, use remember_my_planet with galaxy. Explain galaxy_basis. "
     "For a Starsea voyage, use plan_starsea_voyage even without a chart. Give the first choice, reasons, alternatives and packing. Avoid inferring voyage access from the home galaxy. "
@@ -1029,9 +1029,10 @@ async def show_game_calendar(starting: date | None = None, windows: Annotated[in
 @mcp.tool(title="Explore event deadlines", annotations=READ_SOURCE, meta={"ui": {"resourceUri": CALENDAR_VIEW}})
 async def get_event_calendar(starting: date | None = None, limit: Annotated[int, Field(ge=1, le=30)] = 20,
                              language: Language = "eng") -> dict[str, Any]:
-    """Find published game events from the player's in-game date, today by default. The next seven game days' deadlines appear first, with a count across the source before the list limit.
-    Keep supplied offsets and date-only boundaries. Until-claimed rewards and personal eligibility need checking in game."""
-    return await catalogue.event_calendar(starting or datetime.now(UTC).date(), limit, language)
+    """Find published game events from the player's in-game date, today by default. The next seven game days' deadlines appear first, with a count across the source before the list limit. Some longer events have separate activities with their own dates, server times, and short actions; distinguish these from the parent event.
+    Keep supplied offsets and date-only boundaries. Until-claimed rewards and personal eligibility need checking in game. Never enrol the player or set reminders."""
+    return await catalogue.event_calendar(starting or datetime.now(UTC).date(), limit, language,
+                                          include_curated_activities=True)
 
 
 @mcp.tool(annotations=READ_SOURCE)

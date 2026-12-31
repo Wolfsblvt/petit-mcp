@@ -437,6 +437,17 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(calendar.contains("1 creature leaves when winter ends\nFish · Sample Ice Fish"), calendar)
         XCTAssertFalse(calendar.contains("Silver Trout"), calendar)
         let events = try await guide.reader.eventCalendar(starting: "2026-12-15")
+        XCTAssertEqual(events.activities.count, 4)
+        XCTAssertEqual(events.activities.map(\.id), [
+            "new-year-2027/dear-future-me", "new-year-2027/fireworks-with-neighbors",
+            "new-year-2027/bazaar-fireworks-show", "new-year-2027/jumpstart-the-new-year",
+        ])
+        XCTAssertTrue(events.activities[2].serverTime.contains("Server Time"))
+        XCTAssertTrue(events.activities[0].action.contains("cannot be edited"))
+        let historicActivities = try await guide.reader.eventCalendar(starting: "2027-01-03")
+        XCTAssertEqual(historicActivities.activities.map(\.id), ["new-year-2027/dear-future-me"])
+        let afterActivities = try await guide.reader.eventCalendar(starting: "2027-01-05")
+        XCTAssertTrue(afterActivities.activities.isEmpty)
         XCTAssertEqual(events.events.map(\.title), [
             "Sample deadline", "Date only event", "Short weekend event", "Long-running event",
             "Until claimed reward", "Unknown ending", "Future event",
@@ -456,6 +467,9 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(eventReport.contains("Until claimed · check eligibility"), eventReport)
         XCTAssertTrue(eventReport.contains("Unknown ending · End unknown"), eventReport)
         XCTAssertTrue(eventReport.contains("https://planet.hoyoverse.com/en-us/news?detail=123"), eventReport)
+        XCTAssertTrue(eventReport.contains("Closing activities inside the longer New Year event:"), eventReport)
+        XCTAssertTrue(eventReport.contains("2026/12/31 23:58 – 2027/01/01 01:00 (Server Time)"), eventReport)
+        XCTAssertTrue(eventReport.contains("https://www.hoyolab.com/article/47991532"), eventReport)
         XCTAssertFalse(eventReport.contains("Closed event"), eventReport)
         let news = try await tools.perform("get_game_news", argumentsJSON: #"{"since":"2026-12-04"}"#)
         XCTAssertTrue(news.contains("https://planet.hoyoverse.com/en-us/news?detail=123"), news)
