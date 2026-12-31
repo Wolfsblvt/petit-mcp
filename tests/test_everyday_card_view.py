@@ -271,20 +271,27 @@ async def browser_specimen(preview: Path | None = None):
                 reset = {"local_timezone": "Europe/Berlin", "minutes_available": 40,
                     "reset": {"next_local": "2026-12-28T20:19:30+01:00", "basis": "player_report",
                               "display_clock": "Europe/Berlin"},
+                    "return_at_local": "2026-12-28T20:19:30+01:00",
                     "actions": [
                         {"kind": "footprints", "action": "Recheck the open Footprints and their rewards in game.",
                          "deadline_local": "2026-12-28T20:19:30+01:00",
+                         "expires_before_return": True,
                          "board_observation": {"observed_at": "2026-12-27T18:00:00+01:00"},
                          "footprints_at_stake": [
                             {"task": name, "listed_rewards": [{"qty": 1, "name": "Snowspring Archiboo"}], "needs_recheck": True}
                             for name in ("Give a Neighbor a gift", "Cook a dish", "Spin the Magic Wheel")]},
-                        {"kind": "market", "action": "Use the sample crop bid.", "deadline_local": "2026-12-28T21:00:00+01:00"},
+                        {"kind": "market", "action": "Use the sample crop bid.", "deadline_local": "2026-12-28T21:00:00+01:00",
+                         "expires_before_return": False},
                         {"action": "Refresh the sample shop."}]}
-                await show("plan_before_reset", reset, {"minutes": 40})
+                await show("plan_before_reset", reset, {"minutes": 40, "return_at": "2026-12-28T20:19:30+01:00"})
                 await expect(heading).to_have_text("19 min until reset")
                 await expect(card.get_by_text("8:19 PM · Europe/Berlin")).to_be_visible()
                 await expect(card.get_by_text("Listed reward: 1 Snowspring Archiboo")).to_have_count(3)
                 await expect(card.get_by_text("Earlier report", exact=False)).to_have_count(3)
+                await expect(card.get_by_text("Deadline at or before your return", exact=False)).to_have_count(1)
+                await expect(card.get_by_text("Deadline after your return", exact=False)).to_have_count(1)
+                await expect(card.get_by_text("Deadline unknown")).to_be_visible()
+                await expect(card.get_by_text("Still available when you return")).to_have_count(0)
                 assert await card.locator(".answer-group h2").all_text_contents() == [
                     "At risk before reset", "Later deadlines", "Timing to check"]
                 await expect(card.get_by_role("spinbutton", name="Your play budget")).to_have_value("40")
@@ -292,7 +299,8 @@ async def browser_specimen(preview: Path | None = None):
                 await picture("reset-countdown-first-320")
                 await card.get_by_role("spinbutton", name="Your play budget").fill("5")
                 await card.get_by_role("button", name="Update budget").click()
-                await request("plan_before_reset", {"minutes": 5}, {**reset, "minutes_available": 5})
+                await request("plan_before_reset", {"minutes": 5, "return_at": "2026-12-28T20:19:30+01:00"},
+                    {**reset, "minutes_available": 5})
                 await expect(heading).to_have_text("19 min until reset")
                 budget = card.get_by_role("spinbutton", name="Your play budget")
                 await budget.focus()
@@ -309,6 +317,10 @@ async def browser_specimen(preview: Path | None = None):
                 await expect(card.get_by_text("UTC (player time zone unknown)")).to_be_visible()
                 await show("plan_before_reset", {"actions": reset["actions"][-1:]}, calls=False)
                 await expect(heading).to_have_text("Reset time unknown")
+                no_return = {key: value for key, value in reset.items() if key != "return_at_local"}
+                await show("plan_before_reset", no_return, {"minutes": 40}, calls=False)
+                await expect(card.get_by_text("Deadline at or before your return")).to_have_count(0)
+                await expect(card.get_by_text("Deadline after your return")).to_have_count(0)
 
                 # An assistant may leave out the only saved planet. The answer names it, and the card's next question keeps it.
                 used = "The player's only saved planet: UID 42, game server sample."

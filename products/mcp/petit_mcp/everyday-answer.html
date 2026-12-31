@@ -623,7 +623,7 @@
       return minutes > 0 ? now + left % 60000 + 1 : next;
     }
 
-    function resetStep(step, zone) {
+    function resetStep(step, zone, returnAtLocal) {
       const tasks = step.footprints_at_stake ?? [];
       const observed = step.board_observation?.observed_at;
       const row = answerRow(step.action, null,
@@ -650,6 +650,13 @@
         answerExpiry(time, deadline, "By " + local, "Deadline passed · " + local);
       }
       row.append(time);
+      const returnAt = Date.parse(returnAtLocal);
+      if (Number.isFinite(deadline) && Number.isFinite(returnAt)) {
+        const status = element("p", deadline <= returnAt
+          ? "Deadline at or before your return · " + resetDate(returnAtLocal, zone)
+          : "Deadline after your return · " + resetDate(returnAtLocal, zone), "source");
+        row.append(status);
+      }
       return row;
     }
 
@@ -675,7 +682,7 @@
       for (const step of steps) {
         const deadline = Date.parse(step.deadline_local);
         const group = !Number.isFinite(deadline) ? 2 : dated && deadline > next ? 1 : 0;
-        deadlines[group].push(resetStep(step, zone));
+        deadlines[group].push(resetStep(step, zone, data.return_at_local));
       }
       answerGroup(dated ? "At risk before reset" : "Known deadlines", deadlines[0], true);
       answerGroup("Later deadlines", deadlines[1], true);

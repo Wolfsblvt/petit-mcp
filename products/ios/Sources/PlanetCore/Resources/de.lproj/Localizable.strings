@@ -35,8 +35,8 @@
 "It’s %@ on the %@ server. The creatures change at %@." = "Auf dem Server %2$@ ist es %1$@ Uhr. Die Lebewesen wechseln um %3$@ Uhr.";
 "Current season unavailable. Check it in game." = "Aktuelle Jahreszeit unbekannt. Prüfe sie im Spiel.";
 "Deadline falls during this visit" = "Die Frist endet während dieses Besuchs";
-"Deadline passes before you return · %@" = "Die Frist verstreicht, bevor du zurückkommst · %@";
-"Still available when you return · %@" = "Bei deiner Rückkehr noch verfügbar · %@";
+"Deadline at or before your return · %@" = "Frist liegt bei oder vor deiner Rückkehr · %@";
+"Deadline after your return · %@" = "Frist liegt nach deiner Rückkehr · %@";
 "Deadline passed · %@" = "Frist abgelaufen · %@";
 "Deadline unknown" = "Frist unbekannt";
 "Discovered and donated catches hidden. Remaining matches: %@" = "Entdeckte und gespendete Fänge ausgeblendet. Übrige Treffer: %@";

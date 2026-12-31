@@ -197,8 +197,8 @@ public struct BeforeResetGuide: Sendable {
             let returnStatus: String
             if let returnAt {
                 returnStatus = deadline <= returnAt
-                    ? language.core("Deadline passes before you return · %@", local(returnAt))
-                    : language.core("Still available when you return · %@", local(returnAt))
+                    ? language.core("Deadline at or before your return · %@", local(returnAt))
+                    : language.core("Deadline after your return · %@", local(returnAt))
             } else {
                 returnStatus = ""
             }
@@ -225,8 +225,8 @@ public struct BeforeResetGuide: Sendable {
             }
             if let deadline = action.deadline, let returnAt {
                 let status = deadline <= returnAt
-                    ? String(localized: "Deadline passes before you return · \(local(returnAt))", bundle: .module)
-                    : String(localized: "Still available when you return · \(local(returnAt))", bundle: .module)
+                    ? String(localized: "Deadline at or before your return · \(local(returnAt))", bundle: .module)
+                    : String(localized: "Deadline after your return · \(local(returnAt))", bundle: .module)
                 details.append(.init(status))
             }
             if action.deadline == nil {
