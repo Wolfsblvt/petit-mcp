@@ -52,7 +52,7 @@ def names(label, language: str) -> set[str]:
 
 
 def published_seed_options(listings: list[reference_tables.ShopListing], language: str,
-                           existing: set[str]) -> list[tuple[dict, list[str], set[str], set[str]]]:
+                           existing: set[str]) -> list[tuple[dict, list[dict], set[str], set[str]]]:
     """Add exact, non-temporary seed offers not already represented as crops."""
     grouped = {}
     for listing in listings:
@@ -72,7 +72,7 @@ def published_seed_options(listings: list[reference_tables.ShopListing], languag
                "seed": [{"name": {"eng": first.english_name, language: first.name}}],
                "seed_price": price,
                "limit": first.limit if all(item.limit == first.limit for item in matches) else None}
-        options.append((row, [first.name], aliases, aliases))
+        options.append((row, farming.named(row["seed"], language), aliases, aliases))
     return options
 
 

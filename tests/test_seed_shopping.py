@@ -74,6 +74,7 @@ class SeedShopping(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(plan["estimated_total_dough"], 10)
         self.assertEqual(plan["budget"]["short_by_at_least_dough"], 3)
         wheat, flower = plan["seeds"]
+        self.assertEqual(flower["seeds"], [{"name": "Blaue Mondrose-Samen"}])
         self.assertEqual((wheat["reference_unit_price_dough"], wheat["crop"]), (2, "Weizen"))
         self.assertEqual((flower["reference_unit_price_dough"], flower["listed_purchase_limit"]), (2, 10))
         self.assertEqual(plan["sold_at"][0]["crops"], ["Blaue Mondrose-Samen"])
