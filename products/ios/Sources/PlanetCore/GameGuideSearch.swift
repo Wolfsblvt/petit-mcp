@@ -14,6 +14,8 @@ public struct GameGuideSearch: Equatable, Sendable {
         let rules: [[[String]]]?
         let action: SproutSignpost.Action?
         let toolLookup: Bool?
+        /// A short, bundled guide when the public catalogue does not own this game interaction.
+        let localGuide: String?
         /// The chapter that continues this one, such as reeling in after fishing.
         let then: Chapter?
     }

@@ -280,6 +280,26 @@ final class NativeToolParityTests: XCTestCase {
         await session.close()
     }
 
+    func testGameGuideSearchReturnsRebellaStoneAnswerInSelectedGerman() async throws {
+        let defaults = UserDefaults.standard
+        let previousLanguage = defaults.string(forKey: GameLanguage.preferenceKey)
+        defaults.set("deu", forKey: GameLanguage.preferenceKey)
+        defer {
+            if let previousLanguage { defaults.set(previousLanguage, forKey: GameLanguage.preferenceKey) }
+            else { defaults.removeObject(forKey: GameLanguage.preferenceKey) }
+        }
+
+        let session = try await LocalPlanetSession.openGuides(gradeReader: reader())
+        let tools = try await session.catalogue()
+        let answer = try await tools.perform("search_game_guides",
+            argumentsJSON: #"{"query":"Welche Steine kann Rebella heute öffnen?"}"#)
+        XCTAssertTrue(answer.contains("Rebella kann pro Tag drei Steine öffnen"), answer)
+        XCTAssertTrue(answer.contains("keine Garantie"), answer)
+        XCTAssertTrue(answer.contains("https://tooltip.gg/petit-planet/tutorials/how-do-i-have-rebella-guess-the-quality-of-stones-and-crack-them-open/"), answer)
+        XCTAssertFalse(answer.contains("Miracle Parade returned no matching guide passages"), answer)
+        await session.close()
+    }
+
     func testAchievementsUseDatedCountsAndOneCallReports() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "one"))
         let journal = PlayGoalJournal()

@@ -261,6 +261,24 @@ final class OfflineGuideTests: XCTestCase {
         }
     }
 
+    func testRebellaStoneGuideAnswersInEnglishAndGermanWithoutAServiceRead() async throws {
+        let reader = CatalogueReader(session: URLSession(configuration: .ephemeral))
+        let english = try XCTUnwrap(GameGuideSearch("Which stones can Rebella open today?", language: .eng))
+        let englishResult = try await reader.searchGuides(english)
+        XCTAssertEqual(englishResult.language, .eng)
+        XCTAssertEqual(englishResult.passages.map(\.title), ["Which stones can Rebella open today?"])
+        XCTAssertTrue(englishResult.passages[0].text.contains("choose three guessed stones"))
+        XCTAssertTrue(englishResult.passages[0].text.contains("chance, not a daily guarantee"))
+        XCTAssertNotNil(englishResult.passages[0].sourceURL)
+
+        let german = try XCTUnwrap(GameGuideSearch("Welche Steine kann Rebella heute öffnen?", language: .deu))
+        let germanResult = try await reader.searchGuides(german)
+        XCTAssertEqual(germanResult.language, .deu)
+        XCTAssertEqual(germanResult.passages.map(\.title), ["Welche Steine kann Rebella heute öffnen?"])
+        XCTAssertTrue(germanResult.passages[0].text.contains("wähle anschließend drei davon"))
+        XCTAssertTrue(germanResult.passages[0].text.contains("keine Garantie"))
+    }
+
     func testGermanGuideSearchIdentifiesEnglishFallbackAndAllowsAnEmptyResponse() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [LocalizedGuideCatalogue.self]

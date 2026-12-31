@@ -157,8 +157,18 @@ public actor CatalogueReader {
         public let title, text: String
         fileprivate let path: String
         private let kind: String?
+        private let linkedSource: URL?
+
+        init(title: String, text: String, path: String, linkedSource: URL? = nil, kind: String? = "guide") {
+            self.title = title
+            self.text = text
+            self.path = path
+            self.linkedSource = linkedSource
+            self.kind = kind
+        }
 
         public var sourceURL: URL? {
+            if let linkedSource, linkedSource.scheme == "https", linkedSource.host != nil { return linkedSource }
             // A passage may point at a section of its page or a gallery filter.
             guard path.range(of: #"^/[a-zA-Z0-9_-][a-zA-Z0-9_/-]*(\?class=[a-z0-9-]+)?(#[a-zA-Z0-9_-]+)?$"#, options: .regularExpression) != nil else { return nil }
             return URL(string: "https://miracleparade.com" + path)
@@ -198,9 +208,10 @@ public actor CatalogueReader {
     private struct GuideResponse: Decodable, Sendable { let chunks: [GuidePassage] }
 
     /// Search community gameplay guides using public terms only.
-    public func searchGuides(_ query: String, limit: Int = 4) async throws -> [GuidePassage] {
+    public func searchGuides(_ query: String, limit: Int = 4, language: GameLanguage = .eng) async throws -> [GuidePassage] {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...200).contains(text.count), (1...8).contains(limit) else { throw Failure.invalidQuery }
+        if let topic = GameGuideSearch.toolTopic(text), let local = localGuide(topic, language: language) { return [local] }
         let passages = try await guidePassages(text, limit: limit)
         // Everyday words like "chop trees" don't occur in the title of the chapter that explains them.
         if let topic = GameGuideSearch.toolTopic(text),
@@ -215,6 +226,7 @@ public actor CatalogueReader {
     /// Look up the fixed public topic selected by the native guide page.
     public func searchGuides(_ search: GameGuideSearch, limit: Int = 4) async throws -> GameGuideSearch.Result {
         guard (1...8).contains(limit) else { throw Failure.invalidQuery }
+        if let local = localGuide(search.topic, language: search.language) { return .init(passages: [local], language: search.language) }
         let chapter = search.topic.chapter == true
         if let query = search.topic.query {
             let passages = try await localizedGuideMatches(query, limit: limit, language: search.language, chapter: chapter)
@@ -225,6 +237,11 @@ public actor CatalogueReader {
         }
         let passages = try await localizedGuideMatches(search.topic.english, limit: limit, language: .eng, chapter: chapter)
         return .init(passages: await continued(passages, search.topic.then?.english, limit: limit, language: .eng), language: .eng)
+    }
+
+    private func localGuide(_ topic: GameGuideSearch.Topic, language: GameLanguage) -> GuidePassage? {
+        guard topic.localGuide == "rebella-stones" else { return nil }
+        return RebellaStoneGuide.passage(language: language)
     }
 
     /// Add the chapter that continues an answer. The first one still helps without it.
