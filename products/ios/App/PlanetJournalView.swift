@@ -578,7 +578,8 @@ struct PlanetJournalView: View {
             } catch { errorMessage = "Card retirement fixture failed: \(error)" }
         }
         if environment["JOURNAL_TEST_CANCEL_CARD_CHECK"] == "1" {
-            errorMessage = try await PlanetCardBrowser.qualifyCancelledCardCheck(in: cardJournal)
+            do { errorMessage = try await PlanetCardBrowser.qualifyCancelledCardCheck(in: cardJournal) }
+            catch { errorMessage = "Cancelled Card fixture failed: \(error)" }
         }
         if environment["JOURNAL_TEST_CARD_SESSION"] == "1" {
             do { errorMessage = try await PlanetCardBrowser.qualifySessionContinuity(in: cardJournal) }

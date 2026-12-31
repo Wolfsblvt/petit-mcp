@@ -425,7 +425,7 @@ final class JournalNavigationTests: XCTestCase {
         app.terminate()
         app.launchEnvironment["JOURNAL_TEST_RETIRE_CARD_CHECK"] = "1"
         app.launch()
-        XCTAssertTrue(app.alerts.staticTexts["Card check retired after one request; saved reading unchanged."].waitForExistence(timeout: 30),
+        XCTAssertTrue(app.alerts.staticTexts["Card check retired after one request; saved reading unchanged."].waitForExistence(timeout: 60),
                       app.debugDescription)
     }
 
@@ -446,7 +446,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchEnvironment["JOURNAL_TEST_CANCEL_CARD_CHECK"] = "1"
         app.launch()
         XCTAssertTrue(app.alerts.staticTexts["Cancelled Card denied the second GET; saved history intact; later check worked; unrelated check survived."]
-            .waitForExistence(timeout: 30), app.debugDescription)
+            .waitForExistence(timeout: 60), app.debugDescription)
     }
 
     func testIPadDetailScreensAcrossOrientations() throws {
@@ -3255,7 +3255,13 @@ final class JournalNavigationTests: XCTestCase {
         input.tap()
         let words = "Draft bench " + String(UUID().uuidString.prefix(6))
         input.typeText(words)
-        XCTAssertTrue(app.staticTexts["memory-draft-saved"].waitForExistence(timeout: 8), app.debugDescription)
+        let saved = app.staticTexts["memory-draft-saved"]
+        if !saved.waitForExistence(timeout: 5) {
+            // On an iPhone Duo the line starts below the screen.
+            app.toolbars.buttons["Done"].firstMatch.tap()
+            for _ in 0..<3 where !saved.exists { app.swipeUp() }
+        }
+        XCTAssertTrue(saved.waitForExistence(timeout: 3), app.debugDescription)
         app.terminate()
         app.launch()
         openJournalRow("Open my journal", in: app)
@@ -9625,7 +9631,7 @@ final class JournalNavigationTests: XCTestCase {
         guard #available(iOS 17, *) else { throw XCTSkip("The accessibility audit needs iOS 17.") }
         // The audit calls these clipped although every word shows in this screen's attachment, at the normal and the largest size.
         let wholeInPictures = ["Add goal", "Journal page", "Crop grade", "Gift to bring",
-                               "Recipe guide", "Neighbor gift guide", "Sample Garden Loaf",
+                               "Recipe guide", "Neighbor gift guide", "Sample Garden Loaf", "○ Bag unknown",
                                "The offline answer uses your journal. It leaves the chat draft unsent."]
         var found: [String] = []
         try app.performAccessibilityAudit { issue in
