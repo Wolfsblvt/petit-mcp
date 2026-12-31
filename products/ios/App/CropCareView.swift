@@ -280,7 +280,7 @@ struct SeedShoppingView: View {
                 if !Task.isCancelled {
                     seedOffers = []
                     seedOffersFailure = PlayerError.message(error, fallback:
-                        String(localized: "Couldn’t read published flower seed listings. Try again when you’re online."))
+                        "Couldn’t read published flower seed listings. Try again when you’re online.")
                 }
             }
         }

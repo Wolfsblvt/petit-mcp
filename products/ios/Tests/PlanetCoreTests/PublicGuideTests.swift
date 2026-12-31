@@ -411,7 +411,7 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertEqual(path.map(\.flower.name), ["White Lily", "Coral Lily", "Purple Lily", "Pink Lily"])
         XCTAssertEqual(path.first?.needed, 2)
         XCTAssertEqual(path.first?.counted, 2)
-        XCTAssertEqual(path.first?.evidence.contains("1970-01-01"), true)
+        XCTAssertEqual(path.first?.evidence.contains(AdviceLanguage.player.stamp(date)), true)
         XCTAssertEqual(path.last?.parents?.map(\.name), ["Coral Lily", "Purple Lily"])
 
         let german = try await reader.flowerBreedingGuide(language: "deu")
@@ -827,7 +827,7 @@ final class PublicGuideTests: XCTestCase {
         let table = try JSONDecoder().decode(CropTable.self, from: data)
         let offer = CropTable.SeedOffer(name: "Blaue Mondrose-Samen", englishName: "Blue Mooncycle Rose Seeds",
                                         shelf: "Glenn's Goods: Crop seeds", itemID: "seed.flower.001", price: 2, limit: 10)
-        let result = table.seedEstimate(["Weizen": 3, "Blue Mooncycle Rose Seeds": 2], availableDough: 7,
+        let result = table.seedEstimate(["Wheat": 3, "Blaue Mondrose-Samen": 2], availableDough: 7,
                                         seedOffers: [offer])
         XCTAssertEqual(result.fundingGap, 3)
         XCTAssertTrue(result.lines.contains("Reference total · 10 Dough · short by 3"), result.lines.joined(separator: "\n"))

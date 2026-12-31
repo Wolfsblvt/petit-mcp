@@ -1,7 +1,7 @@
 import Foundation
 
 /// A typed view of the public flower table, shared by the player guide and the MCP answer.
-public struct FlowerBreedingGuide {
+public struct FlowerBreedingGuide: Sendable {
     public struct Flower: Identifiable, Equatable {
         public let id: String
         public let name: String
@@ -29,11 +29,11 @@ public struct FlowerBreedingGuide {
         guide = try FlowerGuide(table, language: language)
     }
 
-    public var flowers: [Flower] { guide.flowers.map { Flower(id: $0.id, name: $0.name, seed: $0.seed) } }
+    public var flowers: [Flower] { guide.flowers.map(Self.publicFlower) }
 
     /// Returns every distinct catalogue match so a color never silently chooses one flower.
     public func matches(_ query: String) -> [Flower] {
-        guide.matches(query).map { Flower(id: $0.id, name: $0.name, seed: $0.seed) }
+        guide.matches(query).map(Self.publicFlower)
     }
 
     /// Builds the ordered starting path and preserves the bag's dated or unknown evidence.
@@ -46,7 +46,7 @@ public struct FlowerBreedingGuide {
                 [guide.byID[pair.a], guide.byID[pair.b]].compactMap { $0 }.map(Self.publicFlower)
             }
             return Step(flower: Self.publicFlower(flower), needed: entry.needed,
-                        counted: bag.counts[flower.id], evidence: bag.evidence[flower.id] ?? String(localized: "Uncounted · check your bag"),
+                        counted: bag.counts[flower.id], evidence: bag.evidence[flower.id] ?? AdviceLanguage.player.core("Uncounted · check your bag"),
                         parents: pair)
         }
     }

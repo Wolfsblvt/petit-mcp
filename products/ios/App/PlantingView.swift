@@ -229,7 +229,7 @@ struct FlowerBreedingView: View {
                                 selectedID = cross.result.id
                                 show(cross.result.id, in: guide)
                             } label: {
-                                GuideFactLine("\(cross.first.name) + \(cross.second.name) → \(cross.result.name)")
+                                Text(verbatim: "\(cross.first.name) + \(cross.second.name) → \(cross.result.name)")
                             }
                             .foregroundStyle(GuidePagePalette.action)
                         }
@@ -244,6 +244,7 @@ struct FlowerBreedingView: View {
         }
         .task(id: [gameNames.code, String(attempt)]) {
             error = nil
+            guide = nil
             bagNotice = nil
             choices = []
             selectedID = ""
@@ -275,6 +276,10 @@ struct FlowerBreedingView: View {
     private func show(_ id: String, in guide: FlowerBreedingGuide) {
         guard !id.isEmpty else { steps = []; return }
         do { steps = try guide.path(to: id, plan: plan) }
-        catch { steps = [] }
+        catch {
+            steps = []
+            self.guide = nil
+            self.error = PlayerError.message(error, fallback: "Couldn’t open the flower guide. Check your connection and try again.")
+        }
     }
 }
