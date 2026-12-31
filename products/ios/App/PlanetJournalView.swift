@@ -1671,6 +1671,7 @@ struct PlanetJournalView: View {
         .popover(isPresented: $showingOrbitReadingStatus) {
             NavigationStack {
                 readingStatus(planets: planets, inOrbitPopover: true)
+                    .barStays()
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button("Close") { showingOrbitReadingStatus = false }

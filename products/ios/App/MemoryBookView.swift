@@ -752,6 +752,7 @@ private struct PictureTextSearch: View {
             }
         }
         .navigationTitle("Inside pictures")
+        .barStays()
         .toolbar { Button(checked < total ? String(localized: "Cancel") : String(localized: "Done")) { dismiss() } }
         .task {
             // A navigation push may interrupt the scan. Skip positions already checked on return.

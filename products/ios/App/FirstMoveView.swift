@@ -2198,6 +2198,7 @@ private struct TodayCatchUp: View {
         }
         .todayBriefPage($openedBrief, goals: goals, scope: scope)
         .navigationTitle("I’ve been away")
+        .barStays()
         .navigationBarTitleDisplayMode(.inline)
     }
 }

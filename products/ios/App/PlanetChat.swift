@@ -175,6 +175,7 @@ struct PlanetChat: View {
         .sheet(isPresented: $showingReminderChat) {
             NavigationStack {
                 AskSproutRemindersView()
+                    .barStays()
                     .toolbar { ToolbarItem(placement: .cancellationAction) {
                         Button("Done") { showingReminderChat = false }
                     } }

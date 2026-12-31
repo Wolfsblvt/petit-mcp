@@ -4554,7 +4554,8 @@ final class JournalNavigationTests: XCTestCase {
     private func swipeUpAboveKeyboard(in app: XCUIApplication) {
         guard let keys = frameIfShown(app.keyboards.firstMatch), keys.minY < 450 else { return app.swipeUp() }
         let corner = app.coordinate(withNormalizedOffset: .zero)
-        let start = corner.withOffset(CGVector(dx: 12, dy: keys.minY - 70))
+        // Some keyboards carry a row with Done above their keys.
+        let start = corner.withOffset(CGVector(dx: 12, dy: keys.minY - 120))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -180)))
     }
 
@@ -4818,7 +4819,7 @@ final class JournalNavigationTests: XCTestCase {
         scrollIntoView(saved, of: list, in: app)
         saved.tap()
         XCTAssertTrue(app.buttons["Mark done Footprints · Garden day · Set 2"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Reopen Footprints · Garden day · Set 1"].exists)
+        XCTAssertTrue(arrives(app.buttons["Reopen Footprints · Garden day · Set 1"], timeout: 1, in: app), app.debugDescription)
     }
 
     func testCheckOneBoardAndUndoOnThePlanet() {
@@ -4840,7 +4841,7 @@ final class JournalNavigationTests: XCTestCase {
         scrollIntoView(mingle, of: list, in: app)
         mingle.tap()
         let selected = app.buttons["Selected (2)"]
-        XCTAssertTrue(selected.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(arrives(selected, in: app), app.debugDescription)
         selected.tap()
         let save = app.buttons["Save checklist"]
         if !save.isHittable { list.swipeDown() }
@@ -4985,6 +4986,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(arrives(smaller, timeout: 5, in: app))
         smaller.tap()
         XCTAssertTrue(app.staticTexts["Reference total · 7 Dough · 5 left"].waitForExistence(timeout: 5))
+        XCTAssertTrue(arrives(budget, in: app), app.debugDescription)
         budget.tap()
         budget.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2))
         app.buttons["Done"].tap()
@@ -5162,7 +5164,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(choice.waitForExistence(timeout: 10), app.debugDescription)
         choice.tap()
         openJournalRow("Use usual goal order", in: app)
-        XCTAssertTrue(choice.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(choice.waitForNonExistence(timeout: 10), app.debugDescription)
         goBack(in: app)
         XCTAssertTrue(result.waitForExistence(timeout: 10), app.debugDescription)
         result.tap()
@@ -5300,6 +5302,8 @@ final class JournalNavigationTests: XCTestCase {
 
     private func returnToJournalAnswer(in app: XCUIApplication) {
         // The screen underneath this sheet can expose its own BackButton.
+        // An iPhone Duo shows Back in its own column without the page's name.
+        if isFoldedDuo(app) { return goBack(in: app) }
         let back = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@",
                                                     "BackButton", "Journal answer")).firstMatch
         guard back.waitForExistence(timeout: 10), back.isHittable else { return XCTFail(app.debugDescription) }
@@ -5367,6 +5371,7 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Save"].tap()
         XCTAssertTrue(units.waitForNonExistence(timeout: 5))
         goBack(in: app)
+        XCTAssertTrue(arrives(app.buttons["What can I make?"], in: app), app.debugDescription)
         app.buttons["What can I make?"].tap()
         let covered = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Recorded counts cover 1 × Sample Wheat Crackers")).firstMatch
         XCTAssertTrue(covered.waitForExistence(timeout: 5), app.debugDescription)
@@ -5421,8 +5426,8 @@ final class JournalNavigationTests: XCTestCase {
         crackers.tap()
         crackers.typeText("1")
         let price = app.buttons["Price the remaining harvest"]
-        app.swipeUp()
-        XCTAssertTrue(price.waitForExistence(timeout: 5), app.debugDescription)
+        swipeUpAboveKeyboard(in: app)
+        XCTAssertTrue(arrives(price, in: app), app.debugDescription)
         price.tap()
         let total = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
                                                          "Total: 63 Dough", "keep 7 · 3 available")).firstMatch
@@ -6276,7 +6281,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(arrives(app.staticTexts["Within recorded price period"], in: app), app.debugDescription)
         goBack(in: app)
         openJournalRow("Market", in: app)
-        XCTAssertTrue(app.staticTexts["Within recorded price period"].waitForExistence(timeout: 8))
+        XCTAssertTrue(arrives(app.staticTexts["Within recorded price period"], timeout: 8, in: app), app.debugDescription)
         XCTAssertFalse(expired.exists)
     }
 
@@ -6620,6 +6625,43 @@ final class JournalNavigationTests: XCTestCase {
         closeScreenshotImport(in: app)
         XCTAssertTrue(budget.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(budget.value as? String, "13")
+    }
+
+    /// An iPhone Duo rearranges the buttons of its bars. A sheet that belongs to one of them can fail to open there.
+    func testAddScreenshotsOpensFromTheBarOfEveryPage() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "The iPad reviews screenshots in the book.")
+        executionTimeAllowance = 300
+        let app = quietApp()
+        app.launch()
+        func review(from page: String) {
+            XCTAssertTrue(app.navigationBars[page].waitForExistence(timeout: 10), app.debugDescription)
+            // The page behind keeps its own button. The open page's comes last.
+            let adds = app.buttons.matching(NSPredicate(format: "label == %@", "Add screenshots"))
+            guard let add = adds.allElementsBoundByIndex.last(where: { $0.isHittable }) else {
+                return XCTFail("\(page) has no Add screenshots\n" + app.debugDescription)
+            }
+            waitUntilStill(add)
+            add.tap()
+            let sample = app.buttons["Use sample screenshot"]
+            guard sample.waitForExistence(timeout: 10) else {
+                return XCTFail("Add screenshots did nothing in \(page)\n" + app.debugDescription)
+            }
+            closeScreenshotImport(in: app)
+        }
+        openPersonalPlayPlan(in: app)
+        review(from: "Play plan")
+        openJournalSheetRow("My collection notes", in: app)
+        review(from: "Collection notes")
+        goBack(in: app)
+        XCTAssertTrue(app.navigationBars["Play plan"].waitForExistence(timeout: 10), app.debugDescription)
+        waitUntilStill(app.buttons["Shopping list"].firstMatch)
+        goBack(in: app)
+        let options = app.buttons["Options"].firstMatch
+        XCTAssertTrue(options.waitForExistence(timeout: 10), app.debugDescription)
+        waitUntilStill(options)
+        options.tap()
+        app.buttons["Manage saved data"].tap()
+        review(from: "Saved data")
     }
 
     func testReviewScreenshotFromMarketWithoutOpeningStarmigo() {
@@ -8155,7 +8197,7 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Close answer"].tap()
 
         let saved = app.buttons["Which goals have I saved?"]
-        guard saved.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        guard arrives(saved, timeout: 10, in: app) else { return XCTFail(app.debugDescription) }
         saved.tap()
         let search = app.textFields["Goal, ingredient, note or bookmark"]
         guard search.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
@@ -9471,6 +9513,7 @@ final class JournalNavigationTests: XCTestCase {
         let outing = app.buttons["Plan a creature outing"]
         XCTAssertTrue(outing.exists)
         XCTAssertTrue(arrives(app.buttons["Discover a dish"], in: app))
+        XCTAssertTrue(arrives(outing, in: app), app.debugDescription)
         outing.tap()
         XCTAssertTrue(app.navigationBars["Creature outing"].waitForExistence(timeout: 8), app.debugDescription)
         scrollIntoView(app.staticTexts["Listed here · Blue fin"], of: app.collectionViews.firstMatch, in: app)
