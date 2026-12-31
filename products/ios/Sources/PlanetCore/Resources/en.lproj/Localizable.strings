@@ -1962,7 +1962,7 @@
 " · short by %@" = " · short by %@";
 " · short by at least %@" = " · short by at least %@";
 " · %@ left" = " · %@ left";
-"Reference prices for the requested quantities. Check stock and purchase limits in game." = "Reference prices for the requested quantities. Check stock and purchase limits in game.";
+"Reference prices and shelves do not confirm today's stock or unlocks. Check availability, unlocks and purchase limits in game." = "Reference prices and shelves do not confirm today's stock or unlocks. Check availability, unlocks and purchase limits in game.";
 "For the known subtotal only. " = "For the known subtotal only. ";
 "Sold at · %@ · %@" = "Sold at · %@ · %@";
 "On no published shelf · %@" = "On no published shelf · %@";

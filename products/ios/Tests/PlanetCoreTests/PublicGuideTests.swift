@@ -822,6 +822,30 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(table.seedEstimate(["Wheat": 5, "Other": 1], availableDough: 8).options.isEmpty)
     }
 
+    func testFlowerSeedOfferJoinsCropShoppingAndUsesItsPublishedLimit() throws {
+        let data = Data(#"{"sections":[{"id":"crops","rows":[{"crop":{"eng":"Wheat","deu":"Weizen"},"seed_price":2,"limit":20}]}]}"#.utf8)
+        let table = try JSONDecoder().decode(CropTable.self, from: data)
+        let offer = CropTable.SeedOffer(name: "Blaue Mondrose-Samen", englishName: "Blue Mooncycle Rose Seeds",
+                                        shelf: "Glenn's Goods: Crop seeds", itemID: "seed.flower.001", price: 2, limit: 10)
+        let result = table.seedEstimate(["Weizen": 3, "Blue Mooncycle Rose Seeds": 2], availableDough: 7,
+                                        seedOffers: [offer])
+        XCTAssertEqual(result.fundingGap, 3)
+        XCTAssertTrue(result.lines.contains("Reference total · 10 Dough · short by 3"), result.lines.joined(separator: "\n"))
+        XCTAssertTrue(result.lines.contains(where: { $0.contains("Blaue Mondrose-Samen") && $0.contains("listed limit 10") }))
+        XCTAssertTrue(result.lines.contains(where: { $0.contains("Glenn's Goods: Crop seeds") }))
+    }
+
+    func testShoppingLoadsStableFlowerSeedOffersWithoutDuplicatingCropSeeds() async throws {
+        let reader = fixtureReader()
+        let table = try await CropTable.load(using: reader)
+        let offers = try await table.seedOffers(using: reader)
+        XCTAssertEqual(offers.map(\.englishName), ["Purple Lily Seeds"])
+        XCTAssertEqual(offers.first?.price, 2)
+        let result = table.seedEstimate(["Wheat": 1, "Purple Lily Seeds": 2], availableDough: 6, seedOffers: offers)
+        XCTAssertTrue(result.lines.contains("Reference total · 6 Dough · 0 left"), result.lines.joined(separator: "\n"))
+        XCTAssertTrue(result.lines.contains(where: { $0.contains("Purple Lily Seeds") && $0.contains("2 each") }))
+    }
+
     func testSeedShoppingUsesOnlyTheFixedTableAndKeepsIncompleteTotalsDistinct() async throws {
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), gradeReader: fixtureReader())
         let catalogue = try await session.catalogue()

@@ -45,7 +45,7 @@ enum FarmingLookup {
     }
 
     static let shopping = Tool(name: "plan_seed_shopping", title: "How much Dough for these seeds?",
-        description: "Estimate a seed list at Miracle Parade reference prices. Give English crop or seed names and quantities. A one-trip budget overrides the selected planet’s last Dough count. Names the shops that sell each seed. Check dated saved shelf and board sightings. No live stock check.",
+        description: "Estimate crop or flower seeds at Miracle Parade reference prices. Give English crop or exact seed names and quantities. A one-trip budget overrides the selected planet’s last Dough count. Names the shops that sell each seed. Check dated saved shelf and board sightings. No live stock check.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["crops"], "properties": [
             "language": CatalogueLanguage.schema,
             "crops": ["type": "object", "minProperties": 1, "additionalProperties": ["type": "integer", "minimum": 1]],
@@ -76,12 +76,18 @@ enum FarmingLookup {
         }
         let language = try CatalogueLanguage.read(args["language"])
         let table = try await CropTable.load(using: reader, language: language)
+        let seedOffers: [CropTable.SeedOffer]
+        do { seedOffers = try await table.seedOffers(using: reader) }
+        catch {
+            try Task.checkCancellation()
+            seedOffers = []
+        }
         let shelves = try await table.seedShelves(for: order.keys.sorted(), using: reader)
         func render(_ copy: AdviceLanguage) -> String {
             let currency = GameMoney.name("Dough", language: copy.isTool ? language : GameLanguage.selected.rawValue)
             let estimate = table.seedEstimate(order, availableDough: budget ?? saved?.quantity, currency: currency,
                                               shop: shop, at: now, doughCounts: budget == nil ? doughCounts : [],
-                                              dateLabel: copy.stamp, copy: copy)
+                                              dateLabel: copy.stamp, copy: copy, seedOffers: seedOffers)
             var lines = estimate.report(copy: copy) + shelves(copy)
             if let budget { lines.append(copy.tools("Trip budget · %@ %@", copy.number(budget), currency)) }
             else if let saved { lines.append(copy.tools("Using %@", balanceReport(saved, currency: currency, copy: copy))) }

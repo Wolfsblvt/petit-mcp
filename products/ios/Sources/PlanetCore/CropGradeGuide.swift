@@ -279,6 +279,47 @@ public struct CropTable: Decodable, Sendable {
         names.sorted { cropName($0).localizedStandardCompare(cropName($1)) == .orderedAscending }
     }
 
+    /// One exact seed item sold on a stable Dough shelf, including the terms published for that shelf.
+    public struct SeedOffer: Hashable, Sendable {
+        public let name, englishName, shelf: String
+        public let itemID: String?
+        public let price: Int
+        public let limit: Int?
+
+        public init(name: String, englishName: String, shelf: String, itemID: String?, price: Int, limit: Int?) {
+            self.name = name
+            self.englishName = englishName
+            self.shelf = shelf
+            self.itemID = itemID
+            self.price = price
+            self.limit = limit
+        }
+    }
+
+    /// Keep flower seeds in the same visit planner as crop seeds. Temporary and non-Dough listings cannot price this order.
+    public func seedOffers(using reader: CatalogueReader) async throws -> [SeedOffer] {
+        let table = try await reader.read(CatalogueValue.self, path: "datasets/shops", route: "datasets",
+                                          params: [], language: language)
+        let cropNames = Set(seeds.flatMap { row in
+            ([row.crop?["eng"], row.crop?[language]] + (row.seed ?? []).flatMap { [$0.name?["eng"], $0.name?[language]] })
+                .compactMap { $0 }.map(RecipeGuide.catalogueNameKey)
+        })
+        let offers = ShopListing.read(table, language: language).filter {
+            !$0.price.temporary && ShopListing.currencyKey($0.price.currency) == ShopListing.currencyKey("Dough")
+                && $0.matchesKind("seeds")
+        }
+        return Dictionary(grouping: offers.filter { !cropNames.contains(RecipeGuide.catalogueNameKey($0.english)) },
+                          by: { RecipeGuide.catalogueNameKey($0.english) })
+            .compactMap { pair in
+                let rows = pair.value
+                guard let first = rows.first,
+                      Set(rows.map { "\($0.price.amount)|\($0.price.limit.map(String.init) ?? "nil")" }).count == 1 else { return nil }
+                return SeedOffer(name: first.name, englishName: first.english, shelf: first.price.shop,
+                                 itemID: first.id, price: first.price.amount, limit: first.price.limit)
+            }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
     /// How often one planting of this crop asks for water: once in each growth stage.
     public func growthStages(of english: String) -> Int? {
         seeds.first { $0.crop?["eng"] == english }?.stages?.value
@@ -341,13 +382,15 @@ public struct CropTable: Decodable, Sendable {
     /// The native editor applies a chosen change by crop name without parsing the chat report.
     public func seedEstimate(_ crops: [String: Int], availableDough: Int?, currency: String = "Dough",
                              shop: HomeShopReading? = nil, at now: Date = .now, doughCounts: [BagCrop] = [],
-                             dateLabel: (Date) -> String = { $0.ISO8601Format() }, copy: AdviceLanguage = .tool) -> SeedEstimate {
+                             dateLabel: (Date) -> String = { $0.ISO8601Format() }, copy: AdviceLanguage = .tool,
+                             seedOffers: [SeedOffer] = []) -> SeedEstimate {
         var lines: [String] = []
         var priced: [SeedOrderLine] = []
         var requests: [SeedRequest] = []
         guard !crops.isEmpty else { return .init(lines: [copy.core("Choose a crop first.")]) }
         if let availableDough, availableDough < 0 { return .init(lines: [copy.core("Use a nonnegative %@ budget.", currency)]) }
         var used = Set<Int>()
+        var usedOffers = Set<String>()
         var total = 0
         var complete = true
         for (request, count) in crops.sorted(by: { $0.key < $1.key }) {
@@ -356,6 +399,29 @@ public struct CropTable: Decodable, Sendable {
             let matches = seeds.enumerated().filter { _, row in
                 let names = [row.crop?["eng"], row.crop?[language]] + (row.seed ?? []).flatMap { [$0.name?["eng"], $0.name?[language]] }
                 return names.contains { $0?.caseInsensitiveCompare(term) == .orderedSame }
+            }
+            if matches.isEmpty {
+                let listed = seedOffers.filter { [$0.name, $0.englishName].contains { $0.caseInsensitiveCompare(term) == .orderedSame } }
+                guard listed.count == 1, let offer = listed.first else {
+                    lines.append(copy.core("%@ × %@ · %@", copy.number(count), term,
+                                           listed.isEmpty ? copy.core("no match") : copy.core("ambiguous name")))
+                    complete = false
+                    continue
+                }
+                let identity = offer.itemID ?? RecipeGuide.catalogueNameKey(offer.englishName)
+                guard usedOffers.insert(identity).inserted else {
+                    return .init(lines: [copy.core("Combine the quantities for %@ into one entry.", offer.name)])
+                }
+                let price = offer.price
+                let (cost, overflow) = price.multipliedReportingOverflow(by: count)
+                guard !overflow, cost <= Int.max - total else { return .init(lines: [copy.core("The total is too large. Check the quantities.")]) }
+                priced.append(SeedOrderLine(crop: request, title: offer.name, quantity: count, price: price, limit: offer.limit))
+                total += cost
+                lines.append("\(count) × \(offer.name)" + copy.core(" at %@ each · %@ %@", copy.number(price), copy.number(cost), currency)
+                             + copy.core(" · %@", offer.shelf)
+                             + (offer.limit.map { copy.core(" · listed limit %@", copy.number($0)) } ?? copy.core(" · limit unknown")))
+                requests.append(SeedRequest(name: offer.name, labels: [offer.name, offer.englishName], ids: [offer.itemID].compactMap { $0 }))
+                continue
             }
             guard matches.count == 1, let (index, row) = matches.first else {
                 lines.append(copy.core("%@ × %@ · %@", copy.number(count), term, matches.isEmpty ? copy.core("no match") : copy.core("ambiguous name")))
@@ -410,7 +476,7 @@ public struct CropTable: Decodable, Sendable {
                 mix = SeedOrderLine.smallerMix(priced, funds: availableDough)
             }
         }
-        let note = copy.core("Reference prices for the requested quantities. Check stock and purchase limits in game.")
+        let note = copy.core("Reference prices and shelves do not confirm today's stock or unlocks. Check availability, unlocks and purchase limits in game.")
         let route = shop?.seedRoute(requests, at: now, copy: copy) ?? []
         var outlook: [String] = []
         if let availableDough, total > availableDough, !doughCounts.isEmpty {

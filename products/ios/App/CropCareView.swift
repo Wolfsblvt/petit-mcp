@@ -168,6 +168,9 @@ struct SeedShoppingView: View {
     let scope: PlayGoalScope
     @State private var plan: PlayGoals?
     @State private var balanceUnavailable = false
+    @State private var seedOffers: [CropTable.SeedOffer] = []
+    @State private var seedOffersFailure: String?
+    @State private var seedOfferAttempt = 0
     @State var counts: [String: String]
     @State private var budget = ""
     @FocusState private var typing: Bool
@@ -185,7 +188,16 @@ struct SeedShoppingView: View {
         return table.seedEstimate(order, availableDough: funds ?? saved?.quantity,
                                   currency: GameMoney.name("Dough", language: gameNames.code),
                                   doughCounts: budget.isEmpty ? plan?.doughCounts ?? [] : [],
-                                  dateLabel: { $0.formatted() }, copy: .player)
+                                  dateLabel: { $0.formatted() }, copy: .player, seedOffers: seedOffers)
+    }
+
+    private var shoppingNames: [String] {
+        (table.namesAsShown + seedOffers.map(\.englishName))
+            .sorted { displayName($0).localizedStandardCompare(displayName($1)) == .orderedAscending }
+    }
+
+    private func displayName(_ name: String) -> String {
+        seedOffers.first(where: { $0.englishName == name })?.name ?? table.cropName(name)
     }
 
     var body: some View {
@@ -203,6 +215,10 @@ struct SeedShoppingView: View {
                     }
                 } else if balanceUnavailable {
                     Text("Couldn’t open your saved balance. Enter a trip budget to compare prices.")
+                }
+                if let seedOffersFailure {
+                    Text(seedOffersFailure).font(.footnote)
+                    Button("Reload seed listings") { seedOfferAttempt += 1 }
                 }
                 let lines = result.lines
                 ForEach(lines.indices, id: \.self) { i in
@@ -234,25 +250,39 @@ struct SeedShoppingView: View {
                 }
             }
             GuideSection("Seeds to buy") {
-                ForEach(table.namesAsShown, id: \.self) { name in
+                ForEach(shoppingNames, id: \.self) { name in
                     HStack {
-                        Text(table.cropName(name))
+                        Text(displayName(name))
                         Spacer()
                         TextField("Quantity", text: Binding(get: { counts[name] ?? "" }, set: { counts[name] = $0 }))
                             .keyboardType(.numberPad).multilineTextAlignment(.trailing)
-                            .accessibilityLabel("Seeds for \(table.cropName(name))").focused($typing)
+                            .accessibilityLabel("Seeds for \(displayName(name))").focused($typing)
                     }
                 }
             }
             Section {
                 Text("Quantities and the trip budget clear when you leave. Shopping estimates never spend Dough.")
                 if !sample { Link("Miracle Parade · Crops and seeds", destination: CropTable.source) }
+                if !sample && !seedOffers.isEmpty { Link("Miracle Parade · Shops", destination: ReferenceTable.source("shops")) }
             }
         }
         .task(id: scope.role) {
             guard scope.role != nil else { return }
             do { plan = try await journal.read(scope) }
             catch { balanceUnavailable = true }
+        }
+        .task(id: [gameNames.code, String(seedOfferAttempt)]) {
+            seedOffersFailure = nil
+            do {
+                let reader: CatalogueReader = try sample ? .examples() : .shared
+                seedOffers = try await table.seedOffers(using: reader)
+            } catch {
+                if !Task.isCancelled {
+                    seedOffers = []
+                    seedOffersFailure = PlayerError.message(error, fallback:
+                        String(localized: "Couldn’t read published flower seed listings. Try again when you’re online."))
+                }
+            }
         }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { typing = false } }

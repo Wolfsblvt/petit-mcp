@@ -11619,6 +11619,17 @@
         }
       }
     },
+    "Couldn’t read published flower seed listings. Try again when you’re online.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die veröffentlichten Blumenangebote sind gerade nicht verfügbar. Versuche es erneut, sobald du online bist."
+          }
+        }
+      }
+    },
     "Couldn’t read the home shop. Check current bids in game.": {
       "extractionState": "manual",
       "localizations": {
@@ -29833,6 +29844,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neu laden"
+          }
+        }
+      }
+    },
+    "Reload seed listings": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saatgutangebote neu laden"
           }
         }
       }

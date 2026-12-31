@@ -1962,7 +1962,7 @@
 " · short by %@" = " · Es fehlen %@";
 " · short by at least %@" = " · Es fehlen mindestens %@";
 " · %@ left" = " · %@ übrig";
-"Reference prices for the requested quantities. Check stock and purchase limits in game." = "Die Summe beruht auf den veröffentlichten Preisen. Schau im Spiel nach, was vorrätig ist und wie viel du kaufen kannst.";
+"Reference prices and shelves do not confirm today's stock or unlocks. Check availability, unlocks and purchase limits in game." = "Die veröffentlichten Preise und Regale bestätigen weder den heutigen Vorrat noch deine Freischaltungen. Prüfe Verfügbarkeit, Freischaltungen und Kauflimits im Spiel.";
 "For the known subtotal only. " = "Nur für die bekannten Preise. ";
 "Sold at · %@ · %@" = "Zu finden bei %1$@ · %2$@";
 "On no published shelf · %@" = "Auf keinem veröffentlichten Regal aufgeführt: %@";

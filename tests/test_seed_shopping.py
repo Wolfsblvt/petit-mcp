@@ -28,7 +28,7 @@ class SeedShopping(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(answer["shopping"]["estimated_total_dough"], 7)
         self.assertEqual(covered["purchase_quantities"], {})
         self.assertIsNone(covered["shopping"])
-        fetch.assert_awaited_once_with("/datasets/crop-grades", langs="eng")
+        self.assertEqual([call.args[0] for call in fetch.await_args_list], ["/datasets/crop-grades", "/datasets/shops"])
 
     async def test_the_plan_names_the_shelves_that_sell_each_seed(self):
         seed = lambda name, german=None: {"eng": name, **({"deu": german} if german else {})}
@@ -54,6 +54,29 @@ class SeedShopping(unittest.IsolatedAsyncioTestCase):
             alone = await seed_shopping.plan({"Weizen": 2}, {}, {}, "deu")
         self.assertNotIn("sold_at", alone)
         self.assertEqual(alone["estimated_total_dough"], 4)
+
+    async def test_flower_seed_shop_offer_can_join_a_crop_order(self):
+        crops = [{"crop": {"eng": "Wheat", "deu": "Weizen"},
+                  "seed": [{"name": {"eng": "Wheat Seeds", "deu": "Weizensamen"}}],
+                  "seed_price": 2, "limit": 20}]
+        shops = [{"id": "glenn-crop-seeds", "title": {"eng": "Glenn's Goods: Crop seeds", "deu": "Glenns Waren"},
+                  "rows": [{"item": [{"ref": "seed.flower.001",
+                                       "name": {"eng": "Blue Mooncycle Rose Seeds", "deu": "Blaue Mondrose-Samen"}}],
+                            "price": 2, "currency": {"eng": "Dough", "deu": "Teig"},
+                            "limit": 10, "restocks": {"eng": "Always in stock once unlocked", "deu": "Nach Freischaltung"}}]}]
+        tables = {"/datasets/crop-grades": {"sections": [{"id": "crops", "rows": crops}]},
+                  "/datasets/shops": {"sections": shops}}
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **_: {
+                    "status": "ok", "data": tables[path]}):
+            _, plan = await server.mcp.call_tool("plan_seed_shopping", {
+                "crops": {"Weizen": 3, "Blue Mooncycle Rose Seeds": 2}, "language": "deu", "available_dough": 7})
+        self.assertEqual(plan["estimated_total_dough"], 10)
+        self.assertEqual(plan["budget"]["short_by_at_least_dough"], 3)
+        wheat, flower = plan["seeds"]
+        self.assertEqual((wheat["reference_unit_price_dough"], wheat["crop"]), (2, "Weizen"))
+        self.assertEqual((flower["reference_unit_price_dough"], flower["listed_purchase_limit"]), (2, 10))
+        self.assertEqual(plan["sold_at"][0]["crops"], ["Blaue Mondrose-Samen"])
 
     async def test_filtered_board_preserves_home_and_seen_rows_without_claiming_unchecked_stock(self):
         shelf = {"facts": {"seeds": [{"name": "Mint", "id": "42"}, {"name": "Rice", "id": "042"}]}}
