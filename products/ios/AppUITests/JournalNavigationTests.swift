@@ -1482,9 +1482,18 @@ final class JournalNavigationTests: XCTestCase {
                 window.exists && window.frame.width >= 600
             }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [open], timeout: 15), .completed, app.debugDescription)
+            /// A turn is done when the window has its new shape. A tap before that waits a minute for the animation.
+            func turn(_ orientation: UIDeviceOrientation, wide: Bool) {
+                device.orientation = orientation
+                let turned = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                    window.exists && (window.frame.width > window.frame.height) == wide
+                }, object: nil)
+                XCTAssertEqual(XCTWaiter.wait(for: [turned], timeout: 15), .completed, app.debugDescription)
+                waitUntilStill(window)
+            }
             let rooms = language == "de" ? ["Heute", "Tagebuch", "Markt", "Almanach"] : ["Today", "Journal", "Market", "Almanac"]
             for (turned, orientation) in [("upright", UIDeviceOrientation.portrait), ("turned", .landscapeLeft)] {
-                device.orientation = orientation
+                turn(orientation, wide: turned == "turned")
                 for room in rooms {
                     let button = app.buttons[room].firstMatch
                     guard button.waitForExistence(timeout: 15) else {
@@ -1494,15 +1503,22 @@ final class JournalNavigationTests: XCTestCase {
                     waitUntilStill(button)
                     XCTAssertTrue(button.isHittable, "\(room) \(turned)\n" + app.debugDescription)
                     if button.isHittable { button.tap() }
-                    waitUntilStill(app.collectionViews.firstMatch)
+                    waitUntilStill(button)
                     keepPicture("\(room) \(turned)")
+                    let ask = app.buttons["Ask Sprout"].exists ? app.buttons["Ask Sprout"].firstMatch : app.buttons["Sprout fragen"].firstMatch
+                    for name in ["Open HoYoLAB Planet Card", "Explore a sample planet", language == "de" ? "Eine Seite schreiben" : "Write a page"] {
+                        let action = app.scrollViews.buttons[name].firstMatch
+                        XCTAssertTrue(action.exists, "\(room) \(turned) has no \(name)")
+                        if action.exists { XCTAssertLessThanOrEqual(action.frame.maxY, ask.frame.minY, "\(name) in \(room) \(turned)") }
+                    }
                 }
             }
-            device.orientation = .portrait
+            turn(.portrait, wide: false)
             let options = app.buttons[language == "de" ? "Optionen" : "Options"].firstMatch
             if options.waitForExistence(timeout: 10), options.isHittable {
                 options.tap()
                 keepPicture("Options")
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
             } else {
                 XCTFail("No Options button\n" + app.debugDescription)
             }
