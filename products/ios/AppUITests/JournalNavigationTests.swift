@@ -849,6 +849,11 @@ final class JournalNavigationTests: XCTestCase {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "The iPad shows its rooms inside the book.")
         let app = quietApp()
         app.launch()
+        XCTAssertTrue(app.staticTexts["orbit-planet-name"].waitForExistence(timeout: 10), app.debugDescription)
+        let opening = app.collectionViews.firstMatch
+        opening.swipeUp()
+        waitUntilStill(opening.buttons["Reading status"])
+        checkTheSkyReachesTheEdge("Opening, farther down")
         for (button, page) in [("Today", "Today"), ("Open my journal", "Journal"), ("Market", "Market"), ("Almanac", "Almanac")] {
             openJournalRow(button, in: app)
             let selected = NSPredicate { row, _ in (row as? XCUIElement)?.isSelected == true }
@@ -1343,15 +1348,18 @@ final class JournalNavigationTests: XCTestCase {
         plan.lifetime = .keepAlways
         add(plan)
 
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.83, dy: 0.58))
-        let finish = app.coordinate(withNormalizedOffset: CGVector(dx: 0.17, dy: 0.58))
+        // The clock's column on an iPhone Duo is not part of the page.
+        let page = app.collectionViews["orbit-room-pages"].firstMatch
+        let start = page.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.72))
+        let finish = page.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.72))
         start.press(forDuration: 0.05, thenDragTo: finish)
         XCTAssertTrue(app.navigationBars["My journal"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(dock.isHittable, app.debugDescription)
         XCTAssertTrue(app.buttons["Open my journal"].firstMatch.isSelected, app.debugDescription)
         let journalBar = app.navigationBars["My journal"]
-        XCTAssertTrue(journalBar.buttons["Add screenshots to this journal"].waitForExistence(timeout: 8), app.debugDescription)
-        XCTAssertFalse(journalBar.buttons["Add screenshots"].exists, app.debugDescription)
+        XCTAssertTrue(app.buttons["Add screenshots to this journal"].firstMatch.waitForExistence(timeout: 8), app.debugDescription)
+        // An iPhone Duo moves the title bar's icons under the clock.
+        XCTAssertFalse(journalBar.buttons["Add screenshots"].exists || app.toolbars.buttons["Add screenshots"].exists, app.debugDescription)
         let search = app.searchFields["Search page words and places"]
         XCTAssertTrue(search.waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertLessThan(search.frame.midY, today.frame.midY, "Search should sit above the room dock")

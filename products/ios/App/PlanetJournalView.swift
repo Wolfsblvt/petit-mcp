@@ -870,6 +870,11 @@ struct PlanetJournalView: View {
                             .sealed()
                             .listStyle(.plain)
                     }
+                    .background {
+                        // The clock has its own column beside the page on an iPhone Duo. The sky reaches behind it.
+                        OrbitCoverSky(firstEvening: planets.isEmpty && !loading && errorMessage == nil)
+                            .ignoresSafeArea(edges: .horizontal)
+                    }
                     .clipShape(ClippedBelow())
                     orbitSharedScreenshots { orbitDestination = .sharedScreenshots }
                     phoneRoomControls()
@@ -891,6 +896,7 @@ struct PlanetJournalView: View {
                     let late = OrbitPalette.usesLateSky(at: clock.date, firstEvening: firstEvening)
                     late ? OrbitPalette.lateHorizon : OrbitPalette.dayHorizon
                 }
+                .overlay(alignment: .top) { OrbitPalette.night.frame(height: 60) }
                 .ignoresSafeArea()
             } else {
                 OrbitPalette.sky.ignoresSafeArea()
@@ -977,8 +983,7 @@ struct PlanetJournalView: View {
                 orbitCover(planets: planets, initial: initial, openingHeight: openingHeight)
                     .sealed()
                     .listRowInsets(EdgeInsets())
-                    // The row's background also reaches under the clock beside the page on an iPhone Duo.
-                    .listRowBackground(OrbitCoverSky(firstEvening: planets.isEmpty && !loading && errorMessage == nil))
+                    .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             } else {
                 almanacSections(planets: planets, initial: initial)

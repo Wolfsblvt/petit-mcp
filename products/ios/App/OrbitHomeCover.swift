@@ -392,7 +392,7 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
         .frame(minHeight: openingHeight, alignment: .top)
         .foregroundStyle(.white)
         .background {
-            // The opening page draws its sky behind the whole row.
+            // The opening page draws its sky across the whole screen.
             if openingHeight == nil { OrbitCoverSky(firstEvening: firstEvening, starsOnly: integratedSky) }
         }
         .clipShape(RoundedRectangle(cornerRadius: integratedSky || openingHeight != nil ? 0 : 32, style: .continuous))
