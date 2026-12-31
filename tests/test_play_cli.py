@@ -116,8 +116,13 @@ class TerminalPlan(unittest.TestCase):
                     "seeds wheat 3, wheat seeds 2", "seeds wheat 2", ""]
         with patch("builtins.input", side_effect=commands), \
                 patch("petit_mcp.server.get_market_observation", side_effect=lambda kind="shop": board if kind == "seed_list" else shop), \
-                patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {
-                    "status": "ok", "data": {"sections": [{"id": "crops", "rows": table}]}}):
+                patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **k: {
+                    "status": "ok", "data": {
+                        "/datasets/crop-grades": {"sections": [{"id": "crops", "rows": table}]},
+                        "/datasets/shops": {"sections": [{"id": "seed-shelf", "rows": [
+                            {"item": [{"ref": "seed.wheat", "name": {"eng": "Wheat Seeds"}}],
+                             "price": 2, "currency": {"eng": "Dough"}}]}]},
+                    }[path]}):
             output = self.run_plan(*role, "--interactive")
             with patch("builtins.input", side_effect=["seeds wheat 2", ""]), patch(
                     "petit_mcp.server.datetime", wraps=datetime) as planner_time:

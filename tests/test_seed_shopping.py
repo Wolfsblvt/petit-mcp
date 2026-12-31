@@ -79,6 +79,26 @@ class SeedShopping(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((flower["reference_unit_price_dough"], flower["listed_purchase_limit"]), (2, 10))
         self.assertEqual(plan["sold_at"][0]["crops"], ["Blaue Mondrose-Samen"])
 
+    async def test_unlisted_seed_stays_unpriced_and_does_not_match_a_shelf(self):
+        tables = {
+            "/datasets/crop-grades": {"sections": [{"id": "crops", "rows": [
+                {"crop": {"eng": "Wheat"}, "seed": [{"name": {"eng": "Wheat Seeds"}}], "seed_price": 2}]}]},
+            "/datasets/shops": {"sections": [{"id": "seed-shelf", "rows": [
+                {"item": [{"ref": "seed.wheat", "name": {"eng": "Wheat Seeds"}}],
+                 "price": 2, "currency": {"eng": "Dough"}}]}]},
+        }
+
+        with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **_: {
+                "status": "ok", "data": tables[path]}):
+            plan = await seed_shopping.plan({"Unknown Bellflower Seeds": 1}, {}, {}, "eng", available_dough=10)
+
+        seed = plan["seeds"][0]
+        self.assertEqual(seed["reference_match"], "unmatched")
+        self.assertIsNone(seed["reference_cost_dough"])
+        self.assertIsNone(plan["estimated_total_dough"])
+        self.assertEqual(plan["budget"]["status"], "incomplete_prices")
+        self.assertNotIn("sold_at", plan)
+
     async def test_filtered_board_preserves_home_and_seen_rows_without_claiming_unchecked_stock(self):
         shelf = {"facts": {"seeds": [{"name": "Mint", "id": "42"}, {"name": "Rice", "id": "042"}]}}
         board = {"facts": {"filter_item_id": "042", "entries": [

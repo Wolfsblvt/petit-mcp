@@ -27,7 +27,10 @@ class PlayerWallet(unittest.IsolatedAsyncioTestCase):
         too_close = latest - timedelta(minutes=3)
         table = {"sections": [{"id": "crops", "rows": [{"crop": {"eng": "Wheat"}, "seed_price": 300}]}]}
         tables = {"/currency": [{"id": wallet.DOUGH, "name": {"eng": "Dough"}}], "/datasets/crop-grades": table,
-                  "/datasets/upgrades": HOUSES}
+                  "/datasets/upgrades": HOUSES,
+                  "/datasets/shops": {"sections": [{"id": "seed-shelf", "rows": [
+                      {"item": [{"ref": "seed.wheat", "name": {"eng": "Wheat Seeds"}}],
+                       "price": 2, "currency": {"eng": "Dough"}}]}]}}
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             source = root / "source"
@@ -124,7 +127,10 @@ class PlayerWallet(unittest.IsolatedAsyncioTestCase):
         first, second = (PlanetRole(uid="42", server=region) for region in ("one", "two"))
         currencies = [{"id": wallet.DOUGH, "name": {"eng": "Dough"}}, {"id": "currency.200005", "name": {"eng": "Omni-Voucher"}}]
         crops = {"sections": [{"id": "crops", "rows": [{"crop": {"eng": "Wheat"}, "seed_price": 2}]}]}
-        tables = {"/currency": currencies, "/datasets/crop-grades": crops, "/datasets/upgrades": HOUSES}
+        tables = {"/currency": currencies, "/datasets/crop-grades": crops, "/datasets/upgrades": HOUSES,
+                  "/datasets/shops": {"sections": [{"id": "seed-shelf", "rows": [
+                      {"item": [{"ref": "seed.wheat", "name": {"eng": "Wheat Seeds"}}],
+                       "price": 2, "currency": {"eng": "Dough"}}]}]}}
         with TemporaryDirectory() as tmp, patch("petit_mcp.server.private_dir", return_value=Path(tmp)), \
                 patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **k: {"data": tables[path], "status": "ok"}) as fetch:
             server.record_bag_counts(**first.model_dump(), counts={wallet.DOUGH: 0, "crop.1": 10}, observed_at=date)
