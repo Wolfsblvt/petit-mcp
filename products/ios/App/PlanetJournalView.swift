@@ -201,6 +201,7 @@ struct PlanetJournalView: View {
     @State private var bookPageFrame: CGRect?
     @Namespace private var journalWindowSpace
     @State private var phoneRoom: BookRoom?
+    @State private var trialQuery = ""
     /// The iPad and the unfolded phone show the book beside or below Orbit instead of one compact room.
     @State private var showsWideBook = false
     /// The room a swipe started from. Its bars stay until the swipe settles, because a bar that
@@ -369,6 +370,7 @@ struct PlanetJournalView: View {
             }
             .navigationTitle(phoneRoom?.navigationTitle ?? String(localized: "Your planet"))
             .navigationBarTitleDisplayMode(.inline)
+            .modifier(TrialBar())
             .toolbarBackground(OrbitPalette.night, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
@@ -850,6 +852,9 @@ struct PlanetJournalView: View {
     private func compactOpening(planets: [FirstMoveView.Planet], initial: FirstMoveView.Planet?) -> some View {
         let openingTransition: AnyTransition = reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)
         return ZStack(alignment: .top) {
+            if phoneRoom == .journal, searchWay == 2 || searchWay == 6 {
+                Color.clear.frame(height: 0).modifier(JournalRoomSearch(active: true, query: $trialQuery))
+            }
             if let phoneRoom {
                 phoneBook(room: phoneRoom, planets: planets, initial: initial)
                     .sealed()
@@ -4385,5 +4390,11 @@ extension PlanetReading.Section {
         case .categories: String(localized: "Omnidex categories")
         case .neighbors: String(localized: "Neighbor list")
         }
+    }
+}
+
+private struct TrialBar: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        if searchWay == 1 || searchWay == 6 { content.barStays() } else { content }
     }
 }

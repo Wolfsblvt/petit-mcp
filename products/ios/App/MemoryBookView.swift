@@ -23,7 +23,10 @@ struct PageMoveDestination: Identifiable {
 }
 
 /// A paged phone book can keep its neighbors mounted. Only the selected room contributes search chrome.
-private struct JournalRoomSearch: ViewModifier {
+/// Trial only: which way of attaching the search this launch uses.
+let searchWay = UserDefaults.standard.integer(forKey: "searchWay")
+
+struct JournalRoomSearch: ViewModifier {
     let active: Bool
     @Binding var query: String
     @Environment(\.horizontalSizeClass) private var width
@@ -31,7 +34,8 @@ private struct JournalRoomSearch: ViewModifier {
     @ViewBuilder func body(content: Content) -> some View {
         if active {
             content.searchable(text: $query,
-                               placement: width == .compact ? .navigationBarDrawer(displayMode: .always) : .automatic,
+                               placement: searchWay == 4 ? .toolbar : searchWay == 5 ? .navigationBarDrawer(displayMode: .automatic)
+                                   : width == .compact ? .navigationBarDrawer(displayMode: .always) : .automatic,
                                prompt: Text("Search page words and places"))
         } else {
             content
@@ -53,12 +57,19 @@ struct MemoryBookView: View {
     @State private var planetNames: [FirstMoveView.Planet: String] = [:]
     @State private var failure = false
     @State private var query = ""
+    @State private var settled = false
 
     var body: some View {
         VStack(spacing: 0) {
             // On an iPhone Duo the title bar has no room for a search that arrives after the pages have loaded.
             Color.clear.frame(height: 0).accessibilityHidden(true)
-                .modifier(JournalRoomSearch(active: showRoomChrome, query: $query))
+                .modifier(JournalRoomSearch(active: showRoomChrome && searchWay != 2 && searchWay != 6 && (searchWay != 3 || settled),
+                                            query: $query))
+                .task(id: showRoomChrome) {
+                    settled = false
+                    guard showRoomChrome, (try? await Task.sleep(nanoseconds: 1_200_000_000)) != nil else { return }
+                    settled = true
+                }
             if !planets.isEmpty {
                 Picker("Journal", selection: $selected) {
                     Text("Personal journal").tag(FirstMoveView.Planet?.none)

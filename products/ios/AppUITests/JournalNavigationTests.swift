@@ -3245,6 +3245,27 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Save changes"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
+    func testWaysToKeepTheJournalSearch() throws {
+        executionTimeAllowance = 900
+        for way in 0...6 {
+            for start in ["Orbit", "Today"] {
+                let app = screenshotJournalApp()
+                app.launchArguments += ["-searchWay", "\(way)"]
+                app.launch()
+                if start != "Orbit" { openJournalRow(start, in: app) }
+                openJournalRow("Open my journal", in: app)
+                _ = app.staticTexts["An afternoon harvest"].firstMatch.waitForExistence(timeout: 15)
+                let search = app.searchFields["Search page words and places"]
+                let shown = search.waitForExistence(timeout: 5)
+                print("SEARCH WAY \(way) from \(start): \(shown) \(shown ? "\(search.frame)" : "")")
+                let page = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                page.name = "Search way \(way) from \(start)"
+                page.lifetime = .keepAlways
+                add(page)
+            }
+        }
+    }
+
     func testJournalWithPagesCanBeSearchedFromEveryRoom() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "The iPad places its search in the book's title bar.")
         for start in ["Orbit", "Today", "Market"] {
