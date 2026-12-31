@@ -2920,6 +2920,7 @@ private struct PlanetTimeline: View {
                             Text("Dear sample planet,").font(.system(.title2, design: .serif, weight: .semibold))
                             Text("Practice with made-up readings. Your changes stay in this temporary visit.")
                                 .font(.subheadline).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     NavigationLink {
