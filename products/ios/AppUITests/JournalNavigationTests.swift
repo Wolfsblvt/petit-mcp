@@ -856,6 +856,10 @@ final class JournalNavigationTests: XCTestCase {
         opening.swipeUp()
         waitUntilStill(opening.buttons["Reading status"])
         checkTheSkyReachesTheEdge("Opening, farther down")
+        let words = opening.staticTexts["Reading status"].firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertGreaterThanOrEqual(words.frame.minX, 12, "The rows touch the edge of the screen.")
+        XCTAssertTrue(app.buttons["Options"].firstMatch.isHittable, app.debugDescription)
         for (button, page) in [("Today", "Today"), ("Open my journal", "Journal"), ("Market", "Market"), ("Almanac", "Almanac")] {
             openJournalRow(button, in: app)
             let selected = NSPredicate { row, _ in (row as? XCUIElement)?.isSelected == true }
@@ -863,6 +867,7 @@ final class JournalNavigationTests: XCTestCase {
             waitForExpectations(timeout: 10)
             waitUntilStill(app.buttons[button].firstMatch)
             checkTheSkyReachesTheEdge(page)
+            XCTAssertTrue(app.buttons["Options"].firstMatch.isHittable, "\(page) has no Options\n" + app.debugDescription)
         }
     }
 

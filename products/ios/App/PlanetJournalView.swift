@@ -369,6 +369,8 @@ struct PlanetJournalView: View {
             }
             .navigationTitle(phoneRoom?.navigationTitle ?? String(localized: "Your planet"))
             .navigationBarTitleDisplayMode(.inline)
+            // Options lives in this bar. A bar that emptied on the opening list also stayed empty in the next room.
+            .barStays()
             .toolbarBackground(OrbitPalette.night, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)

@@ -283,7 +283,10 @@ struct GuideRoom<Content: View>: View {
                     .tint(GuidePagePalette.action)
                     .environment(\.onGuidePage, true)
             } else {
-                content.environment(\.onGuidePage, false)
+                content
+                    // The phone's cover has its sky behind the rows.
+                    .listRowBackground(plain ? Color.clear : nil)
+                    .environment(\.onGuidePage, false)
             }
         }
         Group {
@@ -931,7 +934,7 @@ struct GuideFactLine: View {
 
 extension View {
     /// Keeps Save and Close in reach. On an iPhone Duo the bar otherwise empties while a longer page scrolls down,
-    /// also when the keyboard moves it.
+    /// also when the keyboard moves it. A list below an emptied bar loses its side margins as well.
     @ViewBuilder func barStays() -> some View {
         if #available(iOS 27, *) {
             toolbarMinimizationBehavior(.never, for: .navigationBar)
