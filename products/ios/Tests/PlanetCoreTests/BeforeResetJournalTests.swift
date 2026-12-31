@@ -149,6 +149,12 @@ final class BeforeResetJournalTests: XCTestCase {
         XCTAssertEqual(card.sections.first?.rows.first?.deadline, reset)
         XCTAssertEqual(card.actions, [.openDailyGuide])
         XCTAssertTrue(card.plainText(at: reset).contains("Deadline passed"))
+        let away = try await tools.reply("plan_before_reset", argumentsJSON:
+            #"""{"clock":{"local_timezone":"UTC"},"minutes":2,"return_at":"2026-12-27T05:00:00Z"}""")
+        let awayRow = try XCTUnwrap(away.cards.first?.sections.first?.rows.first)
+        XCTAssertTrue(away.text.contains("Deadline passes before you return"), away.text)
+        XCTAssertFalse(awayRow.details.contains { $0.text.contains("Deadline falls during this visit") })
+        XCTAssertTrue(awayRow.details.contains { $0.text.contains("Deadline passes before you return") })
         let abroad = try await tools.perform("plan_before_reset", argumentsJSON:
             #"{"clock":{"game_server":"asia","local_timezone":"UTC"}}"#)
         let typedReply = try await tools.reply("plan_before_reset", argumentsJSON:
