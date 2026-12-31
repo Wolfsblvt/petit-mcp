@@ -4372,8 +4372,23 @@ final class JournalNavigationTests: XCTestCase {
             return row.frame.midY < overlay.frame.minY
         }
         for _ in 0..<6 where !canTap() { list.swipeUp() }
+        // On an iPhone Duo a swipe can carry a row past the short page. Look back in small steps.
+        for _ in 0..<16 where !canTap() { stepBack(in: list) }
         guard canTap() else { return XCTFail("Could not reach \(name)\n" + app.debugDescription) }
         row.tap()
+    }
+
+    private func stepBack(in list: XCUIElement) {
+        let start = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        start.press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
+    }
+
+    /// On an iPhone Duo the keyboard covers the middle of the page, where a swipe starts. The keys don't move the page.
+    private func swipeUpAboveKeyboard(in app: XCUIApplication) {
+        guard let keys = frameIfShown(app.keyboards.firstMatch), keys.minY < 450 else { return app.swipeUp() }
+        let corner = app.coordinate(withNormalizedOffset: .zero)
+        let start = corner.withOffset(CGVector(dx: 12, dy: keys.minY - 70))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -180)))
     }
 
     private func openJournalPlanet(in app: XCUIApplication) {
@@ -4441,7 +4456,7 @@ final class JournalNavigationTests: XCTestCase {
     private func openJournalSheetRow(_ name: String, in app: XCUIApplication) {
         // The journal list stays in the accessibility tree behind a presented form.
         let row = app.buttons[name].firstMatch
-        for _ in 0..<4 where !canTap(row, in: app) || isAtBottomEdge(row, in: app) { app.swipeUp() }
+        for _ in 0..<4 where !canTap(row, in: app) || isAtBottomEdge(row, in: app) { swipeUpAboveKeyboard(in: app) }
         // A row under the translucent title bar counts as hittable, and the bar takes the tap.
         for _ in 0..<3 where isUnderTitleBar(row, in: app) { app.swipeDown(velocity: .slow) }
         guard canTap(row, in: app) else { return XCTFail("Could not reach \(name)\n" + app.debugDescription) }
@@ -7763,6 +7778,7 @@ final class JournalNavigationTests: XCTestCase {
         guard list.waitForExistence(timeout: 10) else { return XCTFail("Could not reach \(name)\n" + app.debugDescription) }
         let guide = list.buttons[name]
         for _ in 0..<6 where !guide.isHittable { list.swipeUp() }
+        for _ in 0..<16 where !canTap(guide, in: app) { stepBack(in: list) }
         guard guide.isHittable else { return XCTFail("Could not reach \(name)\n" + app.debugDescription) }
         guide.tap()
     }
