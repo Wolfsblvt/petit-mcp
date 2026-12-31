@@ -1454,6 +1454,62 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Almanac"].firstMatch.isSelected, app.debugDescription)
     }
 
+    /// Keeps a picture of every room on the open phone, upright and turned, in both languages.
+    @MainActor
+    func testDuoShowsEveryRoomAcrossHinge() throws {
+        executionTimeAllowance = 600
+        let device = XCUIDevice.shared
+        let hinge = try XCTUnwrap(device.hinge, "The selected simulator must expose the iPhone Duo hinge.")
+        device.orientation = .portrait
+        hinge.angle = .pi
+        defer {
+            device.orientation = .portrait
+            hinge.angle = 0
+        }
+
+        for language in ["en", "de"] {
+            let app = quietApp()
+            app.launchArguments += ["-AppleLanguages", "(\(language))", "-AppleLocale", language == "de" ? "de_DE" : "en_US"]
+            app.launch()
+            func keepPicture(_ name: String) {
+                let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                picture.name = "Open phone · \(language) · \(name)"
+                picture.lifetime = .keepAlways
+                add(picture)
+            }
+            let window = app.windows.firstMatch
+            let open = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                window.exists && window.frame.width >= 600
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [open], timeout: 15), .completed, app.debugDescription)
+            let rooms = language == "de" ? ["Heute", "Tagebuch", "Markt", "Almanach"] : ["Today", "Journal", "Market", "Almanac"]
+            for (turned, orientation) in [("upright", UIDeviceOrientation.portrait), ("turned", .landscapeLeft)] {
+                device.orientation = orientation
+                for room in rooms {
+                    let button = app.buttons[room].firstMatch
+                    guard button.waitForExistence(timeout: 15) else {
+                        XCTFail("No \(room) button\n" + app.debugDescription)
+                        continue
+                    }
+                    waitUntilStill(button)
+                    XCTAssertTrue(button.isHittable, "\(room) \(turned)\n" + app.debugDescription)
+                    if button.isHittable { button.tap() }
+                    waitUntilStill(app.collectionViews.firstMatch)
+                    keepPicture("\(room) \(turned)")
+                }
+            }
+            device.orientation = .portrait
+            let options = app.buttons[language == "de" ? "Optionen" : "Options"].firstMatch
+            if options.waitForExistence(timeout: 10), options.isHittable {
+                options.tap()
+                keepPicture("Options")
+            } else {
+                XCTFail("No Options button\n" + app.debugDescription)
+            }
+            app.terminate()
+        }
+    }
+
     @MainActor
     func testDuoTodayKeepsVisitAcrossHinge() throws {
         continueAfterFailure = false
