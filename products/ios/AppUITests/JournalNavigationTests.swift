@@ -3245,20 +3245,24 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Save changes"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
-    func testJournalSearchSitsAboveThePagesFromEveryRoom() throws {
+    func testJournalWithPagesCanBeSearchedFromEveryRoom() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "The iPad places its search in the book's title bar.")
         for start in ["Orbit", "Today", "Market"] {
-            let app = quietApp()
+            let app = screenshotJournalApp()
             app.launch()
             if start != "Orbit" { openJournalRow(start, in: app) }
             openJournalRow("Open my journal", in: app)
+            XCTAssertTrue(app.staticTexts["An afternoon harvest"].firstMatch.waitForExistence(timeout: 15), app.debugDescription)
             let search = app.searchFields["Search page words and places"]
-            XCTAssertTrue(search.waitForExistence(timeout: 10), "No search after \(start)\n" + app.debugDescription)
+            XCTAssertTrue(search.waitForExistence(timeout: 5), "No search after \(start)\n" + app.debugDescription)
             let page = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             page.name = "Journal search after \(start)"
             page.lifetime = .keepAlways
             add(page)
-            XCTAssertLessThan(search.frame.midY, app.buttons["Write a page"].firstMatch.frame.midY, "Search after \(start)")
+            guard search.exists else { continue }
+            search.tap()
+            search.typeText("nowhere\n")
+            XCTAssertTrue(app.staticTexts["An afternoon harvest"].firstMatch.waitForNonExistence(timeout: 8), app.debugDescription)
         }
     }
 

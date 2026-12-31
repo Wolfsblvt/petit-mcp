@@ -26,11 +26,13 @@ struct PageMoveDestination: Identifiable {
 private struct JournalRoomSearch: ViewModifier {
     let active: Bool
     @Binding var query: String
-    let placement: SearchFieldPlacement
+    @Environment(\.horizontalSizeClass) private var width
 
     @ViewBuilder func body(content: Content) -> some View {
         if active {
-            content.searchable(text: $query, placement: placement, prompt: Text("Search page words and places"))
+            content.searchable(text: $query,
+                               placement: width == .compact ? .navigationBarDrawer(displayMode: .always) : .automatic,
+                               prompt: Text("Search page words and places"))
         } else {
             content
         }
@@ -50,9 +52,13 @@ struct MemoryBookView: View {
     @State private var scope: PlayGoalScope?
     @State private var planetNames: [FirstMoveView.Planet: String] = [:]
     @State private var failure = false
+    @State private var query = ""
 
     var body: some View {
         VStack(spacing: 0) {
+            // On an iPhone Duo the title bar has no room for a search that arrives after the pages have loaded.
+            Color.clear.frame(height: 0).accessibilityHidden(true)
+                .modifier(JournalRoomSearch(active: showRoomChrome, query: $query))
             if !planets.isEmpty {
                 Picker("Journal", selection: $selected) {
                     Text("Personal journal").tag(FirstMoveView.Planet?.none)
@@ -69,7 +75,7 @@ struct MemoryBookView: View {
             } else if let scope, loaded == selected {
                 DatedPages(scope: scope, name: selected.map(journalTitle) ?? String(localized: "Personal journal"),
                            moveDestinations: moveDestinations, openScreenshotReview: openScreenshotReview,
-                           showRoomChrome: showRoomChrome) { selected = $0.id }
+                           showRoomChrome: showRoomChrome, roomQuery: $query) { selected = $0.id }
                     .id(scope)
             } else { ProgressView().accessibilityLabel("Opening journal").guideRoomTint() }
         }
@@ -79,6 +85,7 @@ struct MemoryBookView: View {
         .navigationTitle(title)
         .task(id: selected) { await load() }
         .task(id: planets) { await loadPlanetNames() }
+        .onChange(of: scope) { _ in query = "" }
     }
 
     private func journalTitle(_ planet: FirstMoveView.Planet) -> String {
@@ -252,10 +259,17 @@ struct DatedPages: View {
     private let didMove: ((PageMoveDestination) -> Void)?
     private let openScreenshotReview: ((PlayGoalScope, String, String?) -> Void)?
     private let showRoomChrome: Bool
-    @Environment(\.horizontalSizeClass) private var journalWidth
     @Environment(\.colorScheme) private var colorScheme
     @State private var pages: [MemoryPage] = []
-    @State private var query = ""
+    /// The search of the room around these pages. A list opened on its own brings its own.
+    private let roomQuery: Binding<String>?
+    @State private var ownQuery = ""
+    private var query: String {
+        get { roomQuery?.wrappedValue ?? ownQuery }
+        nonmutating set {
+            if let roomQuery { roomQuery.wrappedValue = newValue } else { ownQuery = newValue }
+        }
+    }
     @State private var voice = MemoryPage.Voice.all
     @State private var gallery = false
     @State private var month: Date?
@@ -284,6 +298,7 @@ struct DatedPages: View {
          moveDestinations: [PageMoveDestination] = [],
          openScreenshotReview: ((PlayGoalScope, String, String?) -> Void)? = nil,
          showRoomChrome: Bool = true,
+         roomQuery: Binding<String>? = nil,
          didMove: ((PageMoveDestination) -> Void)? = nil) {
         self.scope = scope
         self.name = name
@@ -291,6 +306,7 @@ struct DatedPages: View {
         self.didMove = didMove
         self.openScreenshotReview = openScreenshotReview
         self.showRoomChrome = showRoomChrome
+        self.roomQuery = roomQuery
         allowsPlaceRename = place == nil
         _place = State(initialValue: place)
     }
@@ -504,12 +520,6 @@ struct DatedPages: View {
         }
     }
 
-    /// iOS keeps the first placement it gets. A page that opens straight into the journal may not know its width yet.
-    private var searchPlacement: SearchFieldPlacement {
-        let wide = journalWidth == .regular || (journalWidth == nil && UIDevice.current.userInterfaceIdiom == .pad)
-        return wide ? .automatic : .navigationBarDrawer(displayMode: .always)
-    }
-
     private func withPageActions(_ content: some View) -> some View {
         content
         .toolbar {
@@ -534,8 +544,7 @@ struct DatedPages: View {
 
     var body: some View {
         withPageActions(pageLayout.modifier(JournalRoomSearch(
-            active: showRoomChrome, query: $query,
-            placement: searchPlacement
+            active: showRoomChrome && roomQuery == nil, query: $ownQuery
         )))
         // The page presents this. A rebuilt navigation bar drops a sheet that belongs to its button.
         .sheet(isPresented: $addingScreenshots, onDismiss: { Task { await reload() } }) {
