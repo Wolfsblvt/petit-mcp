@@ -378,8 +378,9 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(choices.contains("grows only from seeds") && choices.contains("their source is unknown"), choices)
         let answer = try await tools.reply(name, argumentsJSON: #"{"target":"Samtblume","language":"deu"}"#)
         let path = answer.text
-        XCTAssertTrue(path.contains("lasst daneben ein Feld frei") && path.contains("gießt beide täglich"), path)
-        XCTAssertTrue(path.contains("Pflanzhinweise · https://gamewith.jp/petitplanet/582799"), path)
+        XCTAssertTrue(path.contains("water both flowers each day"), path)
+        XCTAssertTrue(answer.displayText.contains("https://gamewith.jp/petitplanet/582799"), answer.displayText)
+        XCTAssertTrue(answer.displayText.contains("https://wiki.biligame.com/xbgd/"), answer.displayText)
         XCTAssertTrue(path.contains("2 × Weiße Lilie") && path.contains("several tries"), path)
         XCTAssertEqual(path.components(separatedBy: "Korallenlilie [forage.3]").count, 2)
         let coral = try XCTUnwrap(path.range(of: "Korallenlilie [forage.3]"))
