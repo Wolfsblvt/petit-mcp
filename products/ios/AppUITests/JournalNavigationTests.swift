@@ -7569,64 +7569,76 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(app.textFields["Seeds for Sunbean"].value as? String, "1")
     }
 
-    func testFlowerSearchCarriesOnlyUncountedSeedNeedsIntoEditableShopping() {
-        continueAfterFailure = false
-        let app = isolatedPlayPlanApp()
-        app.launchEnvironment["JOURNAL_TEST_GUIDE_TABLES"] = #"""
+    private static let flowerShoppingTables = #"""
         {"datasets/flower-breeding":{"sections":[
-          {"id":"pairs","rows":[]},
+          {"id":"pairs","rows":[{"result":[{"ref":"forage.3"}],"parentA":[{"ref":"forage.1"}],"parentB":[{"ref":"forage.1"}]}]},
           {"id":"colours","rows":[
             {"colour":[{"ref":"forage.1","name":{"eng":"Blue Mooncycle Rose","deu":"Blaue Edelrose"}}],
              "obtained":{"eng":"Seeds"},"seed":[{"name":{"eng":"Blue Mooncycle Rose Seeds","deu":"Samen einer blauen Edelrose"}}]},
             {"colour":[{"ref":"forage.2","name":{"eng":"Sky Blue Bellflower","deu":"Himmelblaue Glockenblume"}}],
-             "obtained":{"eng":"Seeds"},"seed":[{"name":{"eng":"Sky Blue Bellflower Seeds","deu":"Samen einer himmelblauen Glockenblume"}}]}
+             "obtained":{"eng":"Seeds"},"seed":[{"name":{"eng":"Sky Blue Bellflower Seeds","deu":"Samen einer himmelblauen Glockenblume"}}]},
+            {"colour":[{"ref":"forage.3","name":{"eng":"Copper Rose","deu":"Kupferrose"}}],"obtained":{"eng":"Breeding only"}}
           ]}]},
-         "datasets/crop-grades":{"sections":[{"id":"crops","rows":[{"crop":{"eng":"Sunbean"},"seed_price":7}]}]},
+         "datasets/crop-grades":{"sections":[{"id":"crops","rows":[{"crop":{"eng":"Sunbean"},"stages":2,"seed_price":7}]}]},
          "datasets/shops":{"sections":[{"id":"glenn-flower-tree-seeds","rows":[
-           {"item":[{"name":{"eng":"Blue Mooncycle Rose Seeds","deu":"Samen einer blauen Edelrose"}}],"price":2,"currency":{"eng":"Dough"},"limit":20},
-           {"item":[{"name":{"eng":"Sky Blue Bellflower Seeds","deu":"Samen einer himmelblauen Glockenblume"}}],"price":2,"currency":{"eng":"Dough"},"limit":20}
+           {"item":[{"name":{"eng":"Blue Mooncycle Rose Seeds","deu":"Samen einer blauen Edelrose"}}],"price":2,"currency":{"eng":"Dough"},"limit":20}
          ]}]}}
         """#
-        app.launchEnvironment["JOURNAL_TEST_GAME_NAMES"] = "{}"
-        app.launchEnvironment["JOURNAL_TEST_RESET_LANGUAGE"] = "1"
-        app.launch()
-        openJournalRow("Almanac", in: app)
-        openLowerAlmanacGuide("Flower breeding", in: app)
 
-        let query = app.textFields["flower-query"]
-        XCTAssertTrue(query.waitForExistence(timeout: 10), app.debugDescription)
-        query.tap()
-        query.typeText("blue\n")
-        let first = app.buttons["flower-choice-forage.1"]
-        let second = app.buttons["flower-choice-forage.2"]
-        XCTAssertTrue(first.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(second.exists, app.debugDescription)
-        first.tap()
+    func testFlowerSearchCarriesEditableSuggestionsWithAndWithoutAnOffer() {
+        continueAfterFailure = false
+        executionTimeAllowance = 180
+        for german in [true, false] {
+            let app = isolatedPhoneApp()
+            app.launchArguments += [
+                "-AppleLanguages", german ? "(de)" : "(en)",
+                "-AppleLocale", german ? "de_DE" : "en_US",
+                "-gameLanguage", german ? "deu" : "eng"
+            ]
+            app.launchEnvironment["JOURNAL_TEST_GUIDE_TABLES"] = Self.flowerShoppingTables
+            app.launchEnvironment["JOURNAL_TEST_GAME_NAMES"] = "{}"
+            app.launch()
+            openJournalRow(german ? "Almanach" : "Almanac", in: app)
+            openLowerAlmanacGuide(german ? "Blumen züchten" : "Flower breeding", in: app)
 
-        let shopLink = app.buttons["flower-seed-shopping"]
-        XCTAssertTrue(shopLink.waitForExistence(timeout: 10), app.debugDescription)
-        shopLink.tap()
-        XCTAssertTrue(app.navigationBars["Seed shopping"].waitForExistence(timeout: 10), app.debugDescription)
-        let seeds = app.textFields["Seeds for Blue Mooncycle Rose Seeds"]
-        XCTAssertTrue(seeds.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertEqual(seeds.value as? String, "1")
-        XCTAssertTrue(app.staticTexts["seed-count-unknown-Blue Mooncycle Rose Seeds"].exists, app.debugDescription)
-        seeds.tap()
-        seeds.typeText(XCUIKeyboardKey.delete.rawValue + "3")
-        app.buttons["Done"].firstMatch.tap()
-        XCTAssertEqual(seeds.value as? String, "3")
+            let query = app.textFields["flower-query"]
+            let list = app.collectionViews.firstMatch
+            XCTAssertTrue(query.waitForExistence(timeout: 10), app.debugDescription)
+            scrollIntoView(query, of: list, in: app)
+            query.tap()
+            query.typeText(german ? "blau\n" : "blue\n")
+            let first = app.buttons["flower-choice-forage.1"]
+            let second = app.buttons["flower-choice-forage.2"]
+            XCTAssertTrue(first.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(second.exists, app.debugDescription)
+            let choice = german ? first : second
+            scrollIntoView(choice, of: list, in: app)
+            choice.tap()
+            let shopLink = app.buttons["flower-seed-shopping"]
+            scrollIntoView(shopLink, of: list, in: app)
+            shopLink.tap()
+            XCTAssertTrue(app.navigationBars[german ? "Saatgut kaufen" : "Seed shopping"].waitForExistence(timeout: 10),
+                          app.debugDescription)
+
+            let name = german ? "Blue Mooncycle Rose Seeds" : "Sky Blue Bellflower Seeds"
+            let seeds = app.textFields["seed-quantity-\(name)"]
+            XCTAssertTrue(seeds.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(app.staticTexts["seed-check-bag"].exists, app.debugDescription)
+            XCTAssertEqual(seeds.label, german ? "Saatgut für Samen einer blauen Edelrose" : "Seeds for Sky Blue Bellflower Seeds")
+            XCTAssertEqual(seeds.value as? String, "1")
+            scrollIntoView(seeds, of: list, in: app)
+            seeds.tap()
+            seeds.typeText(XCUIKeyboardKey.delete.rawValue + "3")
+            app.buttons[german ? "Fertig" : "Done"].firstMatch.tap()
+            XCTAssertEqual(seeds.value as? String, "3")
+            app.terminate()
+        }
     }
 
     func testFlowerSearchExplainsWhenNoNameOrColorMatches() {
         continueAfterFailure = false
         let app = isolatedPlayPlanApp()
-        app.launchEnvironment["JOURNAL_TEST_GUIDE_TABLES"] = #"""
-        {"datasets/flower-breeding":{"sections":[
-          {"id":"pairs","rows":[]},
-          {"id":"colours","rows":[{"colour":[{"ref":"forage.1","name":{"eng":"Blue Mooncycle Rose"}}],
-            "obtained":{"eng":"Seeds"},"seed":[{"name":{"eng":"Blue Mooncycle Rose Seeds"}}]}]}
-        ]}}
-        """#
+        app.launchEnvironment["JOURNAL_TEST_GUIDE_TABLES"] = Self.flowerShoppingTables
         app.launchEnvironment["JOURNAL_TEST_GAME_NAMES"] = "{}"
         app.launchEnvironment["JOURNAL_TEST_RESET_LANGUAGE"] = "1"
         app.launch()
@@ -7635,6 +7647,7 @@ final class JournalNavigationTests: XCTestCase {
 
         let query = app.textFields["flower-query"]
         XCTAssertTrue(query.waitForExistence(timeout: 10), app.debugDescription)
+        scrollIntoView(query, of: app.collectionViews.firstMatch, in: app)
         query.tap()
         query.typeText("violet\n")
         XCTAssertTrue(app.staticTexts["flower-no-results"].waitForExistence(timeout: 10), app.debugDescription)

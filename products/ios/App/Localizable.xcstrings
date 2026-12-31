@@ -5226,16 +5226,6 @@
         }
       }
     },
-    "Bag count unknown · check before buying.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bestand im Rucksack unbekannt · vor dem Kauf im Rucksack prüfen."
-          }
-        }
-      }
-    },
     "Bag screenshot": {
       "extractionState": "manual",
       "localizations": {
@@ -24418,16 +24408,6 @@
         }
       }
     },
-    "Only the missing seed quantities are prefilled. Check any uncounted seed in your bag before buying.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nur die fehlenden Saatgutmengen werden eingetragen. Prüfe nicht gezählte Samen vor dem Kauf im Rucksack."
-          }
-        }
-      }
-    },
     "Only selected items go to the public catalogue. Gathering estimates use your saved bag counts.": {
       "extractionState": "manual",
       "localizations": {
@@ -33743,6 +33723,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Saatgutangebote zum Speichern (%lld)"
+          }
+        }
+      }
+    },
+    "Quantities are suggestions for the flowers you still need. Check the seeds in your bag before buying.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Mengen sind Vorschläge für die Blumen, die dir noch fehlen. Prüfe vor dem Kauf das Saatgut in deinem Rucksack."
           }
         }
       }

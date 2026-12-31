@@ -166,7 +166,7 @@ struct SeedShoppingView: View {
     let sample: Bool
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
-    var uncountedSeeds: Set<String> = []
+    var suggestedSeedNames: [String: String] = [:]
     @State private var plan: PlayGoals?
     @State private var balanceUnavailable = false
     @State private var seedOffers: [CropTable.SeedOffer] = []
@@ -181,7 +181,9 @@ struct SeedShoppingView: View {
         if !budget.isEmpty && (funds ?? -1) < 0 { return .init(lines: [String(localized: "Enter a whole Dough budget of zero or more.")]) }
         var order: [String: Int] = [:]
         for (crop, text) in counts where !text.isEmpty {
-            guard let count = Int(text), count > 0 else { return .init(lines: [String(localized: "Use a positive whole number for \(crop) or clear the field.")]) }
+            guard let count = Int(text), count > 0 else {
+                return .init(lines: [String(localized: "Use a positive whole number for \(displayName(crop)) or clear the field.")])
+            }
             order[crop] = count
         }
         if order.isEmpty { return .init(lines: [String(localized: "Enter seed quantities below. Leave other crops blank.")]) }
@@ -189,16 +191,17 @@ struct SeedShoppingView: View {
         return table.seedEstimate(order, availableDough: funds ?? saved?.quantity,
                                   currency: GameMoney.name("Dough", language: gameNames.code),
                                   doughCounts: budget.isEmpty ? plan?.doughCounts ?? [] : [],
-                                  dateLabel: { $0.formatted() }, copy: .player, seedOffers: seedOffers)
+                                  dateLabel: { $0.formatted() }, copy: .player, seedOffers: seedOffers,
+                                  suggestedSeedNames: suggestedSeedNames)
     }
 
     private var shoppingNames: [String] {
-        (table.namesAsShown + seedOffers.map(\.englishName))
+        Set(table.namesAsShown + seedOffers.map(\.englishName) + Array(suggestedSeedNames.keys))
             .sorted { displayName($0).localizedStandardCompare(displayName($1)) == .orderedAscending }
     }
 
     private func displayName(_ name: String) -> String {
-        seedOffers.first(where: { $0.englishName == name })?.name ?? table.cropName(name)
+        suggestedSeedNames[name] ?? seedOffers.first(where: { $0.englishName == name })?.name ?? table.cropName(name)
     }
 
     var body: some View {
@@ -251,6 +254,11 @@ struct SeedShoppingView: View {
                 }
             }
             GuideSection("Seeds to buy") {
+                if !suggestedSeedNames.isEmpty {
+                    Text("Quantities are suggestions for the flowers you still need. Check the seeds in your bag before buying.")
+                        .font(.footnote)
+                        .accessibilityIdentifier("seed-check-bag")
+                }
                 ForEach(shoppingNames, id: \.self) { name in
                     HStack {
                         Text(displayName(name))
@@ -258,11 +266,7 @@ struct SeedShoppingView: View {
                         TextField("Quantity", text: Binding(get: { counts[name] ?? "" }, set: { counts[name] = $0 }))
                             .keyboardType(.numberPad).multilineTextAlignment(.trailing)
                             .accessibilityLabel("Seeds for \(displayName(name))").focused($typing)
-                    }
-                    if uncountedSeeds.contains(name) {
-                        Text("Bag count unknown · check before buying.")
-                            .font(.footnote)
-                            .accessibilityIdentifier("seed-count-unknown-\(name)")
+                            .accessibilityIdentifier("seed-quantity-\(name)")
                     }
                 }
             }

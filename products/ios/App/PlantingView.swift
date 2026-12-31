@@ -224,14 +224,14 @@ struct FlowerBreedingView: View {
                             }
                             .padding(.vertical, 4)
                         }
-                        if let needs = try? guide.seedNeeds(to: target.id, plan: plan), !needs.isEmpty {
-                            Text("Only the missing seed quantities are prefilled. Check any uncounted seed in your bag before buying.")
-                                .font(.footnote)
+                        let suggestions = steps.compactMap(\.seedSuggestion)
+                        if !suggestions.isEmpty {
                             NavigationLink {
                                 SeedShoppingLoader(journal: journal, scope: scope,
-                                    initialCounts: Dictionary(needs.map { ($0.name, $0.quantity) },
+                                    initialCounts: Dictionary(suggestions.map { ($0.englishName, $0.quantity) },
                                                               uniquingKeysWith: +).mapValues { String($0) },
-                                    uncountedSeeds: Set(needs.filter { $0.counted == nil }.map(\.name)))
+                                    suggestedSeedNames: Dictionary(suggestions.map { ($0.englishName, $0.name) },
+                                                                   uniquingKeysWith: { first, _ in first }))
                             } label: {
                                 GuideLinkLabel("Plan seed shopping", symbol: "basket")
                             }

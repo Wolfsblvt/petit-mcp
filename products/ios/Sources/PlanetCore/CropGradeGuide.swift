@@ -383,7 +383,7 @@ public struct CropTable: Decodable, Sendable {
     public func seedEstimate(_ crops: [String: Int], availableDough: Int?, currency: String = "Dough",
                              shop: HomeShopReading? = nil, at now: Date = .now, doughCounts: [BagCrop] = [],
                              dateLabel: (Date) -> String = { $0.ISO8601Format() }, copy: AdviceLanguage = .tool,
-                             seedOffers: [SeedOffer] = []) -> SeedEstimate {
+                             seedOffers: [SeedOffer] = [], suggestedSeedNames: [String: String] = [:]) -> SeedEstimate {
         var lines: [String] = []
         var priced: [SeedOrderLine] = []
         var requests: [SeedRequest] = []
@@ -403,8 +403,13 @@ public struct CropTable: Decodable, Sendable {
             if matches.isEmpty {
                 let listed = seedOffers.filter { [$0.name, $0.englishName].contains { $0.caseInsensitiveCompare(term) == .orderedSame } }
                 guard listed.count == 1, let offer = listed.first else {
-                    lines.append(copy.core("%@ × %@ · %@", copy.number(count), term,
-                                           listed.isEmpty ? copy.core("no match") : copy.core("ambiguous name")))
+                    let name = suggestedSeedNames[request]
+                    if listed.isEmpty, let name {
+                        lines.append(copy.core("%@ × %@", copy.number(count), name) + copy.core(" · price unknown"))
+                    } else {
+                        lines.append(copy.core("%@ × %@ · %@", copy.number(count), name ?? term,
+                                               listed.isEmpty ? copy.core("no match") : copy.core("ambiguous name")))
+                    }
                     complete = false
                     continue
                 }

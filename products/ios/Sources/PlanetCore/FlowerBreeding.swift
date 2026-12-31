@@ -6,6 +6,7 @@ public struct FlowerBreedingGuide: Sendable {
         public let id: String
         public let name: String
         public let seed: String?
+        fileprivate let englishSeed: String?
     }
 
     public struct Step: Equatable {
@@ -14,6 +15,14 @@ public struct FlowerBreedingGuide: Sendable {
         public let counted: Int?
         public let evidence: String
         public let parents: [Flower]?
+
+        /// Seed quantity suggested by the flowers still needed for this step.
+        public var seedSuggestion: SeedSuggestion? {
+            let quantity = needed - (counted ?? 0)
+            guard quantity > 0, let name = flower.seed, let englishName = flower.englishSeed,
+                  !englishName.isEmpty else { return nil }
+            return SeedSuggestion(englishName: englishName, name: name, quantity: quantity)
+        }
     }
 
     public struct Cross: Identifiable, Equatable {
@@ -23,12 +32,10 @@ public struct FlowerBreedingGuide: Sendable {
         public let result: Flower
     }
 
-    public struct SeedNeed: Identifiable, Equatable {
-        public var id: String { flowerID }
-        public let flowerID: String
+    public struct SeedSuggestion: Equatable {
+        public let englishName: String
         public let name: String
         public let quantity: Int
-        public let counted: Int?
     }
 
     private let guide: FlowerGuide
@@ -59,16 +66,6 @@ public struct FlowerBreedingGuide: Sendable {
         }
     }
 
-    /// Returns only seed-grown steps still missing from the counted bag.
-    public func seedNeeds(to flowerID: String, plan: PlayGoals) throws -> [SeedNeed] {
-        try path(to: flowerID, plan: plan).compactMap { step in
-            guard let seed = step.flower.seed else { return nil }
-            let shortage = max(0, step.needed - (step.counted ?? 0))
-            guard shortage > 0 else { return nil }
-            return SeedNeed(flowerID: step.flower.id, name: seed, quantity: shortage, counted: step.counted)
-        }
-    }
-
     /// Finds listed crosses whose two parents are present in the latest unreserved counts.
     public func possibleCrosses(plan: PlayGoals) -> [Cross] {
         let bag = FlowerBag(plan, names: guide.flowers.map { ($0.id, $0.name) }, copy: .player)
@@ -84,7 +81,7 @@ public struct FlowerBreedingGuide: Sendable {
     }
 
     private static func publicFlower(_ flower: FlowerGuide.Flower) -> Flower {
-        Flower(id: flower.id, name: flower.name, seed: flower.seed)
+        Flower(id: flower.id, name: flower.name, seed: flower.seed, englishSeed: flower.englishSeed)
     }
 }
 
