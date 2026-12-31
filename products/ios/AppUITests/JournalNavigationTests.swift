@@ -8158,8 +8158,8 @@ final class JournalNavigationTests: XCTestCase {
 
         openJournalRow("Today", in: app)
         let budget = app.textFields["Minutes for this visit"]
-        let visit = app.collectionViews["orbit-room-pages"].firstMatch
-        let page = visit.waitForExistence(timeout: 10) ? visit : app.collectionViews.firstMatch
+        let roomPages = app.collectionViews["orbit-room-pages"].firstMatch
+        let page = roomPages.waitForExistence(timeout: 10) ? roomPages : app.collectionViews.firstMatch
         guard page.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         // XCTest's automatic scroll can put the field under the room buttons.
         func budgetInPage() -> Bool {
