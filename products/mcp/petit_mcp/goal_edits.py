@@ -12,6 +12,15 @@ from .gathering import SavedSetup
 from .planning import Minutes
 from .recipes import CraftingList
 
+EDIT_GOAL_DESCRIPTION = """Change only supplied fields. Append one report in the player's words under changes.story_entry.
+For example, to record a failed attempt on a goal with ID bridge, pass
+{"id": "bridge", "changes": {"story_entry": {"kind": "attempt", "text": "No luck at dusk."}}}
+Use kind "guess" for a theory. Null clears minutes, note, bookmark, crafts, setup or look.
+Set paused to true to put an unfinished goal away until paused is false. This releases its time and linked supplies
+without changing counts. Use skip_goal_ids for just one visit. Set done to false to reopen.
+Use add_journal_page to add a later page to the story, journal_page to set the original, or remove_journal_page to unlink one.
+Pass only scope and entry_id from search_journal_pages. Unlinking keeps the page."""
+
 
 class GoalPage(BaseModel):
     """The exact scope and entry_id returned by search_journal_pages."""
