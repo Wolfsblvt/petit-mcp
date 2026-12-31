@@ -503,6 +503,12 @@ struct DatedPages: View {
         }
     }
 
+    /// iOS keeps the first placement it gets. A page that opens straight into the journal may not know its width yet.
+    private var searchPlacement: SearchFieldPlacement {
+        let wide = journalWidth == .regular || (journalWidth == nil && UIDevice.current.userInterfaceIdiom == .pad)
+        return wide ? .automatic : .navigationBarDrawer(displayMode: .always)
+    }
+
     private func withPageActions(_ content: some View) -> some View {
         content
         .toolbar {
@@ -528,7 +534,7 @@ struct DatedPages: View {
     var body: some View {
         withPageActions(pageLayout.modifier(JournalRoomSearch(
             active: showRoomChrome, query: $query,
-            placement: journalWidth == .compact ? .navigationBarDrawer(displayMode: .always) : .automatic
+            placement: searchPlacement
         )))
         // The page presents this. A rebuilt navigation bar drops a sheet that belongs to its button.
         .sheet(isPresented: $addingScreenshots, onDismiss: { Task { await reload() } }) {
