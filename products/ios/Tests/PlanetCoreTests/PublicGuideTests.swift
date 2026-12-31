@@ -873,8 +873,13 @@ final class PublicGuideTests: XCTestCase {
         let table = try JSONDecoder().decode(CropTable.self, from: data)
         let offer = CropTable.SeedOffer(name: "Blaue Mondrose-Samen", englishName: "Blue Mooncycle Rose Seeds",
                                         shelf: "Glenn's Goods: Crop seeds", itemID: "seed.flower.001", price: 2, limit: 10)
+        let now = Date()
+        let item = try JSONDecoder().decode(ShopShelf.Item.self, from: Data(#"{"id":"001"}"#.utf8))
+        var shop = HomeShopReading(observedAt: now, endsAt: nil, bids: [])
+        shop.shelves = [.init(section: .seeds, observedAt: now, items: [item], endsAt: now.addingTimeInterval(60))]
         let result = table.seedEstimate(["Wheat": 3, "Blaue Mondrose-Samen": 2], availableDough: 7,
-                                        seedOffers: [offer])
+                                        shop: shop, at: now, seedOffers: [offer])
+        XCTAssertTrue(result.lines.contains("Seen at home · Blaue Mondrose-Samen"), result.lines.joined(separator: "\n"))
         XCTAssertEqual(result.fundingGap, 3)
         XCTAssertTrue(result.lines.contains("Reference total · 10 Dough · short by 3"), result.lines.joined(separator: "\n"))
         XCTAssertTrue(result.lines.contains(where: { $0.contains("Blaue Mondrose-Samen") && $0.contains("listed limit 10") }))

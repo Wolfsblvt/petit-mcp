@@ -98,6 +98,8 @@ class SeedShopping(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(plan["estimated_total_dough"])
         self.assertEqual(plan["budget"]["status"], "incomplete_prices")
         self.assertNotIn("sold_at", plan)
+        self.assertEqual(plan["listed_stops"], [])
+        self.assertEqual(plan["suggested_route"]["unlocated"], ["Unknown Bellflower Seeds"])
 
     async def test_filtered_board_preserves_home_and_seen_rows_without_claiming_unchecked_stock(self):
         shelf = {"facts": {"seeds": [{"name": "Mint", "id": "42"}, {"name": "Rice", "id": "042"}]}}

@@ -425,7 +425,8 @@ public struct CropTable: Decodable, Sendable {
                 lines.append("\(count) × \(offer.name)" + copy.core(" at %@ each · %@ %@", copy.number(price), copy.number(cost), currency)
                              + copy.core(" · %@", offer.shelf)
                              + (offer.limit.map { copy.core(" · listed limit %@", copy.number($0)) } ?? copy.core(" · limit unknown")))
-                requests.append(SeedRequest(name: offer.name, labels: [offer.name, offer.englishName], ids: [offer.itemID].compactMap { $0 }))
+                requests.append(SeedRequest(name: offer.name, labels: [offer.name, offer.englishName],
+                                            references: [offer.itemID].compactMap { $0 }))
                 continue
             }
             guard matches.count == 1, let (index, row) = matches.first else {
@@ -435,11 +436,7 @@ public struct CropTable: Decodable, Sendable {
             }
             let name = row.crop?.gameName(language) ?? term
             let labels = (row.seed ?? []).flatMap { [$0.name?["eng"], $0.name?[language]] }.compactMap { $0 }
-            let ids = (row.seed ?? []).compactMap { seed -> String? in
-                guard let ref = seed.ref, let suffix = ref.split(separator: ".").last else { return nil }
-                return String(suffix)
-            }
-            requests.append(SeedRequest(name: name, labels: labels, ids: ids))
+            requests.append(SeedRequest(name: name, labels: labels, references: (row.seed ?? []).compactMap(\.ref)))
             guard used.insert(index).inserted else { return .init(lines: [copy.core("Combine the quantities for %@ into one entry.", name)]) }
             var line = "\(count) × \(name)"
             if let price = row.seed_price?.value, price >= 0 {
