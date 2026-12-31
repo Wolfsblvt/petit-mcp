@@ -4616,6 +4616,8 @@ final class JournalNavigationTests: XCTestCase {
     private func goBack(in app: XCUIApplication) {
         // On Duo, SwiftUI can place Back in a vertical toolbar outside the navigation bar.
         let separateBack = app.buttons["BackButton"].firstMatch
+        // It arrives a moment after the page, and the bar's first button is then another one.
+        if app.toolbars.firstMatch.exists { _ = separateBack.waitForExistence(timeout: 2) }
         if separateBack.exists && separateBack.isHittable {
             separateBack.tap()
             return
