@@ -479,6 +479,7 @@
 "%@ %@ · listed %@" = "%@ %@ · listed %@";
 "Swap only this stop: %@" = "Swap only this stop: %@";
 "Surplus-first swap: %@ · %@ usable here · possible repeat." = "Surplus-first swap: %@ · %@ usable here · possible repeat.";
+"Affordable spare favorite: %@ · normal sale value forgone %@ Dough · %@ left after this swap." = "Affordable spare favorite: %@ · normal sale value forgone %@ Dough · %@ left after this swap.";
 "%@ · learned recipe · %@. %@" = "%@ · learned recipe · %@. %@";
 "Check what is left in the bag after the other stops." = "Check what is left in the bag after the other stops.";
 "If a gift is still needed, check the ingredient grades before cooking" = "If a gift is still needed, check the ingredient grades before cooking";

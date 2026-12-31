@@ -2006,7 +2006,7 @@ def application(settings: CommunitySettings, keys=None):
                       "For gift_timing_uncertain, ask the player to check whether the gift already counts. Treat gift_if_needed and cooking_gift_if_needed as unreserved choices. "
                       "Use get_neighbor_wardrobe_guide for clothing gifts, outfit suggestions and dyeing rules. For hair colors use plan_hair_dye. Cite the dated sources and check the in-game Memo and item fit. "
                       "When the player asks to remember an actual gift known only by day, use record_neighbor_visit with gifted_on and time_zone. "
-                      "Clarify an unknown planet, date or time zone. When gift_options is present, offer the varied choice and surplus-first choice. "
+                      "Clarify an unknown planet, date or time zone. When gift_options is present, offer the varied and surplus-first choices and any affordable_first alternative. Explain its listed normal sale value forgone and remaining count when provided; this is not today's bid. "
                       "Use plan_dish_discoveries for unlocking dishes and plan_recipe_from_journal for an exact recipe. Mention missing or stale player evidence. "
                       "Use the player's local time zone and ask which shared shop to price against when needed. "
                       "On request save confirmed Footprints with save_task_checklist or update one with set_saved_task_done. "
@@ -2434,7 +2434,8 @@ def application(settings: CommunitySettings, keys=None):
         Set for_tomorrow for a gift after the next reset, even to a Neighbor who already has today's.
         Use gifted_since for an explicit gift-round start, or since to skip visits. Use keep_order for a supplied route
         or lowest_favor_first to prioritize low shared Card levels when gifts are scarce. Supply keep_in_bag or goal_ids
-        to reserve ingredients. Treat each gift_options alternative as a swap for one stop. Omit limit to include every
+        to reserve ingredients. Treat each gift_options alternative, including affordable_first when listed, as a swap
+        for one stop; state its normal sale value forgone and remaining count when provided. Omit limit to include every
         named stop. Check whether any dated Card favor level or listed Bond Memo still applies."""
         player = player_subject()
         if gifted_since is None and since is None:
@@ -3252,7 +3253,8 @@ def application(settings: CommunitySettings, keys=None):
                                               keep_in_bag: BagCounts | None = None, goal_ids: list[GoalId] | None = None) -> dict[str, Any]:
         """Use when the player asks what they can bring from their bag. Compare listed favorites with dated counts for
         this planet in the connected workspace. Report the count date and any recount, and keep uncounted items unknown.
-        Use keep_in_bag or goal_ids to reserve ingredients. If gift_options is present, offer both choices.
+        Use keep_in_bag or goal_ids to reserve ingredients. If gift_options is present, offer variety-first and
+        surplus-first choices plus affordable_first when listed, with its normal sale value forgone and remaining count.
         If no counted item suits them, dishes_to_cook names dishes the counted ingredients can make. Offer those too.
         Set include_cooking for dishes the Neighbor likes, or learned_only for just this planet's recorded learned recipes.
         Give a gift effect name such as Spreading Joy to find liked or loved dishes with that effect when gifted.

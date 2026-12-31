@@ -7,7 +7,7 @@ import re
 
 from pydantic import BaseModel
 
-from . import bag_names, catalogue, cooking_progress, ingredient_groups, neighbor_reports, recipe_book, recipes, reference_tables, sample, shared_files, visits
+from . import bag_names, catalogue, cooking_progress, ingredient_groups, neighbor_reports, recipe_book, recipes, reference_tables, sample, shared_files, starting, visits
 from .collection import Name
 from .harvest import ConflictingHarvest
 from .ingredients import PlanetRole, compare_stock, reserve_checks
@@ -471,14 +471,25 @@ def gift_rank(gift: dict, last: dict | None, surplus: int) -> tuple:
 
 
 def distinct_gift_options(choices: list[dict]) -> dict:
-    """Offer a usable change from the last gift alongside the surplus-first choice."""
+    """Offer distinct swaps that preserve the same shared-stock allocation."""
     usable = [gift for gift in choices if "recount" not in gift]
-    if not usable or not could_repeat(usable[0]):
+    if not usable:
         return {}
-    varied = next((gift for gift in usable if not could_repeat(gift)), None)
-    if varied is None:
-        return {}
-    return {"gift_options": {"variety_first": varied, "surplus_first": usable[0]}}
+    options = {}
+    surplus = usable[0]
+    if could_repeat(surplus):
+        varied = next((gift for gift in usable if not could_repeat(gift)), None)
+        if varied is not None:
+            options.update(variety_first=varied, surplus_first=surplus)
+    affordable = next((gift for gift in sorted(
+        usable, key=lambda row: (row.get("normal_sell_price", float("inf")),
+                                 row.get("reaction") != "loved", -row.get("usable_quantity", 0), row["id"]))
+                       if type(gift.get("normal_sell_price")) is int and gift["id"] != surplus["id"]), None)
+    if affordable is not None:
+        affordable = {**affordable, "normal_sale_value_forgone": affordable["normal_sell_price"],
+                      "remaining_after_substitution": affordable.get("remaining_if_substituted")}
+        options["affordable_first"] = affordable
+    return {"gift_options": options} if options else {}
 
 
 async def gift_budget(uid: str, server: str, language: str, records: list[dict], reports: visits.GiftReports,
@@ -1100,6 +1111,16 @@ async def pack_stops(answer: dict, by_name: dict, refs: list, records: list[dict
         planned["check_bag_for"] = [{**descriptions.get(item, {"id": item}), "reaction": reaction}
                                    for item, reaction in eligible.items() if item not in bag]
         options.append((planned, eligible))
+    priced_ids = {item for _, eligible in options for item in eligible if item in bag}
+    if priced_ids and not sample.sample_active.get():
+        try:
+            price_reading = await catalogue.held_items(priced_ids, language)
+        except Exception:
+            price_reading = {"status": "unavailable"}
+        if price_reading.get("status") == "ok":
+            for item_id, item in price_reading.get("items", {}).items():
+                if (price := starting.normal_unit_price(item)) is not None and item_id in descriptions:
+                    descriptions[item_id]["normal_sell_price"] = price
     reports = visits.GiftReports.for_times(gift_times)
     reserves = reserves or {}
     names = {item: row["name"] for item, row in descriptions.items() if row.get("name")}

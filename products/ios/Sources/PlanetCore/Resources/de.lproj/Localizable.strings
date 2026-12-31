@@ -479,6 +479,7 @@
 "%@ %@ · listed %@" = "%@ %@ · laut Katalog: %@";
 "Swap only this stop: %@" = "Tausch nur für diesen Besuch: %@";
 "Surplus-first swap: %@ · %@ usable here · possible repeat." = "Tausch aus dem größeren Vorrat: %@ · %@ hier verfügbar · vielleicht schon einmal verschenkt.";
+"Affordable spare favorite: %@ · normal sale value forgone %@ Dough · %@ left after this swap." = "Günstiger Vorratsfavorit: %@ · entgangener normaler Verkaufserlös: %@ Moneten · danach noch %@ übrig.";
 "%@ · learned recipe · %@. %@" = "%@ · gelerntes Rezept · %@. %@";
 "Check what is left in the bag after the other stops." = "Schau nach, was nach den anderen Besuchen noch im Rucksack ist.";
 "If a gift is still needed, check the ingredient grades before cooking" = "Falls noch ein Geschenk fehlt, prüfe vor dem Kochen die Zutatenqualität für";
