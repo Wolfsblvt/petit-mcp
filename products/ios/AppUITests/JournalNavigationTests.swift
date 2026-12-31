@@ -1906,6 +1906,14 @@ final class JournalNavigationTests: XCTestCase {
         }
     }
 
+    /// Let the page load first. A short screen can leave the row outside the list's loaded range.
+    private func tapListRow(_ row: XCUIElement, timeout: TimeInterval, in app: XCUIApplication) {
+        if !row.waitForExistence(timeout: timeout) || !canTap(row, in: app) {
+            scrollIntoView(row, of: app.collectionViews.firstMatch, in: app)
+        }
+        row.tap()
+    }
+
     private func scrollIntoView(_ row: XCUIElement, of list: XCUIElement, in app: XCUIApplication) {
         // Stop at the first match. Every look at the screen takes about half a second.
         for step in 0..<24 {
@@ -7256,9 +7264,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(shortcut.waitForExistence(timeout: 10))
         shortcut.tap()
         let wheat = app.buttons["ingredient-crop.1"]
-        XCTAssertTrue(arrives(wheat, timeout: 10, in: app), app.debugDescription)
-        if !wheat.isHittable { app.swipeUp() }
-        wheat.tap()
+        tapListRow(wheat, timeout: 10, in: app)
         let units = app.textFields["Units counted"]
         XCTAssertTrue(units.waitForExistence(timeout: 10))
         units.tap()
@@ -8320,8 +8326,7 @@ final class JournalNavigationTests: XCTestCase {
         let mixed = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "These sources may count differently")).firstMatch
         guard mixed.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         let comparison = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Open this comparison")).firstMatch
-        guard arrives(comparison, in: app) else { return XCTFail(app.debugDescription) }
-        comparison.tap()
+        tapListRow(comparison, timeout: 5, in: app)
         let changes = app.navigationBars["Reading changes"]
         guard changes.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         changes.buttons.firstMatch.tap()
@@ -8918,9 +8923,7 @@ final class JournalNavigationTests: XCTestCase {
         }
         app.navigationBars["Collection notes"].buttons.firstMatch.tap()
         let next = app.buttons["Next reports"]
-        guard arrives(next, timeout: 8, in: app) else { return XCTFail(app.debugDescription) }
-        if !next.isHittable { app.swipeUp() }
-        next.tap()
+        tapListRow(next, timeout: 8, in: app)
         let last = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Gold fish ·")).firstMatch
         XCTAssertTrue(last.waitForExistence(timeout: 5), app.debugDescription)
         if !search.isHittable { app.swipeDown() }
