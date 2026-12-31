@@ -2,7 +2,7 @@
   "eng": {
     "topics": [
       {
-        "aliases": ["rebella", "rebella stone", "rebella stones", "guess stones", "guess stone quality", "crack stones", "open stones", "unidentified stone"],
+        "aliases": ["guess stones", "guess stone quality", "crack stones", "unidentified stone", "unidentified stones", "rough gemstone", "rough gemstones"],
         "english": "Which stones can Rebella open today?",
         "toolLookup": true,
         "localGuide": "rebella-stones",
@@ -10,7 +10,7 @@
           [
             ["rebella"],
             ["stone", "stones", "ore"],
-            ["guess", "quality", "open", "crack", "today"]
+            ["guess", "guesses", "guessing", "quality", "open", "opening", "crack", "cracking"]
           ]
         ],
         "title": "Guess and open stones with Rebella"
@@ -1086,14 +1086,14 @@
     "examples": ["Wie angle ich?", "Insekten fangen", "Wie koche ich?"],
     "topics": [
       {
-        "aliases": ["rebella", "rebella stein", "rebella steine", "steine schätzen", "steine öffnen", "unbekannter stein"],
+        "aliases": ["steine schätzen", "steine öffnen", "steine knacken", "unbekannter stein", "unbekannte steine", "roh-edelstein"],
         "english": "Which stones can Rebella open today?",
         "localGuide": "rebella-stones",
         "rules": [
           [
             ["rebella"],
             ["stein", "steine", "erz"],
-            ["schätz*", "qualität", "öffn*", "heute"]
+            ["schätzen", "schätzt", "qualität", "öffnen", "öffnet", "knacken", "knackt"]
           ]
         ],
         "title": "Steine mit Rebella schätzen und öffnen"

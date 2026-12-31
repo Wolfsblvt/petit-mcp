@@ -46,7 +46,7 @@ extension CatalogueReader {
         sprinkler stage stamina star starmigo stars starsea starter stone stones storage story strength style summer swim task tasks
         terraforming tier time tips tired tool tools trade trait traits travel tree trees unlock unlocking upgrade
         upgrading vegetable vegetables vignette vignettes villager visit visiting visitors visits voyage voyages wallpaper water
-        watering weather week weekly winter wood rebella guess guesses stein steine schätzen öffnen heute
+        watering weather week weekly winter wood
         """.split(whereSeparator: \.isWhitespace).map(String.init))
 
     /// These keep the question readable for the search without saying anything on their own.

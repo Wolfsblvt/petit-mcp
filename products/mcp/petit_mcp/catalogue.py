@@ -227,6 +227,30 @@ async def how_to_chapters(query: str, limit: int) -> list[dict]:
             and names_the_same(asked, row["title"] if row["url"] == LIFE_GUIDE else row["title"].partition(":")[0])][:limit]
 
 
+def _guide_key(text: str, gap: str = " ") -> str:
+    plain = "".join(letter for letter in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(letter))
+    return gap + gap.join(re.findall(r"[^\W\d_]+", plain)) + gap
+
+
+def rebella_stone_guide(question: str, language: str) -> dict | None:
+    """Answer the bundled stone topic without calling the public guide index."""
+    asked = _guide_key(question)
+    vocabulary = shared_files.read("game-guide-topics.json")
+    for spoken in ("eng", "deu"):
+        topic = next(topic for topic in vocabulary[spoken]["topics"] if topic.get("localGuide") == "rebella-stones")
+        if not (any(_guide_key(alias) in asked for alias in topic["aliases"]) or
+                any(all(any(_guide_key(term) in asked for term in group) for group in rule) for rule in topic["rules"])):
+            continue
+        guide = shared_files.read("rebella-stone-guide.json")
+        answer_language = "deu" if language == "deu" else spoken
+        answer = guide["answers"][answer_language]
+        return {"status": "ok", "source": "Bundled community guide", "passages": [{
+            "title": answer["title"], "excerpt": answer["text"], "url": guide["sources"][0]["url"],
+            "language": answer_language,
+        }], "sources": guide["sources"]}
+    return None
+
+
 def guide_topic(question: str, language: str) -> dict | None:
     """Pick the listed topic a question names in the player's own words. The phone uses the same list."""
     vocabulary = shared_files.read("game-guide-topics.json").get(language)
@@ -235,14 +259,11 @@ def guide_topic(question: str, language: str) -> dict | None:
 
     gap = "" if vocabulary.get("unsegmented") else " "
 
-    def key(text: str) -> str:
-        plain = "".join(letter for letter in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(letter))
-        return gap + gap.join(re.findall(r"[^\W\d_]+", plain)) + gap
-
-    asked = key(question)
+    asked = _guide_key(question, gap)
     # English also lists topics for the phone's own answers. The ordinary search already finds those here.
-    topics = [topic for topic in vocabulary["topics"] if language != "eng" or topic.get("toolLookup")]
-    return next((topic for topic in topics if any(key(alias) in asked for alias in topic["aliases"])), None)
+    topics = (topic for topic in vocabulary["topics"] if not topic.get("localGuide")
+              and (language != "eng" or topic.get("toolLookup")))
+    return next((topic for topic in topics if any(_guide_key(alias, gap) in asked for alias in topic["aliases"])), None)
 
 
 def english_topic(question: str, language: str) -> dict | None:

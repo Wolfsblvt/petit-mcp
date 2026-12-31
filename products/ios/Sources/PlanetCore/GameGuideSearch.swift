@@ -63,8 +63,24 @@ public struct GameGuideSearch: Equatable, Sendable {
 
     /// Keep the existing guide search tool's chapter selection separate from Ask and the guide page.
     static func toolTopic(_ question: String) -> Self? {
-        let topics = vocabularies[GameLanguage.eng.rawValue]?.topics.filter { $0.toolLookup == true } ?? []
+        let topics = vocabularies[GameLanguage.eng.rawValue]?.topics.filter { $0.toolLookup == true && $0.localGuide == nil } ?? []
         return browse(question, topics: topics, unsegmented: false).map { Self(language: .eng, topic: $0) }
+    }
+
+    /// Match the bundled guide before any public search or query truncation.
+    public static func bundledStoneGuide(_ query: String, language: GameLanguage = .eng) -> CatalogueReader.GuidePassage? {
+        let question = QuestionWords(query)
+        for candidate in [GameLanguage.eng, .deu] where stoneTopic(question, language: candidate) != nil {
+            return RebellaStoneGuide.passage(language: language == .deu ? .deu : candidate)
+        }
+        return nil
+    }
+
+    private static func stoneTopic(_ question: QuestionWords, language: GameLanguage) -> Topic? {
+        vocabularies[language.rawValue]?.topics.first { topic in
+            topic.localGuide == "rebella-stones" && (topic.aliases.contains { question.has($0) } ||
+                (topic.rules ?? []).contains { question.matches($0, allowTypo: false) })
+        }
     }
 
     private static func browse(_ query: String, topics: [Topic], unsegmented: Bool) -> Topic? {
@@ -84,6 +100,11 @@ public struct GameGuideSearch: Equatable, Sendable {
     }
 
     static func askMatch(_ line: QuestionWords, languages: [GameLanguage], allowTypo: Bool) -> Match {
+        for language in languages {
+            if let topic = stoneTopic(line, language: language) {
+                return .match(Self(language: language, topic: topic))
+            }
+        }
         var best = 0
         var matches: [GameGuideSearch] = []
         for language in languages {

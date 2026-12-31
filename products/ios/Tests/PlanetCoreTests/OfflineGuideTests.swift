@@ -279,6 +279,15 @@ final class OfflineGuideTests: XCTestCase {
         XCTAssertTrue(germanResult.passages[0].text.contains("keine Garantie"))
     }
 
+    func testPublicPassageCannotChooseBundledSourceLinks() throws {
+        let data = Data(#"{"title":"Sample","text":"Guide text","path":"/guides/sample","linkedSource":"https://example.org","bundledSources":[{"title":"Other","url":"https://example.org"}]}"#.utf8)
+        let passage = try JSONDecoder().decode(CatalogueReader.GuidePassage.self, from: data)
+        XCTAssertTrue(passage.bundledSources.isEmpty)
+        XCTAssertEqual(passage.sourceURL?.absoluteString, "https://miracleparade.com/guides/sample")
+        XCTAssertNil(GameGuideSearch.bundledStoneGuide("What does Rebella love?"))
+        XCTAssertNotNil(GameGuideSearch.bundledStoneGuide("I have four unidentified stones. How many can I crack?"))
+    }
+
     func testGermanGuideSearchIdentifiesEnglishFallbackAndAllowsAnEmptyResponse() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [LocalizedGuideCatalogue.self]

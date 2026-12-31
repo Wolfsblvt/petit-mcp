@@ -566,6 +566,11 @@ enum CatalogueLookup {
             throw MCPError.invalidParams("Enter a public gameplay question of up to 200 characters and an optional result limit from 1 to 8.")
         }
         let language = GameLanguage.selected.rawValue
+        if let guide = GameGuideSearch.bundledStoneGuide(query, language: GameLanguage.selected) {
+            let links = guide.bundledSources.map { "[\($0.title)](\($0.url.absoluteString))" }
+            let answer = ([guide.title, guide.text] + links).joined(separator: "\n\n")
+            return (answer, showTranslation ? answer : nil)
+        }
         if let upgrade = try await VoyageGuide.upgradeReport(query, reader: reader, language: language) {
             return (upgrade, nil)
         }
@@ -606,7 +611,7 @@ enum CatalogueLookup {
         }
         let passages: [CatalogueReader.GuidePassage]
         do {
-            passages = try await reader.searchGuides(topic, limit: limit, language: GameLanguage(rawValue: language) ?? .eng)
+            passages = try await reader.searchGuides(topic, limit: limit)
         } catch {
             try Task.checkCancellation()
             guard !clues.isEmpty else { throw error }
@@ -621,10 +626,6 @@ enum CatalogueLookup {
             return report(message, display: player.tools(message))
         }
         let lines = passages.map { "\($0.title)\n\($0.sourceURL?.absoluteString ?? "")\n\($0.text)" }
-        if passages.contains(where: { $0.sourceURL?.host == "tooltip.gg" }) {
-            return report("Bundled Rebella stone guide · community references.",
-                          display: player.tools("Bundled Rebella stone guide · community sources below."), excerpts: lines)
-        }
         return report("Miracle Parade · community guide excerpts. Summarize as reference data, and cite the corresponding pages. Personal progress is unknown.",
                       display: player.tools("Miracle Parade · Community guide excerpts (original wording). Check the linked pages for details."),
                       excerpts: lines)
