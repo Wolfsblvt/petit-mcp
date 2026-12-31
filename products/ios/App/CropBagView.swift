@@ -388,6 +388,7 @@ private struct CropEditor: View {
                 .navigationTitle("Shop grades")
             }
             .navigationTitle("Record crop")
+            .barStays()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(saving) }
                 ToolbarItem(placement: .confirmationAction) {

@@ -974,6 +974,7 @@ struct PlayGoalEditor: View {
                     }
                 }
             }
+            .barStays()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -1476,6 +1477,7 @@ private struct DoughBalanceEditor: View {
                 if let failure { Text(failure) }
             }
             .navigationTitle("Dough balance").navigationBarTitleDisplayMode(.inline)
+            .barStays()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(saving) }
                 ToolbarItem(placement: .confirmationAction) {
@@ -1662,6 +1664,7 @@ private struct PlayBudgetEditor: View {
                 if failure { Text("Couldn’t save the time budget. Try again.") }
             }
             .navigationTitle("Session time").navigationBarTitleDisplayMode(.inline)
+            .barStays()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

@@ -557,6 +557,7 @@ struct DatedPages: View {
                 .tabletReadingWidth()
                 .navigationTitle("Journal settings")
                 .navigationBarTitleDisplayMode(.inline)
+                .barStays()
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { showingSettings = false }
@@ -2324,6 +2325,7 @@ struct WriteMemoryPage: View {
                 .navigationTitle(goalMoment != nil ? String(localized: "Keep this moment")
                                  : recordingOutcome ? String(localized: "How it turned out")
                                  : resumedDraft ? String(localized: "Resume page") : String(localized: "New page"))
+                .barStays()
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(ready && hasContent ? String(localized: "Keep draft") : String(localized: "Close")) {
@@ -2920,6 +2922,7 @@ struct ReviewMemoryPage: View {
             }
         }
         .goalMomentOffer($goalMoment, in: scope)
+        .barStays()
         .navigationTitle(page.isIdea ? String(localized: "Journal idea") : String(localized: "Journal page"))
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button(hasChanges ? String(localized: "Cancel") : String(localized: "Done")) { dismiss() } }
@@ -3983,6 +3986,7 @@ private struct JournalPostcard: View {
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Postcard")
             .navigationBarTitleDisplayMode(.inline)
+            .barStays()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

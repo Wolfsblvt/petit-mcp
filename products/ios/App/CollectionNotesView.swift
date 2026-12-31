@@ -365,6 +365,7 @@ private struct CollectionNoteEditor: View {
             }
             .navigationTitle(existing == nil ? String(localized: "New entry") : String(localized: "Collection entry"))
             .navigationBarTitleDisplayMode(.inline)
+            .barStays()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

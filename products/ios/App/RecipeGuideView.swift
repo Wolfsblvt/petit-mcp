@@ -729,6 +729,7 @@ struct TravelingRecipeView: View {
             }
             if let problem { Text(problem) }
         }
+        .barStays()
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Review", action: review).accessibilityLabel("Review traveling recipe")

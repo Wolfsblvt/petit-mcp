@@ -466,6 +466,7 @@ private struct ReportNeighborGiftSheet: View {
             .disabled(saving)
             .navigationTitle("Gift for \(name)")
             .navigationBarTitleDisplayMode(.inline)
+            .barStays()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(saving) }
                 ToolbarItem(placement: .confirmationAction) {

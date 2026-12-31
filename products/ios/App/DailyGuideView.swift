@@ -419,6 +419,7 @@ private struct TaskByNameForm: View {
             }
             .navigationTitle("Add a task")
             .navigationBarTitleDisplayMode(.inline)
+            .barStays()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

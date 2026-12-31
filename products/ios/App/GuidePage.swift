@@ -928,3 +928,15 @@ struct GuideFactLine: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 }
+
+extension View {
+    /// Keeps Save and Close in reach. On an iPhone Duo the bar otherwise empties while a longer page scrolls down,
+    /// also when the keyboard moves it.
+    @ViewBuilder func barStays() -> some View {
+        if #available(iOS 27, *) {
+            toolbarMinimizationBehavior(.never, for: .navigationBar)
+        } else {
+            self
+        }
+    }
+}

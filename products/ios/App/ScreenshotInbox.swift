@@ -248,6 +248,7 @@ struct ScreenshotInbox: View {
                     .navigationTitle(title)
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { closeButton } }
+                    .barStays()
             }
         }
     }
@@ -526,6 +527,7 @@ struct ScreenshotInbox: View {
             }
             .navigationTitle("Keep moments")
             .disabled(savingMoments)
+            .barStays()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { choosingMoments = false }.disabled(savingMoments)
@@ -594,6 +596,7 @@ struct ScreenshotInbox: View {
             }
             .disabled(savingBatchTime)
             .navigationTitle("Capture time")
+            .barStays()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { choosingBatchTime = false }.disabled(savingBatchTime)

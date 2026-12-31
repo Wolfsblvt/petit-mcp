@@ -2214,8 +2214,10 @@ final class JournalNavigationTests: XCTestCase {
         for _ in 0..<3 where !review.isHittable { app.swipeUp() }
         review.tap()
         let words = app.descendants(matching: .any)["page-first-words"].firstMatch
-        guard words.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-        for _ in 0..<3 where !words.isHittable { app.swipeUp() }
+        XCTAssertTrue(app.buttons["journal-page-delete"].waitForExistence(timeout: 10), app.debugDescription)
+        // On a short screen the page builds this field only once it is scrolled near.
+        for _ in 0..<4 where !words.isHittable { app.swipeUp() }
+        guard words.exists else { return XCTFail(app.debugDescription) }
         words.tap()
         words.typeText("Packed for the garden")
         app.buttons["Save changes"].tap()
