@@ -2935,12 +2935,14 @@ async def plan_harvest_sale(harvest: Harvest, limit: Annotated[int, Field(ge=1, 
 
 @mcp.tool(annotations=READ_SOURCE, meta={"ui": {"resourceUri": RESET_VIEW}})
 async def plan_before_reset(clock: before_reset.ClockReport | None = None, minutes: Minutes | None = None,
+                            return_at: AwareDatetime | None = None,
                             snow: before_reset.SnowReport | None = None, checklist: daily_tasks.Checklist | None = None,
                             harvest: Harvest | None = None, home_only: bool = False,
                             language: Language = "eng", *, planet: PlanetRole | None = None, use_saved_plan: bool = True,
                             keep: BagCounts | None = None, gift_reserves: BagCounts | None = None) -> dict[str, Any]:
     """What will I miss at reset? Lead with seconds_until_reset, next_local and display_clock. Pass the player's known
-    IANA zone. minutes_available is the play budget. Give losses before later or unknown deadlines. Footprints marked
+    IANA zone. minutes_available is the play budget. return_at is the player's next local return with an offset. Report deadlines that pass by then, including
+    equality. Give losses before later or unknown deadlines. Footprints marked
     needs_recheck are earlier reports. The sole saved planet supplies server, board, bag and ungifted Neighbor candidates.
     Override with planet, game server, reported reset with offset, checklist or already-free harvest. Use the same clock
     for plan_neighbor_gift_round. Protect open recipe plans and confirmed gift_reserves by catalogue ID. keep sets total
@@ -2986,7 +2988,8 @@ async def plan_before_reset(clock: before_reset.ClockReport | None = None, minut
         role = planet.model_dump()
         kitchen = {"role": role, "states": book.recipe_planning_evidence(**role), "cooking_reports": book.cooking_reports(**role),
                    "records": book.ingredient_counts(**role), "gift_reports": book.gift_reports(**role)}
-    result = await before_reset.plan(clock, minutes, snow, checklist, comparison, language, now=now, recorded_harvest=bag,
+    result = await before_reset.plan(clock, minutes, snow, checklist, comparison, language, return_at=return_at,
+                                     now=now, recorded_harvest=bag,
                                      neighbor_route=route, kitchen=kitchen)
     if saved_board is not None:
         result["saved_board"] = saved_board.reference()

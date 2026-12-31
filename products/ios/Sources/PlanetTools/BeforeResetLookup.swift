@@ -28,6 +28,8 @@ enum BeforeResetLookup {
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "clock": ["type": "object", "additionalProperties": false, "properties": .object(clockFields)],
             "minutes": ["type": "integer", "minimum": 1, "maximum": 1440],
+            "return_at": ["type": "string", "format": "date-time",
+                          "description": "Optional next return time with a UTC offset. A deadline at this exact time has passed before return."],
             "snow": ["type": "object", "additionalProperties": false, "properties": .object(snowFields)],
             "checklist": ["type": "object", "additionalProperties": false, "required": ["tasks"], "properties": .object(checklistFields)],
             "harvest": CropBagTools.harvestSchema, "home_only": CropBagTools.homeOnly,
@@ -84,7 +86,7 @@ enum BeforeResetLookup {
     static func run(_ args: [String: Value], reader: CatalogueReader, recipes: RecipeGuide, shop: HomeShopReading?,
                     playerPlan: PlayGoals? = nil, roster: PlanetReading? = nil, at now: Date,
                     sample: Bool, shopUnavailable: Bool, language: AdviceLanguage = .tool) async throws -> Reply {
-        guard args.keys.allSatisfy({ ["clock", "minutes", "snow", "checklist", "harvest", "home_only", "keep", "use_saved_plan"].contains($0) }),
+        guard args.keys.allSatisfy({ ["clock", "minutes", "return_at", "snow", "checklist", "harvest", "home_only", "keep", "use_saved_plan"].contains($0) }),
               case .object(let clock) = args["clock"] ?? .object([:]),
               case .bool(let useSaved) = args["use_saved_plan"] ?? .bool(true) else {
             throw MCPError.invalidParams("Choose the game clock, saved plan and reports you want to use.")
@@ -104,6 +106,10 @@ enum BeforeResetLookup {
         let kitchen = saved.map { Kitchen(plan: $0, recipes: recipes, minimums: keep) }
         let local = plan.localZone
         let minutes = try LocalPlanetSession.visitMinutes(args["minutes"]) ?? saved?.minutes
+        let returnAt = try time(args["return_at"], label: "return time")
+        guard returnAt.map({ $0 > now }) ?? true else {
+            throw MCPError.invalidParams("Choose a return time in the future.")
+        }
         var gameDate = plan.gameDate
         if let value = clock["game_date"] {
             guard case .string(let date) = value, NeighborGuide.BirthdayCalendar.gameDate(date) != nil else {
@@ -177,8 +183,8 @@ enum BeforeResetLookup {
         }
         details += [BeforeResetGuide.resetSource,
                     language.tools("Featured crops are a published rotation. The saved bid and its own expiry determine a sale. Check the game clock and task durations.")]
-        return .init(text: (plan.ordered(actions, minutes: minutes) + details).joined(separator: "\n\n"),
-                     quoteEnd: quoteEnd, card: plan.card(actions, minutes: minutes, sample: sample,
+        return .init(text: (plan.ordered(actions, minutes: minutes, returnAt: returnAt) + details).joined(separator: "\n\n"),
+                     quoteEnd: quoteEnd, card: plan.card(actions, minutes: minutes, returnAt: returnAt, sample: sample,
                                                         shopUnavailable: shopUnavailable))
     }
 

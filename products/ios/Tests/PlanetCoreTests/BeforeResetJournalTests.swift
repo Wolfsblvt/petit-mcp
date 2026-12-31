@@ -45,6 +45,21 @@ private final class ResetJournalCatalogue: URLProtocol, @unchecked Sendable {
 }
 
 final class BeforeResetJournalTests: XCTestCase {
+    func testReturnTimeSeparatesVisitDeadlinesFromDeadlinesPassedWhileAway() throws {
+        let now = try XCTUnwrap(PlanetReading.instant("2026-12-27T04:50:00Z"))
+        let reset = try XCTUnwrap(PlanetReading.instant("2026-12-27T05:00:00Z"))
+        let guide = BeforeResetGuide(now: now, server: .europe, localZone: TimeZone(secondsFromGMT: 0)!,
+                                     reportedReset: nil, language: .player)
+        let action = BeforeResetGuide.Action("Check unfinished daily tasks.", by: reset)
+        let card = guide.card([action], minutes: 2, returnAt: reset)
+        let details = try XCTUnwrap(card.sections.first?.rows.first?.details).map(\.text)
+
+        XCTAssertFalse(details.contains("Deadline falls during this visit"))
+        XCTAssertTrue(details.contains { $0.contains("Deadline passes before you return") })
+        let unchanged = guide.card([action], minutes: 15).sections.first?.rows.first?.details.map(\.text) ?? []
+        XCTAssertFalse(unchanged.contains { $0.contains("when you return") })
+    }
+
     private let role = PlanetReading.Role(uid: "7", server: "fixture")
 
     func testSnowDistinguishesUnreportedCountsFromAnExplicitZero() throws {
