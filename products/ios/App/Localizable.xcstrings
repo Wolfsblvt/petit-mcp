@@ -25081,6 +25081,17 @@
         }
       }
     },
+    "Open saved place": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeicherten Ort öffnen"
+          }
+        }
+      }
+    },
     "Open recipe guide": {
       "extractionState": "manual",
       "localizations": {

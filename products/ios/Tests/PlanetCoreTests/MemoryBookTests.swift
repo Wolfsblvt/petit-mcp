@@ -385,6 +385,7 @@ final class MemoryBookTests: XCTestCase {
         let arguments = #"{"place":"Bench","pictures_only":true}"#
         let reply = try await tools.reply("search_journal_pages", argumentsJSON: arguments)
         XCTAssertEqual(reply.placeStoryPageID, later.id)
+        XCTAssertEqual(reply.placeStoryName, "River bench")
         XCTAssertEqual(reply.pageIDs, [later.id, first.id])
         XCTAssertFalse(reply.text.contains("kept to myself"))
         let recalled = try await book.recall("", in: .personal)
@@ -396,6 +397,40 @@ final class MemoryBookTests: XCTestCase {
         }
         let withdrawn = try await tools.reply("search_journal_pages", argumentsJSON: arguments)
         XCTAssertNil(withdrawn.placeStoryPageID)
+        XCTAssertNil(withdrawn.placeStoryName)
+        await session.close()
+    }
+
+    @MainActor
+    func testIdeaOnlyPlaceSearchOffersCurrentRecallablePlaceRoute() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "place-route"))
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let sketch = try await book.save(id: UUID(), in: scope, title: "Lantern sketch",
+                                         playerText: "Try a warm path by the old bridge.", pictures: [png],
+                                         place: "Old bridge", idea: .open)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: PlayGoalJournal(), memories: book)
+        let tools = try await session.catalogue()
+
+        let recalled = try await tools.reply("search_journal_pages",
+                                             argumentsJSON: #"{"place":"Old bridge","ideas_only":true}"#)
+        XCTAssertEqual(recalled.placeStoryPageID, sketch.id)
+        XCTAssertEqual(recalled.placeStoryName, "Old bridge")
+        let visibleIdeas = try await book.recall("", in: scope, ideasOnly: true)
+        let story = try XCTUnwrap(JournalPlaceStory(named: "Old bridge", in: visibleIdeas))
+        XCTAssertTrue(story.pages.isEmpty)
+        XCTAssertTrue(story.pictures.isEmpty)
+        XCTAssertEqual(story.ideas.map(\.id), [sketch.id])
+
+        try await book.revise(sketch, in: scope, correction: "", allowsRecall: false)
+        let hidden = try await book.page(sketch.id, in: scope, forAssistant: true)
+        XCTAssertNil(hidden)
+        let withdrawn = try await tools.reply("search_journal_pages",
+                                              argumentsJSON: #"{"place":"Old bridge","ideas_only":true}"#)
+        XCTAssertNil(withdrawn.placeStoryPageID)
+        XCTAssertNil(withdrawn.placeStoryName)
         await session.close()
     }
 

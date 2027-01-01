@@ -3445,8 +3445,22 @@ struct OpenPlaceStory: View {
         }
         .task(id: refresh) {
             do {
-                let pages = source.isRecall ? try await MemoryBook.device.recall("", in: scope)
-                                            : try await MemoryBook.device.pages(in: scope)
+                let book = MemoryBook.device
+                let pages: [MemoryPage]
+                switch source {
+                case .journal:
+                    pages = try await book.pages(in: scope)
+                case .recall:
+                    let revision = await book.revision(in: scope)
+                    let memories = try await book.recall("", in: scope)
+                    let ideas = try await book.recall("", in: scope, ideasOnly: true)
+                    let currentRevision = await book.revision(in: scope)
+                    guard revision == currentRevision else {
+                        reload()
+                        return
+                    }
+                    pages = memories + ideas
+                }
                 guard !Task.isCancelled else { return }
                 let name: String?
                 switch source {
@@ -3464,7 +3478,7 @@ struct OpenPlaceStory: View {
             reload()
         }
         .onReceive(NotificationCenter.default.publisher(for: MemoryBook.savedPagesDidChange).receive(on: RunLoop.main)) { change in
-            guard !source.isRecall, change.object as? PlayGoalScope == scope else { return }
+            guard change.object as? PlayGoalScope == scope else { return }
             reload()
         }
     }

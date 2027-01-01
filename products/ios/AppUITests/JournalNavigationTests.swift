@@ -3887,6 +3887,22 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Journal idea"].waitForExistence(timeout: 8), app.debugDescription)
     }
 
+    func testChatCanOpenRecalledIdeaOnlyPlace() {
+        continueAfterFailure = false
+        let app = screenshotJournalApp()
+        app.launchArguments += ["-sproutHomeProvider", "On device"]
+        app.launchEnvironment["JOURNAL_TEST_CHAT_PLACE"] = UUID().uuidString
+        app.launch()
+        openJournalRow("Ask Sprout", in: app)
+
+        let openPlace = app.buttons["open-recalled-place"].firstMatch
+        XCTAssertTrue(openPlace.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(openPlace.label.contains("Old bridge"), openPlace.label)
+        openPlace.tap()
+        XCTAssertTrue(app.navigationBars["Old bridge"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.buttons["place-idea-row"].waitForExistence(timeout: 8), app.debugDescription)
+    }
+
     private func keepIdeaBesideRiverBench(textSize: String) {
         continueAfterFailure = false
         let app = quietApp()
