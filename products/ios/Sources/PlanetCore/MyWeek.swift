@@ -6,6 +6,7 @@ public enum MyWeek {
     private struct Item {
         let title, detail: String
         let day: String?
+        var activityTime: String? = nil
         let playerTitle: String
         let playerDetail: (PlayerPassage) -> String
     }
@@ -33,6 +34,26 @@ public enum MyWeek {
             let name = row.event.title(in: language)
             // The same title before and during an event keeps its tick.
             let day = calendarDay(row.event.end ?? row.event.start)
+            if let timing = row.event.supplementalTiming, let end = row.end, row.event.parentEvent != nil {
+                let startsThisWeek = first <= row.start && row.start <= last
+                let endsThisWeek = row.start <= first && first <= end && end <= last
+                if startsThisWeek || endsThisWeek {
+                    let event = row.event
+                    let displayDay = startsThisWeek ? calendarDay(event.start) : day
+                    let exactTime = startsThisWeek ? event.activityStartsAt : event.activityEndExclusive
+                    let source = event.announcementURL?.absoluteString
+                    items.append(.init(title: dated(name, day),
+                        detail: [timing, event.playerAction(copy: .tool), source].compactMap { $0 }.joined(separator: " · "),
+                        day: displayDay, activityTime: exactTime,
+                        playerTitle: dated(event.playerTitle(in: .selected), day),
+                        playerDetail: { _ in
+                            [timing, event.playerAction(copy: .player), source].compactMap { $0 }.joined(separator: " · ")
+                        }))
+                } else if row.start <= first && end > last {
+                    longer.append("\(name) (\(day))")
+                }
+                continue
+            }
             let reward = row.event.rewardSummary.map { " · " + $0 } ?? ""
             if row.start > first, row.start <= last {
                 let starts = calendarDay(row.event.start)
@@ -86,7 +107,15 @@ public enum MyWeek {
         var items: [Item] = [], longer: [String] = [], unknown: [String] = []
         var birthdays: NeighborGuide.BirthdayCalendar.Week?
         do {
-            (items, longer) = events(try await reader.eventWindows(language: language), from: starting, to: last, language: language)
+            let published = try await reader.eventWindows(language: language)
+            let first = NeighborGuide.BirthdayCalendar.dayText(starting)
+            let activities: [(event: CatalogueReader.EventWindow, start: Date, end: Date?)] =
+                (CatalogueReader.curatedEventActivities?.announcedOn ?? "9999") <= first
+                ? CatalogueReader.activityWindows(language: language).compactMap { event in
+                    guard let start = NeighborGuide.BirthdayCalendar.gameDate(event.start) else { return nil }
+                    return (event, start, event.end.flatMap(NeighborGuide.BirthdayCalendar.gameDate))
+                } : []
+            (items, longer) = events(published + activities, from: starting, to: last, language: language)
         } catch {
             try Task.checkCancellation()
             unknown.append("The event calendar did not load, so event dates are unknown.")
@@ -108,7 +137,7 @@ public enum MyWeek {
         } else {
             unknown.append("Birthdays are unknown, because no Planet Card with named residents is saved.")
         }
-        items.sort { ($0.day ?? "9999", $0.title) < ($1.day ?? "9999", $1.title) }
+        items.sort { ($0.day ?? "9999", $0.activityTime ?? "", $0.title) < ($1.day ?? "9999", $1.activityTime ?? "", $1.title) }
 
         func kept(_ item: Item) -> PlayGoal? { goals.first { $0.title.caseInsensitiveCompare(item.title) == .orderedSame } }
         let first = NeighborGuide.BirthdayCalendar.dayText(starting)
