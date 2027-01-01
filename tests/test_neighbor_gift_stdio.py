@@ -240,3 +240,6 @@ main([])
             choices = [english[name]["first_pick"], *english[name]["alternatives"]]
             skewers = next(pick for pick in choices if pick["id"] == "recipe.2010311")
             self.assertEqual((skewers["basis"], skewers["station"]), ("category", "oven"))
+            # A recipe's base value isn't the selling price of an individual cook.
+            self.assertNotIn("sale_value", skewers)
+            self.assertIn("4 Dough", skewers["why"])
