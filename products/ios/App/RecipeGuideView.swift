@@ -835,7 +835,7 @@ private struct TravelingRecipeShare: View {
                     }
                     if let feedback { Text(feedback).font(.footnote) }
                 } footer: {
-                    Text("A friend can read the text without the app. Tapping the card file opens Pass the Bowl.")
+                    Text("A friend can read the text without the app. Tapping the card file opens Pass the Bowl. Phone-to-phone sharing keeps the selected history; the companion chat accepts files up to 256 KiB.")
                 }
             }
             .navigationTitle("Share this recipe")

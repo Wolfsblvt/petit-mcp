@@ -80,9 +80,17 @@ def parse(data: str | bytes) -> list[dict]:
 def shareable(versions: list[dict]) -> dict:
     """Readable text to paste anywhere, and the file a friend can open in Pass the Bowl or a companion server."""
     current = versions[-1]
-    return {"recipe": {"title": current["title"], "ingredients": current["ingredients"], "note": current["note"]},
-            "earlier_versions": [row["title"] for row in versions[:-1]],
-            "readable_card": readable(versions), "file_name": FILE_NAME, "file_json": file_text(versions)}
+    result = {"recipe": {"title": current["title"], "ingredients": current["ingredients"], "note": current["note"]},
+              "earlier_versions": [row["title"] for row in versions[:-1]],
+              "readable_card": readable(versions), "file_history": "all versions"}
+    card_file = file_text(versions)
+    if len(card_file.encode("utf-8")) <= MAX_CARD_BYTES:
+        # Keep the existing file_json path for cards the companion can accept as an attachment.
+        result.update(file_name=FILE_NAME, file_json=card_file, file_status="ready")
+    else:
+        # Never put a smaller, history-losing file at the full-history choice's familiar key.
+        result["file_status"] = "too large for chat attachment"
+    return result
 
 
 def opened(versions: list[dict], ingredient_number: int | None = None, new_ingredient: str = "", title: str = "",
@@ -95,4 +103,6 @@ def opened(versions: list[dict], ingredient_number: int | None = None, new_ingre
             raise InvitationProblem("Choose the number of the one ingredient the player changes.")
         return answer
     passed_on = swap(versions, ingredient_number, new_ingredient, title or versions[-1]["title"], note)
-    return {**answer, "with_earlier_versions": shareable(passed_on), "this_version_only": shareable(passed_on[-1:])}
+    latest_only = shareable(passed_on[-1:])
+    latest_only["file_history"] = "this version only"
+    return {**answer, "with_earlier_versions": shareable(passed_on), "this_version_only": latest_only}

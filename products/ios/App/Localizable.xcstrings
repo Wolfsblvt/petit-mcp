@@ -3197,13 +3197,13 @@
         }
       }
     },
-    "A friend can read the text without the app. Tapping the card file opens Pass the Bowl.": {
+    "A friend can read the text without the app. Tapping the card file opens Pass the Bowl. Phone-to-phone sharing keeps the selected history; the companion chat accepts files up to 256 KiB.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Text lässt sich ohne App lesen. Wenn du auf die Rezeptdatei tippst, öffnet sich „Gib die Schüssel weiter“."
+            "value": "Der Text lässt sich ohne App lesen. Wenn du auf die Rezeptdatei tippst, öffnet sich „Gib die Schüssel weiter“. Beim Teilen zwischen iPhones bleibt der ausgewählte Verlauf erhalten; der Companion-Chat nimmt Dateien bis 256 KiB an."
           }
         }
       }
