@@ -11,7 +11,7 @@ public final class PlayerPassage: @unchecked Sendable {
     private var complete = true
     private static let missing = "\u{FFFF}"
 
-    private init(identifier: String, locale: Locale) {
+    init(identifier: String, locale: Locale) {
         self.identifier = identifier
         self.locale = locale
     }

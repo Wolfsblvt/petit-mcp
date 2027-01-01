@@ -751,12 +751,13 @@ final class NeighborGiftRoundTests: XCTestCase {
         XCTAssertTrue(answer.contains("Surplus-first swap: Dried Pear · 4 usable here · possible repeat"), answer)
         XCTAssertTrue(answer.contains("Affordable spare favorite: Shared Button · listed loved · normal sale value forgone 1 Dough · 1 left after this swap."), answer)
         XCTAssertFalse(answer.contains("Recount before using"), answer)
-        // Language is the app preference, not an argument to this round tool.
+        // The catalogue language and the language of the app's prose are separate.
+        let germanCopy = PlayerPassage(identifier: "de", locale: Locale(identifier: "de_DE"))
         let saved = try await journal.read(scope)
         let translatedRound = try await neighbors.planGiftRound(
             card: nil, in: saved, recipes: RecipeGuide(session: transport),
             since: PlanetReading.instant("2026-03-08T00:00:00Z"), candidates: ["Apiary"],
-            language: "deu", copy: .player)
+            language: "deu", copy: .passage(germanCopy))
         let german = translatedRound.text
         XCTAssertTrue(german.contains("Günstiger Vorratsfavorit: Shared Button · laut Katalog: liebt es · entgangener normaler Verkaufserlös: 1 Moneten · danach noch 1 übrig."), german)
         let now = Date.now
