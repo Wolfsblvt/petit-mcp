@@ -17,6 +17,7 @@ public enum SproutSignpost: Equatable, Sendable {
 
     case recipe(NamedRecipe?)
     case recipeIfNamed(GameGuideSearch?)
+    case returningPlayer
     case price(String?)
     case gifts(String?)
     case catchNow(habitat: String?)
@@ -196,7 +197,7 @@ public enum SproutSignpost: Equatable, Sendable {
 
     private func sameSubject(as other: Self) -> Bool {
         switch (self, other) {
-        case (.firstMove, .firstMove), (.catchNow, .catchNow), (.leaving, .leaving): return true
+        case (.firstMove, .firstMove), (.catchNow, .catchNow), (.leaving, .leaving), (.returningPlayer, .returningPlayer): return true
         case (.guide(let first), .guide(let second)): return first.topic.english == second.topic.english
         case (.recipeIfNamed(let guide), .guide(let other)), (.guide(let other), .recipeIfNamed(let guide)):
             return guide?.topic.english == other.topic.english
@@ -216,6 +217,7 @@ public enum SproutSignpost: Equatable, Sendable {
         case "market": return .market
         case "house": return .house
         case "journalPrivacy": return .journalPrivacy
+        case "returningPlayer": return .returningPlayer
         default:
             if let action = Action(rawValue: intent) { return .cannotAct(action) }
             if let page = Page(rawValue: intent) { return .page(page) }

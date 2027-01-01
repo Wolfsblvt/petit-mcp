@@ -6,6 +6,8 @@ extension LocalPlanetSession {
     /// Ask's model-free path supplies only arguments for these read-only lookups.
     public func ownAnswer(to signpost: SproutSignpost, language: String) async throws -> Reply? {
         switch signpost {
+        case .returningPlayer:
+            return try await callForReply("get_returning_player_brief", arguments: [:])
         case .recipe(let dish):
             guard let slug = dish?.slug else { return nil }
             return try await callForReply(RecipeLookup.tool.name,

@@ -3011,6 +3011,84 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Reading changes"].waitForExistence(timeout: 8), app.debugDescription)
     }
 
+    func testReturningPlayerQuestionSearchWorksWithoutAModelInEnglishAndGerman() {
+        continueAfterFailure = false
+
+        for german in [false, true] {
+            let app = quietApp()
+            app.launchArguments += ["-AppleLanguages", german ? "(de)" : "(en)",
+                                    "-AppleLocale", german ? "de_DE" : "en_US"]
+            app.launchEnvironment["PLANET_JOURNAL_SAMPLE_ID"] = UUID().uuidString
+            app.launch()
+
+            let today = app.buttons[german ? "Heute" : "Today"].firstMatch
+            XCTAssertTrue(today.waitForExistence(timeout: 45), app.debugDescription)
+            // The cover exposes the same identifier independently of its translated button title.
+            openJournalRow("Explore a sample planet", in: app)
+            openJournalRow(german ? "Auf diesem Gerät chatten" : "Chat on this device", in: app)
+
+            let askJournal = app.buttons[german ? "Das Tagebuch fragen" : "Ask the journal"]
+            XCTAssertTrue(askJournal.waitForExistence(timeout: 10), app.debugDescription)
+            askJournal.tap()
+            searchJournalQuestion(
+                german ? "Was hat sich seit meinem letzten Besuch verändert?" : "What changed since I last played?",
+                using: german ? "seit meinem letzten Besuch" : "since I last played",
+                in: app,
+                searchField: german ? "Frage fürs Tagebuch finden" : "Find a journal question",
+                answerTitle: german ? "Tagebuchantwort" : "Journal answer"
+            )
+
+            let savedOnly = german ? "Nur gespeicherte Stände." : "Saved readings only."
+            let answer = app.staticTexts.matching(identifier: "journal-answer-text")
+                .matching(NSPredicate(format: "label CONTAINS %@", savedOnly)).firstMatch
+            XCTAssertTrue(answer.waitForExistence(timeout: 12), app.debugDescription)
+            XCTAssertTrue(answer.label.contains(german ? "Starmigo" : "Starmigo home shop"), answer.label)
+            XCTAssertTrue(answer.label.contains(german ? "Saatgut- und Warenregale" : "Seed and goods shelves"), answer.label)
+            app.terminate()
+        }
+    }
+
+    func testReturningPlayerFreeTextWorksWithoutAModelInEnglishAndGerman() {
+        continueAfterFailure = false
+
+        for german in [false, true] {
+            let app = quietApp()
+            app.launchArguments += ["-AppleLanguages", german ? "(de)" : "(en)",
+                                    "-AppleLocale", german ? "de_DE" : "en_US"]
+            app.launchEnvironment["PLANET_JOURNAL_SAMPLE_ID"] = UUID().uuidString
+            app.launchEnvironment["JOURNAL_TEST_FORCE_NO_MODEL"] = "1"
+            app.launch()
+
+            XCTAssertTrue(app.buttons[german ? "Heute" : "Today"].waitForExistence(timeout: 45), app.debugDescription)
+            openJournalRow("Explore a sample planet", in: app)
+            openJournalRow(german ? "Auf diesem Gerät chatten" : "Chat on this device", in: app)
+
+            let unavailable = german
+                ? "Apple Intelligence ist gerade nicht verfügbar. Fragen an deinen Planeten funktionieren weiterhin."
+                : "Apple Intelligence is currently unavailable. Planet questions are still available."
+            XCTAssertTrue(app.staticTexts[unavailable].waitForExistence(timeout: 10), app.debugDescription)
+
+            let prompt = german
+                ? "Was hat sich seit meinem letzten Besuch geändert?"
+                : "What changed since I last played?"
+            let draft = app.descendants(matching: .any)["planet-chat-draft"].firstMatch
+            XCTAssertTrue(draft.waitForExistence(timeout: 10), app.debugDescription)
+            draft.tap()
+            draft.typeText(prompt)
+            let send = app.buttons[german ? "Senden" : "Send"]
+            XCTAssertTrue(send.waitForExistence(timeout: 5), app.debugDescription)
+            XCTAssertTrue(send.isEnabled, app.debugDescription)
+            send.tap()
+
+            let savedOnly = german ? "Nur gespeicherte Stände." : "Saved readings only."
+            let brief = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", savedOnly)).firstMatch
+            XCTAssertTrue(brief.waitForExistence(timeout: 15), app.debugDescription)
+            XCTAssertTrue(brief.label.contains(german ? "Nachbarschaftslisten" : "Neighbor lists"), brief.label)
+            XCTAssertTrue(brief.label.contains(german ? "Saatgut- und Warenregale" : "Seed and goods shelves"), brief.label)
+            app.terminate()
+        }
+    }
+
     func testExportKeepsakeFromDatedJournalPages() {
         continueAfterFailure = false
         let app = screenshotJournalApp()
@@ -4326,6 +4404,7 @@ final class JournalNavigationTests: XCTestCase {
     func testCloseTheKeyboardToAddPictures() {
         continueAfterFailure = false
         let app = isolatedPlayPlanApp()
+        app.launchEnvironment["JOURNAL_TEST_CHAT_PAGE"] = UUID().uuidString
         app.launch()
         openJournalRow("Open my journal", in: app)
         app.collectionViews.buttons["Write a page"].firstMatch.tap()
@@ -4648,15 +4727,17 @@ final class JournalNavigationTests: XCTestCase {
         plan.tap()
     }
 
-    private func searchJournalQuestion(_ name: String, using phrase: String, in app: XCUIApplication) {
-        let search = app.searchFields["Find a journal question"]
+    private func searchJournalQuestion(_ name: String, using phrase: String, in app: XCUIApplication,
+                                       searchField: String = "Find a journal question",
+                                       answerTitle: String = "Journal answer") {
+        let search = app.searchFields[searchField]
         guard search.waitForExistence(timeout: 10), canTap(search, in: app) else { return XCTFail(app.debugDescription) }
         search.tap()
         search.typeText(phrase + "\n")
         let question = app.buttons[name].firstMatch
         guard question.waitForExistence(timeout: 10), canTap(question, in: app) else { return XCTFail(app.debugDescription) }
         question.tap()
-        XCTAssertTrue(app.navigationBars["Journal answer"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.navigationBars[answerTitle].waitForExistence(timeout: 10), app.debugDescription)
     }
 
     private func chooseHouse(_ house: String, from picker: XCUIElement, in app: XCUIApplication) {
@@ -8310,7 +8391,10 @@ final class JournalNavigationTests: XCTestCase {
         }
 
         openJournalRow("Today", in: app)
-        let budget = app.textFields["Minutes for this visit"]
+        let plan = app.collectionViews["visit-plan"].firstMatch
+        XCTAssertTrue(plan.waitForExistence(timeout: 10), app.debugDescription)
+        let budget = plan.textFields["Minutes for this visit"]
+        XCTAssertTrue(budget.waitForExistence(timeout: 10), app.debugDescription)
         let roomPages = app.collectionViews["orbit-room-pages"].firstMatch
         let page = roomPages.waitForExistence(timeout: 10) ? roomPages : app.collectionViews.firstMatch
         guard page.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
@@ -8321,6 +8405,7 @@ final class JournalNavigationTests: XCTestCase {
         }
         for _ in 0..<4 where !budgetInPage() { stepBack(in: page, towardEnd: true) }
         guard budgetInPage() else { return XCTFail(app.debugDescription) }
+        waitUntilStill(budget)
         enterVisitMinutes("15", in: budget, app: app)
         let addGoal = app.buttons["first-move-add-goal"]
         revealVisitRow(addGoal, towardStart: true)
@@ -10280,6 +10365,15 @@ final class JournalNavigationTests: XCTestCase {
         let privacy = app.switches["Just for you"].firstMatch
         revealAuditControl(privacy, in: app)
         found += try auditFindings("Saved journal page · privacy and correction", in: app)
+        let pageBar = app.navigationBars["Journal page"]
+        let done = pageBar.buttons["Done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 10), app.debugDescription)
+        done.tap()
+        XCTAssertTrue(pageBar.waitForNonExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.navigationBars["My journal"].waitForExistence(timeout: 10), app.debugDescription)
+        let date = app.staticTexts["journal-page-date"].firstMatch
+        revealAuditControl(date, in: app.collectionViews["orbit-room-pages"].firstMatch, towardStart: true)
+        found += try auditFindings("My journal · full date and time", in: app)
         XCTAssertTrue(found.isEmpty, "\n" + found.joined(separator: "\n"))
     }
 

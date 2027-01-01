@@ -1172,6 +1172,11 @@ private struct AppleChatProvider {
     let makeSession: ([any FoundationModels.Tool], String, Transcript?) -> LanguageModelSession
 
     static let device = Self(name: String(localized: "Apple Intelligence · On this device"), isCloud: false, unavailable: {
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.environment["JOURNAL_TEST_FORCE_NO_MODEL"] == "1" {
+            return String(localized: "Apple Intelligence is currently unavailable. Planet questions are still available.")
+        }
+        #endif
         switch SystemLanguageModel.default.availability {
         case .unavailable(.deviceNotEligible): return String(localized: "This device doesn’t support Apple Intelligence. You can still use Planet questions.")
         case .unavailable(.appleIntelligenceNotEnabled): return String(localized: "Turn on Apple Intelligence in Settings to chat on this device.")
