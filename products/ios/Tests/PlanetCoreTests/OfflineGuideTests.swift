@@ -151,6 +151,10 @@ final class OfflineGuideTests: XCTestCase {
         XCTAssertTrue(german.text.contains("Taffeh · Art Studio"))
         XCTAssertTrue(german.text.contains("Spielerbeobachtungen, keine bestätigten Drop-Regeln"))
         XCTAssertEqual(english.source, german.source)
+
+        let studio = try XCTUnwrap(GameGuideSearch.offlineAnswer(
+            for: "Wo finde ich Ideenkarten fürs Atelier?", language: .deu))
+        XCTAssertTrue(studio.text.contains("Taffeh · Art Studio"))
     }
 
     func testTreeCardGuideToolReturnsItsBundledAnswerWithoutCallingTheCatalogue() async throws {

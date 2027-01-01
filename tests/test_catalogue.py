@@ -423,6 +423,7 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
         cases = (
             ("eng", "Which tree should I try for the Reading Room Flooring today?", "Ginkgo:", "Hexia", "Plum or Apple"),
             ("deu", "Wo finde ich Ideenkarten fürs Lesezimmer?", "Ginkgo:", "Hexia", "Pflaumen- oder Apfelbaum"),
+            ("deu", "Wo finde ich Ideenkarten fürs Atelier?", "Baobab:", "Taffeh", "Mango- oder Avocadobaum"),
         )
         for language, query, tree, region, fruit_trees in cases:
             with self.subTest(language=language), patch.object(catalogue, "fetch", side_effect=AssertionError("offline guide requested network")):

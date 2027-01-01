@@ -192,7 +192,7 @@
         "title": "Craft furniture"
       },
       {
-        "aliases": ["tree inspo cards", "reading room flooring", "reading room cards", "art studio cards",
+        "aliases": ["tree inspo cards", "reading room flooring", "reading room cards", "art studio cards", "art studio focus flooring",
                     "which tree for the reading room", "where to find art studio cards"],
         "english": "Tree Inspo Cards: Reading Room and Art Studio",
         "toolLookup": true,
@@ -1483,12 +1483,13 @@
       },
       {
         "aliases": ["ideenkarte vom baum", "lesezimmer ideenkarten", "ideenkarten fürs lesezimmer", "kunststudio ideenkarten",
+                    "ideenkarten fürs atelier", "ideenkarten für das atelier", "atelier ideenkarten",
                     "welcher baum fürs lesezimmer", "wo finde ich ideenkarten vom kunststudio"],
         "query": "Baum-Ideenkarten: Lesezimmer und Kunststudio",
         "english": "Tree Inspo Cards: Reading Room and Art Studio",
         "toolLookup": true,
         "rules": [
-          [["lesezimmer", "kunststudio"], ["karte", "karten", "ideenkarte", "ideenkarten"]],
+          [["lesezimmer", "kunststudio", "atelier"], ["karte", "karten", "ideenkarte", "ideenkarten"]],
           [["baum", "bäume"], ["karte", "karten", "ideenkarte", "ideenkarten"]]
         ],
         "title": "Baum-Ideenkarten finden",
