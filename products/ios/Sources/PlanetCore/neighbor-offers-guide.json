@@ -1,17 +1,16 @@
 {
   "sources": [
-    { "title": "Neighbors · Miracle Parade", "url": "https://miracleparade.com/neighbors" },
     { "title": "Neighbor services · Miracle Parade", "url": "https://miracleparade.com/data/neighbor-services" },
     { "title": "Petit Planet Neighbors · Tooltip.gg", "url": "https://tooltip.gg/petit-planet/guides/neighbors/" }
   ],
   "answers": {
     "eng": {
       "title": "Is a Neighbor’s offer worth taking?",
-      "text": "First check which way the offer goes. If a Neighbor is selling an item to you, you pay them; haggling asks for a lower price. If a Neighbor is buying your item, they pay you; haggling asks for a higher price.\n\nThe published table gives each direction’s price as a share of the item’s base price, with the next-haggle chance depending on Bond level and earlier successful haggles. It does not show your current offer or the item’s base price, so compare those in the game before deciding.\n\nYou can stop haggling and leave an offer unaccepted if the price does not suit you. The published sources do not say whether declining changes Bond, so that effect is unknown."
+      "text": "If a Neighbor wants to sell you something, ask for a lower price. Compare their offer with the shop price if you know it and decide how much you’d pay for this item. If they want to buy something from you, ask for a higher price. Compare the offer with the usual sale value and check whether you’d rather keep the item.\n\nThe published haggling table shows how prices and chances depend on Bond and earlier successful haggles. Use the actual price you see in the game. You can leave an offer unaccepted. The sources don’t establish what declining does to Bond."
     },
     "deu": {
       "title": "Lohnt sich ein Angebot von Nachbarn?",
-      "text": "Prüfe zuerst, in welche Richtung das Angebot geht. Verkauft dir ein Nachbar einen Gegenstand, zahlst du; beim Feilschen bittest du um einen niedrigeren Preis. Kauft ein Nachbar deinen Gegenstand, bekommst du Geld; beim Feilschen bittest du um einen höheren Preis.\n\nDie veröffentlichte Tabelle nennt für beide Richtungen den Preis als Anteil am Grundpreis des Gegenstands. Die Chance beim nächsten Feilschen hängt von der Vertrautheitsstufe und den bisherigen erfolgreichen Feilschversuchen ab. Dein aktuelles Angebot und den Grundpreis zeigt diese Tabelle nicht. Vergleiche sie im Spiel, bevor du dich entscheidest.\n\nDu kannst mit dem Feilschen aufhören und ein Angebot ablehnen, wenn dir der Preis nicht passt. Die veröffentlichten Quellen sagen nicht, ob eine Ablehnung die Vertrautheit verändert. Das bleibt unbekannt."
+      "text": "Will dir ein Nachbar etwas verkaufen, bitte um einen niedrigeren Preis. Vergleiche das Angebot mit dem Ladenpreis, falls du ihn kennst, und überleg, wie viel du dafür ausgeben willst. Möchte der Nachbar dir etwas abkaufen, bitte um einen höheren Preis. Vergleiche das Angebot mit dem üblichen Verkaufswert und prüfe, ob du den Gegenstand lieber behalten möchtest.\n\nDie veröffentlichte Tabelle erklärt, wie Preise und Chancen von der Vertrautheitsstufe und vom bisherigen Feilschen abhängen. Prüfe den tatsächlichen Preis im Spiel. Du kannst das Angebot ablehnen. Ob sich dadurch die Vertrautheit ändert, geht aus den Quellen nicht hervor."
     }
   }
 }

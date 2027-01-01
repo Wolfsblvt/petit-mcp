@@ -303,8 +303,9 @@ final class OfflineGuideTests: XCTestCase {
     func testNeighborOfferGuideAnswersBothDirectionsAndTheWalkAwayQuestionOffline() async throws {
         let reader = CatalogueReader(session: URLSession(configuration: .ephemeral))
         for (question, language, expected, title) in [
-            ("Is a Neighbor’s offer worth taking?", GameLanguage.eng, "asks for a lower price", "Is a Neighbor’s offer worth taking?"),
-            ("Kann ich ein Angebot vom Nachbarn ablehnen?", GameLanguage.deu, "ein Angebot ablehnen", "Lohnt sich ein Angebot von Nachbarn?")
+            ("A Neighbor wants to buy my fish. Can I ask for more?", GameLanguage.eng, "usual sale value", "Is a Neighbor’s offer worth taking?"),
+            ("Can I haggle with a Neighbor who is selling furniture?", .eng, "shop price", "Is a Neighbor’s offer worth taking?"),
+            ("Kann ich ein Angebot vom Nachbarn ablehnen?", .deu, "das Angebot ablehnen", "Lohnt sich ein Angebot von Nachbarn?")
         ] {
             let search = try XCTUnwrap(GameGuideSearch(question, language: language), question)
             let result = try await reader.searchGuides(search)
@@ -312,8 +313,7 @@ final class OfflineGuideTests: XCTestCase {
             XCTAssertEqual(result.language, language)
             XCTAssertEqual(passage.title, title)
             XCTAssertTrue(passage.text.contains(expected), passage.text)
-            XCTAssertTrue(passage.text.localizedCaseInsensitiveContains(language == .eng ? "unknown" : "unbekannt"), passage.text)
-            XCTAssertEqual(passage.bundledSources.count, 3)
+            XCTAssertEqual(passage.sourceURL?.absoluteString, "https://miracleparade.com/data/neighbor-services")
         }
         guard case .guide(let answer) = try XCTUnwrap(SproutSignpost("Kann ich ein Angebot vom Nachbarn ablehnen?", language: .deu)) else {
             return XCTFail("Ask should route a Neighbor offer question to its guide")

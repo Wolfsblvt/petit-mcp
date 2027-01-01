@@ -360,16 +360,16 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
     async def test_neighbor_offer_questions_return_the_bundled_guide_in_english_and_german(self):
         from petit_mcp.server import search_game_guides
         for query, language, expected in [
-            ("Is a Neighbor’s offer worth taking?", "eng", "asks for a lower price"),
-            ("Kann ich ein Angebot vom Nachbarn ablehnen?", "deu", "ein Angebot ablehnen"),
+            ("A Neighbor wants to buy my fish. Can I ask for more?", "eng", "usual sale value"),
+            ("Can I haggle with a Neighbor who is selling furniture?", "eng", "shop price"),
+            ("Kann ich ein Angebot vom Nachbarn ablehnen?", "deu", "das Angebot ablehnen"),
         ]:
             with self.subTest(query=query):
                 answer = await search_game_guides(query, language=language)
                 passage, = answer["passages"]
                 self.assertEqual(passage["language"], language)
                 self.assertIn(expected, passage["excerpt"])
-                self.assertIn("unknown" if language == "eng" else "unbekannt", passage["excerpt"])
-                self.assertEqual(len(answer["sources"]), 3)
+                self.assertEqual(passage["url"], "https://miracleparade.com/data/neighbor-services")
 
     async def test_rebella_gifts_still_use_the_public_guide_search(self):
         query = "What does Rebella love?"
