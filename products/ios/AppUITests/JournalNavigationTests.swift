@@ -4576,11 +4576,18 @@ final class JournalNavigationTests: XCTestCase {
 
     private func openPersonalPlayPlan(in app: XCUIApplication) {
         let almanac = app.buttons["Almanac"].firstMatch
-        if almanac.isHittable && !almanac.isSelected { almanac.tap() }
+        if !almanac.isSelected { openJournalRow("Almanac", in: app) }
 
         let phoneAlmanac = app.collectionViews["phone-almanac"]
-        let list = app.collectionViews["orbit-room-pages"].exists ? phoneAlmanac : app.collectionViews.firstMatch
-        guard list.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        let list: XCUIElement
+        if UIDevice.current.userInterfaceIdiom == .phone && app.frame.width < 600 {
+            // Orbit's list is still exposed as Almanac starts sliding in.
+            guard phoneAlmanac.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+            list = phoneAlmanac
+        } else {
+            list = app.collectionViews.firstMatch
+        }
+        guard list.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         let plan = list.buttons["My play plan"]
         // Returning from another Almanac destination can retain a position below Plans.
         for _ in 0..<4 where !canTap(plan, in: app) { list.swipeDown() }
@@ -10012,11 +10019,15 @@ final class JournalNavigationTests: XCTestCase {
             if room.0 != "Today" {
                 XCTAssertTrue(app.navigationBars[room.1].waitForExistence(timeout: 10), app.debugDescription)
             }
+            found += try auditFindings(room.1, in: app)
             if room.0 == "Open my journal" {
                 let page = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "An afternoon harvest")).firstMatch
-                XCTAssertTrue(page.waitForExistence(timeout: 10), app.debugDescription)
+                // At the largest text size the filters fill the viewport and journal pages are built below it.
+                let journal = app.collectionViews["orbit-room-pages"].firstMatch
+                XCTAssertTrue(journal.waitForExistence(timeout: 10), app.debugDescription)
+                revealAuditControl(page, in: journal)
+                found += try auditFindings("My journal · saved pages", in: app)
             }
-            found += try auditFindings(room.1, in: app)
         }
         return found
     }
@@ -10085,22 +10096,34 @@ final class JournalNavigationTests: XCTestCase {
     private func openLargeTextSamplePlanet(in app: XCUIApplication) throws -> [String] {
         let sample = app.buttons["Explore a sample planet"].firstMatch
         let cover = app.collectionViews.firstMatch
-        func revealSample() {
-            // Pulling the opening card itself opens Today. Scroll the list from beside the card.
+        func revealSample(afterAudit: Bool = false) {
             guard cover.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-            let upper = cover.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.35))
-            let lower = cover.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.75))
+            let center = cover.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.62))
+            let upper = center.withOffset(CGVector(dx: 0, dy: -28))
+            let lower = center.withOffset(CGVector(dx: 0, dy: 28))
             func ready() -> Bool {
                 guard let frame = frameIfShown(sample), let visible = frameIfShown(cover) else { return false }
                 return canTap(sample, in: app) && !isUnderTitleBar(sample, in: app) && frame.midY < visible.maxY - 12
             }
-            for _ in 0..<10 where !ready() { lower.press(forDuration: 0.05, thenDragTo: upper) }
-            for _ in 0..<10 where !ready() { upper.press(forDuration: 0.05, thenDragTo: lower) }
+            if !afterAudit {
+                // There is room beside the first-visit card to scroll without pulling it open.
+                let top = cover.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.35))
+                let bottom = cover.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.75))
+                for _ in 0..<4 where !ready() { bottom.press(forDuration: 0.05, thenDragTo: top) }
+            }
+            // The audit can leave the import section on screen, below the sample button.
+            // Short interior drags can find the button again without triggering pull-to-Today.
+            for towardEnd in [false, true] {
+                for _ in 0..<24 where !ready() {
+                    let (start, end) = towardEnd ? (lower, upper) : (upper, lower)
+                    start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
+                }
+            }
             XCTAssertTrue(ready(), "Could not reach the sample planet.\n" + app.debugDescription)
         }
         revealSample()
         let found = try auditFindings("Orbit · first visit choices", in: app)
-        revealSample()
+        revealSample(afterAudit: true)
         sample.tap()
         XCTAssertTrue(app.navigationBars["Sample planet"].waitForExistence(timeout: 10), app.debugDescription)
         return found
