@@ -321,6 +321,26 @@ final class OfflineGuideTests: XCTestCase {
         XCTAssertEqual(answer.title, "Ein Angebot von Nachbarn einschätzen")
     }
 
+    func testHumanFriendGiftQuestionsUseTheBundledGuideInEnglishAndGerman() async throws {
+        let reader = CatalogueReader(session: URLSession(configuration: .ephemeral))
+        for (question, language, expected) in [
+            ("Could a Friendship Surprise Box hold one specific piece of furniture?", GameLanguage.eng, "cannot choose its contents"),
+            ("Why is my friend's Gift Table missing?", .eng, "For a Brand-New Planet Station"),
+            ("Kann eine Freundschafts-Überraschungsbox ein bestimmtes Möbelstück enthalten?", .deu, "zufällig"),
+            ("Warum fehlt der Geschenketisch meines Freundes?", .deu, "Für eine brandneue Planetenstation")
+        ] {
+            let search = try XCTUnwrap(GameGuideSearch(question, language: language), question)
+            let result = try await reader.searchGuides(search)
+            let passage = try XCTUnwrap(result.passages.first, question)
+            XCTAssertEqual(result.language, language)
+            XCTAssertEqual(passage.sourceURL?.absoluteString,
+                           "https://gamenavi.net/petit-planet/guides/friendship-surprise-box/")
+            XCTAssertTrue(passage.text.localizedCaseInsensitiveContains(expected), passage.text)
+        }
+
+        XCTAssertNil(GameGuideSearch.bundledGuide("What gift should I give this Neighbor?"))
+    }
+
     func testPublicPassageCannotChooseBundledSourceLinks() throws {
         let data = Data(#"{"title":"Sample","text":"Guide text","path":"/guides/sample","linkedSource":"https://example.org","bundledSources":[{"title":"Other","url":"https://example.org"}]}"#.utf8)
         let passage = try JSONDecoder().decode(CatalogueReader.GuidePassage.self, from: data)
