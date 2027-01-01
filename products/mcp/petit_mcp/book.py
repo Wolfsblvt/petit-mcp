@@ -1034,16 +1034,17 @@ title and opening_words are the player's own words, exactly. If they gave no tit
 and say they can change it. For a combined book use one opening note: opening_words or assistant_words.
 Put anything you wrote yourself in assistant_words, which
 the book marks as an assistant's, with assistant_name if you have one. Saved pages stay unchanged.
-For a sketch or idea, first find it by description with search_journal_pages and ideas_only=true. Put the exact matching
-page ID into pages_in_order in the place it belongs; for all journals use the scope-qualified reference from search.
-Date-span and all-page selections leave ideas out. An empty pages_in_order is an empty selection, never an automatic
-book. A selected idea is labeled as an idea (and as finished when the player marked it done); that label records the
-player's status and does not prove the plan happened. Pages kept just for the player are never included or described.
+An empty pages_in_order selects nothing. Pages kept just for the player are never included or described.
 Check not_included before saying every requested page made it. An ID alone does not say why it was skipped.
 Follow handover and tell the player whether the pictures are originals or print copies. For needs_volumes, offer the
 returned dates and page counts, explain the pages are spread over those files, then use the exact returned
 pages_in_order for a combined volume (or first_page and last_page for a single-journal volume).
 Repeat the other choices. Never paste the file or invent a link."""
+LOCAL_BOOK_DESCRIPTION = BOOK_DESCRIPTION + """
+Include an idea only when the player chooses it. Find a sketch by description with search_journal_pages and
+ideas_only=true. Put its exact page ID in pages_in_order at the chosen position. For all journals use the
+scope-qualified reference. Automatic books omit ideas. A finished idea label records the player's choice,
+not evidence of what they built."""
 POSTCARD_DESCRIPTION = """On request, make a postcard or greeting card a friend can open without the app: the
 player's own words as caption, with up to two pictures from journal pages. Pass entry_id and picture_number for each
 chosen picture (a bare page ID selects its first picture) and the same planet. Omit picture_pages for words alone. When the player asks you to write the

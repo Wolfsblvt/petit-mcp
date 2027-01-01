@@ -142,7 +142,7 @@ class BookRendering(unittest.TestCase):
         with TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state}):
             journal, ids = journal_with_pages(Path(state))
             sketch = uuid4()
-            pages.save(journal, None, sketch, "Lamp sketch", "Try a lamp by the bench.", "",
+            pages.save(journal, None, sketch, "Lamp sketch", "Sketch by River. Try a lamp by the bench.", "",
                        datetime(2025, 9, 3, tzinfo=UTC), GREEN_PNG, page_kind="idea")
             pages.save(journal, None, uuid4(), "Garden memory", "The flowers opened by the bench.", "",
                        datetime(2025, 9, 8, tzinfo=UTC), PNG)
@@ -158,6 +158,7 @@ class BookRendering(unittest.TestCase):
             html = server.books.file("local", book_id)["text"]
             self.assertIn("First sunset", html)
             self.assertIn("Lamp sketch", html)
+            self.assertIn("Sketch by River.", html)
             self.assertIn("<p class=\"when\">Idea</p>", html)
             self.assertIn('<p class="who">Me</p>', html)
             self.assertIn(GREEN_PNG, html)

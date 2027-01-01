@@ -229,6 +229,7 @@
       facts.replaceChildren();
       const list = byId("book-pages");
       list.hidden = !book;
+      let includesIdeas = false;
       if (book) {
         const pictures = made.picture_count === 1 ? words("1 picture", "1 Bild")
           : made.picture_count + words(" pictures", " Bilder");
@@ -242,6 +243,7 @@
         const rows = list.querySelector("ol");
         // A long book lists its first pages for the assistant and all of them for this card.
         const pages = Array.isArray(result._meta.pages) ? result._meta.pages : made.pages;
+        includesIdeas = pages.some(page => page.idea);
         rows.replaceChildren(...pages.map(page => {
           const idea = page.idea === "idea_done" ? words("Idea · finished", "Idee · abgeschlossen")
             : page.idea ? words("Idea", "Idee") : "";
@@ -250,7 +252,6 @@
         }));
       }
       byId("book-private").hidden = !book;
-      const includesIdeas = book && made.pages.some(page => page.idea);
       byId("book-private").textContent = includesIdeas
         ? words("This book includes ideas you chose. Pages you keep just for yourself stay in your journal.",
           "Dieses Buch enthält ausgewählte Ideen. Seiten, die du nur für dich behältst, bleiben im Tagebuch.")

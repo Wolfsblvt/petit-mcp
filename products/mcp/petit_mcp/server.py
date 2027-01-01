@@ -475,7 +475,7 @@ making_books = book.Making()
 book_folder: Path | None = None
 
 
-@mcp.tool(title="Make a little book to keep", meta=BOOK_META, annotations=MAKE_FILE, description=book.BOOK_DESCRIPTION)
+@mcp.tool(title="Make a little book to keep", meta=BOOK_META, annotations=MAKE_FILE, description=book.LOCAL_BOOK_DESCRIPTION)
 async def make_journal_book(title: book.Title, planet: PlanetRole | None = None, since: AwareDatetime | None = None,
                             before: AwareDatetime | None = None, voice: pages.Voice = "all",
                             pages_in_order: Annotated[list[book.PageReference], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
