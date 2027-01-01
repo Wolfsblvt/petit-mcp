@@ -170,6 +170,7 @@ final class OfflineGuideTests: XCTestCase {
             #"{"query":"Wo finde ich Focus Flooring Ideenkarten fürs Atelier?"}"#)
         XCTAssertTrue(german.contains("Baum-Ideenkarten finden"))
         XCTAssertTrue(german.contains("Die Kartennamen stehen auf Englisch"))
+        XCTAssertTrue(german.contains("Baobab: Doodle Board, Paint Jar Set, Focus Wallpaper, Focus Flooring"))
         XCTAssertTrue(german.contains("https://gamewith.jp/petitplanet/588177"))
     }
 

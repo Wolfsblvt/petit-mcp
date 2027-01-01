@@ -358,9 +358,9 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
                                            env={"PETIT_STATE_DIR": state, "PYTHONPATH": str(root / "products/mcp")})
             async with stdio_client(params) as channels, ClientSession(*channels) as client:
                 await client.initialize()
-                for query, language, title in (
-                    ("Which tree for the Reading Room Flooring?", "eng", "Find tree Inspo Cards"),
-                    ("Wo finde ich Focus Flooring Ideenkarten fürs Atelier?", "deu", "Baum-Ideenkarten finden"),
+                for query, language, title, tree in (
+                    ("Which tree for the Reading Room Flooring?", "eng", "Find tree Inspo Cards", "Ginkgo"),
+                    ("Wo finde ich Focus Flooring Ideenkarten fürs Atelier?", "deu", "Baum-Ideenkarten finden", "Baobab"),
                 ):
                     with self.subTest(query=query):
                         reply = await client.call_tool("search_game_guides", {"query": query})
@@ -369,7 +369,10 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
                         passage, = guide["passages"]
                         self.assertEqual(passage["language"], language)
                         self.assertEqual(passage["title"], title)
-                        self.assertIn("Ginkgo", passage["excerpt"])
+                        self.assertIn(tree, passage["excerpt"])
+                        if language == "deu":
+                            self.assertIn("Taffeh · Art Studio", passage["excerpt"])
+                            self.assertIn("Focus Flooring", passage["excerpt"])
                         self.assertEqual(len(guide["sources"]), 3)
 
     async def test_mining_spot_questions_return_the_bundled_guide_in_english_and_german(self):
@@ -523,6 +526,8 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
         with patch.object(catalogue, "fetch", side_effect=AssertionError("offline guide requested network")):
             atelier = await server.search_game_guides("Wo finde ich Focus Flooring Ideenkarten fürs Atelier?", language="deu")
         self.assertEqual(atelier["passages"][0]["language"], "deu")
+        self.assertIn("Taffeh · Art Studio", atelier["passages"][0]["excerpt"])
+        self.assertIn("Baobab: Doodle Board, Paint Jar Set, Focus Wallpaper, Focus Flooring", atelier["passages"][0]["excerpt"])
         self.assertIn("Focus Flooring", atelier["passages"][0]["excerpt"])
 
     async def test_a_fishing_question_also_brings_the_chapter_on_reeling_in(self):
