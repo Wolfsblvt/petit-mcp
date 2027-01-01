@@ -711,6 +711,10 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertTrue(missing.text.contains("keep_in_bag {\"critter.2\":1}"), missing.text)
         XCTAssertTrue(missing.text.contains("2 spare"), missing.text)
         XCTAssertFalse(missing.displayText.contains("keep_in_bag"), missing.displayText)
+        let protected = try await tools.perform("review_bag_space", argumentsJSON: #"{"keep_in_bag":{"critter.2":1}}"#)
+        XCTAssertTrue(protected.contains("1 spare"), protected)
+        XCTAssertTrue(protected.contains("marked not donated"), protected)
+        XCTAssertFalse(protected.contains("keep_in_bag"), protected)
         XCTAssertFalse(missing.displayText.contains("critter.2"), missing.displayText)
         XCTAssertTrue(missing.displayText.contains("ask Sprout to set one aside"), missing.displayText)
 

@@ -162,6 +162,9 @@ class PlayerQuestions(unittest.IsolatedAsyncioTestCase):
                                  (state, datetime.fromisoformat(date)))
                 if state == "not_donated":
                     self.assertEqual(advice["optional_reserve"], unknown["optional_reserve"])
+                    protected = (await call(BAG, {**args, **advice["optional_reserve"]}))["stacks"][0]
+                    self.assertEqual((protected["spare"], protected["dough_for_spare"]), (1, 35))
+                    self.assertNotIn("optional_reserve", protected["gallery"])
                 else:
                     self.assertEqual(advice["compare_exhibit_in_game"], ["stars", "radiant"])
             self.assertEqual((first["name"], first["spare"], first["dough_for_spare"]), (KOI_NAME["deu"], 2, 70))

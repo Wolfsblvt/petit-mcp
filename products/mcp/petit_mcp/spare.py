@@ -350,8 +350,8 @@ async def review(planet: PlanetRole | None, records: list, goals: list, states: 
                 advice = {"status": "unknown"}
             if advice["status"] == "donated":
                 advice["compare_exhibit_in_game"] = ["stars", "radiant"]
-            elif spare.get(key):
-                advice["optional_reserve"] = {"keep_in_bag": {key: 1}}
+            elif spare.get(key) and not (keep or {}).get(key):
+                advice["optional_reserve"] = {"keep_in_bag": {**(keep or {}), key: 1}}
             stack["gallery"] = advice
         if reasons[key]:
             stack["keep_for"] = reasons[key]

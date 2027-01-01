@@ -372,11 +372,12 @@ struct BagReview {
     }
 
     /// Add the player's dated gallery evidence without turning it into an automatic bag hold.
-    private func galleryAdvice(for id: String, copy: AdviceLanguage) -> String? {
+    private func galleryAdvice(for id: String, canReserve: Bool, copy: AdviceLanguage) -> String? {
         guard id.hasPrefix("critter.") else { return nil }
         let marks = plan.museumDonations.filter { $0.creatureID == id && $0.instant != nil }
         guard let latestDate = marks.compactMap(\.instant).max() else {
             let status = copy.core("Omni-Gallery · no saved mark. Donation status is unknown.")
+            guard canReserve else { return status }
             let choice = copy.isTool ? toolGalleryReserve(id) :
                 copy.core("Check the exhibit before cooking or selling. You can ask Sprout to set one aside for this plan.")
             return status + " " + choice
@@ -390,6 +391,7 @@ struct BagReview {
         switch mark {
         case .notDonated:
             let status = copy.core("Omni-Gallery · marked not donated · %@.", copy.stamp(latestDate))
+            guard canReserve else { return status }
             let choice = copy.isTool ? toolGalleryReserve(id) :
                 copy.core("If you want to donate a first catch, ask Sprout to set one aside for this plan.")
             return status + " " + choice
@@ -669,7 +671,8 @@ struct BagReview {
                 parts.append(copy.core("Listed normal price · %@ %@ each", copy.number(value), unit))
             }
             if id.hasPrefix("critter.") {
-                if let advice = galleryAdvice(for: id, copy: copy) { parts.append(advice) }
+                let canReserve = (spare[id] ?? 0) > 0 && (keep[id] ?? 0) == 0
+                if let advice = galleryAdvice(for: id, canReserve: canReserve, copy: copy) { parts.append(advice) }
                 switch listedRarity(id) {
                 case "rare": parts.append(copy.core("Listed rarity · rare"))
                 case "uncommon": parts.append(copy.core("Listed rarity · uncommon"))
