@@ -464,7 +464,8 @@ public struct VoyageGuide: Sendable {
         public let zone: Zone
         public let kind, unlock, tiers: String?
         public let specialties, creatures, encounters: [ReferenceTable.ItemReference]
-        var seasonal: Bool { zone.id == VoyageGuide.snowfallZone }
+        var isSnowfallZone: Bool { zone.id == VoyageGuide.snowfallZone }
+        var isSnowfallEncounter: Bool { isSnowfallZone && !encounters.isEmpty }
     }
 
     public enum Access: Int, Sendable {
@@ -488,7 +489,7 @@ public struct VoyageGuide: Sendable {
         public let islet: Islet
         public let access: Access
         public var id: String { islet.id }
-        public var seasonEnd: Date? { islet.seasonal ? Snowfall.end : nil }
+        public var seasonEnd: Date? { islet.isSnowfallEncounter ? Snowfall.end : nil }
     }
 
     public struct Companion: Identifiable, Sendable {
@@ -612,10 +613,12 @@ public struct VoyageGuide: Sendable {
         let options = islets.compactMap { islet -> Destination? in
             if let zone, zone != Self.key(islet.zone.id), zone != Self.key(islet.zone.title),
                zone != islet.zone.translated.map(Self.key) { return nil }
-            if islet.seasonal, !(Snowfall.start..<Snowfall.end).contains(now), zone == nil, query == nil { return nil }
+            let beforeOpen = islet.isSnowfallZone && now < Snowfall.start
+            let encounterEnded = islet.isSnowfallEncounter && now >= Snowfall.end
+            if beforeOpen || encounterEnded, zone == nil, query == nil { return nil }
             let access: Access
-            if islet.seasonal, now >= Snowfall.end { access = .seasonEnded }
-            else if islet.seasonal, now < Snowfall.start { access = .seasonUpcoming }
+            if beforeOpen { access = .seasonUpcoming }
+            else if encounterEnded { access = .seasonEnded }
             else if dockable.contains(Self.key(islet.name)) || dockable.contains(Self.key(islet.displayName)) { access = .reportedDockable }
             else if !islet.encounters.isEmpty { access = .checkEncounter }
             else if let seen = report.distinctLandings, zone != nil, islet.unlock == Self.later, seen < 8 {
@@ -685,7 +688,7 @@ public struct VoyageGuide: Sendable {
         if let target {
             let name = target.islet.displayName
             switch target.access {
-            case .seasonEnded: lines.append(prose.core("The published Snowfall voyage window has ended. Choose another zone."))
+            case .seasonEnded: lines.append(prose.core("This Snowfall Neighbor encounter has ended. Ordinary Hexia H84 voyages remain possible."))
             case .seasonUpcoming: lines.append(prose.core("Wait for the published Snowfall window or choose another zone."))
             case .moreDistinctLandings:
                 lines.append(prose.core("Land on eight different islets for the published unlock, then recheck the chart."))
@@ -695,6 +698,9 @@ public struct VoyageGuide: Sendable {
                 lines.append(prose.core("Check whether you can dock at %@ on the current voyage chart.", name))
             case .reportedDockable:
                 if lines.isEmpty { lines.append(prose.core("Prepare to dock at %@. Recheck the chart before spending an anchor.", name)) }
+            }
+            if target.islet.isSnowfallZone, target.access != .seasonUpcoming {
+                lines.append(prose.core("The Snow-Defying Explorer title requires all 48 Snowfall creatures before %@. Ordinary Hexia H84 voyages can continue after Snowfall.", prose.stamp(Snowfall.end)))
             }
         } else {
             lines.append(prose.core("Choose an islet from the current chart or enter a destination or resource to find in the catalogue."))

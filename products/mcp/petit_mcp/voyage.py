@@ -102,11 +102,14 @@ def _islets(data: dict, report: Report, now: datetime) -> list[dict]:
         if zone and zone not in {catalogue.name_key(section), catalogue.name_key(zone_title),
                                 catalogue.name_key(english_zones.get(section))}:
             continue
-        seasonal = section == SNOWFALL_ZONE
-        if seasonal and not snowfall.START <= now < snowfall.END:
+        snowfall_zone = section == SNOWFALL_ZONE
+        seasonal_encounter = snowfall_zone and is_encounter
+        before_open = snowfall_zone and now < snowfall.START
+        encounter_ended = seasonal_encounter and now >= snowfall.END
+        if before_open or encounter_ended:
             if not (zone or report.destination):
                 continue
-            access = "season_upcoming" if now < snowfall.START else "season_ended"
+            access = "season_upcoming" if before_open else "season_ended"
         elif {catalogue.name_key(name), catalogue.name_key(english)} & dockable:
             access = "reported_dockable"
         elif is_encounter:
@@ -123,7 +126,8 @@ def _islets(data: dict, report: Report, now: datetime) -> list[dict]:
             "tier_chances": fields.get("tiers"),
             "specialties": fields.get("specialties") or [], "creatures": fields.get("creatures") or [],
             "encounter_neighbors": fields.get("neighbor") or [],
-            "season_ends_at": snowfall.END.isoformat() if seasonal else None,
+            "season_ends_at": snowfall.END.isoformat() if seasonal_encounter else None,
+            **({"snowfall_collection_title_ends_at": snowfall.END.isoformat()} if snowfall_zone else {}),
         })
 
     query = catalogue.name_key(report.destination)
@@ -196,7 +200,7 @@ def _departure(report: Report, shortfall: int | None, assessment: dict | None) -
     else:
         access, name = assessment["access"], assessment["islet"]
         actions = {
-            "season_ended": "The published Snowfall voyage window has ended. Choose another zone.",
+            "season_ended": "This Snowfall Neighbor encounter has ended. Ordinary Hexia H84 voyages remain possible.",
             "season_upcoming": "Wait for the published Snowfall window or choose another zone.",
             "more_distinct_landings": "Land on eight different islets for the published unlock, then recheck the chart.",
             "check_encounter": f"Look for {name} on this voyage’s chart. Encounters can change between trips.",
@@ -546,8 +550,11 @@ async def plan(report: Report, *, at: datetime | None = None, language: str = "e
                           "companions": companions["status"], "map": MAP,
                           "skills": SKILLS, "voyage_preparation": PREPARATION, "anchor_guide": ANCHOR_GUIDE,
                           "anchor_rules_checked_on": "2026-12-28",
+                          "snowfall_voyage_guide": "https://www.hoyolab.com/article/47743405?lang=en-us",
                           "anchor_price": "Loomix Mart sells up to three a day at 300 Footprints each, after the two free ones.", "snowfall_notice": snowfall.NOTICE},
             "coverage": "Listed catches and materials are leads. Unmarked creatures and uncounted stacks are unknown. "
                         "Allow one Star Anchor per docking, including a return to the same islet. Published tiers describe "
                         "islet variants, not drop or sighting odds. Destination and crew access depend on the reported chart and the game. "
-                        "Seasonal Neighbor move-in has separate encounter and Bond requirements."}
+                        "Ordinary Hexia H84 voyages can continue after Snowfall. The Snow-Defying Explorer title requires "
+                        "all 48 Snowfall creatures before the season ends. Seasonal Neighbor move-in has separate encounter "
+                        "and Bond requirements."}

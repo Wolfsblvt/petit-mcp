@@ -100,6 +100,25 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertEqual(closed.destinations.first?.access, .seasonEnded)
         XCTAssertEqual(closed.destinations.first?.seasonEnd, Snowfall.end)
 
+        let beforeH84 = try guide.plan(.init(voyageUnlocked: true, anchors: 1,
+                                             destination: "Winterglass Islet"), at: Snowfall.start.addingTimeInterval(-1))
+        XCTAssertEqual(beforeH84.destinations.first?.access, .seasonUpcoming)
+        for date in [Snowfall.start, Snowfall.end] {
+            let h84 = try guide.plan(.init(voyageUnlocked: true, anchors: 1,
+                                           destination: "Winterglass Islet"), at: date)
+            XCTAssertEqual(h84.destinations.first?.access, .checkChart)
+            XCTAssertNil(h84.destinations.first?.seasonEnd)
+            XCTAssertTrue(h84.actions.contains { $0.contains("current voyage chart") }, h84.actions.joined(separator: "\n"))
+            XCTAssertTrue(h84.actions.contains { $0.contains("Snow-Defying Explorer") })
+        }
+        let savedH84 = try guide.plan(.init(voyageUnlocked: true, anchors: 1,
+                                            destination: "Winterglass Islet", dockableIslets: ["Winterglass Islet"]),
+                                      at: Snowfall.end)
+        XCTAssertEqual(savedH84.destinations.first?.access, .reportedDockable)
+        let endedEncounter = try guide.plan(.init(voyageUnlocked: true, anchors: 1,
+                                                  destination: "Encounter: Lantern Bay"), at: Snowfall.end)
+        XCTAssertEqual(endedEncounter.destinations.first?.access, .seasonEnded)
+
         let session = try await LocalPlanetSession.openGuides(gradeReader: reader, displayAdviceCards: true)
         let tools = try await session.catalogue()
         let reply = try await tools.reply("plan_starsea_voyage", argumentsJSON: #"{"report":{"anchors":0,"destination":"Moon Ore Islet","companions":["Nim"]}}"#)
