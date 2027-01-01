@@ -25070,13 +25070,13 @@
         }
       }
     },
-    "Open place through time": {
+    "Open saved place": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ort im Lauf der Zeit ansehen"
+            "value": "Gespeicherten Ort öffnen"
           }
         }
       }
@@ -33615,6 +33615,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verkauf schätzen"
+          }
+        }
+      }
+    },
+    "See ideas for this place": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ideen für diesen Ort ansehen"
           }
         }
       }
@@ -44854,6 +44865,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Miracle Parade · Besuche und Geschenke"
+          }
+        }
+      }
+    },
+    "GameNavi · Gifts between players": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GameNavi · Geschenke zwischen Spielern"
+          }
+        }
+      }
+    },
+    "Illustrated guide · Gifts between players": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bebilderter Guide · Geschenke zwischen Spielern"
           }
         }
       }

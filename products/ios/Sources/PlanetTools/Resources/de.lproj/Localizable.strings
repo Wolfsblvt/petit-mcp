@@ -582,7 +582,7 @@
 "Place you named: %@" = "Von dir benannter Ort: %@";
 "Kept card: %@" = "Gespeicherte Karte: %@";
 "Your correction takes precedence: %@" = "Deine Korrektur hat Vorrang: %@";
-"Tap Open place through time to revisit pictures of this place." = "Tippe auf „Ort im Lauf der Zeit ansehen“, um die Bilder von diesem Ort wiederzusehen.";
+"Open the saved place to revisit its pictures and ideas." = "Öffne den gespeicherten Ort, um seine Bilder und Ideen wieder anzusehen.";
 "A newer reading is saved. Check it before replacing it. Nothing changed." = "Es ist eine neuere Beobachtung gespeichert. Prüfe sie, bevor du sie ersetzt. Es wurde nichts geändert.";
 "Move-in progress saved on this device." = "Einzugsfortschritt auf diesem Gerät gespeichert.";
 "Galaxy: %@ · %@" = "Galaxie: %1$@ · %2$@";

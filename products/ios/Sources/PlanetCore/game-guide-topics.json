@@ -77,6 +77,16 @@
         "title": "Visit and trade with friends"
       },
       {
+        "aliases": ["give a specific item to a friend", "give furniture to a friend", "friendship surprise box", "what can i put in a friendship surprise box", "gift table missing", "why is my friend's gift table missing"],
+        "english": "Can I give a specific gift to a friend, and why is their Gift Table missing?",
+        "localGuide": "friend-gift",
+        "rules": [
+          [["friend", "friendship"], ["specific", "furniture", "clothes", "item", "gift", "give", "box"]],
+          [["gift table", "table"], ["missing", "unlocked", "unlock", "build", "rebuild"]]
+        ],
+        "title": "Give a gift to a friend"
+      },
+      {
         "aliases": ["plant a tree", "plant trees", "planting trees", "grow trees", "trees grow", "tree grow", "sapling", "saplings"],
         "english": "Life Guide: How do I leave enough room for trees to grow?",
         "toolLookup": true,
@@ -1245,6 +1255,16 @@
           ]
         ],
         "title": "Freunde besuchen und tauschen"
+      },
+      {
+        "aliases": ["bestimmten gegenstand einem freund schenken", "möbel einem freund schenken", "freundschafts-überraschungsbox", "was kommt in eine freundschafts-überraschungsbox", "geschenketisch fehlt", "warum fehlt der geschenketisch"],
+        "english": "Can I give a specific gift to a friend, and why is their Gift Table missing?",
+        "localGuide": "friend-gift",
+        "rules": [
+          [["freund", "freundschaft"], ["bestimmt", "möbel", "kleidung", "gegenstand", "geschenk", "schenken", "box", "paket"]],
+          [["geschenketisch", "tisch"], ["fehlt", "freischalten", "bauen", "wiederaufbauen"]]
+        ],
+        "title": "Freunden etwas schenken"
       },
       {
         "aliases": ["jahreszeit", "jahreszeiten", "saison", "saisons", "frühling", "sommer", "herbst", "winter", "wetter", "regen", "tiere fangen", "fange ich tiere", "tiere"],

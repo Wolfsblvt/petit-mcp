@@ -1,0 +1,17 @@
+{
+  "answers": {
+    "eng": {
+      "title": "Give a gift to a friend",
+      "text": "A flower is a supported direct gift when you are together. Use another held item only if the game offers it in the give interaction. A Friendship Surprise Box is random: you cannot choose its contents or pack your furniture or clothes into it. Neighbor gift wrap is for in-game Neighbors, not human friends.\n\nThe Gift Table is part of the host’s Planet Station. If it is missing, ask the host to check Memo for “For a Brand-New Planet Station” and rebuild the station; the table appears after that rebuild. The Welcome Gift Stand on your planet is for items you choose to leave for your own guests. It is separate from the host’s Gift Table."
+    },
+    "deu": {
+      "title": "Freunden etwas schenken",
+      "text": "Eine Blume kannst du direkt überreichen, wenn ihr zusammen seid. Einen anderen gehaltenen Gegenstand kannst du nur direkt geben, wenn das Spiel ihn in der Übergabe-Interaktion anbietet. Der Inhalt einer Freundschafts-Überraschungsbox ist zufällig: Du kannst ihn nicht auswählen und keine eigenen Möbel oder Kleidung hineinpacken. Geschenkpapier für Nachbarn im Spiel ist für diese Nachbarn, nicht für Freunde.\n\nDer Geschenketisch gehört zur Planetenstation des Gastgebers. Fehlt er, bitte den Gastgeber, im Memo nach „Für eine brandneue Planetenstation“ zu suchen und die Station wieder aufzubauen; danach erscheint der Tisch. Auf den Willkommensgeschenk-Ständer deines Planeten legst du ausgewählte Dinge für deine Gäste. Er ist vom Geschenketisch des Gastgebers getrennt."
+    }
+  },
+  "sources": [
+    {"title": "GameNavi · Gifts between players", "url": "https://gamenavi.net/petit-planet/guides/friendship-surprise-box/"},
+    {"title": "Illustrated guide · Gifts between players", "url": "https://petitplanet-guide.com/friend-gifts/"},
+    {"title": "Miracle Parade · Visits and gifting", "url": "https://miracleparade.com/guides/trading-and-gifting"}
+  ]
+}
