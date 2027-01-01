@@ -2890,7 +2890,8 @@ final class JournalNavigationTests: XCTestCase {
 
             let today = app.buttons[german ? "Heute" : "Today"].firstMatch
             XCTAssertTrue(today.waitForExistence(timeout: 45), app.debugDescription)
-            openJournalRow(german ? "Einen Beispielplaneten erkunden" : "Explore a sample planet", in: app)
+            // The cover exposes the same identifier independently of its translated button title.
+            openJournalRow("Explore a sample planet", in: app)
             openJournalRow(german ? "Auf diesem Gerät chatten" : "Chat on this device", in: app)
 
             let askJournal = app.buttons[german ? "Das Tagebuch fragen" : "Ask the journal"]
@@ -2926,7 +2927,7 @@ final class JournalNavigationTests: XCTestCase {
             app.launch()
 
             XCTAssertTrue(app.buttons[german ? "Heute" : "Today"].waitForExistence(timeout: 45), app.debugDescription)
-            openJournalRow(german ? "Einen Beispielplaneten erkunden" : "Explore a sample planet", in: app)
+            openJournalRow("Explore a sample planet", in: app)
             openJournalRow(german ? "Auf diesem Gerät chatten" : "Chat on this device", in: app)
 
             let unavailable = german
@@ -8072,8 +8073,13 @@ final class JournalNavigationTests: XCTestCase {
             self.revealVisitRow(row, in: app, towardStart: towardStart)
         }
 
-        app.buttons["Today"].tap()
-        let budget = app.textFields["Minutes for this visit"]
+        openJournalRow("Today", in: app)
+        let plan = app.collectionViews["visit-plan"]
+        XCTAssertTrue(plan.waitForExistence(timeout: 10), app.debugDescription)
+        let budget = plan.textFields["Minutes for this visit"]
+        XCTAssertTrue(budget.waitForExistence(timeout: 10), app.debugDescription)
+        revealVisitRow(budget, towardStart: true)
+        waitUntilStill(budget)
         enterVisitMinutes("15", in: budget, app: app)
         let addGoal = app.buttons["first-move-add-goal"]
         revealVisitRow(addGoal, towardStart: true)
