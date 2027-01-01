@@ -492,6 +492,11 @@ final class LocalPlanetSessionTests: XCTestCase {
         XCTAssertTrue(same.contains("omnidex.categories.dishes.collected: 6 → 7"), same)
         await session.close()
 
+        let firstVisit = try await LocalPlanetSession.open(for: role, readings: [cards[0]])
+        let returning = try await firstVisit.answer("get_returning_player_brief")
+        XCTAssertTrue(returning.contains("Save two dated readings of this planet to compare its progress."), returning)
+        await firstVisit.close()
+
         let other = try await LocalPlanetSession.open(for: .init(uid: "another", server: role.server), readings: cards)
         let noEvidence = try await other.reply("next_collection_visit")
         XCTAssertFalse(noEvidence.text.contains("7 of 8"))
