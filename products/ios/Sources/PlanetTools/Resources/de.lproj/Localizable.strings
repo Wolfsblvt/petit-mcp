@@ -763,6 +763,7 @@
 "Ask Sprout what you could sell to raise %@ %@. Keep anything you packed for this visit." = "Frag Sprout, was du für %1$@ %2$@ verkaufen könntest. Behalte, was du für diesen Besuch eingepackt hast.";
 "Planting targets and checked seed counts" = "Was du pflanzen möchtest und wie viel Saatgut du gezählt hast";
 "Nothing is known to be short. Count any unchecked seeds before buying." = "Bei den gezählten Mengen fehlt nichts. Zähl vor dem Einkauf noch nach, wo eine Angabe fehlt.";
+"Catalogue days to first harvest are separate from seedling stages and the live plot timer. Listed harvests give neither an amount per picking nor guaranteed proceeds." = "Die Katalogangaben zu Tagen bis zur ersten Ernte und zur Zahl der Ernten sind getrennt von Setzlingsphasen und dem aktuellen Beet-Timer. Sie nennen weder die Menge pro Ernte noch einen garantierten Erlös.";
 "Seed and crop variety details are unavailable. Check them in game." = "Die Liste mit Saatgut und Varianten ist gerade nicht verfügbar. Schau im Spiel nach.";
 "Saved bed · %@" = "Gespeichertes Beet: %@";
 "Check the current field, stock and crop care in game before acting." = "Schau vor dem Umsetzen, Säen oder Ernten im Spiel nach deinem Beet, deinem Saatgut und der Pflege.";
