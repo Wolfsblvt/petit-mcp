@@ -475,7 +475,7 @@ making_books = book.Making()
 book_folder: Path | None = None
 
 
-@mcp.tool(title="Make a little book to keep", meta=BOOK_META, annotations=MAKE_FILE, description=book.BOOK_DESCRIPTION)
+@mcp.tool(title="Make a little book to keep", meta=BOOK_META, annotations=MAKE_FILE, description=book.LOCAL_BOOK_DESCRIPTION)
 async def make_journal_book(title: book.Title, planet: PlanetRole | None = None, since: AwareDatetime | None = None,
                             before: AwareDatetime | None = None, voice: pages.Voice = "all",
                             pages_in_order: Annotated[list[book.PageReference], Field(max_length=book.MAX_BOOK_PAGES)] | None = None,
@@ -489,13 +489,14 @@ async def make_journal_book(title: book.Title, planet: PlanetRole | None = None,
     def make():
         began = books.begin()
         source = journal()
-        rows = pages.book_rows(source, planet, all_journals=all_journals)
+        # Ideas enter a book only through the player's exact ordered page selection.
+        rows = pages.book_rows(source, planet, all_journals=all_journals, include_ideas=bool(pages_in_order))
         if all_journals:
             rows = book.combined_rows(rows, language)
         selection = book.select_book(rows, voice, since=since, before=before,
                                      order=pages_in_order, leave_out=leave_out,
                                      first_page=first_page, last_page=last_page, time_zone_name=time_zone)
-        also_in = {} if all_journals or pages_in_order else pages.other_journals(
+        also_in = {} if all_journals or pages_in_order is not None else pages.other_journals(
             pages.recallable_everywhere(source), planet, "", voice, book.OTHER_JOURNALS_NOTE, since=since, before=before)
         draft = book.BookDraft(selection, title, voice, opening_words, assistant_words, assistant_name, also_in,
                                language=language)
