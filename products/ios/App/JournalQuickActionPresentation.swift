@@ -92,6 +92,7 @@ private struct QuickJournalPage: View {
             case .catches:
                 NavigationStack {
                     PlanetShortcutDestination(route: .init(page: .catches))
+                        .barStays()
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) { Button("Close", action: close) }
                         }
