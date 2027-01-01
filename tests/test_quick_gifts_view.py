@@ -1,8 +1,10 @@
 """Exercise the quick gift MCP App through its registered local tool and resource."""
 
 import asyncio
+import os
 import sys
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from petit_mcp import server
 
@@ -39,11 +41,12 @@ async def quick_gift_browser_specimen():
     assert tool.meta["ui"]["resourceUri"] == "ui://petit-planet/quick-gifts-v1.html"
     resource, = await server.mcp.read_resource(tool.meta["ui"]["resourceUri"])
 
-    with TemporaryDirectory() as profile:
+    with (TemporaryDirectory() as profile, TemporaryDirectory() as state,
+          patch.dict(os.environ, {"PETIT_STATE_DIR": state})):
         async with async_playwright() as pw:
             context = await pw.chromium.launch_persistent_context(profile, headless=True,
                 channel="msedge" if sys.platform == "win32" else "chrome",
-                viewport={"width": 320, "height": 740})
+                viewport={"width": 320, "height": 740}, timezone_id="Pacific/Honolulu")
             try:
                 page = await context.new_page()
                 page.set_default_timeout(5_000)
@@ -104,6 +107,16 @@ async def quick_gift_browser_specimen():
                 await exercise("eng")
                 await exercise("deu")
                 await exercise_failed_switch(page, iframe, card, deliver_result)
+                planet = {"uid": "42", "server": "garden"}
+                await server.mcp.call_tool("record_neighbor_visit", {
+                    **planet, "name": "Manna", "gift": "White Flower", "gifted_on": "2026-03-08",
+                    "time_zone": "America/New_York", "note": "Manna mentioned a lamp."})
+                await server.mcp.call_tool("record_neighbor_visit", {
+                    **planet, "name": "Manna", "visited_at": "2026-03-08T06:00:00Z",
+                    "note": "Manna asked about the orchard."})
+                for language in ("eng", "deu"):
+                    await exercise_recorded_notes(page, card, call_tool, deliver_result, language)
+                assert await iframe.evaluate("f => f.contentDocument.documentElement.scrollWidth <= f.clientWidth")
                 prep = {"neighbor": "Msafiri", "language": "deu", "planet": {"uid": "42", "server": "garden"},
                         "selected_gifts": [{"id": "recipe.2010311", "quantity": 3}]}
                 await page.evaluate("args => deliver({method:'ui/notifications/tool-input', params:{arguments:args}})", prep)
@@ -124,6 +137,40 @@ async def quick_gift_browser_specimen():
                 assert not errors, errors
             finally:
                 await context.close()
+
+
+async def exercise_recorded_notes(page, card, call_tool, deliver_result, language):
+    planet = {"uid": "42", "server": "garden"}
+    args = {"neighbor": "Manna", "language": language, "planet": planet, "local_timezone": "Pacific/Honolulu"}
+    tool = "find_easy_neighbor_gifts"
+    await page.evaluate("args => deliver({method:'ui/notifications/tool-input', params:{arguments:args}})", args)
+    await deliver_result(await call_tool(tool, args))
+    note = card.locator("#quick-note")
+    await note.get_by_text("Manna mentioned a lamp.", exact=False).wait_for()
+    rendered = await note.inner_text()
+    assert ("Mar 8, 2026" if language == "eng" else "08.03.2026") in rendered
+    assert ("date only" if language == "eng" else "nur Datum") in rendered
+    assert "America/New_York" in rendered
+    assert "Manna asked about the orchard." in rendered
+    assert "Pacific/Honolulu" in rendered
+    assert ("Which note came last is unclear." if language == "eng" else
+            "Die Reihenfolge deiner Notizen ist unklar.") in rendered
+
+    for neighbor in ("Yunguo", "Manna"):
+        await card.locator("#quick-neighbor-choice").select_option(neighbor)
+        await page.wait_for_function("calls.length === 1")
+        request = await page.evaluate("calls.shift()")
+        expected = {**args, "neighbor": neighbor}
+        assert request["params"] == {"name": tool, "arguments": expected}
+        report = await call_tool(tool, expected)
+        await page.evaluate("reply => deliver({id:reply.id, result:{structuredContent:reply.report}})",
+                            {"id": request["id"], "report": report})
+        if neighbor == "Yunguo":
+            await note.wait_for(state="hidden")
+            assert not await note.inner_text()
+        else:
+            await note.wait_for()
+            assert await note.inner_text() == rendered
 
 
 async def exercise_failed_switch(page, iframe, card, deliver_result):

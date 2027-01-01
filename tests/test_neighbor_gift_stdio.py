@@ -83,6 +83,59 @@ main([])
         self.assertNotIn("gift", manna_again.structuredContent)
         self.assertNotIn("quest", manna_again.structuredContent)
 
+    async def test_recorded_gift_day_reopens_with_its_original_zone(self):
+        role = {"uid": "42", "server": "garden"}
+        day = {**role, "name": "Manna", "gift": "White Flower", "gifted_on": "2026-03-08",
+               "time_zone": "America/New_York", "note": "Manna mentioned a lamp."}
+        visit = {**role, "name": "Manna", "visited_at": "2026-03-08T06:00:00Z",
+                 "note": "Manna asked about the orchard."}
+
+        async def answer(client, name, args):
+            reply = await client.call_tool(name, args)
+            self.assertFalse(reply.isError, reply.content)
+            content = json.loads(reply.content[0].text)
+            if name == "find_easy_neighbor_gifts":
+                self.assertEqual(reply.structuredContent, content)
+            return content
+
+        with TemporaryDirectory() as state:
+            params = StdioServerParameters(command=sys.executable, args=["-m", "petit_mcp.stdio"],
+                                           env={"PETIT_STATE_DIR": state})
+            async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+                await client.initialize()
+                await answer(client, "record_neighbor_visit", {**visit, "visited_at": "2026-03-08T04:59:59Z"})
+                saved = await answer(client, "record_neighbor_visit", day)
+                self.assertEqual((saved["gifted_on"], saved["time_zone"]), (day["gifted_on"], day["time_zone"]))
+
+            async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+                await client.initialize()
+                args = {"neighbor": "Manna", "planet": role, "local_timezone": "Pacific/Honolulu"}
+                tool = "find_easy_neighbor_gifts"
+                first = await answer(client, tool, args)
+                self.assertEqual(first["last_visit_note"], {"note": day["note"], "gifted_on": day["gifted_on"],
+                                 "time_zone": day["time_zone"], "precision": "day", "source": "player_report"})
+
+                await answer(client, "record_neighbor_visit", visit)
+                both = await answer(client, tool, args)
+                timed, dated = both["possible_last_visit_notes"]
+                self.assertEqual((timed["note"], timed["local_date"]), (visit["note"], "2026-03-07"))
+                self.assertEqual(dated, first["last_visit_note"])
+                self.assertNotIn("last_visit_note", both)
+
+                for flags in ({"neighbor": "Yunguo"}, {"planet": {**role, "uid": "43"}},
+                              {"selected_gifts": [{"id": "recipe.2010311", "quantity": 1}]}, {"planet": None}):
+                    other = await answer(client, tool, {**args, **flags})
+                    self.assertNotIn("last_visit_note", other)
+                    self.assertNotIn("possible_last_visit_notes", other)
+                    self.assertNotIn(day["note"], str(other))
+                self.assertEqual(await answer(client, tool, args), both)
+
+                # March 8 lasts only 23 hours in New York. Its exclusive end is March 9 at 04:00 UTC.
+                await answer(client, "record_neighbor_visit", {**visit, "visited_at": "2026-03-09T04:00:00Z"})
+                after = await answer(client, tool, args)
+                self.assertEqual(after["last_visit_note"]["note"], visit["note"])
+                self.assertNotIn("possible_last_visit_notes", after)
+
     async def test_combined_preparation_totals_only_identical_selected_gifts(self):
         (answer,) = await self.easy_gift_answers([("Manna", "eng", {"selected_gifts": [
             {"id": "recipe.2010311", "quantity": 3}, {"id": "recipe.2010026", "quantity": 1},

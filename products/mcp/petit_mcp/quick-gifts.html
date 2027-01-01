@@ -61,7 +61,7 @@
       switching: name => `Checking gifts for ${name}…`, failed: (asked, shown) => `Couldn’t confirm ${asked}. Still showing gifts for ${shown}.`,
       showing: name => `Showing gifts for ${name}.`,
       noTool: name => `Ask your assistant for gifts for ${name}; this card can’t call another tool.`,
-      note: "Your note", unknownName: (name, choices) =>
+      note: "Your note", dateOnly: "date only", noteOrder: "Which note came last is unclear.", unknownName: (name, choices) =>
         `I couldn’t match “${name}”. Choose a Neighbor from the guide: ${choices}.`,
       noMatch: "Ask your assistant to check that Neighbor’s name."
     },
@@ -77,7 +77,7 @@
       switching: name => `Geschenke für ${name} werden geladen…`, failed: (asked, shown) => `„${asked}“ konnte nicht bestätigt werden. Geschenke für ${shown} bleiben geöffnet.`,
       showing: name => `Geschenke für ${name} werden angezeigt.`,
       noTool: name => `Bitte deinen Assistenten um Geschenktipps für ${name}; diese Karte kann kein weiteres Tool aufrufen.`,
-      note: "Deine Notiz", unknownName: (name, choices) =>
+      note: "Deine Notiz", dateOnly: "nur Datum", noteOrder: "Die Reihenfolge deiner Notizen ist unklar.", unknownName: (name, choices) =>
         `„${name}“ wurde nicht gefunden. Wähle einen Nachbarn aus dem Guide: ${choices}.`,
       noMatch: "Bitte deinen Assistenten, den Namen des Nachbarn zu prüfen."
     }
@@ -210,12 +210,18 @@
     };
   }
 
-  function visitDay(note, language) {
-    const options = {dateStyle: "medium"};
-    // A calendar day supplied by the player’s planet already has its time zone applied.
-    if (note.local_date) options.timeZone = "UTC";
-    const day = new Date(note.local_date || note.visited_at);
-    return day.toLocaleDateString(language === "deu" ? "de-DE" : "en-US", options);
+  function visitDay(note, language, text) {
+    const locale = language === "deu" ? "de-DE" : "en-US";
+    if (note.precision === "day") {
+      // Format the recorded calendar day without shifting it into the browser's zone.
+      const day = new Date(note.gifted_on).toLocaleDateString(locale, {dateStyle: "medium", timeZone: "UTC"});
+      return `${day} · ${text.dateOnly} · ${note.time_zone}`;
+    }
+    const zone = note.local_timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const when = new Date(note.visited_at).toLocaleString(locale, {
+      dateStyle: "medium", timeStyle: "short", timeZone: zone
+    });
+    return `${when} · ${zone}`;
   }
 
   function renderBatches(batches, text) {
@@ -267,9 +273,13 @@
     }
     byId("quick-alternatives").hidden = !report.alternatives?.length;
 
-    const note = args.selected_gifts == null && args.planet ? report.last_visit_note : null;
-    byId("quick-note").hidden = !note?.note;
-    byId("quick-note").textContent = note?.note ? `${text.note} · ${visitDay(note, language)}\n${note.note}` : "";
+    const notes = args.selected_gifts == null && args.planet
+      ? (report.possible_last_visit_notes || [report.last_visit_note]).filter(note => note?.note)
+      : [];
+    byId("quick-note").hidden = !notes.length;
+    const lines = notes.map(note => `${text.note} · ${visitDay(note, language, text)}\n${note.note}`);
+    if (notes.length > 1) lines.unshift(text.noteOrder);
+    byId("quick-note").textContent = lines.join("\n\n");
     byId("quick-alternatives-title").textContent = text.alternatives;
     byId("quick-feedback").textContent = feedback;
     configureNeighborPicker(report, args);

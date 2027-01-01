@@ -854,7 +854,8 @@ class CommunityJournal:
             where, names = "name_key=ANY(%s)", (list(gift_names),)
         else:
             where, names = "(%s::text IS NULL OR name_key=%s)", (key, key)
-        filters = (self.settings.issuer, player, uid, server, *names, limit + 1, offset)
+        row_limit = None if limit is None else limit + 1
+        filters = (self.settings.issuer, player, uid, server, *names, row_limit, offset)
         actual_gift = "AND BTRIM(gift)<>''" if gift_names else ""
         if notes_only:
             where += " AND BTRIM(note)<>''"
@@ -869,10 +870,10 @@ class CommunityJournal:
                 ORDER BY gifted_on DESC,name_key,time_zone LIMIT %s OFFSET %s""", filters)
             days = await result.fetchall()
         history = {"source": "player visit journal", "visits": self.visit_rows(rows[:limit]),
-                   "next_offset": offset + limit if len(rows) > limit else None}
+                   "next_offset": offset + limit if limit is not None and len(rows) > limit else None}
         if days:
             history.update(gift_days=[{**row, "precision": "day"} for row in self.day_gift_rows(days[:limit])],
-                           next_gift_day_offset=offset + limit if len(days) > limit else None)
+                           next_gift_day_offset=offset + limit if limit is not None and len(days) > limit else None)
         return history
 
     @staticmethod
@@ -2069,14 +2070,15 @@ def application(settings: CommunitySettings, keys=None):
                                        selected_gifts: list[quick_gifts.SelectedGift] | None = None) -> dict[str, Any]:
         """Give one Neighbor's practical gift choices from the bundled offline guide.
         Optional selected_gifts combines preparation only for the exact item IDs you choose. An optional planet reads
-        this Neighbor's latest visit note for an individual lookup only. Give local_timezone (e.g. Europe/Berlin)
-        to show the date in the player's zone. Preparation never includes notes. This does not read their bag, query
-        current availability or decide gift eligibility. Check ingredients and unlocks in game."""
+        this Neighbor's latest saved visit or gift-day note in last_visit_note. If the order is uncertain,
+        possible_last_visit_notes keeps each candidate. Give local_timezone to display timed visits in the player's zone.
+        Date-only gift notes keep their recorded day and zone. Preparation excludes notes. Check your bag, current
+        availability, eligibility and unlocks in game."""
         result = quick_gifts.lookup(neighbor, language, selected_gifts=selected_gifts)
         if planet is None or selected_gifts is not None or result["status"] != "ok":
             return result
         player = player_subject()
-        history = await journal.visit_history(player, planet.uid, planet.server, result["neighbor"], 1, 0, notes_only=True)
+        history = await journal.visit_history(player, planet.uid, planet.server, result["neighbor"], None, 0, notes_only=True)
         return quick_gifts.with_visit_note(result, history, local_timezone)
 
     @app.tool(annotations=READ_SOURCE, description=voyage.DESCRIPTION)

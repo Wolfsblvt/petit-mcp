@@ -1208,14 +1208,16 @@ def find_easy_neighbor_gifts(neighbor: str, language: Language = "eng", planet: 
     """For a quick, typical visit, give one Neighbor's easiest practical gift first and useful alternatives after it.
     Explain whether each is loved, liked by category, or only suggested by a community guide. Name ingredients,
     cookware, recipe and gathering conditions and normal sale value when known. Optional selected_gifts combines
-    preparation only for the exact item IDs you choose. An optional planet reads this Neighbor's latest visit note
-    for an individual lookup only. Give local_timezone (e.g. Europe/Berlin) to show the date in the player's zone.
-    Preparation never includes notes. The offline guide does not check your bag, today's Neighbor availability or
+    preparation only for the exact item IDs you choose. An optional planet reads this Neighbor's latest saved visit
+    or gift-day note in last_visit_note. If the order is uncertain, possible_last_visit_notes keeps each candidate.
+    Give local_timezone to display timed visits in the player's zone. Date-only gift notes keep their recorded day
+    and zone. Preparation excludes notes. The offline guide does not check your bag, today's Neighbor availability or
     gift eligibility; check those and current unlocks in game. Enter one Neighbor name. If it does not match exactly,
     show the available names and ask which one they mean."""
     result = quick_gifts.lookup(neighbor, language, selected_gifts=selected_gifts)
     if planet is not None and selected_gifts is None and result["status"] == "ok":
-        history = journal().visits(planet.uid, planet.server, result["neighbor"], limit=1, notes_only=True)
+        # A previous calendar date in another zone can overlap the newest recorded day.
+        history = journal().visits(planet.uid, planet.server, result["neighbor"], limit=None, notes_only=True)
         return quick_gifts.with_visit_note(result, history, local_timezone)
     return result
 

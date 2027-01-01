@@ -1,13 +1,13 @@
 """Curated, offline first-pick gift advice for a typical Neighbor visit."""
 
 from collections.abc import Iterable
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, Field, StringConstraints
 
-from . import catalogue, shared_files
+from . import catalogue, shared_files, visits
 
 GUIDE_SOURCE = "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/"
 CATALOGUE_SOURCE = "https://api.miracleparade.com/v1/neighbor?langs=eng,deu"
@@ -77,15 +77,31 @@ def _preparation(selected_gifts: Iterable[SelectedGift], language: str) -> list[
 
 
 def with_visit_note(answer: dict, history: dict, local_timezone: ZoneInfo | None) -> dict:
-    """Keep the original instant. Only name a local calendar day when its zone is known."""
-    if not history["visits"]:
+    """Show every note that could be newest within the scoped visit history."""
+    visit = next(iter(history["visits"]), None)
+    timed = datetime.fromisoformat(visit["visited_at"]) if visit else None
+    days = [(row, *visits.local_day_bounds(date.fromisoformat(row["gifted_on"]), row["time_zone"]))
+            for row in history.get("gift_days", [])]
+    starts = [start for _, start, _ in days]
+    if timed is not None:
+        starts.append(timed)
+    if not starts:
         return answer
-    visit = history["visits"][0]
-    note = {"note": visit["note"], "visited_at": visit["visited_at"], "source": "player-reported visit"}
-    if local_timezone:
-        local = datetime.fromisoformat(visit["visited_at"]).astimezone(local_timezone)
-        note.update(local_date=local.date().isoformat(), local_timezone=local_timezone.key)
-    return {**answer, "last_visit_note": note}
+
+    latest_start = max(starts)
+    choices = []
+    if timed == latest_start:
+        note = {"note": visit["note"], "visited_at": visit["visited_at"], "source": "player-reported visit"}
+        if local_timezone:
+            local = timed.astimezone(local_timezone)
+            note.update(local_date=local.date().isoformat(), local_timezone=local_timezone.key)
+        choices.append(note)
+    # A recorded day can be newest only if it extends past every other note's earliest possible time.
+    choices.extend({key: row[key] for key in ("note", "gifted_on", "time_zone", "precision", "source")}
+                   for row, _, end in days if end > latest_start)
+    if len(choices) == 1:
+        return {**answer, "last_visit_note": choices[0]}
+    return {**answer, "possible_last_visit_notes": choices}
 
 
 def lookup(name: str, language: str = "eng", *,

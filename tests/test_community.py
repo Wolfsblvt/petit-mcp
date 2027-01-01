@@ -437,8 +437,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         self.settings = CommunitySettings("https://id.example.test/", "https://id.example.test/keys",
             "https://community.example.test/mcp", os.environ.get("PETIT_TEST_DATABASE_URL", "unused"))
         self.signing = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-        keys = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=self.signing.public_key()))
-        self.app = application(self.settings, keys)
+        self.keys = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=self.signing.public_key()))
+        self.app = application(self.settings, self.keys)
 
     async def asyncSetUp(self):
         # Other test files call setUp by hand and never clean up, so this stays out of it.
@@ -561,6 +561,53 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("last_visit_note", yunguo["structuredContent"])
         self.assertEqual(manna_again["structuredContent"]["last_visit_note"],
                          manna["structuredContent"]["last_visit_note"])
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_hosted_quick_gifts_reopens_overlapping_notes_for_one_player(self):
+        await CommunityJournal(self.settings).prepare()
+        player = str(uuid4())
+        writer = self.token(player, f"{READ} {WRITE}")
+        other = self.token(str(uuid4()), f"{READ} {WRITE}")
+        role = {"uid": "42", "server": "garden"}
+        day = {**role, "name": "Manna", "gift": "White Flower", "gifted_on": "2026-03-08",
+               "time_zone": "America/New_York", "note": "Manna mentioned a lamp."}
+
+        async def answer(token, tool, args):
+            result = await self.call(token, tool, args)
+            self.assertFalse(result["isError"], result)
+            content = json.loads(result["content"][0]["text"])
+            if tool == "find_easy_neighbor_gifts":
+                self.assertEqual(result["structuredContent"], content)
+            return content
+
+        async with self.running():
+            await answer(writer, "record_neighbor_visit", day)
+            await answer(writer, "record_neighbor_visit", {
+                **role, "name": "Manna", "visited_at": "2026-03-08T06:00:00Z", "note": "Manna asked about the orchard."})
+            # A different calendar date can overlap in another zone and also be one of the newest notes.
+            await answer(writer, "record_neighbor_visit", {**day, "gifted_on": "2026-03-07",
+                         "time_zone": "Pacific/Honolulu", "note": "Manna talked about the festival."})
+            await answer(other, "record_neighbor_visit", {**day, "note": "Someone else's note."})
+
+        self.app = application(self.settings, self.keys)
+        async with self.running():
+            reader = self.token(player, READ)
+            args = {"neighbor": "Manna", "planet": role, "local_timezone": "Pacific/Honolulu"}
+            tool = "find_easy_neighbor_gifts"
+            manna = await answer(reader, tool, args)
+            notes = manna["possible_last_visit_notes"]
+            self.assertEqual({row["note"] for row in notes},
+                             {day["note"], "Manna asked about the orchard.", "Manna talked about the festival."})
+            self.assertEqual({(row["gifted_on"], row["time_zone"]) for row in notes if row.get("precision") == "day"},
+                             {("2026-03-08", "America/New_York"), ("2026-03-07", "Pacific/Honolulu")})
+            for flags in ({"neighbor": "Yunguo"}, {"planet": {**role, "uid": "43"}},
+                          {"selected_gifts": [{"id": "recipe.2010311", "quantity": 1}]}):
+                excluded = await answer(reader, tool, {**args, **flags})
+                self.assertNotIn("last_visit_note", excluded)
+                self.assertNotIn("possible_last_visit_notes", excluded)
+            self.assertEqual(await answer(reader, tool, args), manna)
+            other_note = (await answer(other, tool, args))["last_visit_note"]
+            self.assertEqual(other_note["note"], "Someone else's note.")
 
     async def test_hosted_bonds_use_only_the_callers_roster_and_discoveries(self):
         from test_neighbor_bonds import ROSTER, references
