@@ -701,6 +701,9 @@ final class NativeToolParityTests: XCTestCase {
         let unknown = try await tools.perform("review_bag_space", argumentsJSON: "{}")
         XCTAssertTrue(unknown.contains("Donation status is unknown"), unknown)
         XCTAssertTrue(unknown.contains("keep_in_bag {\"critter.2\":1}"), unknown)
+        let keepOther = #"{"keep_in_bag":{"critter.9":3}}"#
+        let unknownWithReserve = try await tools.perform("review_bag_space", argumentsJSON: keepOther)
+        XCTAssertTrue(unknownWithReserve.contains(#"keep_in_bag {"critter.2":1,"critter.9":3}"#), unknownWithReserve)
 
         _ = try await journal.recordMuseumDonations([
             MuseumDonation(role: role, creature: creature, mark: .notDonated, source: .playerReport,
@@ -710,6 +713,8 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertTrue(missing.text.contains("Omni-Gallery · marked not donated"), missing.text)
         XCTAssertTrue(missing.text.contains("keep_in_bag {\"critter.2\":1}"), missing.text)
         XCTAssertTrue(missing.text.contains("2 spare"), missing.text)
+        let missingWithReserve = try await tools.perform("review_bag_space", argumentsJSON: keepOther)
+        XCTAssertTrue(missingWithReserve.contains(#"keep_in_bag {"critter.2":1,"critter.9":3}"#), missingWithReserve)
         XCTAssertFalse(missing.displayText.contains("keep_in_bag"), missing.displayText)
         let protected = try await tools.perform("review_bag_space", argumentsJSON: #"{"keep_in_bag":{"critter.2":1}}"#)
         XCTAssertTrue(protected.contains("1 spare"), protected)
