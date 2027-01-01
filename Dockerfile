@@ -10,6 +10,7 @@ COPY products/ios/Sources/PlanetCore/event-activities.json \
      products/ios/Sources/PlanetCore/launch-rewards.json products/ios/Sources/PlanetCore/rebella-stones-guide.json \
      products/ios/Sources/PlanetCore/mining-spots-guide.json \
      products/ios/Sources/PlanetCore/neighbor-offers-guide.json \
+     products/ios/Sources/PlanetCore/meteorite-terraforming-guide.json \
      products/ios/Sources/PlanetCore/
 COPY products/mcp/petit_mcp/*.py products/mcp/petit_mcp/*.html products/mcp/petit_mcp/
 COPY products/mcp/petit_mcp/templates/*.html products/mcp/petit_mcp/templates/

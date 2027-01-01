@@ -416,6 +416,25 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
                 self.assertIn(expected, passage["excerpt"])
                 self.assertEqual(passage["url"], "https://miracleparade.com/data/neighbor-services")
 
+    async def test_meteorite_and_terraforming_questions_return_the_bundled_guide_offline(self):
+        from petit_mcp.server import search_game_guides
+        questions = [
+            ("Should I sell Meteorite Ore?", "eng", "23", "Keep Meteorite Ore"),
+            ("How do I unlock Cliff Mode and Water Mode?", "eng", "Planet Landscaping Galore", "Keep Meteorite Ore"),
+            ("Soll ich Meteoritenerz verkaufen?", "deu", "23 Erz", "Meteoritenerz"),
+            ("Wie schalte ich Cliff Mode und Water Mode frei?", "deu", "Planet Landscaping Galore", "Meteoritenerz"),
+        ]
+        with patch.object(catalogue, "fetch", side_effect=AssertionError("bundled answer should stay offline")):
+            for query, language, expected, title_part in questions:
+                with self.subTest(query=query):
+                    answer = await search_game_guides(query, language=language)
+                    passage, = answer["passages"]
+                    self.assertEqual(passage["language"], language)
+                    self.assertIn(expected, passage["excerpt"])
+                    self.assertIn(title_part, passage["title"])
+                    self.assertEqual(len(answer["sources"]), 4)
+                    self.assertEqual(passage["url"], "https://www.destructoid.com/how-to-get-meteorite-ore-in-petit-planet/")
+
     async def test_rebella_gifts_still_use_the_public_guide_search(self):
         query = "What does Rebella love?"
         row = {"title": "Rebella’s gifts", "path": "/guides/gifts", "text": "Sample gift guide"}
