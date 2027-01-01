@@ -24,6 +24,7 @@ class PassTheBowl(unittest.TestCase):
         self.assertEqual(mine["recipe"], {"title": "Berry evening", "ingredients": ["1 apple", "2 berries"], "note": "For Lena."})
         self.assertEqual(mine["earlier_versions"], ["Night Orchard Bowl", "Apple evening"])
         self.assertEqual(mine["file_history"], "all versions")
+        self.assertEqual(mine["file_status"], "ready")
         reopened = server.pass_traveling_recipe(mine["file_json"])
         self.assertEqual(reopened["from_sender"], mine)
         alone = passed["this_version_only"]
@@ -49,7 +50,7 @@ class PassTheBowl(unittest.TestCase):
             with self.assertRaises(invitations.InvitationProblem):
                 refused()
 
-    def test_large_history_stays_reopenable_when_only_the_current_version_is_shared(self):
+    def test_large_history_keeps_full_text_and_requires_an_explicit_compact_file_choice(self):
         history = [traveling_recipes.version("Bowl", ["1 pear"], "x" * 2000)]
         for index in range(130):
             history = traveling_recipes.swap(history, 1, f"ingredient {index}", f"Variation {index}", "x" * 2000)
@@ -60,18 +61,23 @@ class PassTheBowl(unittest.TestCase):
             traveling_recipes.parse(complete_file)
 
         received = traveling_recipes.opened(history)
-        self.assertEqual(received["from_sender"]["file_history"], "current version only")
+        full = received["from_sender"]
+        self.assertEqual(full["file_history"], "all versions")
+        self.assertNotIn("file_json", full)
+        self.assertEqual(full["file_status"], "too large for chat attachment; share from the phone")
 
         passed = traveling_recipes.opened(history, 1, "ingredient 130", "Variation 130")
         offered = passed["with_earlier_versions"]
-        current_file = offered["file_json"].encode("utf-8")
-        self.assertEqual(offered["file_history"], "current version only")
-        self.assertLessEqual(len(current_file), invitations.MAX_CARD_BYTES)
+        self.assertEqual(offered["file_history"], "all versions")
+        self.assertEqual(offered["file_status"], "too large for chat attachment; share from the phone")
+        self.assertNotIn("file_json", offered)
         full_history = traveling_recipes.swap(history, 1, "ingredient 130", "Variation 130")
         self.assertEqual(offered["readable_card"], traveling_recipes.readable(full_history))
-        compact = traveling_recipes.parse(current_file)
-        self.assertEqual(compact[0]["title"], "Variation 130")
-        self.assertEqual(compact[0]["ingredients"], ["ingredient 130"])
+        compact_file = passed["this_version_only"]["file_json"].encode("utf-8")
+        self.assertLessEqual(len(compact_file), invitations.MAX_CARD_BYTES)
+        reopened = server.pass_traveling_recipe(compact_file)
+        self.assertEqual(reopened["from_sender"]["recipe"]["title"], "Variation 130")
+        self.assertEqual(reopened["from_sender"]["file_history"], "all versions")
 
     def test_damaged_files_are_named_as_damaged(self):
         for versions in ([], None, [{}], [{"id": "x", "title": "Stew", "ingredients": ["1 pear"]}],

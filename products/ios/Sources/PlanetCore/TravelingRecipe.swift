@@ -9,13 +9,10 @@ public struct TravelingRecipe: Codable, Equatable, Identifiable, Sendable {
         public let note: String?
     }
 
-    public enum Problem: Error { case invalidCard, chooseOneIngredient, tooLargeToShare }
+    public enum Problem: Error { case invalidCard, chooseOneIngredient }
     public private(set) var versions: [Version]
     public var current: Version { versions[versions.count - 1] }
     public var id: UUID { current.id }
-
-    /// MCP card attachments accept up to the same 256 KiB used by the companion servers.
-    public static let maximumShareFileBytes = 256 * 1024
 
     public init(title: String, ingredients: [String], note: String) throws {
         versions = [try Self.version(title: title, ingredients: ingredients, note: note)]
@@ -53,11 +50,9 @@ public struct TravelingRecipe: Codable, Equatable, Identifiable, Sendable {
         try JSONEncoder().encode(self)
     }
 
-    /// Keep native imports and saved pages free to retain larger histories; constrain only outgoing card files.
+    /// Native file sharing preserves the selected history; chat attachment limits belong to the receiving service.
     public func fileForSharing() throws -> Data {
-        let data = try file()
-        guard data.count <= Self.maximumShareFileBytes else { throw Problem.tooLargeToShare }
-        return data
+        try file()
     }
 
     public init(file: Data) throws {

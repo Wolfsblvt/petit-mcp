@@ -783,7 +783,6 @@ struct TravelingRecipeView: View {
 private struct TravelingRecipeShare: View {
     private enum FileState {
         case ready(Data)
-        case tooLarge
         case unavailable
     }
 
@@ -805,7 +804,6 @@ private struct TravelingRecipeShare: View {
 
     private var fileState: FileState {
         do { return .ready(try selection.fileForSharing()) }
-        catch TravelingRecipe.Problem.tooLargeToShare { return .tooLarge }
         catch { return .unavailable }
     }
 
@@ -850,14 +848,6 @@ private struct TravelingRecipeShare: View {
                             }
                             exporting = true
                         }
-                    case .tooLarge:
-                        if earlier {
-                            Text("The full history is too large to share as a file. Turn off Include earlier versions to share the current version.")
-                                .font(.footnote)
-                        } else {
-                            Text("This version is too large to share as a file. Shorten it before sharing.")
-                                .font(.footnote)
-                        }
                     case .unavailable:
                         Text("Couldn’t prepare this card.").font(.footnote)
                     }
@@ -872,7 +862,7 @@ private struct TravelingRecipeShare: View {
                     }
                     if let feedback { Text(feedback).font(.footnote) }
                 } footer: {
-                    Text("A friend can read the text without the app. Tapping the card file opens Pass the Bowl.")
+                    Text("A friend can read the text without the app. Tapping the card file opens Pass the Bowl. Phone-to-phone sharing keeps the selected history; the companion chat accepts files up to 256 KiB.")
                 }
             }
             .navigationTitle("Share this recipe")
