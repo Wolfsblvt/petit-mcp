@@ -1,0 +1,18 @@
+{
+  "sources": [
+    {
+      "title": "Petit Planet Planet! · How to Track Mining Ore",
+      "url": "https://petitplanetplanet.com/guides/track-mining-ore/"
+    }
+  ],
+  "answers": {
+    "eng": {
+      "title": "How do I find mining spots?",
+      "text": "Open the Omnidex, choose Miscellaneous, then Stone. Tap the pin next to Mining. Follow the blue marker in the game to a nearby deposit. The companion can’t see your position or predict what you’ll find."
+    },
+    "deu": {
+      "title": "Wie finde ich Erz- und Steinvorkommen?",
+      "text": "Öffne im Omnidex „Sonstiges“ und dann „Stein“. Tippe beim Bergbau auf die Reißzwecke. Folge der blauen Markierung im Spiel zu einem Vorkommen in der Nähe. Die App kennt weder deine Position noch die Ausbeute."
+    }
+  }
+}

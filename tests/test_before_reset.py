@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from tempfile import TemporaryDirectory
 from unittest.mock import ANY, patch
 
-from petit_mcp import before_reset, daily_tasks, saved_tasks, server
+from petit_mcp import before_reset, catalogue, daily_tasks, saved_tasks, server
 from petit_mcp.before_reset import ClockReport, VisitClock
 from petit_mcp.harvest import HarvestStack
 from petit_mcp.planning import PlayPreferences
@@ -153,6 +153,50 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("saved_bag_note", explicit["harvest_bid"])
         self.assertNotIn("recorded_harvest", explicit)
         self.assertNotIn("saved_board", explicit)
+
+    def test_event_activity_clock_uses_server_wall_time_and_exclusive_cutoff(self):
+        open_at_half_past = catalogue.event_activity_opportunities(
+            datetime(2026, 12, 31, 23, 30, tzinfo=UTC), before_reset.timezone(timedelta(hours=1)), "eng")
+        after_bazaar = catalogue.event_activity_opportunities(
+            datetime(2027, 1, 1, 1, 0, tzinfo=UTC), before_reset.timezone(timedelta(hours=1)), "eng")
+        names_open = [row["name"] for row in open_at_half_past["activities"] if row["status"] == "open"]
+        names_later = [row["name"] for row in after_bazaar["activities"] if row["status"] == "open"]
+        self.assertEqual(names_open[:2], ["Bazaar Fireworks Show", "Fireworks with Neighbors"])
+        self.assertNotIn("Bazaar Fireworks Show", names_later)
+        self.assertIn("Fireworks with Neighbors", names_later)
+        self.assertEqual(after_bazaar["game_server_time"], "2027-01-01T02:00:00+01:00")
+        unknown = catalogue.event_activity_opportunities(datetime.now(UTC), None, "eng")
+        self.assertEqual(unknown["status"], "server_clock_unknown")
+
+    async def test_before_reset_plan_carries_activity_windows_into_deadline_order(self):
+        now = datetime(2026, 12, 31, 23, 30, tzinfo=UTC)
+        with patch("petit_mcp.catalogue.fetch", side_effect=public_reference):
+            answer = await before_reset.plan(ClockReport(game_server="europe", local_timezone="Europe/Berlin"),
+                                             None, None, None, None, "eng", now=now)
+        self.assertEqual(answer["event_activities"]["status"], "time_checked")
+        self.assertEqual(answer["actions"][0]["kind"], "event_activity")
+        self.assertIn("Bazaar Fireworks Show", answer["actions"][0]["action"])
+        self.assertIn("Server Time", answer["actions"][0]["action"])
+        self.assertEqual(answer["event_activities"]["personal_completion_and_eligibility"], "unknown")
+
+    async def test_event_plan_limits_current_actions_and_localizes_german(self):
+        with patch("petit_mcp.catalogue.fetch", side_effect=public_reference):
+            for server in ("europe", None):
+                for date in (datetime(2026, 10, 1, tzinfo=UTC), datetime(2027, 1, 5, tzinfo=UTC)):
+                    answer = await before_reset.plan(ClockReport(game_server=server),
+                                                     15, None, None, None, "deu", now=date)
+                    self.assertNotIn("event_activities", answer)
+            now = datetime(2027, 1, 1, 1, tzinfo=UTC)
+            answer = await before_reset.plan(ClockReport(game_server="europe"),
+                                             15, None, None, None, "deu", now=now)
+            unknown = await before_reset.plan(ClockReport(), 15, None, None, None, "deu", now=now)
+        actions = [item["action"] for item in answer["actions"] if item["kind"] == "event_activity"]
+        self.assertIn("Auf deinem Spielserver geöffnet · Feuerwerk mit Nachbarn", actions[0])
+        self.assertNotIn("Basar", str(answer["event_activities"]))
+        self.assertFalse(any("Schwung" in action for action in actions))
+        self.assertTrue(any(row["status"] == "upcoming" and "Schwung" in row["name"]
+                            for row in answer["event_activities"]["activities"]))
+        self.assertEqual(unknown["event_activities"]["status"], "server_clock_unknown")
 
     async def test_snowfall_reward_takes_the_earlier_deadline_over_an_ordinary_footprint(self):
         closing = datetime(2027, 2, 21, 22, tzinfo=UTC)

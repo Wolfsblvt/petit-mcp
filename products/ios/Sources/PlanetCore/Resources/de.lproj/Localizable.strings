@@ -1723,8 +1723,17 @@
 "Star Code · Share yours, or open your planet for a set time in Multiplayer Settings. These visits don’t count toward the visiting limit." = "Sternencode · Teile deinen Code oder öffne deinen Planeten für eine bestimmte Zeit in den Mehrspieler-Einstellungen. Diese Besuche zählen nicht zum Besuchslimit.";
 "Trading Rack · Set your own price. Each visitor gets 3 purchases a day. A slot takes one kind of item a day." = "Handelsregal · Lege deinen Preis selbst fest. Jeder Besucher darf drei Käufe am Tag tätigen. Pro Platz und Tag ist eine Artikelsorte möglich.";
 "Welcome Gift Stand · Leave a gift and check who may claim it in Station Management. One claim a day per planet." = "Willkommensgeschenk · Lege ein Geschenk bereit und prüfe in der Stationsverwaltung, wer es abholen darf. Pro Planet ist eine Abholung am Tag möglich.";
+"Gift Table · Your Planet Station’s table is where visitors leave Friendship Surprise Boxes for you. The box contents are random; the Welcome Gift Stand is where you leave chosen items for guests." = "Geschenketisch · An deiner Planetenstation legen Besucher Freundschafts-Überraschungspakete für dich ab. Der Inhalt ist zufällig; auf den Willkommensgeschenk-Ständer legst du ausgewählte Dinge für deine Gäste.";
 "Your Glenn’s Goods · They can buy 5 limited items a day. It takes nothing from your stock." = "Glenns Glänzende Güter auf deinem Planeten · Dein Besuch kann fünf limitierte Artikel pro Tag kaufen. Dein eigener Vorrat wird dadurch nicht kleiner.";
 "Tools · Give permission if they want to gather." = "Werkzeuge · Erteile deinem Besuch die Erlaubnis, wenn er etwas sammeln möchte.";
+"Flowers · Water your host’s flowers; this may help new colors grow." = "Blumen · Gieße die Blumen deines Gastgebers; das kann neue Farben begünstigen.";
+"Flowers · Any flower you own can be a gift from your Backpack." = "Blumen · Jede eigene Blume aus deinem Rucksack kann ein Geschenk sein.";
+"Specific gifts · A flower is a supported direct gift when you are together. Use another held item only if the game offers that item in the give interaction. Neighbor gift wrap is for in-game Neighbors, not a way to pack a chosen item into a Friendship Surprise Box. The box is random; you cannot choose its contents or pack your furniture or clothes into it." = "Bestimmte Geschenke · Eine Blume kannst du direkt überreichen, wenn ihr zusammen seid. Einen anderen gehaltenen Gegenstand kannst du nur direkt geben, wenn das Spiel ihn in der Übergabe-Interaktion anbietet. Geschenkpapier für Nachbarn im Spiel ist keine Möglichkeit, einen ausgewählten Gegenstand in ein Freundschafts-Überraschungspaket zu packen. Der Inhalt ist zufällig; eigene Möbel oder Kleidung kannst du nicht hineinpacken.";
+"No Gift Table? · Ask the host to check Memo. Their Planet Station needs to be built through For a Brand-New Planet Station; the Gift Table appears after the station is rebuilt. Until then, you can still give a flower in person." = "Kein Geschenketisch? · Bitte den Gastgeber, im Memo nachzusehen. Die Planetenstation muss über „Für eine brandneue Planetenstation“ gebaut werden; der Tisch erscheint nach dem Wiederaufbau. Bis dahin kannst du eine Blume persönlich überreichen.";
+"Welcome Gift Stand · This is on your planet for your own guests. It is separate from the Gift Table where a visitor leaves a Friendship Surprise Box for the host." = "Willkommensgeschenk-Ständer · Er steht auf deinem Planeten für deine Gäste. Er ist getrennt vom Geschenketisch, an dem Besucher ein Freundschafts-Überraschungspaket für den Gastgeber ablegen.";
+"Flowers · A guest can water yours; this may help new colors grow." = "Blumen · Dein Besuch kann deine Blumen gießen; das kann neue Farben begünstigen.";
+"Tools · Agree what you may gather and where before using tools." = "Werkzeuge · Vereinbart vor dem Einsatz, was und wo gesammelt werden darf.";
+"Tools · Agree what they may gather and where before giving permission." = "Werkzeuge · Vereinbart vor der Freigabe, was dein Besuch wo sammeln darf.";
 "Ask which galaxy your friend is in before choosing where to catch creatures." = "Frag, in welcher Galaxie dein Freund spielt, bevor du einen Fangplatz für Lebewesen auswählst.";
 "Try catching creatures together" = "Fangt gemeinsam Lebewesen";
 "These are game-clock hours. Check what your friend still needs." = "Die Zeiten gelten nach der Spieluhr. Frag, welche Lebewesen deinem Freund noch fehlen.";
@@ -2221,6 +2230,7 @@
 "Check Starcove for unlocks. No listed route to compare here." = "Schau in der Sternenbucht nach deinen Freischaltungen. Die Liste bietet hier keinen Vergleich.";
 "Check in game for unlocks." = "Schau im Spiel nach den Freischaltungen.";
 "Check the BFF gifts in game." = "Schau im Spiel nach den BFF-Geschenken.";
+"At Bond 8, look for the Friendship Flower quest. Chat or give a gift to water the flower. Open its details to see watering and days in bloom." = "Suche auf Vertrautheitsstufe 8 die Aufgabe zur Freundschaftsblume. Ein Gespräch oder ein Geschenk gießt sie. In den Details siehst du die Bewässerung und die bisherigen Blütentage.";
 "Favor %@" = "Zuneigung: %@";
 "Highest displayed favor. " = "Höchste angezeigte Zuneigung. ";
 "Last visit %@" = "Letzter Besuch: %@";
@@ -2606,3 +2616,7 @@
 "Part of your planet's staff: no Starsea encounter needed." = "Gehört zum Personal deines Planeten. Eine Begegnung im Sternenmeer ist nicht nötig.";
 "Joins your planet through a Memo that opens once Glenn's Goods is built." = "Zieht über eine Memo auf deinen Planeten. Die Memo erscheint, sobald Glenns Glänzende Güter gebaut ist.";
 "Met at the beginning of the tutorial" = "Begegnung am Anfang des Tutorials";
+"Choose your game server to check when event activities are open." = "Wähle deinen Spielserver, um die Zeiten der Eventaktivitäten zu prüfen.";
+"Open on your game server · %@" = "Auf deinem Spielserver geöffnet · %@";
+"Later · %@ opens %@ · %@" = "Später · %1$@ beginnt %2$@ · %3$@";
+"Check your eligibility and progress in game." = "Prüfe im Spiel, ob du teilnehmen kannst und wie weit du bist.";
