@@ -8237,7 +8237,9 @@ final class JournalNavigationTests: XCTestCase {
         guard link.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         app.buttons["Close answer"].tap()
         app.buttons["Done"].tap()
-        app.navigationBars["Ask Sprout"].buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["Planet questions"].waitForNonExistence(timeout: 10), app.debugDescription)
+        // On Duo, Back lives in the side toolbar. Ask Sprout's first bar button then reopens Planet questions.
+        goBack(in: app)
         // Today opens where the player left it, further down.
         revealVisitRow(applied, towardStart: true)
         applied.tap()
