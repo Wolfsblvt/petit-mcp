@@ -253,6 +253,7 @@ private struct AccountCheckInSheet: View {
             }
             .disabled(busy)
             .navigationTitle("Review web check-in").navigationBarTitleDisplayMode(.inline)
+            .barStays()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() }.disabled(busy && preview != nil) } }
             .interactiveDismissDisabled(busy && preview != nil)
             .alert("Web check-in", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {

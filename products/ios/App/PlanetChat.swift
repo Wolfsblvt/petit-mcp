@@ -62,6 +62,8 @@ struct PlanetChat: View {
     @State private var showingAnswer = false
     @State private var alternateEntry: SproutEntry?
     @State private var showingAPI = false
+    @State private var refreshingCard = false
+    @State private var readingMarket = false
     @State private var connectedCards: [PlanetReading]?
     @State private var cardStatus: String?
     @Environment(\.scenePhase) private var phase
@@ -173,6 +175,7 @@ struct PlanetChat: View {
         .sheet(isPresented: $showingReminderChat) {
             NavigationStack {
                 AskSproutRemindersView()
+                    .barStays()
                     .toolbar { ToolbarItem(placement: .cancellationAction) {
                         Button("Done") { showingReminderChat = false }
                     } }
@@ -188,15 +191,14 @@ struct PlanetChat: View {
                 Button("Ask the journal") { showingQuestions = true }
             }
             ToolbarItemGroup(placement: .bottomBar) {
-                if selectedEntry == .device, connectedCards?.isEmpty == false, let role = scope.role {
-                    RefreshPlanetCardButton(journal: .connectedCards, role: role) {
-                        connectedCards = $0
-                        cardStatus = String(localized: "Planet Card updated for this chat.")
-                    }
+                if selectedEntry == .device, connectedCards?.isEmpty == false, scope.role != nil {
+                    Button("Refresh Planet Card") { refreshingCard = true }
                     Spacer()
                 }
                 if !sample && selectedEntry == .device {
-                    ReadStarmigoButton(title: String(localized: "Market")).accessibilityLabel("Read current Starmigo prices")
+                    Button("Market") { readingMarket = true }
+                        .disabled(readingMarket)
+                        .accessibilityLabel("Read current Starmigo prices")
                 }
                 if !sample { Button("Reminders") { showingReminderChat = true } }
                 if selectedEntry == .device {
@@ -234,10 +236,21 @@ struct PlanetChat: View {
                 }
             }
         }
+        // The page presents these. On an iPhone Duo a sheet that belongs to a button in the bar does not open.
+        .readsStarmigo(when: $readingMarket)
+        .sheet(isPresented: $refreshingCard) {
+            if let role = scope.role {
+                PlanetCardSheet(expectedRole: role) { reading, allowed in
+                    connectedCards = try await DeviceJournal.connectedCards.refreshCard(reading, for: role, allowed: allowed)
+                    cardStatus = String(localized: "Planet Card updated for this chat.")
+                }
+            }
+        }
         .sheet(isPresented: $showingAPI) {
             NavigationStack {
                 APIChatSetup(scope: scope, cards: currentCards.map(\.withoutProfileNames), goals: goals, sample: sample)
                     .navigationTitle("API chat").navigationBarTitleDisplayMode(.inline)
+                    .barStays()
                     .toolbar { Button("Done") { showingAPI = false } }
             }
         }
@@ -1314,6 +1327,7 @@ private struct ApplePlanetChat: View {
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading).padding()
                 }
+                .scrollDismissesKeyboard(.immediately)
                 .onChange(of: messages.last?.id) { _ in scroll.show(messages.last) }
             }
             if !textSize.isAccessibilitySize && (catalogue != nil || !provider.isCloud) {
