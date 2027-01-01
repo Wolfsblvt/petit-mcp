@@ -2,6 +2,42 @@
   "eng": {
     "topics": [
       {
+        "aliases": ["guess stones", "guess stone quality", "crack stones", "unidentified stone", "unidentified stones", "rough gemstone", "rough gemstones"],
+        "english": "Which stones can Rebella open today?",
+        "toolLookup": true,
+        "localGuide": "rebella-stones",
+        "rules": [
+          [
+            ["rebella"],
+            ["stone", "stones", "ore"],
+            ["guess", "guesses", "guessing", "quality", "open", "opening", "crack", "cracking"]
+          ]
+        ],
+        "title": "Guess and open stones with Rebella"
+      },
+      {
+        "aliases": ["find mining spots", "track mining spots", "track stone", "track ore", "where are the rocks"],
+        "english": "How do I find mining spots?",
+        "localGuide": "mining-spots",
+        "rules": [
+          [
+            ["stone", "stones", "rock", "rocks", "ore", "ores", "mining spot", "mining spots", "deposit", "deposits", "vein", "veins"],
+            ["where", "find", "track", "locate", "mark", "show"]
+          ]
+        ],
+        "title": "Track mining spots"
+      },
+      {
+        "aliases": ["neighbor offer", "neighbor offers", "neighbor sells", "neighbor buys", "haggle with a neighbor", "haggle with neighbors", "buy from a neighbor", "sell to a neighbor"],
+        "english": "Is a Neighbor’s offer worth taking?",
+        "localGuide": "neighbor-offers",
+        "rules": [
+          [["neighbor", "neighbor’s offer", "neighbor offer"], ["buy", "sell", "haggle", "worth", "price"]],
+          [["neighbor", "neighbor’s offer", "neighbor offer"], ["walk away", "decline", "refuse"]]
+        ],
+        "title": "Decide on a Neighbor’s offer"
+      },
+      {
         "aliases": ["visit a friend", "visit my friend", "visit another player", "visit someone else's planet", "visit my cousin", "flatmate's planet", "star code", "star codes", "multiplayer"],
         "english": "Can You Trade in Petit Planet? Trading Racks, Gifting and Sharing Items with Friends: Visiting by Star Code",
         "toolLookup": true,
@@ -1071,6 +1107,41 @@
   "deu": {
     "examples": ["Wie angle ich?", "Insekten fangen", "Wie koche ich?"],
     "topics": [
+      {
+        "aliases": ["steine schätzen", "steine öffnen", "steine knacken", "unbekannter stein", "unbekannte steine", "roh-edelstein"],
+        "english": "Which stones can Rebella open today?",
+        "localGuide": "rebella-stones",
+        "rules": [
+          [
+            ["rebella"],
+            ["stein", "steine", "erz"],
+            ["schätzen", "schätzt", "qualität", "öffnen", "öffnet", "knacken", "knackt"]
+          ]
+        ],
+        "title": "Steine mit Rebella schätzen und öffnen"
+      },
+      {
+        "aliases": ["erzvorkommen finden", "erzvorkommen markieren", "erzfundorte", "bergbaustellen finden", "stein verfolgen"],
+        "english": "How do I find mining spots?",
+        "localGuide": "mining-spots",
+        "rules": [
+          [
+            ["stein", "steine", "erz", "erze", "erzvorkommen", "bergbaustelle", "bergbaustellen", "abbaugebiet"],
+            ["wo", "finden", "finde", "suchen", "suche", "verfolgen", "markieren", "anzeigen"]
+          ]
+        ],
+        "title": "Erz- und Steinvorkommen finden"
+      },
+      {
+        "aliases": ["angebot vom nachbarn", "angebote von nachbarn", "nachbar verkauft", "nachbar kauft", "mit nachbarn feilschen", "bei nachbarn kaufen", "an nachbarn verkaufen"],
+        "english": "Is a Neighbor’s offer worth taking?",
+        "localGuide": "neighbor-offers",
+        "rules": [
+          [["nachbar", "nachbarn"], ["kaufen", "verkaufen", "feilschen", "preis", "lohnt"]],
+          [["nachbar", "nachbarn"], ["ablehnen", "weggehen", "zurücktreten"]]
+        ],
+        "title": "Ein Angebot von Nachbarn einschätzen"
+      },
       {
         "aliases": ["tageslicht", "tageslichtwechsel", "tageslichtänderung", "sommerzeit", "winterzeit"],
         "english": "Life Guide: How do I check when daylight changes take effect and what they affect?",

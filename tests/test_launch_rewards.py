@@ -6,6 +6,7 @@ import re
 import tomllib
 import unittest
 
+from petit_mcp import shared_files
 from petit_mcp.launch_rewards import guide
 from petit_mcp.server import get_launch_reward_rules
 
@@ -32,6 +33,10 @@ class LaunchRewards(unittest.TestCase):
         asked = {name for source in (root / "products/mcp/petit_mcp").glob("*.py")
                  for name in re.findall(r'shared_files\.read\("([^"]+)"\)', source.read_text(encoding="utf-8"))}
         self.assertIn("launch-rewards.json", asked)
+        # Local guide filenames come from the question vocabulary, not literal read calls.
+        vocabulary = shared_files.read("game-guide-topics.json")
+        asked.update(f"{topic['localGuide']}-guide.json" for language in vocabulary.values()
+                     for topic in language["topics"] if topic.get("localGuide"))
         project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
         packed = project["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
         self.assertEqual({target.removeprefix("petit_mcp/") for target in packed.values()}, asked)
