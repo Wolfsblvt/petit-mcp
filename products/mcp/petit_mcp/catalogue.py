@@ -23,52 +23,9 @@ from .account import now
 BASE = "https://api.miracleparade.com/v1"
 SOURCE = "https://miracleparade.com"
 
-# The official notice has four independently closing activities inside the
-# longer New Year event. Keep these in the same calendar result as the source
-# index so date-based answers do not collapse the event into one deadline.
-CURATED_EVENT_ACTIVITIES = (
-    {
-        "id": "new-year-2027/dear-future-me",
-        "announced_on": "2026-12-31",
-        "name": {"eng": "Dear Future Me", "deu": "Liebes zukünftiges Ich"},
-        "starts": "2026-12-31", "ends": "2027-01-04",
-        "when": {"eng": "2026/12/31 06:00 – 2027/01/04 05:59 (Server Time)",
-                 "deu": "31.12.2026, 06:00 – 04.01.2027, 05:59 (Serverzeit)"},
-        "rewards": {"eng": "Send one Star Note to your future self from an Epistolarian's Desk placed in your home. It cannot be edited after sending.",
-                    "deu": "Sende einmalig eine Sternennotiz von einem in deinem Zuhause platzierten Epistolarier-Schreibtisch an dein zukünftiges Ich. Nach dem Senden kann sie nicht bearbeitet werden."},
-    },
-    {
-        "id": "new-year-2027/fireworks-with-neighbors",
-        "announced_on": "2026-12-31",
-        "name": {"eng": "Fireworks with Neighbors", "deu": "Feuerwerk mit Nachbarn"},
-        "starts": "2026-12-31", "ends": "2027-01-01",
-        "when": {"eng": "2026/12/31 18:00 – 2027/01/01 05:59 (Server Time)",
-                 "deu": "31.12.2026, 18:00 – 01.01.2027, 05:59 (Serverzeit)"},
-        "rewards": {"eng": "Talk to Mobai and invite your Neighbors to watch fireworks by the sea. Participation earns the exclusive title Hello, 2027.",
-                    "deu": "Sprich mit Mobai und lade deine Nachbarn ein, am Meer das Feuerwerk anzusehen. Für die Teilnahme gibt es den exklusiven Titel Hello, 2027."},
-    },
-    {
-        "id": "new-year-2027/bazaar-fireworks-show",
-        "announced_on": "2026-12-31",
-        "name": {"eng": "Bazaar Fireworks Show", "deu": "Feuerwerk auf dem Basar"},
-        "starts": "2026-12-31", "ends": "2027-01-01",
-        "when": {"eng": "2026/12/31 23:58 – 2027/01/01 01:00 (Server Time)",
-                 "deu": "31.12.2026, 23:58 – 01.01.2027, 01:00 (Serverzeit)"},
-        "rewards": {"eng": "Invite your Friends to the Galactic Bazaar early and watch the New Year's Eve countdown fireworks.",
-                    "deu": "Lade deine Freunde früh zum Galaktischen Basar ein und sieh dir das Feuerwerk zum Jahreswechsel an."},
-    },
-    {
-        "id": "new-year-2027/jumpstart-the-new-year",
-        "announced_on": "2026-12-31",
-        "name": {"eng": "Jumpstart the New Year", "deu": "Mit Schwung ins neue Jahr"},
-        "starts": "2027-01-01", "ends": "2027-01-02",
-        "when": {"eng": "2027/01/01 06:00 – 2027/01/02 05:59 (Server Time)",
-                 "deu": "01.01.2027, 06:00 – 02.01.2027, 05:59 (Serverzeit)"},
-        "rewards": {"eng": "Talk to Elsasani, join your Neighbors for a group workout, and complete the related quests to earn Lucasprout ×80.",
-                    "deu": "Sprich mit Elsasani, mach mit deinen Nachbarn beim Gruppentraining mit und schließe die zugehörigen Quests ab, um 80 Lucasprout zu erhalten."},
-    },
-)
-CURATED_EVENT_ANNOUNCEMENT = "https://www.hoyolab.com/article/47991532"
+EVENT_ACTIVITY_DATA = shared_files.read("event-activities.json")
+CURATED_EVENT_ACTIVITIES = EVENT_ACTIVITY_DATA["activities"]
+CURATED_EVENT_ANNOUNCEMENT = EVENT_ACTIVITY_DATA["source"]
 SEGMENT = re.compile(r"[a-z0-9][a-z0-9-]{0,119}")
 PUBLIC_ITEM = re.compile(r"(forage|item|recipe|clothing|furniture|crop|critter|currency)\.[0-9]{1,24}")
 _responses: OrderedDict[tuple, tuple[float, dict]] = OrderedDict()
@@ -473,34 +430,63 @@ async def event_calendar(starting: date, limit: int, language: str) -> dict:
             rank = (1, end) if end else (2, start)
         else:
             rank = (3, start)
-        events.append((rank, item))
+        events.append(((rank[0], rank[1], item.get("ends") or item["starts"]), item))
     language = language if language in ("eng", "deu") else "eng"
     for activity in CURATED_EVENT_ACTIVITIES:
-        if starting < date.fromisoformat(activity["announced_on"]):
+        if starting < date.fromisoformat(EVENT_ACTIVITY_DATA["announced_on"]):
             continue
-        start = date.fromisoformat(activity["starts"])
-        end = date.fromisoformat(activity["ends"])
+        starts_at, ends_at = activity["starts_at"], activity["ends_at_exclusive"]
+        start = date.fromisoformat(starts_at[:10])
+        end = date.fromisoformat(ends_at[:10])
         if end < starting:
             continue
         item = {"name": activity["name"].get(language, activity["name"]["eng"]),
                 "event_id": activity["id"], "kind": "official_event_activity",
-                "parent_event": "New Year Fireworks",
-                "starts": activity["starts"], "ends": activity["ends"], "until_claimed": False,
-                "when": activity["when"].get(language, activity["when"]["eng"]),
-                "rewards": activity["rewards"].get(language, activity["rewards"]["eng"]),
+                "parent_event": EVENT_ACTIVITY_DATA["parent_name"].get(language, EVENT_ACTIVITY_DATA["parent_name"]["eng"]),
+                "starts": starts_at[:10], "ends": end.isoformat(), "until_claimed": False,
+                "starts_at": starts_at, "ends_at_exclusive": ends_at,
+                "when": activity["published_time"].get(language, activity["published_time"]["eng"]),
+                "action": activity["action"].get(language, activity["action"]["eng"]),
                 "announcement_url": CURATED_EVENT_ANNOUNCEMENT}
-        item["window"] = "upcoming" if start > starting else "listed_current"
+        item["window"] = "upcoming" if start > starting else "time_not_checked"
         if (end - starting).days < 7:
-            rank = (0, end)
+            rank = (0, end, ends_at)
         elif start > starting:
-            rank = (3, start)
+            rank = (3, start, starts_at)
         else:
-            rank = (1, end)
+            rank = (1, end, ends_at)
         events.append((rank, item))
     events.sort(key=lambda entry: entry[0])
     return {**reply, "starting": starting.isoformat(), "events": [item for _, item in events[:limit]],
             "week_deadline_count": sum(rank[0] == 0 for rank, _ in events),
             "total_matching": len(events)}
+
+
+def event_activity_opportunities(now: datetime, server_zone, language: str) -> dict:
+    """Use the selected game-server clock to separate open activities from near upcoming ones."""
+    source = EVENT_ACTIVITY_DATA["source"]
+    if server_zone is None:
+        return {"status": "server_clock_unknown", "source": source, "activities": []}
+    current = now.astimezone(server_zone)
+    horizon = current + timedelta(days=1)
+    language = language if language in ("eng", "deu") else "eng"
+    activities = []
+    for row in CURATED_EVENT_ACTIVITIES:
+        starts = datetime.fromisoformat(row["starts_at"]).replace(tzinfo=server_zone)
+        ends = datetime.fromisoformat(row["ends_at_exclusive"]).replace(tzinfo=server_zone)
+        if ends <= current or (starts > current and starts > horizon):
+            continue
+        status = "open" if starts <= current < ends else "upcoming"
+        activities.append({"id": row["id"], "name": row["name"].get(language, row["name"]["eng"]),
+                           "parent_event": EVENT_ACTIVITY_DATA["parent_name"].get(
+                               language, EVENT_ACTIVITY_DATA["parent_name"]["eng"]),
+                           "status": status, "starts_at": row["starts_at"],
+                           "ends_at_exclusive": row["ends_at_exclusive"],
+                           "published_time": row["published_time"].get(language, row["published_time"]["eng"]),
+                           "action": row["action"].get(language, row["action"]["eng"])})
+    activities.sort(key=lambda activity: (activity["ends_at_exclusive"], activity["starts_at"]))
+    return {"status": "time_checked", "game_server_time": current.isoformat(), "source": source,
+            "personal_completion_and_eligibility": "unknown", "activities": activities}
 
 
 async def event_windows(language: str) -> dict:

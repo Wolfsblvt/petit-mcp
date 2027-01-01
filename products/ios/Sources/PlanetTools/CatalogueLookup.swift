@@ -111,6 +111,7 @@ enum CatalogueLookup {
         for event in calendar.events {
             let status: String
             if event.upcoming(on: day) { status = "Upcoming" }
+            else if event.parentEvent != nil { status = "Time not checked" }
             else if event.end == nil && !event.continuesUntilClaimed { status = "End unknown" }
             else { status = "Listed current" }
             let title = [event.parentEvent, event.title].compactMap { $0 }.joined(separator: " · ")
@@ -134,6 +135,7 @@ enum CatalogueLookup {
         if published.events.isEmpty { display.append(copy.tools("No published events match this date.")) }
         for event in published.events {
             let status = if event.upcoming(on: day) { copy.tools("Upcoming") }
+                else if event.parentEvent != nil { copy.tools("Time not checked") }
                 else if event.end == nil && !event.continuesUntilClaimed { copy.tools("End unknown") }
                 else { copy.tools("Listed current") }
             let end: String

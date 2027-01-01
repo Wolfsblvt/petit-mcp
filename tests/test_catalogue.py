@@ -305,6 +305,7 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             today = await get_event_calendar(date(2026, 12, 31), language="eng")
             historic = await get_event_calendar(date(2027, 1, 3), language="deu")
             closed = await get_event_calendar(date(2027, 1, 5), language="eng")
+            same_day = await get_event_calendar(date(2027, 1, 1), language="eng", limit=1)
 
         self.assertEqual(today["week_deadline_count"], 4)
         self.assertEqual(before_announcement["events"], [])
@@ -315,12 +316,14 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             "new-year-2027/bazaar-fireworks-show", "new-year-2027/jumpstart-the-new-year",
         })
         self.assertIn("Server Time", by_id["new-year-2027/bazaar-fireworks-show"]["when"])
-        self.assertIn("cannot be edited", by_id["new-year-2027/dear-future-me"]["rewards"])
+        self.assertIn("cannot be edited", by_id["new-year-2027/dear-future-me"]["action"])
         self.assertEqual(by_id["new-year-2027/bazaar-fireworks-show"]["parent_event"], "New Year Fireworks")
         self.assertEqual(by_id["new-year-2027/fireworks-with-neighbors"]["announcement_url"], "https://www.hoyolab.com/article/47991532")
         self.assertIn("Serverzeit", historic["events"][0]["when"])
         self.assertEqual(len(historic["events"]), 1)
         self.assertEqual(closed["events"], [])
+        self.assertEqual(same_day["events"][0]["event_id"], "new-year-2027/bazaar-fireworks-show")
+        self.assertEqual(same_day["events"][0]["window"], "time_not_checked")
 
     async def test_week_answer_keeps_curated_activity_timing_and_actions(self):
         from petit_mcp.my_week import event_items
@@ -328,13 +331,14 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
         activity = next(row for row in catalogue.CURATED_EVENT_ACTIVITIES
                         if row["id"] == "new-year-2027/bazaar-fireworks-show")
         event = {"event_id": activity["id"], "name": activity["name"]["eng"],
-                 "starts": activity["starts"], "ends": activity["ends"],
-                 "when": activity["when"]["eng"], "rewards": activity["rewards"]["eng"],
+                 "starts": activity["starts_at"][:10], "ends": activity["ends_at_exclusive"][:10],
+                 "starts_at": activity["starts_at"], "ends_at_exclusive": activity["ends_at_exclusive"],
+                 "when": activity["published_time"]["eng"], "action": activity["action"]["eng"],
                  "announcement_url": catalogue.CURATED_EVENT_ANNOUNCEMENT}
         items, _ = event_items([event], date(2026, 12, 31), date(2027, 1, 2))
         self.assertEqual(items[0]["kind"], "event_ends")
-        self.assertEqual(items[0]["when"], activity["when"]["eng"])
-        self.assertEqual(items[0]["rewards"], activity["rewards"]["eng"])
+        self.assertEqual(items[0]["when"], activity["published_time"]["eng"])
+        self.assertEqual(items[0]["action"], activity["action"]["eng"])
         self.assertEqual(items[0]["announcement_url"], catalogue.CURATED_EVENT_ANNOUNCEMENT)
 
     async def test_name_search_never_offers_more_results_than_the_source_allows(self):

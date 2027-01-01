@@ -129,7 +129,7 @@ class MyWeek(PublicTables):
         bazaar = next(item for item in activities if item["name"] == "Bazaar Fireworks Show")
         self.assertIn("23:58", bazaar["when"])
         self.assertIn("Server Time", bazaar["when"])
-        self.assertIn("Galactic Bazaar", bazaar["rewards"])
+        self.assertIn("Galactic Bazaar", bazaar["action"])
 
     async def test_what_did_not_load_stays_unknown(self):
         answer = await call(TOOL, START)

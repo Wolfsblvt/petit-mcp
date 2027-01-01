@@ -412,6 +412,13 @@ async def plan(clock_report: ClockReport, minutes: int | None, snow: SnowReport 
               "minutes_available": minutes,
               "reset": clock.reset_evidence(clock_report),
               "featured_crop_rotation": calendar}
+    event_activity_plan = catalogue.event_activity_opportunities(clock.now, clock.server_zone, language)
+    answer["event_activities"] = event_activity_plan
+    for activity in event_activity_plan["activities"]:
+        status = "Open now" if activity["status"] == "open" else "Opens soon"
+        step = f"{status}: {activity['name']} · {activity['published_time']} · {activity['action']}"
+        deadline = datetime.fromisoformat(activity["ends_at_exclusive"]).replace(tzinfo=clock.server_zone).astimezone(UTC)
+        actions.append(("event_activity", step, deadline, False))
     if recorded_harvest is not None:
         answer["recorded_harvest"] = recorded_harvest
     if clock.server_zone:

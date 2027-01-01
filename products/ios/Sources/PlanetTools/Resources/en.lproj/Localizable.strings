@@ -280,6 +280,7 @@
 "From %@ · %@ matching events" = "From %@ · %@ matching events";
 "Gift visit saved · %@" = "Gift visit saved · %@";
 "Listed current" = "Listed current";
+"Time not checked" = "Time not checked";
 "Miracle Parade · Published events · %@" = "Miracle Parade · Published events · %@";
 "No published events match this date." = "No published events match this date.";
 "Published deadlines in the next 7 game days: %@" = "Published deadlines in the next 7 game days: %@";

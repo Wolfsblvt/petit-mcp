@@ -45,6 +45,22 @@ private final class ResetJournalCatalogue: URLProtocol, @unchecked Sendable {
 }
 
 final class BeforeResetJournalTests: XCTestCase {
+    func testActivityPlanUsesServerClockAndRemovesTheBazaarAtItsExactClose() {
+        let zone = TimeZone(secondsFromGMT: 0)!
+        let beforeClose = BeforeResetGuide(now: ISO8601DateFormatter().date(from: "2026-12-31T23:30:00Z")!,
+                                           server: .europe, localZone: zone, reportedReset: nil)
+        let openLines = beforeClose.ordered([], minutes: nil)
+        XCTAssertTrue(openLines[0].contains("Bazaar Fireworks Show"), openLines.description)
+        XCTAssertTrue(openLines[0].contains("Open on server"), openLines[0])
+        XCTAssertTrue(openLines[1].contains("Fireworks with Neighbors"), openLines.description)
+
+        let afterClose = BeforeResetGuide(now: ISO8601DateFormatter().date(from: "2027-01-01T01:00:00Z")!,
+                                          server: .europe, localZone: zone, reportedReset: nil)
+        let laterLines = afterClose.ordered([], minutes: nil)
+        XCTAssertFalse(laterLines.contains { $0.contains("Bazaar Fireworks Show") }, laterLines.description)
+        XCTAssertTrue(laterLines.first?.contains("Fireworks with Neighbors") == true, laterLines.description)
+    }
+
     private let role = PlanetReading.Role(uid: "7", server: "fixture")
 
     func testSnowDistinguishesUnreportedCountsFromAnExplicitZero() throws {

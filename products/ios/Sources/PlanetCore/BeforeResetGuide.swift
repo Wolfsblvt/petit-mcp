@@ -92,6 +92,23 @@ public struct BeforeResetGuide: Sendable {
         }
     }
 
+    private struct EventActivityTable: Decodable {
+        struct Localized: Decodable { let eng: String; let deu: String? }
+        struct Activity: Decodable {
+            let id: String
+            let name, action: Localized
+            let startsAt, endsAtExclusive: String
+            let publishedTime: Localized
+            enum CodingKeys: String, CodingKey {
+                case id, name, action
+                case startsAt = "starts_at"
+                case endsAtExclusive = "ends_at_exclusive"
+                case publishedTime = "published_time"
+            }
+        }
+        let activities: [Activity]
+    }
+
     private static let day: TimeInterval = 86_400
     private static let priceHours = [12, 20]
     public static let resetSource = "https://miracleparade.com/guides/daily-reset-time"
@@ -191,7 +208,7 @@ public struct BeforeResetGuide: Sendable {
 
     public func ordered(_ actions: [Action], minutes: Int?) -> [String] {
         let visitEnd = minutes.map { now.addingTimeInterval(Double($0) * 60) }
-        return orderedActions(actions).map { action in
+        return orderedActions(actions + eventActivityActions).map { action in
             guard let deadline = action.deadline else { return action.text }
             let within = visitEnd.map { deadline <= $0 } == true ? " · " + language.core("during this visit") : ""
             return action.text + "\n" + language.core("Before %@", local(deadline)) + within
@@ -208,7 +225,7 @@ public struct BeforeResetGuide: Sendable {
     /// Keep a price or seasonal deadline on its own step even if it falls before reset.
     public func card(_ actions: [Action], minutes: Int?, sample: Bool = false, shopUnavailable: Bool = false) -> AnswerCard {
         let visitEnd = minutes.map { now.addingTimeInterval(Double($0) * 60) }
-        let rows: [AnswerCard.Row] = orderedActions(actions).enumerated().map { index, action in
+        let rows: [AnswerCard.Row] = orderedActions(actions + eventActivityActions).enumerated().map { index, action in
             var details: [AnswerCard.Detail] = []
             if let deadline = action.deadline, visitEnd.map({ deadline <= $0 }) == true {
                 details.append(.init(String(localized: "Deadline falls during this visit", bundle: .module)))
@@ -231,6 +248,26 @@ public struct BeforeResetGuide: Sendable {
         return AnswerCard(kind: .beforeReset, eyebrow: String(localized: "Before reset", bundle: .module),
                           headline: headline, summary: reset == nil ? [] : [basis], sections: [.init(rows: rows)],
                           cautions: cautions, expires: expiry, actions: [.openDailyGuide])
+    }
+
+    private var eventActivityActions: [Action] {
+        guard let server else {
+            return [Action("Event activity times use the selected game server; choose it to check which are open.",
+                           by: nil, needsCheck: true, cardTitle: "Event activity · server clock unknown")]
+        }
+        guard let url = Bundle.module.url(forResource: "event-activities", withExtension: "json"),
+              let table = try? JSONDecoder().decode(EventActivityTable.self, from: Data(contentsOf: url)) else { return [] }
+        let language = PlayerLanguage.identifier.hasPrefix("de") ? "deu" : "eng"
+        return table.activities.compactMap { activity in
+            guard let start = dateFromServerClock(activity.startsAt),
+                  let end = dateFromServerClock(activity.endsAtExclusive), now < end else { return nil }
+            let status = start <= now ? "Open on server" : "Opens on server"
+            let name = language == "deu" ? (activity.name.deu ?? activity.name.eng) : activity.name.eng
+            let action = language == "deu" ? (activity.action.deu ?? activity.action.eng) : activity.action.eng
+            let publishedTime = language == "deu" ? (activity.publishedTime.deu ?? activity.publishedTime.eng) : activity.publishedTime.eng
+            return Action("\(status): \(name) · \(publishedTime) · \(action)", by: end,
+                          cardTitle: "\(status): \(name)")
+        }
     }
 
     private static func nextWallTime(after now: Date, hours: [Int], zone: TimeZone) -> Date {

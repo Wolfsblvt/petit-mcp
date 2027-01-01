@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from tempfile import TemporaryDirectory
 from unittest.mock import ANY, patch
 
-from petit_mcp import before_reset, daily_tasks, saved_tasks, server
+from petit_mcp import before_reset, catalogue, daily_tasks, saved_tasks, server
 from petit_mcp.before_reset import ClockReport, VisitClock
 from petit_mcp.harvest import HarvestStack
 from petit_mcp.planning import PlayPreferences
@@ -32,6 +32,31 @@ def public_reference(path, **_):
 
 
 class BeforeReset(unittest.IsolatedAsyncioTestCase):
+    def test_event_activity_clock_uses_server_wall_time_and_exclusive_cutoff(self):
+        open_at_half_past = catalogue.event_activity_opportunities(
+            datetime(2026, 12, 31, 23, 30, tzinfo=UTC), before_reset.timezone(timedelta(hours=1)), "eng")
+        after_bazaar = catalogue.event_activity_opportunities(
+            datetime(2027, 1, 1, 1, 0, tzinfo=UTC), before_reset.timezone(timedelta(hours=1)), "eng")
+        names_open = [row["name"] for row in open_at_half_past["activities"] if row["status"] == "open"]
+        names_later = [row["name"] for row in after_bazaar["activities"] if row["status"] == "open"]
+        self.assertEqual(names_open[:2], ["Bazaar Fireworks Show", "Fireworks with Neighbors"])
+        self.assertNotIn("Bazaar Fireworks Show", names_later)
+        self.assertIn("Fireworks with Neighbors", names_later)
+        self.assertEqual(after_bazaar["game_server_time"], "2027-01-01T02:00:00+01:00")
+        unknown = catalogue.event_activity_opportunities(datetime.now(UTC), None, "eng")
+        self.assertEqual(unknown["status"], "server_clock_unknown")
+
+    async def test_before_reset_plan_carries_activity_windows_into_deadline_order(self):
+        now = datetime(2026, 12, 31, 23, 30, tzinfo=UTC)
+        with patch("petit_mcp.catalogue.fetch", side_effect=public_reference):
+            answer = await before_reset.plan(ClockReport(game_server="europe", local_timezone="Europe/Berlin"),
+                                             None, None, None, None, "eng", now=now)
+        self.assertEqual(answer["event_activities"]["status"], "time_checked")
+        self.assertEqual(answer["actions"][0]["kind"], "event_activity")
+        self.assertIn("Bazaar Fireworks Show", answer["actions"][0]["action"])
+        self.assertIn("Server Time", answer["actions"][0]["action"])
+        self.assertEqual(answer["event_activities"]["personal_completion_and_eligibility"], "unknown")
+
     def test_the_reset_evidence_says_which_game_day_it_is_now(self):
         report = ClockReport(game_server="europe", local_timezone="Europe/Berlin")
         before = VisitClock.from_report(report, datetime(2026, 3, 1, 4, 20, tzinfo=UTC)).reset_evidence(report)
