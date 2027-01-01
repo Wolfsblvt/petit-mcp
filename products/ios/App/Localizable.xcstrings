@@ -45401,6 +45401,7 @@
     "Hexia’s Starsea Voyage Surprise Chest has a chance to contain these seeds.": {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Diese Samen können in Hexias Starsea-Voyage-Überraschungstruhe sein."}}}},
     "StarNook · Hexia seed source": {"localizations":{"de":{"stringUnit":{"state":"translated","value":"StarNook · Samen aus Hexias Truhe"}}}},
     "How a cross works": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "So klappt die Kreuzung"}}}},
+    "Transplanting and sources": {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Umpflanzen und Quellen"}}}},
     "Plant two flowers of the same kind beside an empty space and water both each day. A new color may grow there later; it can take several tries, and the timing is unknown.": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Pflanze zwei Blumen derselben Art neben einem freien Feld und gieße beide täglich. Später kann dort eine neue Farbe wachsen. Es kann mehrere Versuche dauern; wann genau, ist unbekannt."}}}},
     "You can also transplant a whole flower. The linked HoYoLAB guide is from Final Beta, so check the current game.": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Du kannst auch eine ganze Blume umpflanzen. Der verlinkte HoYoLAB-Guide stammt aus der Final Beta; prüfe daher das aktuelle Spiel."}}}},
     "HoYoLAB · Final Beta flower guide": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "HoYoLAB · Blumen-Guide aus der Final Beta"}}}},

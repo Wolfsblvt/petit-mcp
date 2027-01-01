@@ -26,7 +26,19 @@ BED_GUIDANCE = (
     "and water both flowers each day. A new color may grow in the open space on a later day; this is a chance, not a schedule. "
     "Picked flowers in the bag are not whole plants and do not count as breeding parents. "
     "A whole-flower transplant is another route; the HoYoLAB source is from Final Beta, so check the current game. "
-    "Sources: https://gamewith.jp/petitplanet/582799 · https://wiki.biligame.com/xbgd/%E6%9D%82%E4%BA%A4 · "
+    "Grow a spare before picking a rare color for gifts or dye. The plant can still breed after picking, "
+    "but its color may revert. "
+)
+BED_GUIDANCE_DE = (
+    "Pflanze zwei Blumen derselben Art nebeneinander, lass daneben ein Feld frei und gieße beide täglich. "
+    "Auf dem freien Feld kann später eine neue Farbe wachsen. Wann das klappt, ist Glückssache. "
+    "Für die Zucht brauchst du ganze Pflanzen. Gepflückte Blüten im Rucksack zählen nicht. "
+    "Du kannst eine ganze Pflanze umsetzen. Der HoYoLAB-Artikel stammt aus der letzten Beta. Prüfe das im Spiel. "
+    "Zieh erst eine zweite Pflanze heran, bevor du eine seltene Farbe für Geschenke oder Haarfarbe pflückst. "
+    "Die Pflanze kann sich danach weiter kreuzen, aber ihre Farbe kann sich zurückbilden. "
+)
+BED_SOURCES = (
+    "https://gamewith.jp/petitplanet/582799 · https://wiki.biligame.com/xbgd/%E6%9D%82%E4%BA%A4 · "
     "https://www.hoyolab.com/article/46890496"
 )
 GENERIC_FLOWER_WORDS = {"flower", "flowers", "blume", "blumen"}
@@ -204,7 +216,8 @@ async def plan(target, language, planet, records, goals, reports, plants_in_bed=
         return {"status": "invalid_plants_in_bed", "unknown_ids": sorted(unknown_plants),
                 "message": "plants_in_bed accepts only flower catalogue IDs from this guide."}
     _, evidence = await flower_bag(planet, records, goals, reports, flowers, language)
-    answer = {"source": GUIDE, "note": NOTE, "planting_guidance": BED_GUIDANCE,
+    guidance = BED_GUIDANCE_DE if language == "deu" else BED_GUIDANCE
+    answer = {"source": GUIDE, "note": NOTE, "planting_guidance": guidance + BED_SOURCES,
               "planet": planet.model_dump() if planet else None}
 
     def describe(key):

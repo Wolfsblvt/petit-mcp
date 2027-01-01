@@ -62,6 +62,7 @@ class FlowerBreeding(unittest.IsolatedAsyncioTestCase):
         self.assertIn("leave an empty space beside them", result["planting_guidance"])
         self.assertIn("water both flowers each day", result["planting_guidance"])
         self.assertIn("chance, not a schedule", result["planting_guidance"])
+        self.assertIn("color may revert", result["planting_guidance"])
         self.assertIn("https://gamewith.jp/petitplanet/582799", result["planting_guidance"])
         self.assertIn("https://wiki.biligame.com/xbgd/%E6%9D%82%E4%BA%A4", result["planting_guidance"])
         self.assertEqual(result["status"], "choose_flower")
@@ -147,6 +148,7 @@ class FlowerBreeding(unittest.IsolatedAsyncioTestCase):
         result = await self.plan(target="Himmelblaue Glockenblume", language="deu",
                                  plants_in_bed={"forage.52061": 1})
         steps = result["plans"][0]["steps"]
+        self.assertIn("zweite Pflanze", result["planting_guidance"])
         self.assertEqual(steps[0]["name"], "Gelbe Glockenblume")
         self.assertEqual(steps[0]["plants_in_bed"], 1)
         unknown = await self.plan(plants_in_bed={"forage.999999": 1})

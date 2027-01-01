@@ -158,11 +158,14 @@ struct FlowerBreedingView: View {
         GuidePage(.growing, title: "Flower breeding") {
             GuideSection("How a cross works") {
                 Text("Plant two flowers of the same kind beside an empty space and water both each day. A new color may grow there later; it can take several tries, and the timing is unknown.")
-                Text("You can also transplant a whole flower. The linked HoYoLAB guide is from Final Beta, so check the current game.")
-                Link("Miracle Parade · Flower breeding", destination: URL(string: "https://miracleparade.com/data/flower-breeding")!)
-                Link("GameWith · Flower breeding", destination: URL(string: "https://gamewith.jp/petitplanet/582799")!)
-                Link("Biligame · Flower breeding", destination: URL(string: "https://wiki.biligame.com/xbgd/%E6%9D%82%E4%BA%A4")!)
-                Link("HoYoLAB · Final Beta flower guide", destination: URL(string: "https://www.hoyolab.com/article/46890496")!)
+                Text(FlowerBreedingGuide.pickingAdvice(copy: .player))
+                DisclosureGroup("Transplanting and sources") {
+                    Text("You can also transplant a whole flower. The linked HoYoLAB guide is from Final Beta, so check the current game.")
+                    Link("Miracle Parade · Flower breeding", destination: URL(string: "https://miracleparade.com/data/flower-breeding")!)
+                    Link("GameWith · Flower breeding", destination: URL(string: "https://gamewith.jp/petitplanet/582799")!)
+                    Link("Biligame · Flower breeding", destination: URL(string: "https://wiki.biligame.com/xbgd/%E6%9D%82%E4%BA%A4")!)
+                    Link("HoYoLAB · Final Beta flower guide", destination: URL(string: "https://www.hoyolab.com/article/46890496")!)
+                }
             }
             if let guide {
                 GuideSection("Choose a flower or color") {

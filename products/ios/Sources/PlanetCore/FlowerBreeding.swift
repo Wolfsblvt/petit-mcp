@@ -11,6 +11,11 @@ private func standingSeedListings(_ table: CatalogueValue, language: String) -> 
 
 /// A typed view of the public flower table, shared by the player guide and the MCP answer.
 public struct FlowerBreedingGuide: Sendable {
+    /// Protect the first rare bloom before harvesting it for other uses.
+    public static func pickingAdvice(copy: AdviceLanguage) -> String {
+        copy.core("Grow a spare before picking a rare color for gifts or dye. The plant can still breed after picking, but its color may revert.")
+    }
+
     public struct Flower: Identifiable, Equatable {
         public let id: String
         public let name: String
@@ -322,6 +327,7 @@ extension CatalogueReader {
             var lines = [copy.core("Miracle Parade community guide · https://miracleparade.com/data/flower-breeding"),
                          copy.core("Breeding can take several tries. Check seed stock and unlocks in game."),
                          copy.core("Community planting guidance: plant two flowers of the same species next to each other, leave an empty space beside them, and water both flowers each day. A new color may grow in the open space on a later day; this is a chance, not a schedule."),
+                         FlowerBreedingGuide.pickingAdvice(copy: copy),
                          copy.core("Planting sources · https://gamewith.jp/petitplanet/582799 · https://wiki.biligame.com/xbgd/%E6%9D%82%E4%BA%A4")]
             guard target != nil else {
                 let crosses = shownGuide.flowers.flatMap { flower -> [String] in
