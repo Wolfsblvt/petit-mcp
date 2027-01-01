@@ -116,6 +116,7 @@ struct WordsPostcardView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Postcard")
+            .barStays()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
         }
