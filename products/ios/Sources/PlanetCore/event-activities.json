@@ -1,0 +1,51 @@
+{
+  "announced_on": "2026-12-31",
+  "parent_name": {"eng": "New Year Fireworks", "deu": "New Year Fireworks"},
+  "source": "https://www.hoyolab.com/article/47991532",
+  "activities": [
+    {
+      "id": "new-year-2027/dear-future-me",
+      "name": {"eng": "Dear Future Me", "deu": "Liebes zukünftiges Ich"},
+      "starts_at": "2026-12-31T06:00:00",
+      "ends_at_exclusive": "2027-01-04T06:00:00",
+      "published_time": {"eng": "2026/12/31 06:00 – 2027/01/04 05:59 (Server Time)", "deu": "2026/12/31 06:00 – 2027/01/04 05:59 (Serverzeit)"},
+      "action": {
+        "eng": "Send one Star Note from an Epistolarian's Desk placed in your home. It cannot be edited after sending.",
+        "deu": "Sende einmalig eine Sternennotiz von einem in deinem Zuhause platzierten Epistolarier-Schreibtisch. Nach dem Senden kann sie nicht bearbeitet werden."
+      }
+    },
+    {
+      "id": "new-year-2027/fireworks-with-neighbors",
+      "name": {"eng": "Fireworks with Neighbors", "deu": "Feuerwerk mit Nachbarn"},
+      "starts_at": "2026-12-31T18:00:00",
+      "ends_at_exclusive": "2027-01-01T06:00:00",
+      "published_time": {"eng": "2026/12/31 18:00 – 2027/01/01 05:59 (Server Time)", "deu": "2026/12/31 18:00 – 2027/01/01 05:59 (Serverzeit)"},
+      "action": {
+        "eng": "Talk to Mobai and invite your Neighbors to watch fireworks by the sea for the Hello, 2027 title.",
+        "deu": "Sprich mit Mobai und lade deine Nachbarn zum Feuerwerk am Meer ein. Für die Teilnahme gibt es den Titel Hello, 2027."
+      }
+    },
+    {
+      "id": "new-year-2027/bazaar-fireworks-show",
+      "name": {"eng": "Bazaar Fireworks Show", "deu": "Feuerwerk auf dem Basar"},
+      "starts_at": "2026-12-31T23:58:00",
+      "ends_at_exclusive": "2027-01-01T01:00:00",
+      "published_time": {"eng": "2026/12/31 23:58 – 2027/01/01 01:00 (Server Time)", "deu": "2026/12/31 23:58 – 2027/01/01 01:00 (Serverzeit)"},
+      "action": {
+        "eng": "Invite your Friends to the Galactic Bazaar early for the New Year's Eve countdown fireworks.",
+        "deu": "Lade deine Freunde früh zum Galaktischen Basar ein und sieh dir das Feuerwerk zum Jahreswechsel an."
+      }
+    },
+    {
+      "id": "new-year-2027/jumpstart-the-new-year",
+      "name": {"eng": "Jumpstart the New Year", "deu": "Mit Schwung ins neue Jahr"},
+      "starts_at": "2027-01-01T06:00:00",
+      "ends_at_exclusive": "2027-01-02T06:00:00",
+      "published_time": {"eng": "2027/01/01 06:00 – 2027/01/02 05:59 (Server Time)", "deu": "2027/01/01 06:00 – 2027/01/02 05:59 (Serverzeit)"},
+      "action": {
+        "eng": "Talk to Elsasani, join your Neighbors for a group workout, and finish the related quests for Lucasprout ×80.",
+        "deu": "Sprich mit Elsasani, mach mit deinen Nachbarn beim Gruppentraining mit und schließe die zugehörigen Quests für 80 Lucasprout ab."
+      }
+    }
+  ]
+}

@@ -22,6 +22,7 @@ struct IngredientTables: Sendable {
 
     struct LocalText: Decodable, Sendable {
         let names: [String: String]
+        init(names: [String: String]) { self.names = names }
         var eng: String? { names["eng"] }
         func localized(_ language: String) -> String? { names.gameName(language) }
         init(from decoder: Decoder) throws {

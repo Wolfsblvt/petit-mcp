@@ -56,12 +56,14 @@ def event_items(events: list[dict], starting: date, last: date) -> tuple[list[di
         key = event.get("event_id") or event["name"]
         starts, ends = date.fromisoformat(event["starts"][:10]), date.fromisoformat(event["ends"][:10]) if event.get("ends") else None
         same = {"id": item_id("event", key, event.get("ends") or event["starts"])}
-        about = {field: event[field] for field in ("name", "rewards", "announcement_url") if event.get(field)}
+        about = {field: event[field] for field in ("name", "rewards", "action", "when", "announcement_url") if event.get(field)}
         if starting < starts <= last:
             items.append({**same, "kind": "event_starts", "on": event["starts"],
-                          **({"ends": event["ends"]} if ends else {}), **about})
+                          **({"ends": event["ends"]} if ends else {}), **about,
+                          **({"_event_time": event["starts_at"]} if event.get("starts_at") else {})})
         elif starts <= starting and ends and starting <= ends <= last:
-            items.append({**same, "kind": "event_ends", "by": event["ends"], **exact(event["ends"]), **about})
+            items.append({**same, "kind": "event_ends", "by": event["ends"], **exact(event["ends"]), **about,
+                          **({"_event_time": event["ends_at_exclusive"]} if event.get("ends_at_exclusive") else {})})
         elif starts <= starting and event.get("until_claimed"):
             items.append({"id": item_id("event", key, None), "kind": "claim_rewards", "by": None, **about})
         elif starts <= starting and ends and ends > last:
@@ -102,7 +104,9 @@ async def plan(starting: date, days: int, goals: list[dict], open_goals: list[di
     for item in items:
         goal = saved.get(item["id"])
         item.update(saved=goal is not None, done=bool(goal and goal.get("done")))
-    items.sort(key=lambda item: (item.get("on") or item.get("by") or "9999", item["id"]))
+    items.sort(key=lambda item: (item.get("on") or item.get("by") or "9999", item.get("_event_time", ""), item["id"]))
+    for item in items:
+        item.pop("_event_time", None)
     passed, recent = earlier(goals, starting)
     shown = {item["id"] for item in items} | passed
     own = sorted((goal for goal in open_goals if goal["id"] not in shown), key=lambda goal: -(goal.get("priority") or 0))
