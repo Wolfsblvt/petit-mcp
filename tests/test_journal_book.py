@@ -144,6 +144,8 @@ class BookRendering(unittest.TestCase):
             sketch = uuid4()
             pages.save(journal, None, sketch, "Lamp sketch", "Try a lamp by the bench.", "",
                        datetime(2025, 9, 3, tzinfo=UTC), GREEN_PNG, page_kind="idea")
+            pages.save(journal, None, uuid4(), "Garden memory", "The flowers opened by the bench.", "",
+                       datetime(2025, 9, 8, tzinfo=UTC), PNG)
             finished = uuid4()
             pages.save(journal, None, finished, "Garden bench", "Build the bench beside the garden.", "",
                        datetime(2025, 9, 4, tzinfo=UTC), None, page_kind="idea_done")
@@ -166,14 +168,20 @@ class BookRendering(unittest.TestCase):
             self.assertNotIn("Garden bench", json.dumps(all_pages))
             self.assertNotIn("Lamp sketch", json.dumps(all_pages))
             date_span = private_book("Autumn memories", all_journals=True,
-                                     since=datetime(2026, 9, 1, tzinfo=UTC),
-                                     before=datetime(2026, 10, 1, tzinfo=UTC)).structuredContent
+                                     since=datetime(2025, 9, 1, tzinfo=UTC),
+                                     before=datetime(2025, 10, 1, tzinfo=UTC)).structuredContent
+            self.assertIn("Garden memory", json.dumps(date_span))
             self.assertNotIn("Garden bench", json.dumps(date_span))
             self.assertNotIn("Lamp sketch", json.dumps(date_span))
+            with self.assertRaisesRegex(book.BookProblem, "No pages fit"):
+                private_book("Empty selection", pages_in_order=[])
 
             completed, completed_id = handle(private_book("Finished idea", pages_in_order=[finished]))
             self.assertEqual(completed["pages"][0]["idea"], "idea_done")
             self.assertIn("<p class=\"when\">Idea · finished</p>", server.books.file("local", completed_id)["text"])
+            german, german_id = handle(private_book("Fertige Idee", pages_in_order=[finished], language="de"))
+            self.assertEqual(german["left_out_note"], book.left_out_note("de"))
+            self.assertIn("<p class=\"when\">Idee · abgeschlossen</p>", server.books.file("local", german_id)["text"])
 
     def test_combined_volumes_keep_the_exact_requested_pages_and_check_withdrawal(self):
         with TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state}), \
@@ -414,18 +422,23 @@ class BookRendering(unittest.TestCase):
             for number, entry in enumerate(entries):
                 pages.save(journal, None, entry, f"Memory {number}", "é" * 2000, "",
                            datetime(2026, 9, 1, 12, number, tzinfo=UTC), None)
+            idea = uuid4()
+            pages.save(journal, None, idea, "Garden sketch", "Keep this idea in order.", "",
+                       datetime(2026, 9, 1, 12, 4, tzinfo=UTC), None, page_kind="idea")
+            selected = [entries[2], idea, entries[1], entries[0]]
             with patch.object(book, "MAX_BOOK_BYTES", 12 * 1024):
-                plan = private_book("Full year", pages_in_order=entries[::-1]).structuredContent
+                plan = private_book("Full year", pages_in_order=selected).structuredContent
                 self.assertEqual(plan["status"], "needs_volumes")
                 all_pages = []
                 for volume in plan["volumes"]:
                     self.assertEqual(volume["dates"], "1 September 2026")
-                    made, _ = handle(private_book("Full year", pages_in_order=entries[::-1],
+                    made, _ = handle(private_book("Full year", pages_in_order=selected,
                                                   first_page=UUID(volume["first_page"]), last_page=UUID(volume["last_page"])))
                     self.assertEqual(made["page_count"], volume["page_count"])
                     self.assertLessEqual(made["bytes"], book.MAX_BOOK_BYTES)
                     all_pages.extend(page["entry_id"] for page in made["pages"])
-                self.assertEqual(all_pages, list(map(str, entries[::-1])))
+                self.assertEqual(all_pages, list(map(str, selected)))
+                self.assertEqual(all_pages.count(str(idea)), 1)
                 with self.assertRaises(book.BookProblem) as refused:
                     private_book("Full year", first_page=uuid4())
                 self.assertEqual(str(refused.exception), book.VOLUME_CHANGED)
@@ -451,6 +464,21 @@ class BookRendering(unittest.TestCase):
                     self.assertRaises(SystemExit):
                 book.main(arguments)
 
+    def test_local_book_can_select_one_idea_by_exact_page_id(self):
+        with TemporaryDirectory() as state:
+            root = Path(state)
+            journal, _ = journal_with_pages(root)
+            idea = uuid4()
+            pages.save(journal, None, idea, "Garden sketch", "Try a bench by the flowers.", "",
+                       datetime(2026, 9, 4, tzinfo=UTC), GREEN_PNG, page_kind="idea")
+            output = root / "Garden.html"
+            with redirect_stdout(StringIO()):
+                book.main(["--state-dir", state, "--title", "Garden", "--out", str(output), "--page", str(idea)])
+            html = output.read_text(encoding="utf-8")
+            self.assertIn("Garden sketch", html)
+            self.assertIn("<p class=\"when\">Idea</p>", html)
+            self.assertNotIn("First sunset", html)
+
     def test_local_book_uses_server_print_copies_when_originals_do_not_fit(self):
         with TemporaryDirectory() as state:
             root = Path(state)
@@ -460,8 +488,8 @@ class BookRendering(unittest.TestCase):
                          "--out", str(output), "--include-private"]
             original_rows = pages.book_rows
 
-            def large_stored_pictures(journal, planet, *, include_private=False):
-                rows = original_rows(journal, planet, include_private=include_private)
+            def large_stored_pictures(journal, planet, *, include_private=False, include_ideas=False):
+                rows = original_rows(journal, planet, include_private=include_private, include_ideas=include_ideas)
                 return [{**row, "image_size": 20 * 1024} if row.get("image_size") else row for row in rows]
 
             with patch.object(book, "MAX_BOOK_BYTES", 24 * 1024), \
@@ -728,6 +756,7 @@ class PrivateServerBook(unittest.IsolatedAsyncioTestCase):
             params = StdioServerParameters(command=sys.executable, args=["-m", "petit_mcp.stdio"],
                                            env={"PETIT_STATE_DIR": state, "PETIT_HOYOLAB_SESSION": ""})
             entry_id = str(uuid4())
+            memory_id = str(uuid4())
             async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
                 await client.initialize()
                 saved = await client.call_tool("remember_journal_page", {
@@ -735,12 +764,29 @@ class PrivateServerBook(unittest.IsolatedAsyncioTestCase):
                     "happened_at": "2025-09-03T10:00:00Z", "player_text": "Try a little bench here.",
                     "page_kind": "idea", "image_base64": GREEN_PNG})
                 self.assertFalse(saved.isError, saved.content)
+                memory = await client.call_tool("remember_journal_page", {
+                    "entry_id": memory_id, "title": "Garden memory", "place": "Beside the garden",
+                    "happened_at": "2025-09-10T10:00:00Z", "player_text": "The first flowers opened."})
+                self.assertFalse(memory.isError, memory.content)
 
             # The next server process must recover the exact idea from the journal on disk.
             async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
                 await client.initialize()
+                empty = await client.call_tool("make_journal_book", {"title": "Empty selection", "pages_in_order": []})
+                self.assertTrue(empty.isError)
+                year = await client.call_tool("make_journal_book", {
+                    "title": "The garden year", "since": "2025-01-01T00:00:00Z", "before": "2026-01-01T00:00:00Z"})
+                self.assertFalse(year.isError, year.content)
+                self.assertEqual([page["entry_id"] for page in year.structuredContent["pages"]], [memory_id])
+                year_file = await client.call_tool("get_journal_book_file", {"book_id": year.meta["book_id"]})
+                self.assertNotIn("Garden sketch", year_file.structuredContent["text"])
+
+                search = await client.call_tool("search_journal_pages", {"query": "garden sketch", "ideas_only": True})
+                self.assertFalse(search.isError, search.content)
+                matches = search.structuredContent["pages"]
+                self.assertEqual([page["entry_id"] for page in matches], [entry_id])
                 made = await client.call_tool("make_journal_book", {
-                    "title": "Beside the garden", "pages_in_order": [entry_id]})
+                    "title": "Beside the garden", "pages_in_order": [matches[0]["entry_id"]]})
                 self.assertFalse(made.isError, made.content)
                 result = made.structuredContent
                 self.assertEqual(result["pages"][0]["idea"], "idea")

@@ -525,7 +525,7 @@ def naming(rows, planet: PlanetRole, name: str) -> dict:
 
 def book_rows(book: Journal, planet: PlanetRole | None, *, all_journals: bool = False,
               include_private: bool = False, include_ideas: bool = False) -> list[dict]:
-    """Read memories and picture size metadata, without loading originals."""
+    """Read selected memories and idea candidates with picture metadata, without loading originals."""
     scope_name = None if all_journals else scope(planet)
     with book.open() as db:
         rows = [dict(row) for row in db.execute("""
