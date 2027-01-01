@@ -421,7 +421,7 @@ async def plan(clock_report: ClockReport, minutes: int | None, snow: SnowReport 
         answer["return_at_local"] = clock.local(return_at)
     if recorded_harvest is not None:
         answer["recorded_harvest"] = recorded_harvest
-    activities = catalogue.event_activity_opportunities(clock.now, clock.server_zone, language)
+    activities = catalogue.event_activity_opportunities(clock.now, clock.server_zone, language, return_at)
     if clock.server_zone is None:
         if any(catalogue.event_activity_opportunities(clock.now, timezone(timedelta(hours=offset)), language)["activities"]
                for offset in set(SERVER_OFFSETS.values())):

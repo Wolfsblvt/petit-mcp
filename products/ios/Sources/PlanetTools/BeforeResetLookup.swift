@@ -121,7 +121,7 @@ enum BeforeResetLookup {
 
         var details = [language.tools("Local time · %@", local.identifier)]
         if let nameNote { details.append(nameNote) }
-        let activities = plan.eventActivityPlan()
+        let activities = plan.eventActivityPlan(returnAt: returnAt)
         var actions = activities.actions
         details += activities.details
         if let reset = plan.reset {

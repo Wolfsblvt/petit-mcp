@@ -250,7 +250,7 @@ public struct BeforeResetGuide: Sendable {
     }
 
     /// Upcoming windows are information for a later visit, outside the action order.
-    public func eventActivityPlan() -> (actions: [Action], details: [String]) {
+    public func eventActivityPlan(returnAt: Date? = nil) -> (actions: [Action], details: [String]) {
         guard let table = CatalogueReader.curatedEventActivities else { return ([], []) }
         func windows(in server: Server) -> [(CatalogueReader.EventActivity, Date, Date)] {
             let parser = Self.formatter("yyyy-MM-dd'T'HH:mm:ss", zone: server.zone)
@@ -280,6 +280,10 @@ public struct BeforeResetGuide: Sendable {
                                      by: end, cardTitle: title))
             } else {
                 details.append(language.core("Later · %@ opens %@ · %@", name, local(start), timing))
+                if let returnAt, end <= returnAt {
+                    details.append(language.core("%@ opens and closes during your absence · %@–%@ · Return %@",
+                                                 name, local(start), local(end), local(returnAt)))
+                }
             }
         }
         if !actions.isEmpty || !details.isEmpty {

@@ -2605,4 +2605,5 @@
 "Choose your game server to check when event activities are open." = "Wähle deinen Spielserver, um die Zeiten der Eventaktivitäten zu prüfen.";
 "Open on your game server · %@" = "Auf deinem Spielserver geöffnet · %@";
 "Later · %@ opens %@ · %@" = "Später · %1$@ beginnt %2$@ · %3$@";
+"%@ opens and closes during your absence · %@–%@ · Return %@" = "%1$@ beginnt und endet während deiner Abwesenheit · %2$@–%3$@ · Rückkehr %4$@";
 "Check your eligibility and progress in game." = "Prüfe im Spiel, ob du teilnehmen kannst und wie weit du bist.";

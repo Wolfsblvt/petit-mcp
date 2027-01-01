@@ -102,6 +102,20 @@ final class BeforeResetJournalTests: XCTestCase {
         }
     }
 
+    func testActivityPlanWarnsWhenAnUpcomingWindowPassesBeforeReturn() {
+        let zone = TimeZone(secondsFromGMT: 0)!
+        let now = ISO8601DateFormatter().date(from: "2026-12-31T20:00:00Z")!
+        let returned = now.addingTimeInterval(5 * 60 * 60)
+        let plan = BeforeResetGuide(now: now, server: .europe, localZone: zone, reportedReset: nil)
+            .eventActivityPlan(returnAt: returned)
+
+        XCTAssertFalse(plan.actions.contains { $0.text.contains("Bazaar Fireworks Show") })
+        XCTAssertTrue(plan.details.contains {
+            $0.contains("Bazaar Fireworks Show") && $0.contains("opens and closes during your absence")
+        }, plan.details.description)
+        XCTAssertFalse(plan.details.contains { $0.contains("Jumpstart the New Year") && $0.contains("during your absence") })
+    }
+
     func testNativeCardReadKeepsTheMCPResultForTheSameHarvest() async throws {
         let observed = try XCTUnwrap(PlanetReading.instant("2026-12-27T04:50:00Z"))
         let shop = HomeShopReading(observedAt: observed, endsAt: observed.addingTimeInterval(3600), bids: [])

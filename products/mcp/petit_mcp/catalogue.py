@@ -462,13 +462,14 @@ async def event_calendar(starting: date, limit: int, language: str) -> dict:
             "total_matching": len(events)}
 
 
-def event_activity_opportunities(now: datetime, server_zone, language: str) -> dict:
+def event_activity_opportunities(now: datetime, server_zone, language: str, return_at: datetime | None = None) -> dict:
     """Use the selected game-server clock to separate open activities from near upcoming ones."""
     source = EVENT_ACTIVITY_DATA["source"]
     if server_zone is None:
         return {"status": "server_clock_unknown", "source": source, "activities": []}
     current = now.astimezone(server_zone)
     horizon = current + timedelta(days=1)
+    returned = return_at.astimezone(server_zone) if return_at is not None else None
     if current.date().isoformat() < EVENT_ACTIVITY_DATA["announced_on"]:
         return {"status": "outside_activity_window", "activities": []}
     language = language if language in ("eng", "deu") else "eng"
@@ -476,16 +477,33 @@ def event_activity_opportunities(now: datetime, server_zone, language: str) -> d
     for row in CURATED_EVENT_ACTIVITIES:
         starts = datetime.fromisoformat(row["starts_at"]).replace(tzinfo=server_zone)
         ends = datetime.fromisoformat(row["ends_at_exclusive"]).replace(tzinfo=server_zone)
-        if ends <= current or (starts > current and starts > horizon):
+        if ends <= current or (starts > current and starts > horizon and (returned is None or starts > returned)):
             continue
         status = "open" if starts <= current < ends else "upcoming"
-        activities.append({"id": row["id"], "name": row["name"].get(language, row["name"]["eng"]),
-                           "parent_event": EVENT_ACTIVITY_DATA["parent_name"].get(
-                               language, EVENT_ACTIVITY_DATA["parent_name"]["eng"]),
-                           "status": status, "starts_at": row["starts_at"],
-                           "ends_at_exclusive": row["ends_at_exclusive"],
-                           "published_time": row["published_time"].get(language, row["published_time"]["eng"]),
-                           "action": row["action"].get(language, row["action"]["eng"])})
+        item = {
+            "id": row["id"], "name": row["name"].get(language, row["name"]["eng"]),
+            "parent_event": EVENT_ACTIVITY_DATA["parent_name"].get(
+                language, EVENT_ACTIVITY_DATA["parent_name"]["eng"]),
+            "status": status, "starts_at": row["starts_at"],
+            "ends_at_exclusive": row["ends_at_exclusive"],
+            "published_time": row["published_time"].get(language, row["published_time"]["eng"]),
+            "action": row["action"].get(language, row["action"]["eng"]),
+        }
+        if returned is not None:
+            if starts > current and ends <= returned:
+                item["return_status"] = "opens_and_closes_during_absence"
+                if language == "deu":
+                    item["return_warning"] = (f"{item['name']} beginnt um {starts.isoformat()} und endet um {ends.isoformat()}, "
+                                               f"vor deiner Rückkehr um {returned.isoformat()}. Jetzt ist es nicht geöffnet.")
+                else:
+                    item["return_warning"] = (f"{item['name']} opens at {starts.isoformat()} and closes at {ends.isoformat()}, "
+                                               f"before your return at {returned.isoformat()}. It is not open now.")
+            elif starts <= current < ends and ends <= returned:
+                item["return_status"] = "closes_before_return"
+                    item["return_warning"] = (f"{item['name']} endet um {ends.isoformat()}, bis zu deiner Rückkehr um {returned.isoformat()}.") \
+                    if language == "deu" else \
+                    (f"{item['name']} closes at {ends.isoformat()}, by your return at {returned.isoformat()}.")
+        activities.append(item)
     activities.sort(key=lambda activity: (activity["ends_at_exclusive"], activity["starts_at"]))
     return {"status": "time_checked", "game_server_time": current.isoformat(), "source": source,
             "personal_completion_and_eligibility": "unknown", "activities": activities}
