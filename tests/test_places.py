@@ -56,6 +56,19 @@ class RememberedPlaces(unittest.TestCase):
         self.assertNotIn("Only mine", json.dumps(missing))
         self.assertEqual(server.revisit_journal_place()["places"][0]["place"], "Personal nook")
 
+    def test_places_are_sorted_by_instant_across_time_zones(self):
+        pages.save(self.book, self.planet, uuid4(), "Early light", "I moved a pot.", "",
+                   datetime.fromisoformat("2026-01-02T00:00:00+14:00"), None, place="East bank")
+        pages.save(self.book, self.planet, uuid4(), "Late walk", "The path was quiet.", "",
+                   datetime.fromisoformat("2026-01-01T23:00:00-05:00"), None, place="West bank")
+        with patch.object(pages, "datetime", wraps=datetime) as clock:
+            clock.now.return_value = datetime.fromisoformat("2026-01-01T18:00:00+00:00")
+            self.keep_idea("Sketch", "Try lanterns.", place="Old bridge")
+
+        listed = server.revisit_journal_place(planet=self.planet)
+
+        self.assertEqual([row["place"] for row in listed["places"]], ["West bank", "Old bridge", "East bank"])
+
     def test_a_correction_replaces_the_first_words_and_an_open_idea_is_listed(self):
         page = self.keep("First sunset", "I moved the bench for the view.", 3)
         pages.correct(self.book, self.planet, page, "It was the shade, not the view.")

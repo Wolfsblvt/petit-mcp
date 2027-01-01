@@ -1,5 +1,7 @@
 """The planet I remember: a named corner of the planet through its journal pages, oldest view to newest."""
 
+from datetime import datetime
+
 from .ingredients import PlanetRole
 from .outings import PLAYER_WORDS, _moment
 from .planning import find_goals, goals_for_planet
@@ -24,10 +26,14 @@ def _by_place(rows: list[dict]) -> dict[str, list[dict]]:
     return places
 
 
+def _saved_at(page: dict) -> datetime:
+    return datetime.fromisoformat(str(page["recorded_at"]))
+
+
 def _ideas_by_place(rows: list[dict]) -> dict[str, list[dict]]:
     """Group recallable saved ideas without treating their dates as events."""
     ideas: dict[str, list[dict]] = {}
-    for page in sorted(rows, key=lambda page: (page["recorded_at"], page["entry_id"])):
+    for page in sorted(rows, key=lambda page: (_saved_at(page), page["entry_id"])):
         if page.get("recall") and page.get("place") and page.get("page_kind"):
             ideas.setdefault(_key(page["place"]), []).append(page)
     return ideas
@@ -78,9 +84,10 @@ def revisit(rows: list[dict], goals: list[dict], place: str | None, *, planet: P
     mine = goals_for_planet(goals, planet and planet.uid, planet and planet.server, [])
     answer = {"scope": journal_scope, "coverage": COVERAGE}
     if place is None or not place.strip():
-        names = set(places) | set(ideas_by_place)
+        place_dates = {name: _saved_at(pages[-1]) for name, pages in ideas_by_place.items()}
+        place_dates.update({name: _moment(pages[-1]) for name, pages in places.items()})
         listed = []
-        for name in names:
+        for name in sorted(place_dates, key=lambda name: (place_dates[name], name), reverse=True):
             memories = places.get(name, [])
             saved_ideas = ideas_by_place.get(name, [])
             item = _summary(memories) if memories else {"place": saved_ideas[-1]["place"]}
@@ -88,9 +95,6 @@ def revisit(rows: list[dict], goals: list[dict], place: str | None, *, planet: P
                 item["ideas"] = [_idea(idea, include_words=False) for idea in saved_ideas[:PAGES_SHOWN]]
                 item["ideas_have_more"] = len(saved_ideas) > PAGES_SHOWN
             listed.append(item)
-        listed.sort(key=lambda item: (
-            _moment(places[_key(item["place"])][-1]).isoformat() if places.get(_key(item["place"]))
-            else str(ideas_by_place[_key(item["place"])][-1]["recorded_at"])), reverse=True)
         return {**answer, "status": "places" if listed else "no_named_places", "places": listed[offset:offset + PLACES_SHOWN],
                 "has_more": len(listed) > offset + PLACES_SHOWN}
     name = _key(place)
