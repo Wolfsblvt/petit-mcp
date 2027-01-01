@@ -45,6 +45,35 @@ private final class ResetJournalCatalogue: URLProtocol, @unchecked Sendable {
 }
 
 final class BeforeResetJournalTests: XCTestCase {
+    func testReturnTimeSeparatesVisitDeadlinesFromDeadlinesPassedWhileAway() throws {
+        let now = try XCTUnwrap(PlanetReading.instant("2026-12-27T04:50:00Z"))
+        let reset = try XCTUnwrap(PlanetReading.instant("2026-12-27T05:00:00Z"))
+        let guide = BeforeResetGuide(now: now, server: .europe, localZone: TimeZone(secondsFromGMT: 0)!,
+                                     reportedReset: nil, language: .player)
+        let action = BeforeResetGuide.Action("Check unfinished daily tasks.", by: reset)
+        let card = guide.card([action], minutes: 2, returnAt: reset)
+        let details = try XCTUnwrap(card.sections.first?.rows.first?.details).map(\.text)
+
+        XCTAssertFalse(details.contains("Deadline falls during this visit"))
+        XCTAssertTrue(details.contains { $0.contains("Deadline at or before your return") })
+        let unchanged = guide.card([action], minutes: 15).sections.first?.rows.first?.details.map(\.text) ?? []
+        XCTAssertFalse(unchanged.contains { $0.contains("your return") })
+        XCTAssertFalse(details.contains { $0.localizedCaseInsensitiveContains("available") })
+    }
+
+    func testConfirmedDailyActionExplainsResetButTimedEventDoesNot() throws {
+        let now = try XCTUnwrap(PlanetReading.instant("2026-12-27T04:50:00Z"))
+        let reset = try XCTUnwrap(PlanetReading.instant("2026-12-27T05:00:00Z"))
+        let guide = BeforeResetGuide(now: now, server: .europe, localZone: .gmt,
+                                     reportedReset: nil, language: .player)
+        let event = BeforeResetGuide.Action("Check the event in game.", by: reset)
+        let confirmedFootprint = BeforeResetGuide.Action("Water the orchard.", by: reset, explainsDailyReset: true)
+
+        XCTAssertFalse(guide.hasConfirmedDailyAction(atResetAmong: [event]))
+        XCTAssertTrue(guide.hasConfirmedDailyAction(atResetAmong: [confirmedFootprint]))
+        XCTAssertTrue(guide.hasConfirmedDailyAction(atResetAmong: [event, confirmedFootprint]))
+    }
+
     private let role = PlanetReading.Role(uid: "7", server: "fixture")
 
     func testSnowDistinguishesUnreportedCountsFromAnExplicitZero() throws {
@@ -84,6 +113,25 @@ final class BeforeResetJournalTests: XCTestCase {
                 XCTAssertTrue(clock.eventActivityPlan().details.isEmpty)
             }
         }
+    }
+
+    func testActivityPlanWarnsWhenAnUpcomingWindowPassesBeforeReturn() {
+        let zone = TimeZone(secondsFromGMT: 0)!
+        let now = ISO8601DateFormatter().date(from: "2026-12-31T20:00:00Z")!
+        let returned = now.addingTimeInterval(5 * 60 * 60)
+        let plan = BeforeResetGuide(now: now, server: .europe, localZone: zone, reportedReset: nil)
+            .eventActivityPlan(returnAt: returned)
+
+        XCTAssertFalse(plan.actions.contains { $0.text.contains("Bazaar Fireworks Show") })
+        XCTAssertTrue(plan.details.contains {
+            $0.contains("Bazaar Fireworks Show") && $0.contains("will be over when you return")
+        }, plan.details.description)
+        XCTAssertFalse(plan.details.contains { $0.contains("Jumpstart the New Year") && $0.contains("when you return") })
+
+        let morning = BeforeResetGuide(now: ISO8601DateFormatter().date(from: "2026-12-31T02:00:00Z")!,
+                                       server: .europe, localZone: zone, reportedReset: nil)
+        let weekend = morning.eventActivityPlan(returnAt: ISO8601DateFormatter().date(from: "2027-01-02T05:00:00Z"))
+        XCTAssertTrue(weekend.details.contains { $0.contains("Jumpstart the New Year") && $0.contains("when you return") })
     }
 
     func testNativeCardReadKeepsTheMCPResultForTheSameHarvest() async throws {
@@ -160,6 +208,14 @@ final class BeforeResetJournalTests: XCTestCase {
         XCTAssertEqual(card.sections.first?.rows.first?.deadline, reset)
         XCTAssertEqual(card.actions, [.openDailyGuide])
         XCTAssertTrue(card.plainText(at: reset).contains("Deadline passed"))
+        let away = try await tools.reply("plan_before_reset", argumentsJSON:
+            #"{"clock":{"local_timezone":"UTC"},"minutes":2,"return_at":"2026-12-27T05:00:00Z"}"#)
+        let awayRow = try XCTUnwrap(away.cards.first?.sections.first?.rows.first)
+        XCTAssertTrue(away.text.contains("Deadline at or before your return"), away.text)
+        XCTAssertFalse(awayRow.details.contains { $0.text.contains("Deadline falls during this visit") })
+        XCTAssertTrue(awayRow.details.contains { $0.text.contains("Deadline at or before your return") })
+        XCTAssertEqual(awayRow.value, "Check in game")
+        XCTAssertFalse(awayRow.details.contains { $0.text.localizedCaseInsensitiveContains("available") })
         let abroad = try await tools.perform("plan_before_reset", argumentsJSON:
             #"{"clock":{"game_server":"asia","local_timezone":"UTC"}}"#)
         let typedReply = try await tools.reply("plan_before_reset", argumentsJSON:
