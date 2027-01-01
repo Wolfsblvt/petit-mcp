@@ -2605,5 +2605,5 @@
 "Choose your game server to check when event activities are open." = "Choose your game server to check when event activities are open.";
 "Open on your game server · %@" = "Open on your game server · %@";
 "Later · %@ opens %@ · %@" = "Later · %@ opens %@ · %@";
-"%@ opens and closes during your absence · %@–%@ · Return %@" = "%@ opens and closes during your absence · %@–%@ · Return %@";
+"%@ will be over when you return · %@–%@ · Return %@" = "%@ will be over when you return · %@–%@ · Return %@";
 "Check your eligibility and progress in game." = "Check your eligibility and progress in game.";

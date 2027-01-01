@@ -468,8 +468,8 @@ def event_activity_opportunities(now: datetime, server_zone, language: str, retu
     if server_zone is None:
         return {"status": "server_clock_unknown", "source": source, "activities": []}
     current = now.astimezone(server_zone)
-    horizon = current + timedelta(days=1)
     returned = return_at.astimezone(server_zone) if return_at is not None else None
+    horizon = max(current + timedelta(days=1), returned or current)
     if current.date().isoformat() < EVENT_ACTIVITY_DATA["announced_on"]:
         return {"status": "outside_activity_window", "activities": []}
     language = language if language in ("eng", "deu") else "eng"
@@ -477,7 +477,7 @@ def event_activity_opportunities(now: datetime, server_zone, language: str, retu
     for row in CURATED_EVENT_ACTIVITIES:
         starts = datetime.fromisoformat(row["starts_at"]).replace(tzinfo=server_zone)
         ends = datetime.fromisoformat(row["ends_at_exclusive"]).replace(tzinfo=server_zone)
-        if ends <= current or (starts > current and starts > horizon and (returned is None or starts > returned)):
+        if ends <= current or starts > horizon:
             continue
         status = "open" if starts <= current < ends else "upcoming"
         item = {
@@ -489,20 +489,21 @@ def event_activity_opportunities(now: datetime, server_zone, language: str, retu
             "published_time": row["published_time"].get(language, row["published_time"]["eng"]),
             "action": row["action"].get(language, row["action"]["eng"]),
         }
-        if returned is not None:
-            if starts > current and ends <= returned:
-                item["return_status"] = "opens_and_closes_during_absence"
-                if language == "deu":
-                    item["return_warning"] = (f"{item['name']} beginnt um {starts.isoformat()} und endet um {ends.isoformat()}, "
-                                               f"vor deiner Rückkehr um {returned.isoformat()}. Jetzt ist es nicht geöffnet.")
-                else:
-                    item["return_warning"] = (f"{item['name']} opens at {starts.isoformat()} and closes at {ends.isoformat()}, "
-                                               f"before your return at {returned.isoformat()}. It is not open now.")
-            elif starts <= current < ends and ends <= returned:
-                item["return_status"] = "closes_before_return"
-                    item["return_warning"] = (f"{item['name']} endet um {ends.isoformat()}, bis zu deiner Rückkehr um {returned.isoformat()}.") \
-                    if language == "deu" else \
-                    (f"{item['name']} closes at {ends.isoformat()}, by your return at {returned.isoformat()}.")
+        if returned is not None and ends <= returned:
+            upcoming = status == "upcoming"
+            item["return_status"] = "opens_and_closes_before_return" if upcoming else "closes_before_return"
+            if language == "deu":
+                opening = f"Beginn {starts.isoformat()} · " if upcoming else ""
+                item["return_warning"] = (
+                    f"{item['name']} ist bei deiner Rückkehr vorbei. "
+                    f"{opening}Ende {ends.isoformat()} · Rückkehr {returned.isoformat()}"
+                )
+            else:
+                opening = f"It is not open now. Opens {starts.isoformat()} · " if upcoming else ""
+                item["return_warning"] = (
+                    f"{item['name']} will be over when you return. "
+                    f"{opening}Closes {ends.isoformat()} · Return {returned.isoformat()}"
+                )
         activities.append(item)
     activities.sort(key=lambda activity: (activity["ends_at_exclusive"], activity["starts_at"]))
     return {"status": "time_checked", "game_server_time": current.isoformat(), "source": source,

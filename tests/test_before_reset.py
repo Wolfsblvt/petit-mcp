@@ -211,13 +211,21 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
 
         bazaar = by_name["Bazaar Fireworks Show"]
         self.assertEqual(bazaar["status"], "upcoming")
-        self.assertEqual(bazaar["return_status"], "opens_and_closes_during_absence")
+        self.assertEqual(bazaar["return_status"], "opens_and_closes_before_return")
         self.assertIn("It is not open now.", bazaar["return_warning"])
         self.assertEqual(by_name["Fireworks with Neighbors"]["status"], "open")
         self.assertNotIn("return_warning", by_name["Fireworks with Neighbors"])
         jumpstart = by_name["Jumpstart the New Year"]
         self.assertEqual(jumpstart["status"], "upcoming")
         self.assertNotIn("return_warning", jumpstart)
+
+    def test_return_after_two_days_includes_tomorrows_workout(self):
+        zone = before_reset.timezone(timedelta(hours=1))
+        now = datetime(2026, 12, 31, 2, tzinfo=UTC)
+        returned = datetime(2027, 1, 2, 5, tzinfo=UTC)
+        plan = catalogue.event_activity_opportunities(now, zone, "deu", returned)
+        workout = next(row for row in plan["activities"] if row["name"] == "Mit Schwung ins neue Jahr")
+        self.assertIn("bei deiner Rückkehr vorbei", workout["return_warning"])
 
     def test_return_warning_for_open_activity_obeys_the_exclusive_end(self):
         zone = before_reset.timezone(timedelta(hours=1))
@@ -253,7 +261,7 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any("Bazaar Fireworks Show" in item["action"] for item in event_actions))
         bazaar = next(row for row in answer["event_activities"]["activities"] if row["name"] == "Bazaar Fireworks Show")
         self.assertEqual(bazaar["status"], "upcoming")
-        self.assertEqual(bazaar["return_status"], "opens_and_closes_during_absence")
+        self.assertEqual(bazaar["return_status"], "opens_and_closes_before_return")
         self.assertIn("It is not open now.", bazaar["return_warning"])
 
     async def test_event_plan_limits_current_actions_and_localizes_german(self):

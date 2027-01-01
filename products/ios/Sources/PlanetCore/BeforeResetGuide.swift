@@ -252,13 +252,14 @@ public struct BeforeResetGuide: Sendable {
     /// Upcoming windows are information for a later visit, outside the action order.
     public func eventActivityPlan(returnAt: Date? = nil) -> (actions: [Action], details: [String]) {
         guard let table = CatalogueReader.curatedEventActivities else { return ([], []) }
+        let horizon = max(now.addingTimeInterval(Self.day), returnAt ?? now)
         func windows(in server: Server) -> [(CatalogueReader.EventActivity, Date, Date)] {
             let parser = Self.formatter("yyyy-MM-dd'T'HH:mm:ss", zone: server.zone)
             guard let announced = parser.date(from: table.announcedOn + "T00:00:00"), announced <= now else { return [] }
             return table.activities.compactMap { activity in
                 guard let start = parser.date(from: activity.startsAt),
                       let end = parser.date(from: activity.endsAtExclusive),
-                      now < end, start <= now.addingTimeInterval(Self.day) else { return nil }
+                      now < end, start <= horizon else { return nil }
                 return (activity, start, end)
             }.sorted { $0.2 < $1.2 }
         }
@@ -279,10 +280,11 @@ public struct BeforeResetGuide: Sendable {
                 actions.append(.init([title, timing, activity.action.value(proseLanguage)].joined(separator: " · "),
                                      by: end, cardTitle: title))
             } else {
-                details.append(language.core("Later · %@ opens %@ · %@", name, local(start), timing))
                 if let returnAt, end <= returnAt {
-                    details.append(language.core("%@ opens and closes during your absence · %@–%@ · Return %@",
+                    details.append(language.core("%@ will be over when you return · %@–%@ · Return %@",
                                                  name, local(start), local(end), local(returnAt)))
+                } else {
+                    details.append(language.core("Later · %@ opens %@ · %@", name, local(start), timing))
                 }
             }
         }

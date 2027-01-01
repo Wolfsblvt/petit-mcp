@@ -111,9 +111,14 @@ final class BeforeResetJournalTests: XCTestCase {
 
         XCTAssertFalse(plan.actions.contains { $0.text.contains("Bazaar Fireworks Show") })
         XCTAssertTrue(plan.details.contains {
-            $0.contains("Bazaar Fireworks Show") && $0.contains("opens and closes during your absence")
+            $0.contains("Bazaar Fireworks Show") && $0.contains("will be over when you return")
         }, plan.details.description)
-        XCTAssertFalse(plan.details.contains { $0.contains("Jumpstart the New Year") && $0.contains("during your absence") })
+        XCTAssertFalse(plan.details.contains { $0.contains("Jumpstart the New Year") && $0.contains("when you return") })
+
+        let morning = BeforeResetGuide(now: ISO8601DateFormatter().date(from: "2026-12-31T02:00:00Z")!,
+                                       server: .europe, localZone: zone, reportedReset: nil)
+        let weekend = morning.eventActivityPlan(returnAt: ISO8601DateFormatter().date(from: "2027-01-02T05:00:00Z"))
+        XCTAssertTrue(weekend.details.contains { $0.contains("Jumpstart the New Year") && $0.contains("when you return") })
     }
 
     func testNativeCardReadKeepsTheMCPResultForTheSameHarvest() async throws {
