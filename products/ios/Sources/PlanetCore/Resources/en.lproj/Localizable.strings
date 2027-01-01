@@ -2230,6 +2230,7 @@
 "Check Starcove for unlocks. No listed route to compare here." = "Check Starcove for unlocks. No listed route to compare here.";
 "Check in game for unlocks." = "Check in game for unlocks.";
 "Check the BFF gifts in game." = "Check the BFF gifts in game.";
+"At Bond 8, look for the Friendship Flower quest. Chat or give a gift to water the flower. Open its details to see watering and days in bloom." = "At Bond 8, look for the Friendship Flower quest. Chat or give a gift to water the flower. Open its details to see watering and days in bloom.";
 "Favor %@" = "Favor %@";
 "Highest displayed favor. " = "Highest displayed favor. ";
 "Last visit %@" = "Last visit %@";
@@ -2609,3 +2610,7 @@
 "Part of your planet's staff: no Starsea encounter needed." = "Part of your planet's staff: no Starsea encounter needed.";
 "Joins your planet through a Memo that opens once Glenn's Goods is built." = "Joins your planet through a Memo that opens once Glenn's Goods is built.";
 "Met at the beginning of the tutorial" = "Met at the beginning of the tutorial";
+"Choose your game server to check when event activities are open." = "Choose your game server to check when event activities are open.";
+"Open on your game server · %@" = "Open on your game server · %@";
+"Later · %@ opens %@ · %@" = "Later · %@ opens %@ · %@";
+"Check your eligibility and progress in game." = "Check your eligibility and progress in game.";

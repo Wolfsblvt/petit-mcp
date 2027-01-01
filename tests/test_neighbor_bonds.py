@@ -103,6 +103,18 @@ class Bonds(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(repeat["neighbors"][0]["bond_level"])
         self.assertNotIn("Story", str(repeat))
 
+    async def test_bond_eight_offers_flower_guidance_without_inventing_progress(self):
+        answer = await self.ask(neighbor="Farn", language="deu", progress=[{"neighbor": "Fern", "bond_level": 8}])
+        flower = answer["neighbors"][0]["bond_8_follow_up"]
+        self.assertEqual(flower["name"], "Freundschaftsblume")
+        self.assertIn("Blütentage", flower["guidance"])
+        self.assertEqual(flower["guide_url"], "https://tooltip.gg/petit-planet/tutorials/neighbor-interactions/")
+        favor_only = await self.ask(neighbor="Vale")
+        self.assertEqual(favor_only["neighbors"][0]["favor_level"], 8)
+        self.assertNotIn("bond_8_follow_up", favor_only["neighbors"][0])
+        below = await self.ask(neighbor="Farn", progress=[{"neighbor": "Fern", "bond_level": 7}])
+        self.assertNotIn("bond_8_follow_up", below["neighbors"][0])
+
     async def test_named_staff_and_explicit_spoilers(self):
         _, reply = await server.mcp.call_tool("plan_neighbor_bonds", {"neighbor": "Glenn"})
         self.assertEqual(len(reply["neighbors"]), 1)
