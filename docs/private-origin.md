@@ -70,7 +70,7 @@ To keep a decorating plan or sketch, ask the assistant to save it as an idea. A 
 
 ## Revisit a place
 
-Ask “How has my river bench changed?” `revisit_journal_place` lists the corners of the planet the player has named, or tells one corner’s story from its oldest page to its newest. With pictures on two pages it names the first and the latest, so the assistant can open both and compare what is visible. Open goals that mention the place come along. A correction replaces the words it corrects. Private pages are left out and not counted.
+Ask “How has my river bench changed?” or “What did I want to try there?” `revisit_journal_place` lists named places and returns their memory timeline, saved ideas, and open goals as separate evidence. A place with only a saved idea can still be found. Ideas stay out of memory counts and event timelines; their saved date says when the plan was written, not when it happened. Picture comparisons use memories only. With pictures on two memory pages it names the first and latest, so the assistant can open both and compare what is visible. A correction replaces the words it corrects. Private pages stay out of recall and counts.
 
 ## What can I catch, and who would like this?
 

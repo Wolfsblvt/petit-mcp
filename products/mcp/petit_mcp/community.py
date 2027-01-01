@@ -2225,11 +2225,11 @@ def application(settings: CommunitySettings, keys=None):
     @app.tool(title="Revisit a place", annotations=READ_LOCAL)
     async def revisit_journal_place(place: pages.Place | None = None, planet: PlanetRole | None = None,
                                     offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
-        """Remember a corner of the planet the player named. Omit place to list their named places with page counts and dates.
-        With place, read its pages from oldest to newest, open goals that mention it, and then_and_now when it has two pictures.
-        Use it for “how has my river corner changed” or “what did I want to do there”. Pass the player's planet for its journal,
-        or omit planet for the personal one. If a place is missing in one, try the other. Describe a picture only after opening it.
-        A page shows the past, so ask before calling it current. To plan the next change, use save_goal with the place in its title."""
+        """Revisit a place in this journal. Omit place to list named places; memory page counts and dates exclude saved ideas.
+        With place, return its memory timeline and open goals as separate kinds of evidence. A place with only an open
+        goal can still be found. Goals are plans, not proof of what happened; private pages stay out. Picture comparison
+        uses memories only. Pass the player's planet for its journal, or omit planet for the personal one. If a place is
+        missing in one, try the other. Describe a picture only after opening it. A memory shows the past, not current game state."""
         player = player_subject()
         async with journal.connect() as conn:
             rows = await community_pages.records(conn, (journal.settings.issuer, player), pages.scope(planet))

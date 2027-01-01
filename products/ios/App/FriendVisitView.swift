@@ -11,6 +11,8 @@ struct FriendVisitView: View {
     @State private var attempt = 0
 
     private static let source = URL(string: "https://miracleparade.com/guides/trading-and-gifting")!
+    private static let playerGifts = URL(string: "https://gamenavi.net/petit-planet/guides/friendship-surprise-box/")!
+    private static let illustratedGifts = URL(string: "https://petitplanet-guide.com/friend-gifts/")!
 
     var body: some View {
         GuidePage(.tonight, title: "Visit a friend") {
@@ -34,7 +36,11 @@ struct FriendVisitView: View {
                     ProgressView("Checking the public tables…")
                 }
             }
-            Section { Link("Miracle Parade · Visits and gifts", destination: Self.source) }
+            Section {
+                Link("Miracle Parade · Visits and gifts", destination: Self.source)
+                Link("GameNavi · Gifts between players", destination: Self.playerGifts)
+                Link("Illustrated guide · Gifts between players", destination: Self.illustratedGifts)
+            }
         }
         .task(id: [gameNames.code, String(hosting), String(attempt)]) { await load() }
     }
