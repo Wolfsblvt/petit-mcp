@@ -49,24 +49,34 @@ main([])
                 await client.initialize()
                 recorded = await client.call_tool("record_neighbor_visit", {
                     "uid": "42", "server": "garden", "name": "Manna",
-                    "visited_at": "2026-03-01T10:00:00Z", "note": "Brought the tea recipe note.",
+                    "visited_at": "2026-03-01T00:05:00+01:00", "note": "Brought the tea recipe note.",
                 })
                 self.assertFalse(recorded.isError, recorded.content)
 
-                def guide(neighbor):
+                later = await client.call_tool("record_neighbor_visit", {
+                    "uid": "42", "server": "garden", "name": "Manna", "visited_at": "2026-03-02T10:00:00Z",
+                })
+                self.assertFalse(later.isError, later.content)
+
+                def guide(neighbor, **options):
                     return client.call_tool("find_easy_neighbor_gifts", {
                         "neighbor": neighbor, "language": "deu", "planet": {"uid": "42", "server": "garden"},
+                        "local_timezone": "Europe/Berlin", **options,
                     })
 
                 manna = await guide("Manna")
                 yunguo = await guide("Yunguo")
                 manna_again = await guide("Manna")
+                prep = await guide("Manna", selected_gifts=[{"id": "recipe.2010311", "quantity": 3}])
 
-        for result in (manna, yunguo, manna_again):
+        for result in (manna, yunguo, manna_again, prep):
             self.assertFalse(result.isError, result.content)
+        self.assertNotIn("last_visit_note", prep.structuredContent)
+        self.assertNotIn("Brought the tea", str(prep.content))
         note = manna.structuredContent["last_visit_note"]
         self.assertEqual(note["note"], "Brought the tea recipe note.")
-        self.assertTrue(note["visited_at"].startswith("2026-03-01T10:00:00"))
+        self.assertTrue(note["visited_at"].startswith("2026-02-28T23:05:00"))
+        self.assertEqual(note["local_date"], "2026-03-01")
         self.assertEqual(note["source"], "player-reported visit")
         self.assertNotIn("last_visit_note", yunguo.structuredContent)
         self.assertEqual(manna_again.structuredContent["last_visit_note"], manna.structuredContent["last_visit_note"])

@@ -1,15 +1,24 @@
 """Curated, offline first-pick gift advice for a typical Neighbor visit."""
 
 from collections.abc import Iterable
+from datetime import datetime
+from typing import Annotated
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, Field, StringConstraints
-from typing import Annotated
 
 from . import catalogue, shared_files
 
 GUIDE_SOURCE = "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/"
 CATALOGUE_SOURCE = "https://api.miracleparade.com/v1/neighbor?langs=eng,deu"
 _GUIDE = shared_files.read("easy-gifts.json")
+
+
+def guide() -> dict:
+    """Return the shared public choices for item-to-Neighbor lookup."""
+    return _GUIDE
+
+
 GiftChoiceID = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 
 
@@ -28,7 +37,7 @@ def _localized(value, language: str):
 
 def _choice(choice: dict, language: str) -> dict:
     result = {key: value for key, value in choice.items()
-              if key not in {"item", "how", "why", "unlock", "inputs"}}
+              if key not in {"item", "how", "why", "unlock", "inputs", "matching_ids"}}
     for field in ("item", "how", "why"):
         result[field] = _localized(choice[field], language)
     if "unlock" in choice:
@@ -67,17 +76,19 @@ def _preparation(selected_gifts: Iterable[SelectedGift], language: str) -> list[
     return result
 
 
-def _dated_note(visits: dict | None) -> dict | None:
-    if not visits:
-        return None
-    for visit in visits.get("visits", []):
-        if visit.get("note", "").strip():
-            return {"note": visit["note"], "visited_at": visit["visited_at"],
-                    "source": "player-reported visit"}
-    return None
+def with_visit_note(answer: dict, history: dict, local_timezone: ZoneInfo | None) -> dict:
+    """Keep the original instant. Only name a local calendar day when its zone is known."""
+    if not history["visits"]:
+        return answer
+    visit = history["visits"][0]
+    note = {"note": visit["note"], "visited_at": visit["visited_at"], "source": "player-reported visit"}
+    if local_timezone:
+        local = datetime.fromisoformat(visit["visited_at"]).astimezone(local_timezone)
+        note.update(local_date=local.date().isoformat(), local_timezone=local_timezone.key)
+    return {**answer, "last_visit_note": note}
 
 
-def lookup(name: str, language: str = "eng", *, visits: dict | None = None,
+def lookup(name: str, language: str = "eng", *,
            selected_gifts: Iterable[SelectedGift] | None = None) -> dict:
     """Return one Neighbor's practical gift guide without reading catalogue or account data."""
     normalized = catalogue.name_key(name)
@@ -113,8 +124,6 @@ def lookup(name: str, language: str = "eng", *, visits: dict | None = None,
                     "im Spiel behalten möchtest."),
         }.get(language, "Typical-visit guidance only. Check availability, unlocks and gift eligibility in game.")),
     }
-    if dated := _dated_note(visits):
-        result["last_visit_note"] = dated
     if selected_gifts:
         result["combined_preparation"] = _preparation(selected_gifts, language)
     return result

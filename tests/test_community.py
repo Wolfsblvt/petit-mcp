@@ -533,6 +533,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         calls = []
 
         async def history(_journal, player, uid, server, name, limit, offset, **kwargs):
+            self.assertTrue(kwargs["notes_only"])
             calls.append((player, uid, server, name, limit, offset))
             if player == "reader" and uid == "42" and server == "garden" and name == "Manna":
                 return {"visits": [{"name": "Manna", "visited_at": "2026-03-01T10:00:00Z",
@@ -547,7 +548,11 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 manna = await self.call(token, "find_easy_neighbor_gifts", args("Manna"))
                 yunguo = await self.call(token, "find_easy_neighbor_gifts", args("Yunguo"))
                 manna_again = await self.call(token, "find_easy_neighbor_gifts", args("Manna"))
+                prep = await self.call(token, "find_easy_neighbor_gifts", {
+                    **args("Manna"), "selected_gifts": [{"id": "recipe.2010311", "quantity": 3}]})
 
+        self.assertFalse(prep["isError"], prep)
+        self.assertNotIn("last_visit_note", prep["structuredContent"])
         self.assertFalse(manna["isError"], manna)
         self.assertFalse(yunguo["isError"], yunguo)
         self.assertFalse(manna_again["isError"], manna_again)

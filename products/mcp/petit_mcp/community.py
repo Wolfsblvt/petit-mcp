@@ -10,6 +10,7 @@ import os
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 import jwt
 from mcp.server.auth.middleware.auth_context import get_access_token
@@ -56,7 +57,7 @@ from .goal_edits import GoalEdits, GoalPage, append_story_entry, attach_goal_pag
 from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, goal_list, goals_for_planet, plan_goals, session_settings
 from .server import (CALENDAR_VIEW, CATCH_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, DOUGH_VIEW, GIFT_VIEW,
                      HARVEST_SALE_VIEW, PLAY_PLAN_VIEW, RESET_VIEW, SEED_VIEW, SETUP_VIEW, SHOP_VIEW, SNOWFALL_VIEW,
-                     VIGNETTE_VIEW, register_cards,
+                     QUICK_GIFT_VIEW, VIGNETTE_VIEW, register_cards,
                      BAG_GUIDANCE, PLAYER_QUESTIONS, GoalId, Language, READ_LOCAL, READ_SOURCE,
                      find_item_uses, get_catalogue_entry, get_event_calendar, get_game_calendar, get_game_news,
                      get_launch_reward_rules, get_neighbor_wardrobe_guide, list_redeem_codes, lookup_game_reference,
@@ -846,7 +847,8 @@ class CommunityJournal:
     def day_gift_rows(rows):
         return [{**row, "gifted_on": row["gifted_on"].isoformat()} for row in rows]
 
-    async def visit_history(self, player, uid, server, name, limit, offset, *, gift_names: tuple[str, ...] = ()):
+    async def visit_history(self, player, uid, server, name, limit, offset, *, gift_names: tuple[str, ...] = (),
+                            notes_only: bool = False):
         key = name.casefold() if name else None
         if gift_names:
             where, names = "name_key=ANY(%s)", (list(gift_names),)
@@ -854,6 +856,8 @@ class CommunityJournal:
             where, names = "(%s::text IS NULL OR name_key=%s)", (key, key)
         filters = (self.settings.issuer, player, uid, server, *names, limit + 1, offset)
         actual_gift = "AND BTRIM(gift)<>''" if gift_names else ""
+        if notes_only:
+            where += " AND BTRIM(note)<>''"
         async with self.connect() as conn:
             await conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
             result = await conn.execute(f"""SELECT name,visited_at,gift,note FROM petit_neighbor_visits
@@ -2058,19 +2062,22 @@ def application(settings: CommunitySettings, keys=None):
         visit = neighbors.visit_journal(visit, role, choice, bag, history, gift_given)
         return {**visit, "saved_bond": choice} if choice and bond_level is None else visit
 
-    @app.tool(title="Find an easy gift for one Neighbor", annotations=READ_LOCAL)
+    @app.tool(title="Find an easy gift for one Neighbor", annotations=READ_LOCAL,
+              meta={"ui": {"resourceUri": QUICK_GIFT_VIEW}})
     async def find_easy_neighbor_gifts(neighbor: str, language: Language = "eng", planet: PlanetRole | None = None,
+                                       local_timezone: ZoneInfo | None = None,
                                        selected_gifts: list[quick_gifts.SelectedGift] | None = None) -> dict[str, Any]:
         """Give one Neighbor's practical gift choices from the bundled offline guide.
         Optional selected_gifts combines preparation only for the exact item IDs you choose. An optional planet reads
-        only this Neighbor's dated notes from that player's existing visit journal. This does not read their bag, query
+        this Neighbor's latest visit note for an individual lookup only. Give local_timezone (e.g. Europe/Berlin)
+        to show the date in the player's zone. Preparation never includes notes. This does not read their bag, query
         current availability or decide gift eligibility. Check ingredients and unlocks in game."""
         result = quick_gifts.lookup(neighbor, language, selected_gifts=selected_gifts)
-        if planet is None or result["status"] != "ok":
+        if planet is None or selected_gifts is not None or result["status"] != "ok":
             return result
         player = player_subject()
-        history = await journal.visit_history(player, planet.uid, planet.server, result["neighbor"], 20, 0)
-        return quick_gifts.lookup(neighbor, language, visits=history, selected_gifts=selected_gifts)
+        history = await journal.visit_history(player, planet.uid, planet.server, result["neighbor"], 1, 0, notes_only=True)
+        return quick_gifts.with_visit_note(result, history, local_timezone)
 
     @app.tool(annotations=READ_SOURCE, description=voyage.DESCRIPTION)
     async def plan_starsea_voyage(report: voyage.Report | None = None, planet: PlanetRole | None = None,
