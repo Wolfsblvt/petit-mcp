@@ -687,6 +687,9 @@
       answerGroup(dated ? "At risk before reset" : "Known deadlines", deadlines[0], true);
       answerGroup("Later deadlines", deadlines[1], true);
       answerGroup("Timing to check", deadlines[2]);
+      for (const activity of data.event_activities?.activities ?? []) {
+        if (activity.status === "upcoming" && data.return_at_local) answerNote(activity.return_warning);
+      }
       if (steps.length) answerNote("Check task completion in game.");
       if (!steps.length) answerNote(data.action ?? "No steps returned for this plan.");
       if (canCall()) {

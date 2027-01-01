@@ -272,6 +272,9 @@ async def browser_specimen(preview: Path | None = None):
                     "reset": {"next_local": "2026-12-28T20:19:30+01:00", "basis": "player_report",
                               "display_clock": "Europe/Berlin"},
                     "return_at_local": "2026-12-28T20:19:30+01:00",
+                    "event_activities": {"activities": [
+                        {"status": "upcoming", "return_warning": "The beach show will be over when you return."},
+                        {"status": "open", "return_warning": "Duplicate of an open deadline."}]},
                     "actions": [
                         {"kind": "footprints", "action": "Recheck the open Footprints and their rewards in game.",
                          "deadline_local": "2026-12-28T20:19:30+01:00",
@@ -292,6 +295,8 @@ async def browser_specimen(preview: Path | None = None):
                 await expect(card.get_by_text("Deadline after your return", exact=False)).to_have_count(1)
                 await expect(card.get_by_text("Deadline unknown")).to_be_visible()
                 await expect(card.get_by_text("Still available when you return")).to_have_count(0)
+                await expect(card.get_by_text("The beach show will be over when you return.")).to_be_visible()
+                await expect(card.get_by_text("Duplicate of an open deadline.")).to_have_count(0)
                 assert await card.locator(".answer-group h2").all_text_contents() == [
                     "At risk before reset", "Later deadlines", "Timing to check"]
                 await expect(card.get_by_role("spinbutton", name="Your play budget")).to_have_value("40")
@@ -319,6 +324,7 @@ async def browser_specimen(preview: Path | None = None):
                 await expect(heading).to_have_text("Reset time unknown")
                 no_return = {key: value for key, value in reset.items() if key != "return_at_local"}
                 await show("plan_before_reset", no_return, {"minutes": 40}, calls=False)
+                await expect(card.get_by_text("The beach show will be over when you return.")).to_have_count(0)
                 await expect(card.get_by_text("Deadline at or before your return")).to_have_count(0)
                 await expect(card.get_by_text("Deadline after your return")).to_have_count(0)
 
