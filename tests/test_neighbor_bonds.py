@@ -107,8 +107,8 @@ class Bonds(unittest.IsolatedAsyncioTestCase):
         answer = await self.ask(neighbor="Farn", language="deu", progress=[{"neighbor": "Fern", "bond_level": 8}])
         flower = answer["neighbors"][0]["bond_8_follow_up"]
         self.assertEqual(flower["name"], "Freundschaftsblume")
-        self.assertIn("Sternenbucht", flower["guidance"])
-        self.assertEqual(flower["guide_url"], "https://tooltip.gg/petit-planet/guides/neighbors/")
+        self.assertIn("Blütentage", flower["guidance"])
+        self.assertEqual(flower["guide_url"], "https://tooltip.gg/petit-planet/tutorials/neighbor-interactions/")
         favor_only = await self.ask(neighbor="Vale")
         self.assertEqual(favor_only["neighbors"][0]["favor_level"], 8)
         self.assertNotIn("bond_8_follow_up", favor_only["neighbors"][0])

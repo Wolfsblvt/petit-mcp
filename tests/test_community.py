@@ -564,7 +564,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertFalse(flower["isError"], flower)
                     follow_up = flower["structuredContent"]["neighbors"][0]["bond_8_follow_up"]
                     self.assertEqual(follow_up["name"], "Freundschaftsblume")
-                    self.assertIn("Sternenbucht", follow_up["guidance"])
+                    self.assertIn("Blütentage", follow_up["guidance"])
                     self.assertIn("tooltip.gg", follow_up["guide_url"])
                     named = await self.call(access, "plan_neighbor_bonds", {"planet": PLANET, "neighbor": "Glenn"})
                     self.assertFalse(named["structuredContent"]["neighbors"][0]["listed"])

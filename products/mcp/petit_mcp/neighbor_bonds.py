@@ -23,7 +23,7 @@ SCALE = ("The Planet Card shows favor. We cannot confirm it uses the same scale 
          "next_favor reads the published favor ladder from the level on the card.")
 GROWS = "Bond grows from chats, one gift a day and requests"
 REFERENCE = "https://miracleparade.com/data/bond-levels"
-FLOWER_GUIDE = "https://tooltip.gg/petit-planet/guides/neighbors/"
+FLOWER_GUIDE = "https://tooltip.gg/petit-planet/tutorials/neighbor-interactions/"
 
 
 class Report(BaseModel):
@@ -99,9 +99,11 @@ def requirements(rows: list[dict], level: int | None, language: str, later: bool
 def bond_8_follow_up(language: str) -> dict[str, str]:
     """Keep the next useful step clear without pretending the journal tracks flower state."""
     guidance = {
-        "eng": "A quick chat or a gift helps tend the Friendship Flower. Check Starcove in the game to see its stage.",
-        "deu": "Ein kurzes Gespräch oder ein Geschenk pflegt die Freundschaftsblume. "
-               "In der Sternenbucht siehst du, wie weit sie gewachsen ist.",
+        "eng": "At Bond 8, look for the Friendship Flower quest. "
+               "Chat or give a gift to water the flower. Open its details to see watering and days in bloom.",
+        "deu": "Suche auf Vertrautheitsstufe 8 die Aufgabe zur Freundschaftsblume. "
+               "Ein Gespräch oder ein Geschenk gießt sie. In den Details "
+               "siehst du die Bewässerung und die bisherigen Blütentage.",
     }
     return {"name": "Friendship Flower" if language != "deu" else "Freundschaftsblume",
             "guidance": guidance.get(language, guidance["eng"]), "guide_url": FLOWER_GUIDE}

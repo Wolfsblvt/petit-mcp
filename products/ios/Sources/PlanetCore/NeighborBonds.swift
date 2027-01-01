@@ -3,12 +3,12 @@ import Foundation
 /// A read-only comparison. Card favor can guide a check and name its own next unlock, but only a reported Bond supplies a gap.
 public enum NeighborBonds {
     private static let bff = 8
-    public static let friendshipFlowerGuide = URL(string: "https://tooltip.gg/petit-planet/guides/neighbors/")!
+    public static let friendshipFlowerGuide = URL(string: "https://tooltip.gg/petit-planet/tutorials/neighbor-interactions/")!
 
     /// Give care advice only from a Bond reading. The flower's stage is visible in the game.
     public static func friendshipFlowerAdvice(bond: Int?, copy: AdviceLanguage) -> String? {
         guard bond == bff else { return nil }
-        return copy.core("A quick chat or a gift helps tend the Friendship Flower. Check Starcove in the game to see its stage.")
+        return copy.core("At Bond 8, look for the Friendship Flower quest. Chat or give a gift to water the flower. Open its details to see watering and days in bloom.")
     }
     private static let growth = "Bond grows from chats, one gift a day and requests"
     private static func key(_ name: String) -> String { RecipeGuide.catalogueNameKey(name) }
