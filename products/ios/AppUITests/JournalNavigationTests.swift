@@ -10096,34 +10096,9 @@ final class JournalNavigationTests: XCTestCase {
     private func openLargeTextSamplePlanet(in app: XCUIApplication) throws -> [String] {
         let sample = app.buttons["Explore a sample planet"].firstMatch
         let cover = app.collectionViews.firstMatch
-        func revealSample(afterAudit: Bool = false) {
-            guard cover.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-            let center = cover.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.62))
-            let upper = center.withOffset(CGVector(dx: 0, dy: -28))
-            let lower = center.withOffset(CGVector(dx: 0, dy: 28))
-            func ready() -> Bool {
-                guard let frame = frameIfShown(sample), let visible = frameIfShown(cover) else { return false }
-                return canTap(sample, in: app) && !isUnderTitleBar(sample, in: app) && frame.midY < visible.maxY - 12
-            }
-            if !afterAudit {
-                // There is room beside the first-visit card to scroll without pulling it open.
-                let top = cover.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.35))
-                let bottom = cover.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.75))
-                for _ in 0..<4 where !ready() { bottom.press(forDuration: 0.05, thenDragTo: top) }
-            }
-            // The audit can leave the import section on screen, below the sample button.
-            // Short interior drags can find the button again without triggering pull-to-Today.
-            for towardEnd in [false, true] {
-                for _ in 0..<24 where !ready() {
-                    let (start, end) = towardEnd ? (lower, upper) : (upper, lower)
-                    start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
-                }
-            }
-            XCTAssertTrue(ready(), "Could not reach the sample planet.\n" + app.debugDescription)
-        }
-        revealSample()
+        revealAuditControl(sample, in: cover)
         let found = try auditFindings("Orbit · first visit choices", in: app)
-        revealSample(afterAudit: true)
+        revealAuditControl(sample, in: cover)
         sample.tap()
         XCTAssertTrue(app.navigationBars["Sample planet"].waitForExistence(timeout: 10), app.debugDescription)
         return found
