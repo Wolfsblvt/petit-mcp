@@ -19,7 +19,7 @@ enum FlowerBreedingLookup {
         if let value = arguments["target"] {
             guard case .string(let name) = value, (1...300).contains(name.count),
                   !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                throw MCPError.invalidParams("Give a flower or color, or omit target to check your bag.")
+                throw MCPError.invalidParams("Give a flower or color, or omit target to check crosses from your garden plants.")
             }
             target = name
         }
@@ -34,13 +34,12 @@ enum FlowerBreedingLookup {
                 }
                 plantsInBed[id] = amount
             }
-            let guide = try await reader.flowerBreedingGuide(language: CatalogueLanguage.read(arguments["language"]))
-            let knownIDs = Set(guide.flowers.map(\.id))
-            guard plantsInBed.keys.allSatisfy(knownIDs.contains) else {
-                throw MCPError.invalidParams("Use only flower catalogue IDs from the current breeding guide.")
-            }
         }
-        return try await reader.flowerPlanAnswer(target: target, language: CatalogueLanguage.read(arguments["language"]),
+        do {
+            return try await reader.flowerPlanAnswer(target: target, language: CatalogueLanguage.read(arguments["language"]),
                                                 plan: plan, showPlayer: showPlayer, plantsInBed: plantsInBed)
+        } catch is CatalogueReader.InvalidFlowerPlantIDs {
+            throw MCPError.invalidParams("Use only flower catalogue IDs from the current breeding guide.")
+        }
     }
 }

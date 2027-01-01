@@ -2602,3 +2602,12 @@
 "Part of your planet's staff: no Starsea encounter needed." = "Part of your planet's staff: no Starsea encounter needed.";
 "Joins your planet through a Memo that opens once Glenn's Goods is built." = "Joins your planet through a Memo that opens once Glenn's Goods is built.";
 "Met at the beginning of the tutorial" = "Met at the beginning of the tutorial";
+"Only whole plants reported in your garden confirm parents. Picked flowers in your bag do not confirm a pair." = "Only whole plants reported in your garden confirm parents. Picked flowers in your bag do not confirm a pair.";
+"No listed cross is confirmed by the plants reported in your garden." = "No listed cross is confirmed by the plants reported in your garden.";
+"Picked flowers in bag: %@ · need %@" = "Picked flowers in bag: %@ · need %@";
+" · %@ whole plants in garden" = " · %@ whole plants in garden";
+" · use garden plants" = " · use garden plants";
+" · starting seed %@ · no listed parent pair" = " · starting seed %@ · no listed parent pair";
+" · no published shop listing found" = " · no published shop listing found";
+" · Check whether you can dig up and transplant a whole plant. The HoYoLAB guide is from Final Beta. Check the current game. · https://www.hoyolab.com/article/46890496" = " · Check whether you can dig up and transplant a whole plant. The HoYoLAB guide is from Final Beta. Check the current game. · https://www.hoyolab.com/article/46890496";
+" · StarNook lists a chance to find these seeds in Hexia’s Starsea Voyage Surprise Chest. · %@" = " · StarNook lists a chance to find these seeds in Hexia’s Starsea Voyage Surprise Chest. · %@";

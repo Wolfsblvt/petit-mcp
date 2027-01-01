@@ -408,14 +408,15 @@ final class PublicGuideTests: XCTestCase {
         let instructions = SproutVoice.gameplayInstructions(in: tools)
         XCTAssertTrue(instructions.contains("How do I start breeding flowers?") && instructions.contains(name))
         let beginner = try await tools.perform(name, argumentsJSON: #"{"language":"eng"}"#)
-        XCTAssertTrue(beginner.contains("No confirmed pairs") && beginner.contains("https://gamewith.jp/petitplanet/582799"), beginner)
+        XCTAssertTrue(beginner.contains("No listed cross is confirmed") && beginner.contains("https://gamewith.jp/petitplanet/582799"), beginner)
         let choices = try await tools.perform(name, argumentsJSON: #"{"target":"purple","language":"eng"}"#)
         XCTAssertTrue(choices.contains("leave an empty space beside them") && choices.contains("water both flowers each day"), choices)
         XCTAssertTrue(choices.contains("chance, not a schedule") && choices.contains("https://gamewith.jp/petitplanet/582799"), choices)
         XCTAssertTrue(choices.contains("Purple Lily Seeds") && choices.contains("Purple Rose Seeds"), choices)
         XCTAssertTrue(choices.contains("2 Dough each") && choices.contains("Uncounted"), choices)
         XCTAssertFalse(choices.contains("breed "), choices)
-        XCTAssertTrue(choices.contains("grows only from seeds") && choices.contains("their source is unknown"), choices)
+        XCTAssertTrue(choices.contains("no listed parent pair") && choices.contains("no published shop listing found"), choices)
+        XCTAssertTrue(choices.contains("dig up and transplant a whole plant"), choices)
         let answer = try await tools.reply(name, argumentsJSON: #"{"target":"Samtblume","language":"deu"}"#)
         let path = answer.text
         XCTAssertTrue(path.contains("water both flowers each day"), path)
@@ -478,7 +479,25 @@ final class PublicGuideTests: XCTestCase {
         await session.close()
     }
 
-    func testFlowerPairsUseOnlyThisPlanAndKeepASetupReservation() async throws {
+    func testBellflowerParentsShowTheirOwnHexiaSourceAndKeepTheirPair() async throws {
+        let reader = fixtureReader()
+        let guide = try await reader.flowerBreedingGuide(language: "deu")
+        let steps = try guide.path(to: "forage.56214", plan: PlayGoals(), plantsInBed: ["forage.52061": 0])
+        let shops = try await reader.flowerSeedShopNames(language: "deu")
+        let parents = steps.filter { $0.flower.id != "forage.56214" }
+        XCTAssertEqual(parents.map(\.flower.name), ["Gelbe Glockenblume", "Türkise Glockenblume"])
+        XCTAssertEqual(parents.compactMap { $0.flower.hexiaSeedSource?.lastPathComponent },
+                       ["yellow-bellflower-seeds", "teal-bellflower-seeds"])
+        XCTAssertFalse(parents.contains { $0.flower.hasShopOffer(in: shops) })
+
+        let result = try await reader.flowerPlanAnswer(target: "forage.56214", language: "deu", plan: nil,
+                                                      showPlayer: false, plantsInBed: ["forage.52061": 0])
+        XCTAssertTrue(result.text.contains("Gelbe Glockenblume + Türkise Glockenblume"), result.text)
+        XCTAssertTrue(result.text.contains("a chance to find these seeds in Hexia"), result.text)
+        XCTAssertTrue(result.text.contains("dig up and transplant a whole plant"), result.text)
+    }
+
+    func testFlowerPairsUseExplicitPlantsAndKeepBagReservationsSeparate() async throws {
         let journal = PlayGoalJournal()
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "123", server: "fixture"))
         let date = Date(timeIntervalSince1970: 0)
@@ -486,18 +505,22 @@ final class PublicGuideTests: XCTestCase {
         let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: fixtureReader())
         let tools = try await session.catalogue()
         let name = "plan_flower_breeding"
-        let ready = try await tools.perform(name, argumentsJSON: #"{"language":"eng"}"#)
-        XCTAssertTrue(ready.contains("2 × White Lily → Coral Lily") && ready.contains("1970-01-01"), ready)
+        let pickedOnly = try await tools.perform(name, argumentsJSON: #"{"language":"eng"}"#)
+        XCTAssertTrue(pickedOnly.contains("No listed cross is confirmed"), pickedOnly)
+        let ready = try await tools.perform(name, argumentsJSON: #"{"language":"eng","plants_in_bed":{"forage.1":2}}"#)
+        XCTAssertTrue(ready.contains("2 × White Lily → Coral Lily"), ready)
         let guide = try await LocalPlanetSession.openGuides(gradeReader: fixtureReader())
         let other = try await guide.catalogue().perform(name, argumentsJSON: #"{"language":"eng"}"#)
-        XCTAssertTrue(other.contains("No confirmed pairs"), other)
+        XCTAssertTrue(other.contains("No listed cross is confirmed"), other)
         var goal = PlayGoal(title: "Garden")
         let flower = try JSONDecoder().decode(ReferenceTable.ItemReference.self,
             from: Data(#"{"ref":"forage.1","name":{"eng":"White Lily"}}"#.utf8))
         goal.setup = SavedSetup(capturedAt: date, items: [.init(reference: flower, quantity: 1)])
         _ = try await journal.save(goal, in: scope)
-        let after = try await tools.perform(name, argumentsJSON: #"{"target":"Coral Lily","language":"eng"}"#)
-        XCTAssertTrue(after.contains("1 reserved") && after.contains("short by 1"), after)
+        let after = try await tools.perform(name, argumentsJSON: #"{"target":"Coral Lily","language":"eng","plants_in_bed":{"forage.1":1}}"#)
+        XCTAssertTrue(after.contains("1970-01-01") && after.contains("1 reserved") && after.contains("short by 1"), after)
+        await guide.close()
+        await session.close()
     }
 
     func testNativeCropBreedingCombinesAReportedLayoutAndPublicCareWithoutOpeningAPlan() async throws {

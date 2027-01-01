@@ -70,7 +70,7 @@ class FlowerBreeding(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(lily["offers"][0]["price"], 2)
         self.assertEqual(rose["offers"], [])
         self.assertIn("no pair that breeds it", rose["origin"])
-        self.assertIn("source remains unknown", rose["seed_source"])
+        self.assertIn("dig it up and replant", rose["seed_source"])
         self.assertNotIn("seed_source", lily)
         self.assertNotIn("parents", lily)
         self.assertNotIn("short_by", lily)
@@ -97,7 +97,7 @@ class FlowerBreeding(unittest.IsolatedAsyncioTestCase):
         steps = result["plans"][0]["steps"]
         self.assertEqual([s["id"] for s in steps], ["forage.1", "forage.3", "forage.2", "forage.4", "forage.5"])
         white, coral, purple, pink, velvet = steps
-        self.assertEqual((white["needed"], white["short_by"], white["action"]), (2, 2, "buy_seeds"))
+        self.assertEqual((white["needed"], white["short_by"], white["action"]), (2, 2, "check_plant_or_seed_sources"))
         self.assertEqual(coral["parents"], ["forage.1", "forage.1"])
         self.assertEqual(coral["picked_in_bag"]["check"], "uncounted")
         self.assertNotIn("short_by", coral)
@@ -115,7 +115,7 @@ class FlowerBreeding(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(first["can_breed"], [])
         coral = (await self.plan(target="Coral Lily"))["plans"][0]["steps"][0]
         self.assertEqual(coral["picked_in_bag"]["counted_at"][:10], STAMP[:10])
-        self.assertEqual(coral["action"], "check_before_buying")
+        self.assertEqual(coral["action"], "check_plant_or_seed_sources")
         self.assertNotIn("short_by", coral)
         self.assertNotIn("plants_in_bed", coral)
 
@@ -138,7 +138,7 @@ class FlowerBreeding(unittest.IsolatedAsyncioTestCase):
     async def test_bag_count_does_not_remove_seed_step_or_shopping_need(self):
         server.record_bag_counts(**ROLE, counts={"forage.1": 2})
         step = (await self.plan(target="Coral Lily"))["plans"][0]["steps"][0]
-        self.assertEqual(step["action"], "check_before_buying")
+        self.assertEqual(step["action"], "check_plant_or_seed_sources")
         self.assertNotIn("short_by", step)
         self.assertEqual(step["picked_in_bag"]["quantity"], 2)
         self.assertEqual(step["seed"], "White Lily Seeds")
@@ -188,8 +188,11 @@ class FlowerBreeding(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.plan())["status"], "source_schema_changed")
 
     async def test_unlisted_bellflower_seed_has_a_non_guaranteed_hexia_route(self):
-        result = await self.plan(target="Teal Bellflower")
+        result = await self.plan(target="Teal Bellflower", plants_in_bed={"forage.50217": 0})
         step = result["plans"][0]["steps"][0]
+        self.assertEqual(step["action"], "check_plant_or_seed_sources")
         self.assertIn("Hexia's Starsea Voyage Surprise Chest", step["seed_source"])
         self.assertIn("not a guaranteed drop", step["seed_source"])
         self.assertIn("starnook.ccslemon.com/items/teal-bellflower-seeds", step["seed_source"])
+        with_offer = await self.plan(target="Purple Lily", plants_in_bed={"forage.2": 0})
+        self.assertEqual(with_offer["plans"][0]["steps"][0]["action"], "buy_seeds")

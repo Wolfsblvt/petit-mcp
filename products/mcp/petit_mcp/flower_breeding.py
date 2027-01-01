@@ -33,15 +33,23 @@ GENERIC_FLOWER_WORDS = {"flower", "flowers", "blume", "blumen"}
 GERMAN_BLUE_FORMS = {"blaue", "blauer", "blaues", "blauen", "blauem"}
 
 SEED_ONLY = "Starting color. It grows from seeds, and the guide lists no pair that breeds it."
-NO_SELLER = (
-    "No published shop listing was found. Check a whole-plant transplant first. The source remains unknown."
-)
-HEXIA_CHANCE = (
-    "No shop listing was found. Check a whole-plant transplant first; these seeds are listed as a chance find in "
-    "Hexia's Starsea Voyage Surprise Chest, not a guaranteed drop. "
-    "https://starnook.ccslemon.com/items/yellow-bellflower-seeds?lang=en · "
-    "https://starnook.ccslemon.com/items/teal-bellflower-seeds?lang=en"
-)
+HEXIA_SEED_PAGES = {
+    "forage.52061": "https://starnook.ccslemon.com/items/yellow-bellflower-seeds?lang=en",
+    "forage.50217": "https://starnook.ccslemon.com/items/teal-bellflower-seeds?lang=en",
+}
+
+
+def _unlisted_seed(key, shop_checked, language):
+    if language == "deu":
+        status = "Kein veröffentlichtes Shopangebot gefunden." if shop_checked else "Shopangebote konnten nicht geprüft werden."
+        transplant = "Wenn du im Sternenmeer eine ganze Pflanze findest, prüfe, ob du sie ausgraben und zu Hause einpflanzen kannst."
+        hexia = "Diese Samen können in Hexias Starsea-Voyage-Überraschungstruhe sein. Der Fund ist nicht garantiert."
+    else:
+        status = "No published shop listing found." if shop_checked else "Shop listings could not be checked."
+        transplant = "If you find a whole plant on a Starsea outing, check whether you can dig it up and replant it at home."
+        hexia = "StarNook lists these seeds as a chance find in Hexia's Starsea Voyage Surprise Chest, not a guaranteed drop."
+    source = HEXIA_SEED_PAGES.get(key)
+    return f"{status} {transplant}" + (f" {hexia} {source}" if source else "")
 
 
 @dataclass(frozen=True)
@@ -190,12 +198,12 @@ async def plan(target, language, planet, records, goals, reports, plants_in_bed=
     except (KeyError, TypeError, ValueError, AttributeError):
         return reference_tables.source_changed()
 
-    counts, evidence = await flower_bag(planet, records, goals, reports, flowers, language)
     plants_in_bed = plants_in_bed or {}
     unknown_plants = plants_in_bed.keys() - flowers.keys()
     if unknown_plants:
         return {"status": "invalid_plants_in_bed", "unknown_ids": sorted(unknown_plants),
                 "message": "plants_in_bed accepts only flower catalogue IDs from this guide."}
+    _, evidence = await flower_bag(planet, records, goals, reports, flowers, language)
     answer = {"source": GUIDE, "note": NOTE, "planting_guidance": BED_GUIDANCE,
               "planet": planet.model_dump() if planet else None}
 
@@ -248,12 +256,15 @@ async def plan(target, language, planet, records, goals, reports, plants_in_bed=
                 step["origin"] = SEED_ONLY
                 if key in seeds:
                     step["offers"] = offers.get(key, [])
-                    if not step["offers"] and answer["shops"]["status"] == "ok":
-                        step["seed_source"] = HEXIA_CHANCE if key in {"forage.52061", "forage.50217"} else NO_SELLER
+                    if not step["offers"]:
+                        step["seed_source"] = _unlisted_seed(key, answer["shops"]["status"] == "ok", language)
             if plants_in_bed.get(key, 0) >= needed:
                 step["action"] = "use_garden_plants"
             elif flowers[key].seed:
-                step["action"] = "buy_seeds" if key in plants_in_bed else "check_before_buying"
+                if step["offers"]:
+                    step["action"] = "buy_seeds" if key in plants_in_bed else "check_before_buying"
+                else:
+                    step["action"] = "check_plant_or_seed_sources"
             elif pair:
                 step.update(action="breed" if key in plants_in_bed else "check_before_breeding", parents=list(pair))
                 if len(pairs[key]) > 1:

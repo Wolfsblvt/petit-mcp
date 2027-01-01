@@ -157,7 +157,7 @@ A phone without a language model reaches these answers from the Almanac and from
 | Seed purchases for planting targets | `plan_seed_planting` | Same name | Both price counted shortages. The phone shows the dated saved home shelf and seed board, checks home first and suggests visit codes covering the most remaining names. Expired and unconfirmed periods give no stop. Without a trip budget it uses the planet’s last recorded Dough |
 | Crop grades, care and breeding | `plan_crop_care`, `plan_crop_breeding` | Same names, plus `lookup_crop_grade` | Same |
 | Hair dye from flowers | `plan_hair_dye` | Same name | Both show the family, random shade, flower pairs and gaps. Sprout checks the open planet. Spoken counts apply to one answer |
-| Flower breeding and seed choices | `plan_flower_breeding` | Same name | Both show color choices, ordered crosses, dated counts and possible pairs from the bag. A color that grows only from seeds says so, and says when no published shop sells them. Sprout uses the open planet |
+| Flower breeding and seed choices | `plan_flower_breeding` | Same name | Both show color choices and ordered crosses. Whole plants reported in the garden determine which pairs are possible. The open planet supplies dated evidence about picked flowers. Seed steps show published offers or describe other ways to get a parent |
 | Crown bed reports | `record_crop_field_report`, `list_crop_field_reports`, `forget_crop_field_report` | Same names | Same |
 | Seasons and featured crops | `get_game_calendar` | Same name | Same |
 | Interactive season calendar view | `show_game_calendar` | Calendar views in the app | App; the server view is an MCP App surface |

@@ -1,5 +1,14 @@
 import Foundation
 
+private let hexiaSeedPages = [
+    "forage.52061": "https://starnook.ccslemon.com/items/yellow-bellflower-seeds?lang=en",
+    "forage.50217": "https://starnook.ccslemon.com/items/teal-bellflower-seeds?lang=en"
+]
+
+private func standingSeedListings(_ table: CatalogueValue, language: String) -> [ShopListing] {
+    ShopListing.read(table, language: language).filter { !$0.price.temporary && $0.matchesKind("seeds") }
+}
+
 /// A typed view of the public flower table, shared by the player guide and the MCP answer.
 public struct FlowerBreedingGuide: Sendable {
     public struct Flower: Identifiable, Equatable {
@@ -7,6 +16,11 @@ public struct FlowerBreedingGuide: Sendable {
         public let name: String
         public let seed: String?
         fileprivate let englishSeed: String?
+
+        public var hexiaSeedSource: URL? { hexiaSeedPages[id].flatMap { URL(string: $0) } }
+        public func hasShopOffer(in seedNames: Set<String>) -> Bool {
+            englishSeed.map { seedNames.contains(RecipeGuide.catalogueNameKey($0)) } ?? false
+        }
     }
 
     public struct Step: Equatable {
@@ -247,6 +261,20 @@ struct FlowerBag {
 }
 
 extension CatalogueReader {
+    public struct InvalidFlowerPlantIDs: Error {}
+
+    private func flowerShopListings(language: String) async throws -> CatalogueValue {
+        try await read(CatalogueValue.self, path: "datasets/shops", route: "datasets",
+                       params: [], language: language, publicGuide: true)
+    }
+
+    /// Names of seeds with published standing offers, for the direct flower guide.
+    public func flowerSeedShopNames(language: String) async throws -> Set<String> {
+        let table = try await flowerShopListings(language: language)
+        return Set(standingSeedListings(table, language: language)
+            .map { RecipeGuide.catalogueNameKey($0.english) })
+    }
+
     /// Reads the public reference table for the native flower guide.
     public func flowerBreedingGuide(language: String) async throws -> FlowerBreedingGuide {
         let table = try await read(CatalogueValue.self, path: "datasets/flower-breeding", route: "datasets",
@@ -266,6 +294,7 @@ extension CatalogueReader {
         let table = try await read(CatalogueValue.self, path: "datasets/flower-breeding", route: "datasets",
                                    params: [], language: displayLanguage, publicGuide: true)
         let guide = try FlowerGuide(table, language: language)
+        guard plantsInBed.keys.allSatisfy({ guide.byID[$0] != nil }) else { throw InvalidFlowerPlantIDs() }
         let displayGuide = displayLanguage == language ? guide : try FlowerGuide(table, language: displayLanguage)
         let plan = plan ?? PlayGoals()
         let names = guide.flowers.map { ($0.id, $0.name) }
@@ -279,8 +308,7 @@ extension CatalogueReader {
         var shopUnavailable = false
         if paths.joined().contains(where: { $0.flower.seed != nil && plantsInBed[$0.flower.id, default: 0] < $0.needed }) {
             do {
-                shopTable = try await read(CatalogueValue.self, path: "datasets/shops", route: "datasets",
-                                           params: [], language: displayLanguage, publicGuide: true)
+                shopTable = try await flowerShopListings(language: displayLanguage)
             } catch {
                 try Task.checkCancellation()
                 shopUnavailable = true
@@ -290,12 +318,11 @@ extension CatalogueReader {
             let shownGuide = copy.isTool ? guide : displayGuide
             let shownBag = copy.isTool ? bag : FlowerBag(plan, names: names, copy: copy)
             let shopLanguage = copy.isTool ? language : displayLanguage
-            let shops = shopTable.map { ShopListing.read($0, language: shopLanguage) } ?? []
+            let shops = shopTable.map { standingSeedListings($0, language: shopLanguage) } ?? []
             var lines = [copy.core("Miracle Parade community guide · https://miracleparade.com/data/flower-breeding"),
                          copy.core("Breeding can take several tries. Check seed stock and unlocks in game."),
                          copy.core("Community planting guidance: plant two flowers of the same species next to each other, leave an empty space beside them, and water both flowers each day. A new color may grow in the open space on a later day; this is a chance, not a schedule."),
-                         copy.core("A whole-flower transplant is another route. The HoYoLAB source is from Final Beta, so check the current game."),
-                         copy.core("Planting sources · https://gamewith.jp/petitplanet/582799 · https://wiki.biligame.com/xbgd/%E6%9D%82%E4%BA%A4 · https://www.hoyolab.com/article/46890496")]
+                         copy.core("Planting sources · https://gamewith.jp/petitplanet/582799 · https://wiki.biligame.com/xbgd/%E6%9D%82%E4%BA%A4")]
             guard target != nil else {
                 let crosses = shownGuide.flowers.flatMap { flower -> [String] in
                     guard plantsInBed[flower.id, default: 0] == 0 else { return [] }
@@ -325,25 +352,24 @@ extension CatalogueReader {
                     }
                     if let available { line += copy.core(" · short by %@", copy.number(step.needed - available)) }
                     if let seed = item.seed {
-                        line += available == nil ? copy.core(" · If needed, check or buy %@", seed) : copy.core(" · check or buy %@", seed)
-                        line += copy.core(" · grows only from seeds, no listed pair makes it")
+                        line += copy.core(" · starting seed %@ · no listed parent pair", seed)
                         let offers = shops.filter {
-                            !$0.price.temporary && RecipeGuide.catalogueNameKey($0.english) == RecipeGuide.catalogueNameKey(item.englishSeed ?? "")
+                            RecipeGuide.catalogueNameKey($0.english) == RecipeGuide.catalogueNameKey(item.englishSeed ?? "")
                         }
                         for listing in offers {
                             line += " · " + (copy.isTool ? listing.price.line(displayCurrency: listing.displayCurrency)
                                 : listing.price.shop + " · " + listing.price.presentation(copy: copy))
                         }
-                        if offers.isEmpty, !shops.isEmpty {
-                            if ["forage.52061", "forage.50217"].contains(item.id) {
-                                line += copy.core(" · no shop listing found; StarNook lists these seeds as a chance find in Hexia’s Starsea Voyage Surprise Chest, not a guaranteed drop · https://starnook.ccslemon.com/items/yellow-bellflower-seeds?lang=en · https://starnook.ccslemon.com/items/teal-bellflower-seeds?lang=en")
-                            } else {
-                                line += copy.core(" · no published shop listing found; the source is unknown")
+                        if offers.isEmpty {
+                            if shopTable != nil { line += copy.core(" · no published shop listing found") }
+                            line += copy.core(" · Check whether you can dig up and transplant a whole plant. The HoYoLAB guide is from Final Beta. Check the current game. · https://www.hoyolab.com/article/46890496")
+                            if let source = hexiaSeedPages[item.id] {
+                                line += copy.core(" · StarNook lists a chance to find these seeds in Hexia’s Starsea Voyage Surprise Chest. · %@", source)
                             }
                         }
                     } else if let pair = step.pair {
                         let plants = shownGuide.describe(pair)
-                        line += available == nil ? copy.core(" · If needed, plant or breed %@", plants) : copy.core(" · plant or breed %@", plants)
+                        line += available == nil ? copy.core(" · If needed, breed %@", plants) : copy.core(" · breed %@", plants)
                         for other in guide.pairs[item.id] ?? [] where other != pair {
                             line += copy.core(" · alternative: %@", shownGuide.describe(other))
                         }

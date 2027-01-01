@@ -147,6 +147,9 @@ struct FlowerBreedingView: View {
     @State private var steps: [FlowerBreedingGuide.Step] = []
     @State private var crosses: [FlowerBreedingGuide.Cross] = []
     @State private var plantCountText: [String: String] = [:]
+    @State private var shopSeedNames: Set<String>?
+    @State private var shopCheckFinished = false
+    @FocusState private var editingPlant: String?
     @State private var error: String?
     @State private var bagNotice: String?
     @State private var attempt = 0
@@ -208,14 +211,14 @@ struct FlowerBreedingView: View {
                     GuideSection("Starting path to \(target.name)") {
                         Text("Follow the steps from top to bottom. Bag counts are picked flowers. Enter whole plants currently in your garden; a blank field means unknown and 0 means none.")
                             .font(.footnote)
-                        ForEach(steps.indices, id: \.self) { index in
-                            let step = steps[index]
+                        ForEach(steps, id: \.flower.id) { step in
                             VStack(alignment: .leading, spacing: 5) {
-                                Text("\(index + 1). \(step.flower.name)").font(.headline)
+                                Text(step.flower.name).font(.headline)
                                 Text("Picked in bag: \(step.evidence)").font(.footnote)
                                 TextField("Whole plants in garden (blank = unknown)",
                                           text: plantCountBinding(for: step.flower.id, guide: guide))
                                     .keyboardType(.numberPad)
+                                    .focused($editingPlant, equals: step.flower.id)
                                     .accessibilityIdentifier("flower-plants-\(step.flower.id)")
                                 Text("Need \(step.needed)")
                                 if let count = step.plantsInBed, count >= step.needed {
@@ -223,6 +226,9 @@ struct FlowerBreedingView: View {
                                 } else if let seed = step.flower.seed {
                                     Text("Starting seed: \(seed)")
                                     Text("This color is listed as seed-grown; no parent pair is listed.").font(.footnote)
+                                    if shopCheckFinished, !step.flower.hasShopOffer(in: shopSeedNames ?? []) {
+                                        seedSource(for: step.flower)
+                                    }
                                 } else if let parents = step.parents {
                                     Text("Breed: \(parents.map(\.name).joined(separator: " + "))")
                                 } else {
@@ -232,7 +238,9 @@ struct FlowerBreedingView: View {
                             .padding(.vertical, 4)
                         }
                         let suggestions = steps.compactMap(\.seedSuggestion)
-                        if !suggestions.isEmpty {
+                        if steps.contains(where: {
+                            $0.seedSuggestion != nil && $0.flower.hasShopOffer(in: shopSeedNames ?? [])
+                        }) {
                             NavigationLink {
                                 SeedShoppingLoader(journal: journal, scope: scope,
                                     initialCounts: Dictionary(suggestions.map { ($0.englishName, $0.quantity) },
@@ -270,6 +278,13 @@ struct FlowerBreedingView: View {
                 ProgressView("Opening the flower table…")
             }
         }
+        .scrollDismissesKeyboard(.interactively)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { editingPlant = nil }
+            }
+        }
         .task(id: [gameNames.code, String(attempt)]) {
             error = nil
             guide = nil
@@ -279,6 +294,8 @@ struct FlowerBreedingView: View {
             selectedID = ""
             steps = []
             plantCountText = [:]
+            shopSeedNames = nil
+            shopCheckFinished = false
             do {
                 let loaded = try await CatalogueReader.shared.flowerBreedingGuide(language: gameNames.code)
                 var saved = PlayGoals()
@@ -288,11 +305,33 @@ struct FlowerBreedingView: View {
                 plan = saved
                 guide = loaded
                 crosses = loaded.possibleCrosses()
+                let seedNames = try? await CatalogueReader.shared.flowerSeedShopNames(language: gameNames.code)
+                try Task.checkCancellation()
+                shopSeedNames = seedNames
+                shopCheckFinished = true
             } catch {
                 if !Task.isCancelled {
                     self.error = PlayerError.message(error, fallback: "Couldn’t open the flower guide. Check your connection and try again.")
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func seedSource(for flower: FlowerBreedingGuide.Flower) -> some View {
+        if shopSeedNames == nil {
+            Text("Shop listings are unavailable.").font(.footnote)
+        } else {
+            Text("No published shop listing found.").font(.footnote)
+        }
+        Text("If you find a whole plant on a Starsea outing, check whether you can dig it up and replant it at home.")
+            .font(.footnote)
+            .accessibilityIdentifier("flower-transplant-source")
+        if let source = flower.hexiaSeedSource {
+            Text("Hexia’s Starsea Voyage Surprise Chest has a chance to contain these seeds.")
+                .font(.footnote)
+                .accessibilityIdentifier("flower-hexia-\(flower.id)")
+            Link("StarNook · Hexia seed source", destination: source)
         }
     }
 
@@ -323,7 +362,8 @@ struct FlowerBreedingView: View {
 
     private func plantCountBinding(for id: String, guide: FlowerBreedingGuide) -> Binding<String> {
         Binding(get: { plantCountText[id, default: ""] }, set: { value in
-            plantCountText[id] = value.filter { $0.isNumber }
+            guard value.isEmpty || Int(value).map({ $0 >= 0 }) == true else { return }
+            plantCountText[id] = value
             show(selectedID, in: guide)
             crosses = guide.possibleCrosses(plantsInBed: reportedPlants)
         })

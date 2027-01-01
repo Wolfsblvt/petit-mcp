@@ -7571,12 +7571,19 @@ final class JournalNavigationTests: XCTestCase {
 
     private static let flowerShoppingTables = #"""
         {"datasets/flower-breeding":{"sections":[
-          {"id":"pairs","rows":[{"result":[{"ref":"forage.3"}],"parentA":[{"ref":"forage.1"}],"parentB":[{"ref":"forage.1"}]}]},
+          {"id":"pairs","rows":[
+            {"result":[{"ref":"forage.3"}],"parentA":[{"ref":"forage.1"}],"parentB":[{"ref":"forage.1"}]},
+            {"result":[{"ref":"forage.2"}],"parentA":[{"ref":"forage.52061"}],"parentB":[{"ref":"forage.50217"}]}
+          ]},
           {"id":"colours","rows":[
             {"colour":[{"ref":"forage.1","name":{"eng":"Blue Mooncycle Rose","deu":"Blaue Edelrose"}}],
              "obtained":{"eng":"Seeds"},"seed":[{"name":{"eng":"Blue Mooncycle Rose Seeds","deu":"Samen einer blauen Edelrose"}}]},
             {"colour":[{"ref":"forage.2","name":{"eng":"Sky Blue Bellflower","deu":"Himmelblaue Glockenblume"}}],
-             "obtained":{"eng":"Seeds"},"seed":[{"name":{"eng":"Sky Blue Bellflower Seeds","deu":"Samen einer himmelblauen Glockenblume"}}]},
+             "obtained":{"eng":"Breeding only"}},
+            {"colour":[{"ref":"forage.52061","name":{"eng":"Yellow Bellflower","deu":"Gelbe Glockenblume"}}],
+             "obtained":{"eng":"Seeds"},"seed":[{"name":{"eng":"Yellow Bellflower Seeds"}}]},
+            {"colour":[{"ref":"forage.50217","name":{"eng":"Teal Bellflower","deu":"Türkise Glockenblume"}}],
+             "obtained":{"eng":"Seeds"},"seed":[{"name":{"eng":"Teal Bellflower Seeds"}}]},
             {"colour":[{"ref":"forage.3","name":{"eng":"Copper Rose","deu":"Kupferrose"}}],"obtained":{"eng":"Breeding only"}}
           ]}]},
          "datasets/crop-grades":{"sections":[{"id":"crops","rows":[{"crop":{"eng":"Sunbean"},"stages":2,"seed_price":7}]}]},
@@ -7585,7 +7592,7 @@ final class JournalNavigationTests: XCTestCase {
          ]}]}}
         """#
 
-    func testFlowerSearchCarriesEditableSuggestionsWithAndWithoutAnOffer() {
+    func testFlowerSearchShowsAPlantSourceOrAnEditableShopOffer() {
         continueAfterFailure = false
         executionTimeAllowance = 180
         for german in [true, false] {
@@ -7615,12 +7622,21 @@ final class JournalNavigationTests: XCTestCase {
             scrollIntoView(choice, of: list, in: app)
             choice.tap()
             let shopLink = app.buttons["flower-seed-shopping"]
+            if !german {
+                let source = app.staticTexts["flower-hexia-forage.52061"]
+                scrollIntoView(source, of: list, in: app)
+                XCTAssertTrue(source.exists, app.debugDescription)
+                XCTAssertTrue(app.staticTexts["flower-transplant-source"].firstMatch.exists, app.debugDescription)
+                XCTAssertFalse(shopLink.exists, app.debugDescription)
+                app.terminate()
+                continue
+            }
             scrollIntoView(shopLink, of: list, in: app)
             shopLink.tap()
             XCTAssertTrue(app.navigationBars[german ? "Saatgut kaufen" : "Seed shopping"].waitForExistence(timeout: 10),
                           app.debugDescription)
 
-            let name = german ? "Blue Mooncycle Rose Seeds" : "Sky Blue Bellflower Seeds"
+            let name = "Blue Mooncycle Rose Seeds"
             let seeds = app.textFields["seed-quantity-\(name)"]
             XCTAssertTrue(seeds.waitForExistence(timeout: 10), app.debugDescription)
             XCTAssertTrue(app.staticTexts["seed-check-bag"].exists, app.debugDescription)
