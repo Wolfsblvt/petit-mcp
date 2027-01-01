@@ -280,6 +280,7 @@
 "From %@ · %@ matching events" = "Ab %@ · %@ passende Events";
 "Gift visit saved · %@" = "Geschenkbesuch gespeichert · %@";
 "Listed current" = "Laut Kalender aktiv";
+"Time not checked" = "Zeit nicht geprüft";
 "Miracle Parade · Published events · %@" = "Miracle Parade · Veröffentlichte Events · %@";
 "No published events match this date." = "Für dieses Datum sind keine passenden Events veröffentlicht.";
 "Published deadlines in the next 7 game days: %@" = "Veröffentlichte Fristen in den nächsten 7 Spieltagen: %@";
