@@ -287,6 +287,7 @@ private struct CollectionPageEditor: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Add several names")
+            .barStays()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

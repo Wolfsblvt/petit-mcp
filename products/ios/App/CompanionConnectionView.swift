@@ -59,6 +59,7 @@ struct CompanionConnectionView: View {
             .disabled(task != nil)
             .background(CompanionWindow { window = $0 })
             .navigationTitle("Companion connection")
+            .barStays()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     if let task { Button("Cancel") { task.cancel() } }

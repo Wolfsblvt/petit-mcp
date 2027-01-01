@@ -175,6 +175,7 @@ private struct TravelingPostcardShare: View {
                 }
             }
             .navigationTitle("Share paired postcard")
+            .barStays()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
             .journalTransferDirectory()
             .fileExporter(isPresented: $exporting, document: document, contentType: SharedFileFormat.postcard.contentType,
