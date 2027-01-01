@@ -57,6 +57,25 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Server Time", answer["actions"][0]["action"])
         self.assertEqual(answer["event_activities"]["personal_completion_and_eligibility"], "unknown")
 
+    async def test_event_plan_limits_current_actions_and_localizes_german(self):
+        with patch("petit_mcp.catalogue.fetch", side_effect=public_reference):
+            for server in ("europe", None):
+                for date in (datetime(2026, 10, 1, tzinfo=UTC), datetime(2027, 1, 5, tzinfo=UTC)):
+                    answer = await before_reset.plan(ClockReport(game_server=server),
+                                                     15, None, None, None, "deu", now=date)
+                    self.assertNotIn("event_activities", answer)
+            now = datetime(2027, 1, 1, 1, tzinfo=UTC)
+            answer = await before_reset.plan(ClockReport(game_server="europe"),
+                                             15, None, None, None, "deu", now=now)
+            unknown = await before_reset.plan(ClockReport(), 15, None, None, None, "deu", now=now)
+        actions = [item["action"] for item in answer["actions"] if item["kind"] == "event_activity"]
+        self.assertIn("Auf deinem Spielserver geöffnet · Feuerwerk mit Nachbarn", actions[0])
+        self.assertNotIn("Basar", str(answer["event_activities"]))
+        self.assertFalse(any("Schwung" in action for action in actions))
+        self.assertTrue(any(row["status"] == "upcoming" and "Schwung" in row["name"]
+                            for row in answer["event_activities"]["activities"]))
+        self.assertEqual(unknown["event_activities"]["status"], "server_clock_unknown")
+
     def test_the_reset_evidence_says_which_game_day_it_is_now(self):
         report = ClockReport(game_server="europe", local_timezone="Europe/Berlin")
         before = VisitClock.from_report(report, datetime(2026, 3, 1, 4, 20, tzinfo=UTC)).reset_evidence(report)

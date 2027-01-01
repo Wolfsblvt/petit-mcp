@@ -115,7 +115,9 @@ enum BeforeResetLookup {
 
         var details = [language.tools("Local time · %@", local.identifier)]
         if let nameNote { details.append(nameNote) }
-        var actions: [BeforeResetGuide.Action] = []
+        let activities = plan.eventActivityPlan()
+        var actions = activities.actions
+        details += activities.details
         if let reset = plan.reset {
             let basis = plan.usedReportedReset ? language.tools("player report") : language.tools("published server schedule")
             details.append(language.tools("Next game reset · %@ · %@", plan.local(reset), basis))

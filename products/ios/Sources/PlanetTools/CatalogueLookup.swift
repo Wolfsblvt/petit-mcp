@@ -92,7 +92,7 @@ enum CatalogueLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let events = Tool(name: "get_event_calendar", title: "Which game events end soon?",
-        description: "Find published event deadlines and rewards by the player's explicit in-game date. The next seven game days' deadlines appear first, with a count across the source before the list limit. Distinguish activities closing inside a longer event and give their short actions. Check original notices and in-game eligibility; do not enrol the player or set reminders.",
+        description: "Find published event deadlines and rewards by the player's explicit in-game date. The next seven game days' deadlines appear first, with a count across the source before the list limit. Distinguish activities closing inside a longer event and give their short actions. Check original notices and in-game eligibility. Calendar lookup is read-only.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["starting"],
                       "properties": ["starting": ["type": "string", "format": "date"],
                                      "limit": ["type": "integer", "minimum": 1, "maximum": 30]]],

@@ -342,10 +342,11 @@ public actor CatalogueReader {
         private let href, untilClaimed: String?
         public let parentEvent: String?
         private let activityAction: LocalText?
-        fileprivate let activityEndExclusive: String?
+        let activityEndExclusive: String?
+        let activityStartsAt: String?
         fileprivate init(id: String, start: String, end: String?, name: LocalText?, when: LocalText?, rewards: LocalText?,
                          href: String?, untilClaimed: String?, parentEvent: String?, activityAction: LocalText?,
-                         activityEndExclusive: String? = nil) {
+                         activityEndExclusive: String? = nil, activityStartsAt: String? = nil) {
             self.id = id
             self.start = start
             self.end = end
@@ -357,6 +358,7 @@ public actor CatalogueReader {
             self.parentEvent = parentEvent
             self.activityAction = activityAction
             self.activityEndExclusive = activityEndExclusive
+            self.activityStartsAt = activityStartsAt
         }
         fileprivate static func curated(_ activity: EventActivity, parentTitle: String, source: String) -> EventWindow {
             EventWindow(id: activity.id, start: activity.start, end: activity.end,
@@ -367,7 +369,7 @@ public actor CatalogueReader {
                         untilClaimed: nil, parentEvent: parentTitle,
                         activityAction: LocalText(names: ["eng": activity.action.eng,
                                                           "deu": activity.action.deu ?? activity.action.eng]),
-                        activityEndExclusive: activity.endsAtExclusive)
+                        activityEndExclusive: activity.endsAtExclusive, activityStartsAt: activity.startsAt)
         }
         public var title: String { name?.eng ?? "" }
         func title(in language: String) -> String { name?.localized(language) ?? title }
@@ -400,7 +402,11 @@ public actor CatalogueReader {
             return String(start.prefix(10)) > day
         }
         public var reminder: ReminderOccasion? {
-            guard parentEvent == nil, let end else { return nil }
+            parentEvent == nil ? reminderByRequest : nil
+        }
+        // An explicitly requested reminder uses the published day and the player's chosen local time.
+        fileprivate var reminderByRequest: ReminderOccasion? {
+            guard let end else { return nil }
             return ReminderOccasion(kind: .event, sourceID: id, title: title, published: end)
         }
         public var endingLabel: String {
@@ -441,10 +447,9 @@ public actor CatalogueReader {
         public func localizedName(_ language: GameLanguage) -> String { name.value(language.rawValue) }
     }
 
-    private struct EventActivityTable: Decodable, Sendable {
-        struct Localized: Decodable, Sendable { let eng: String; let deu: String? }
+    struct EventActivityTable: Decodable, Sendable {
         let announcedOn: String
-        let parentName: Localized
+        let parentName: EventActivity.Localized
         let source: String
         let activities: [EventActivity]
         enum CodingKeys: String, CodingKey { case announcedOn = "announced_on", parentName = "parent_name", source, activities }
@@ -456,7 +461,7 @@ public actor CatalogueReader {
         }
     }
 
-    private static let curatedEventActivities = try? EventActivityTable.load()
+    static let curatedEventActivities = try? EventActivityTable.load()
 
     private struct EventTable: Decodable {
         struct Section: Decodable { let rows: [EventWindow] }
@@ -487,58 +492,48 @@ public actor CatalogueReader {
                 ranked.append((3, start, row))
             }
         }
-        let ordered = ranked.sorted {
-            let first = $0.event.id == focusedEventID ? -1 : $0.priority
-            let second = $1.event.id == focusedEventID ? -1 : $1.priority
-            return (first, $0.day) < (second, $1.day)
-        }
-        let activityTable = Self.curatedEventActivities
-        let activities = (activityTable?.activities ?? []).filter {
-            (activityTable?.announcedOn ?? "9999") <= starting && $0.end >= starting
-        }
-        weekDeadlineCount += activities.filter { activity in
-            guard let end = NeighborGuide.BirthdayCalendar.gameDate(activity.end) else { return false }
-            return end < nextWeek
-        }.count
-        // Activities follow the same page limit and ordering as source events. Their published clock wording
-        // remains attached as supplemental timing because the source gives no timezone offset.
-        let activityRows = activities.map { activity in
-            EventWindow.curated(activity, parentTitle: activityTable?.parentName.eng ?? "New Year Fireworks",
-                                source: activityTable?.source ?? "https://www.hoyolab.com/article/47991532")
+        let activityRows = Self.activityWindows(language: language).filter {
+            (Self.curatedEventActivities?.announcedOn ?? "9999") <= starting &&
+                ($0.end.map { $0 >= starting } == true || $0.id == focusedEventID)
         }
         let activityRanked = activityRows.compactMap { event -> (priority: Int, day: Date, event: EventWindow)? in
             guard let start = NeighborGuide.BirthdayCalendar.gameDate(event.start),
                   let end = event.end.flatMap(NeighborGuide.BirthdayCalendar.gameDate) else { return nil }
+            if end < startDay { return (3, end, event) }
+            if end < nextWeek { weekDeadlineCount += 1 }
             let priority = end < nextWeek ? 0 : (start <= startDay ? 1 : 3)
             return (priority, priority == 0 || priority == 1 ? end : start, event)
         }
-        let combined = (ordered + activityRanked.sorted {
-            ($0.priority, $0.day, $0.event.activityEndExclusive ?? $0.event.end ?? $0.event.start)
-                < ($1.priority, $1.day, $1.event.activityEndExclusive ?? $1.event.end ?? $1.event.start)
-        })
-            .enumerated().sorted { left, right in
-                if left.element.priority != right.element.priority { return left.element.priority < right.element.priority }
-                if left.element.day != right.element.day { return left.element.day < right.element.day }
-                let leftTime = left.element.event.activityEndExclusive ?? left.element.event.end ?? left.element.event.start
-                let rightTime = right.element.event.activityEndExclusive ?? right.element.event.end ?? right.element.event.start
-                if leftTime != rightTime { return leftTime < rightTime }
-                return left.offset < right.offset
-            }.map(\.element)
+        let combined = (ranked + activityRanked).enumerated().sorted { left, right in
+            let l = left.element, r = right.element
+            let lp = l.event.id == focusedEventID ? -1 : l.priority
+            let rp = r.event.id == focusedEventID ? -1 : r.priority
+            let lt = (l.priority == 3 ? l.event.activityStartsAt : l.event.activityEndExclusive) ?? ""
+            let rt = (r.priority == 3 ? r.event.activityStartsAt : r.event.activityEndExclusive) ?? ""
+            return (lp, l.day, lt, left.offset) < (rp, r.day, rt, right.offset)
+        }.map(\.element)
         return EventCalendar(events: Array(combined.prefix(limit).map(\.event)),
                              totalMatching: combined.count, weekDeadlineCount: weekDeadlineCount)
+    }
+
+    static func activityWindows(language: String) -> [EventWindow] {
+        guard let table = curatedEventActivities else { return [] }
+        return table.activities.map {
+            .curated($0, parentTitle: table.parentName.value(language), source: table.source)
+        }
     }
 
     /// Look up the saved source ID even when its deadline moved outside the visible calendar page.
     public func publishedEventReminders() async throws -> [ReminderOccasion] {
         let rows = try await eventWindows(language: "eng")
-        return rows.compactMap { $0.event.reminder }
+        return rows.compactMap { $0.event.reminder } + Self.activityWindows(language: "eng").compactMap(\.reminderByRequest)
     }
 
     /// Keep a translated event name beside the original, stable calendar identity.
     public func publishedEventReminders(language: GameLanguage) async throws -> [(occasion: ReminderOccasion, name: String)] {
         let rows = try await eventWindows(language: language.rawValue)
-        return rows.compactMap { row in
-            row.event.reminder.map { ($0, row.event.title(in: language.rawValue)) }
+        return (rows.map(\.event) + Self.activityWindows(language: language.rawValue)).compactMap { row in
+            row.reminderByRequest.map { ($0, row.title(in: language.rawValue)) }
         }
     }
 

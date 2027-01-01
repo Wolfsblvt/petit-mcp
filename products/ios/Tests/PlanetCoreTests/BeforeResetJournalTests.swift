@@ -49,16 +49,26 @@ final class BeforeResetJournalTests: XCTestCase {
         let zone = TimeZone(secondsFromGMT: 0)!
         let beforeClose = BeforeResetGuide(now: ISO8601DateFormatter().date(from: "2026-12-31T23:30:00Z")!,
                                            server: .europe, localZone: zone, reportedReset: nil)
-        let openLines = beforeClose.ordered([], minutes: nil)
+        let openLines = beforeClose.ordered(beforeClose.eventActivityPlan().actions, minutes: nil)
         XCTAssertTrue(openLines[0].contains("Bazaar Fireworks Show"), openLines.description)
-        XCTAssertTrue(openLines[0].contains("Open on server"), openLines[0])
+        XCTAssertTrue(openLines[0].contains("Open on your game server"), openLines[0])
         XCTAssertTrue(openLines[1].contains("Fireworks with Neighbors"), openLines.description)
 
         let afterClose = BeforeResetGuide(now: ISO8601DateFormatter().date(from: "2027-01-01T01:00:00Z")!,
                                           server: .europe, localZone: zone, reportedReset: nil)
-        let laterLines = afterClose.ordered([], minutes: nil)
+        let laterLines = afterClose.ordered(afterClose.eventActivityPlan().actions, minutes: nil)
         XCTAssertFalse(laterLines.contains { $0.contains("Bazaar Fireworks Show") }, laterLines.description)
         XCTAssertTrue(laterLines.first?.contains("Fireworks with Neighbors") == true, laterLines.description)
+        XCTAssertFalse(laterLines.contains { $0.contains("Jumpstart") })
+        XCTAssertTrue(afterClose.eventActivityPlan().details.contains { $0.contains("Later · Jumpstart") })
+        for server in [BeforeResetGuide.Server.europe, nil] {
+            for stamp in ["2026-10-01T00:00:00Z", "2027-01-05T00:00:00Z"] {
+                let clock = BeforeResetGuide(now: ISO8601DateFormatter().date(from: stamp)!,
+                                             server: server, localZone: zone, reportedReset: nil)
+                XCTAssertTrue(clock.eventActivityPlan().actions.isEmpty)
+                XCTAssertTrue(clock.eventActivityPlan().details.isEmpty)
+            }
+        }
     }
 
     private let role = PlanetReading.Role(uid: "7", server: "fixture")

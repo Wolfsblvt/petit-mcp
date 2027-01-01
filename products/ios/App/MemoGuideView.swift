@@ -509,7 +509,7 @@ struct GameEventCalendarView: View {
             if let parent = event.parentEvent { Text(parent).font(.caption).foregroundStyle(.secondary) }
             Text(event.parentEvent == nil
                  ? (upcoming ? String(localized: "Upcoming · Starts \(start)") : String(localized: "Started \(start)"))
-                 : (upcoming ? String(localized: "Upcoming") : String(localized: "Started")))
+                 : (upcoming ? String(localized: "Upcoming") : String(localized: "Time not checked")))
                 .font(.caption).foregroundStyle(.secondary)
             Text(event.playerTitle(in: gameNames.language)).font(.headline)
             if event.parentEvent == nil {

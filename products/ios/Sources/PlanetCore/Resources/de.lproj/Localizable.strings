@@ -2600,3 +2600,7 @@
 "Part of your planet's staff: no Starsea encounter needed." = "Gehört zum Personal deines Planeten. Eine Begegnung im Sternenmeer ist nicht nötig.";
 "Joins your planet through a Memo that opens once Glenn's Goods is built." = "Zieht über eine Memo auf deinen Planeten. Die Memo erscheint, sobald Glenns Glänzende Güter gebaut ist.";
 "Met at the beginning of the tutorial" = "Begegnung am Anfang des Tutorials";
+"Choose your game server to check when event activities are open." = "Wähle deinen Spielserver, um die Zeiten der Eventaktivitäten zu prüfen.";
+"Open on your game server · %@" = "Auf deinem Spielserver geöffnet · %@";
+"Later · %@ opens %@ · %@" = "Später · %1$@ beginnt %2$@ · %3$@";
+"Check your eligibility and progress in game." = "Prüfe im Spiel, ob du teilnehmen kannst und wie weit du bist.";

@@ -469,6 +469,8 @@ def event_activity_opportunities(now: datetime, server_zone, language: str) -> d
         return {"status": "server_clock_unknown", "source": source, "activities": []}
     current = now.astimezone(server_zone)
     horizon = current + timedelta(days=1)
+    if current.date().isoformat() < EVENT_ACTIVITY_DATA["announced_on"]:
+        return {"status": "outside_activity_window", "activities": []}
     language = language if language in ("eng", "deu") else "eng"
     activities = []
     for row in CURATED_EVENT_ACTIVITIES:
