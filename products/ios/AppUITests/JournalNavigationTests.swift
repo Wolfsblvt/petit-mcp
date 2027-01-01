@@ -4404,6 +4404,7 @@ final class JournalNavigationTests: XCTestCase {
     func testCloseTheKeyboardToAddPictures() {
         continueAfterFailure = false
         let app = isolatedPlayPlanApp()
+        app.launchEnvironment["JOURNAL_TEST_CHAT_PAGE"] = UUID().uuidString
         app.launch()
         openJournalRow("Open my journal", in: app)
         app.collectionViews.buttons["Write a page"].firstMatch.tap()
