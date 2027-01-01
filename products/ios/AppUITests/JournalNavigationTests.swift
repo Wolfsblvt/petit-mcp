@@ -3939,6 +3939,7 @@ final class JournalNavigationTests: XCTestCase {
         openJournalSheetRow("Open page", in: app)
         openJournalSheetRow("Send as a postcard", in: app)
         XCTAssertTrue(app.buttons["Share postcard"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(app.staticTexts["postcard-problem"].exists, app.debugDescription)
         openJournalSheetRow("Invite a picture reply", in: app)
         openJournalSheetRow("Review postcard", in: app)
         XCTAssertTrue(app.images["Paired postcard preview"].waitForExistence(timeout: 10), app.debugDescription)
