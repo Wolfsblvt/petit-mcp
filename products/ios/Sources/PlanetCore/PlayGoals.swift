@@ -1013,12 +1013,17 @@ public actor PlayGoalJournal {
     @discardableResult
     public func saveChecklist(_ next: DailyGuide.Checklist?, replacing previous: DailyGuide.Checklist?,
                               in scope: PlayGoalScope) throws -> PlayGoals {
-        try update(scope) { plan in
+        let saved = try update(scope) { plan in
             guard plan.checklist == previous else { throw InputError.changedChecklist }
             guard next?.valid != false else { throw InputError.invalidChecklist }
             plan.checklist = next
         }
+        NotificationCenter.default.post(name: Self.checklistSaved, object: scope)
+        return saved
     }
+
+    /// The object is the scope of the plan whose checklist changed. A page may still hold the previous list.
+    public static let checklistSaved = Notification.Name("petit.checklist-saved")
 
     /// Starmigo supplies no planet ID. Keep targets on the device plan and key by exact market grade.
     @discardableResult

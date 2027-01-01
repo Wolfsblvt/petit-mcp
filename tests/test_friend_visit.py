@@ -145,7 +145,7 @@ class FriendVisits(JournalFixture):
         self.assertIn("this question", answer["catch_together"]["galaxy_basis"])
         self.assertIn("The friend's own needs are unknown", answer["catch_together"]["note"])
         said = str(answer["steps"])
-        for fact in ("Star Code", "Trading Rack", "Glenn's Goods", "permission"):
+        for fact in ("Star Code", "Trading Rack", "Glenn's Goods", "water your flowers", "Agree what they may gather", "permission"):
             self.assertIn(fact, said)
         sent = str(self.requests)
         for private in ("picnic", "Snow", "Bakery", ROLE["uid"]):
@@ -157,7 +157,7 @@ class FriendVisits(JournalFixture):
         answer = await call(VISIT, {"part": "visiting", "language": "de", "season": "winter",
                                     "said_counts": [{"name": "Unkraut", "quantity": 4}, {"name": "Veilchen", "quantity": 3}]})
         self.assertEqual([(row["name"], row["kind"]) for row in answer["offer"]], [("Weizen", "crop")])
-        self.assertIn("Both players need the same server", answer["same_server"])
+        self.assertIn("denselben Server", answer["same_server"])
         self.assertEqual([(row["name"], row["spare"]) for row in answer["flowers"]], [("Veilchen", 3)])
         gift = answer["gift"]
         self.assertEqual(gift["status"], "short")
@@ -166,7 +166,13 @@ class FriendVisits(JournalFixture):
         self.assertNotIn("boxes", gift)
         self.assertNotIn("show", answer)
         self.assertIn("friend's galaxy is unknown", answer["catch_together"]["galaxy_basis"])
-        self.assertIn("number is not known", str(answer["steps"]))
+        self.assertIn("Höhe unbekannt", str(answer["steps"]))
+        visiting = str(answer["steps"])
+        for fact in ("Gieße die Blumen", "Rucksack", "Vereinbart", "Handelsregal", "Glenn’s Goods"):
+            self.assertIn(fact, visiting)
+        hosting = str((await call(VISIT, {"language": "de", "season": "winter"}))["steps"])
+        for fact in ("deine Blumen gießen", "Werkzeugfreigabe", "Handelsregal"):
+            self.assertIn(fact, hosting)
         self.assertFalse(answer["said_counts"]["saved"])
         saved = {row["item_id"]: row["quantity"] for row in self.book.ingredient_counts(**ROLE)}
         self.assertEqual(saved, {"forage.3": 8, "forage.5": 4, "forage.50000": 2})

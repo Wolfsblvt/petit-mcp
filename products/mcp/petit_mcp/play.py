@@ -1933,7 +1933,7 @@ def show_packing(args: argparse.Namespace) -> None:
         return
     print("This visit | Press Enter to check the whole menu and price any surplus. Your counts stay unchanged.")
     if args.pack_round_gifts:
-        print("   Pack gifts for the remaining Neighbor round first.")
+        print("   Gifts are set aside for the remaining Neighbor round.")
     for slug, crafts in (args.crafts_before_sale or {}).items():
         print(f"   pack {plain(slug)} {crafts}")
     if args.crafts_by_goal:

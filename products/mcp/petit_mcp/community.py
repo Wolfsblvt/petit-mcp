@@ -53,7 +53,7 @@ from .market import SaleTravel, include_price_watches, period
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedRoster, SubmittedSeedBoard, SubmittedShop, workspace_market_inputs, workspace_watch_results
 from .progress import (CollectionFocus, ReadingSource, check_comparison_dates, collection_progress, collection_suggestion,
                        compare_readings, progress_timeline, reading_coverage)
-from .goal_edits import GoalEdits, GoalPage, append_story_entry, attach_goal_pages, normalize_goal_edits
+from .goal_edits import EDIT_GOAL_DESCRIPTION, GoalEdits, GoalPage, append_story_entry, attach_goal_pages, normalize_goal_edits
 from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, goal_list, goals_for_planet, plan_goals, session_settings
 from .server import (CALENDAR_VIEW, CATCH_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, DOUGH_VIEW, GIFT_VIEW,
                      HARVEST_SALE_VIEW, PLAY_PLAN_VIEW, RESET_VIEW, SEED_VIEW, SETUP_VIEW, SHOP_VIEW, SNOWFALL_VIEW,
@@ -3563,10 +3563,9 @@ def application(settings: CommunitySettings, keys=None):
         gifts = await journal.gift_reports(player, **role)
         return await gathering.compare_saved_setup(goal_id, setup, records, language, gifts)
 
-    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False))
+    @app.tool(description=EDIT_GOAL_DESCRIPTION + " Requires planet.write.",
+              annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False))
     async def edit_goal(id: GoalId, changes: GoalEdits) -> dict[str, Any]:
-        """Edit only supplied fields. Use story_entry to append the player's reported attempt or guess in their own words. Null clears minutes, note, bookmark, crafts, setup or look. Set paused to true to put an unfinished goal away until paused is false. This releases its time and linked supplies without changing counts. Use skip_goal_ids for just one visit. Set done to false to reopen. Requires planet.write.
-        Use add_journal_page to add a later page to the story, journal_page to set the original, or remove_journal_page to unlink one. Pass only scope and entry_id from search_journal_pages. Unlinking keeps the page."""
         return await journal.edit(player_subject(write=True), id, changes)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))

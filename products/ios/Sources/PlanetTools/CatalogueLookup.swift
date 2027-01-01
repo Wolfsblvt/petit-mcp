@@ -78,7 +78,7 @@ enum CatalogueLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let guides = Tool(name: "search_game_guides", title: "Find a gameplay guide",
-        description: "Find Miracle Parade guides for Bond, progression, events or Dough tips. For spending, include the currency name to get its shop prices. For someone who just started, search “Choices you cannot undo”, then “first week daily habits beginner”. For boat range, boosts or Wandering Stars, use the Starboat upgrade facts from the same tool. General guide search uses plain English game words. Summarize and link the original pages.",
+        description: "Find gameplay guides for Bond, progression, events, Dough and Rebella's stones. Ask how to get an Unidentified Stone, have Rebella guess its quality, or choose which three stones to crack today. For spending, include the currency name to get its shop prices. For someone who just started, search “Choices you cannot undo”, then “first week daily habits beginner”. For boat range, boosts or Wandering Stars, use the Starboat upgrade facts from the same tool. General guide search uses plain game words. Summarize and link the original pages.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["query"],
                       "properties": ["query": ["type": "string", "minLength": 1, "maxLength": 200],
                                      "limit": ["type": "integer", "minimum": 1, "maximum": 8]]],
@@ -566,6 +566,11 @@ enum CatalogueLookup {
             throw MCPError.invalidParams("Enter a public gameplay question of up to 200 characters and an optional result limit from 1 to 8.")
         }
         let language = GameLanguage.selected.rawValue
+        if let guide = GameGuideSearch.bundledGuide(query, language: GameLanguage.selected) {
+            let links = guide.bundledSources.map { "[\($0.title)](\($0.url.absoluteString))" }
+            let answer = ([guide.title, guide.text] + links).joined(separator: "\n\n")
+            return (answer, showTranslation ? answer : nil)
+        }
         if let upgrade = try await VoyageGuide.upgradeReport(query, reader: reader, language: language) {
             return (upgrade, nil)
         }

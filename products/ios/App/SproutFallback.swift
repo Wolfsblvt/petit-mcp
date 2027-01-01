@@ -51,7 +51,13 @@ struct SproutAnswerLinks: View {
                 let passage = entry.element
                 Text(passage.title).font(.headline)
                 Text(passage.sentences).textSelection(.enabled)
-                if let source = passage.sourceURL { Link("Read the full guide", destination: source) }
+                if !passage.bundledSources.isEmpty {
+                    ForEach(passage.bundledSources, id: \.url) { source in
+                        Link(source.title, destination: source.url)
+                    }
+                } else if let source = passage.sourceURL {
+                    Link("Read the full guide", destination: source)
+                }
             }
         }
         ForEach(Array(details.pages.enumerated()), id: \.offset) { entry in page(entry.element) }

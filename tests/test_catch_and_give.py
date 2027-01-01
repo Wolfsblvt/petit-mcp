@@ -124,6 +124,12 @@ class WhatCanICatch(FixtureJournal):
         self.assertEqual([row["name"] for row in answer["creatures"]], ["Snow Beetle", "Tide Crab", "Night Moth", "Frost Trout"])
         self.assertEqual(answer["gone_next_season"], {"after": "winter"})
         self.assertEqual(answer["matching"], 4)
+        self.assertNotIn("only_in_asked_weather", answer)
+        snow = await self.call("find_what_to_catch", {
+            "season": "winter", "gone_next_season": True, "weather": "snow", "limit": 1, "offset": 1})
+        self.assertEqual(snow["matching"], 3)
+        self.assertEqual(snow["only_in_asked_weather"], 1)
+        self.assertNotIn("only_in_asked_weather", snow["creatures"][0])
         whole = await self.call("find_what_to_catch", {"season": "year", "gone_next_season": True})
         self.assertEqual(whole["matching"], 9)
         self.assertIn("Name the season", whole["gone_next_season"])
@@ -322,6 +328,7 @@ class WhatCanICatch(FixtureJournal):
         self.assertEqual([row["name"] for row in snowing["creatures"]], ["Snow Beetle"])
         shore = await self.call("find_what_to_catch", {"kind": "shore", "weather": "dry"})
         self.assertEqual(shore["creatures"], [])
+        self.assertEqual(shore["only_in_asked_weather"], 0)
         by_river = await self.call("find_what_to_catch", {"habitat": "river", "season": "summer"})
         self.assertEqual([row["name"] for row in by_river["creatures"]][:1], ["Summer Carp"])
 
