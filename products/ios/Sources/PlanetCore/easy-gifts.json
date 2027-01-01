@@ -228,13 +228,13 @@
         "basis": "category",
         "reaction": "liked",
         "item": {"eng": "Glowspire Round Side Table", "deu": "Runder Beistelltisch „Leuchtspitze“"},
-        "how": {"eng": "Craft it at the bench from 5 Broken Wood.", "deu": "Stelle ihn an der Werkbank aus 5 Holz her."},
-        "why": {"eng": "A wooden gift from the community chart that saves your stone. The finished table sells for 12 Dough.", "deu": "Ein Holzgeschenk aus der Community-Liste, für das du keinen Stein brauchst. Der fertige Tisch bringt 12 Moneten."},
+        "how": {"eng": "Look for the table at your DIY Bench. If you can craft it, you need 5 Broken Wood.", "deu": "Schau an deiner Werkbank nach dem Tisch. Wenn du ihn herstellen kannst, brauchst du 5 Holz."},
+        "why": {"eng": "This saves your stone. The wood would sell for 10 Dough in total.", "deu": "Damit sparst du Stein. Beim Verkauf würde das Holz zusammen 10 Moneten bringen."},
         "sale_value": 12,
         "station": "bench",
         "inputs": [{"item": {"eng": "Broken Wood", "deu": "Holz"}, "quantity": 5}],
         "unlock": {"eng": "Check for the Inspo Card at the bench.", "deu": "Schau an der Werkbank nach der Inspirationskarte."},
-        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=furniture.1516&langs=eng,deu", "https://gamewith.ai/petitplanet/en/furniture/1516", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/"]
+        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=furniture.1516&langs=eng,deu", "https://gamewith.ai/petitplanet/en/furniture/1516", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/", "https://api.miracleparade.com/v1/entities?ids=forage.30104&langs=eng,deu"]
       },
       {
         "id": "furniture.2178",
