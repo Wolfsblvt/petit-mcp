@@ -364,9 +364,9 @@ public actor CatalogueReader {
         private let activityAction: LocalText?
         let activityEndExclusive: String?
         let activityStartsAt: String?
-        fileprivate init(id: String, start: String, end: String?, name: LocalText?, when: LocalText?, rewards: LocalText?,
-                         href: String?, untilClaimed: String?, parentEvent: String?, activityAction: LocalText?,
-                         activityEndExclusive: String? = nil, activityStartsAt: String? = nil) {
+        private init(id: String, start: String, end: String?, name: LocalText?, when: LocalText?, rewards: LocalText?,
+                     href: String?, untilClaimed: String?, parentEvent: String?, activityAction: LocalText?,
+                     activityEndExclusive: String? = nil, activityStartsAt: String? = nil) {
             self.id = id
             self.start = start
             self.end = end
