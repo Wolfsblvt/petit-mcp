@@ -17,6 +17,14 @@ from petit_mcp import catalogue, server
 
 
 class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
+    async def test_mcp_guide_tool_returns_bundled_tree_card_answer_without_public_requests(self):
+        with patch.object(catalogue, "fetch", side_effect=AssertionError("offline guide requested network")):
+            found = await server.search_game_guides("Which tree for Art Studio cards?", language="eng")
+        self.assertEqual(found["status"], "ok")
+        self.assertEqual(found["source"], "Bundled community guide")
+        self.assertIn("Mango or Avocado", found["passages"][0]["excerpt"])
+        self.assertIn("Taffeh", found["passages"][0]["excerpt"])
+
     async def test_voyage_keeps_player_chart_and_crew_separate_from_published_leads(self):
         from petit_mcp.snowfall import END
         from petit_mcp.voyage import Report, plan
@@ -343,6 +351,27 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
                         self.assertNotIn("https://", passage["excerpt"])
                         self.assertEqual(len(guide["sources"]), 2)
 
+    async def test_tree_card_guide_reaches_both_localized_answers_over_stdio(self):
+        root = Path(__file__).resolve().parents[1]
+        with TemporaryDirectory() as state:
+            params = StdioServerParameters(command=sys.executable, args=["-m", "petit_mcp.server"],
+                                           env={"PETIT_STATE_DIR": state, "PYTHONPATH": str(root / "products/mcp")})
+            async with stdio_client(params) as channels, ClientSession(*channels) as client:
+                await client.initialize()
+                for query, language, title in (
+                    ("Which tree for the Reading Room Flooring?", "eng", "Find tree Inspo Cards"),
+                    ("Wo finde ich Focus Flooring Ideenkarten fürs Atelier?", "deu", "Baum-Ideenkarten finden"),
+                ):
+                    with self.subTest(query=query):
+                        reply = await client.call_tool("search_game_guides", {"query": query})
+                        self.assertFalse(reply.isError, reply.content)
+                        guide = reply.structuredContent
+                        passage, = guide["passages"]
+                        self.assertEqual(passage["language"], language)
+                        self.assertEqual(passage["title"], title)
+                        self.assertIn("Ginkgo", passage["excerpt"])
+                        self.assertEqual(len(guide["sources"]), 3)
+
     async def test_mining_spot_questions_return_the_bundled_guide_in_english_and_german(self):
         from petit_mcp.server import search_game_guides
         with patch.object(catalogue, "fetch", side_effect=AssertionError("bundled answer should stay offline")):
@@ -472,6 +501,28 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             with self.subTest(question), patch.object(catalogue, "fetch", side_effect=fetch):
                 found = await catalogue.search_guides(question, 4, language)
                 self.assertEqual([passage["title"] for passage in found["passages"]], [chapters[language], other["title"]])
+
+    async def test_tree_inspo_card_guide_is_bilingual_and_does_not_need_the_network(self):
+        cases = (
+            ("eng", "Which tree should I try for the Reading Room Flooring today?", "Ginkgo:", "Hexia", "Plum or Apple"),
+            ("deu", "Wo finde ich Ideenkarten fürs Lesezimmer?", "Ginkgo:", "Hexia", "Pflaumen- oder Apfelbaum"),
+        )
+        for language, query, tree, region, fruit_trees in cases:
+            with self.subTest(language=language), patch.object(catalogue, "fetch", side_effect=AssertionError("offline guide requested network")):
+                found = await server.search_game_guides(query, language=language)
+            self.assertEqual(found["status"], "ok")
+            passage, = found["passages"]
+            self.assertEqual(passage["language"], language)
+            self.assertEqual(passage["url"], "https://petitcatalog.com/crafting-recipes")
+            self.assertIn(tree, passage["excerpt"])
+            self.assertIn(region, passage["excerpt"])
+            self.assertIn(fruit_trees, passage["excerpt"])
+            uncertainty = "not confirmed drop rules" if language == "eng" else "keine bestätigten Drop-Regeln"
+            self.assertIn(uncertainty.lower(), passage["excerpt"].lower())
+        with patch.object(catalogue, "fetch", side_effect=AssertionError("offline guide requested network")):
+            atelier = await server.search_game_guides("Wo finde ich Focus Flooring Ideenkarten fürs Atelier?", language="deu")
+        self.assertEqual(atelier["passages"][0]["language"], "deu")
+        self.assertIn("Focus Flooring", atelier["passages"][0]["excerpt"])
 
     async def test_a_fishing_question_also_brings_the_chapter_on_reeling_in(self):
         titles = {"eng": ("How do I fish?", "Life Guide: How do I fish?", "Life Guide: How do I reel in the line?"),

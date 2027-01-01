@@ -136,6 +136,43 @@ private final class BriefCatalogueFailure: URLProtocol, @unchecked Sendable {
 }
 
 final class OfflineGuideTests: XCTestCase {
+    func testTreeCardGuideIsBundledForEnglishAndGermanQuestions() throws {
+        let english = try XCTUnwrap(GameGuideSearch.bundledGuide(
+            "Which tree should I try for the Reading Room Flooring today?", language: .eng))
+        XCTAssertEqual(english.title, "Find tree Inspo Cards")
+        XCTAssertTrue(english.text.contains("Ginkgo: Lounge Chair, Locker Unit, Wall, Flooring"))
+        XCTAssertTrue(english.text.contains("Taffeh · Art Studio"))
+        XCTAssertTrue(english.text.contains("player observations, not confirmed drop rules"))
+
+        let german = try XCTUnwrap(GameGuideSearch.bundledGuide(
+            "Wo finde ich Ideenkarten fürs Atelier?", language: .deu))
+        XCTAssertEqual(german.title, "Baum-Ideenkarten finden")
+        XCTAssertTrue(german.text.contains("Ginkgo: Lounge Chair, Locker Unit, Wall, Flooring"))
+        XCTAssertTrue(german.text.contains("Taffeh · Art Studio"))
+        XCTAssertTrue(german.text.contains("Spielerbeobachtungen, keine bestätigten Drop-Regeln"))
+        XCTAssertEqual(english.sourceURL?.absoluteString, german.sourceURL?.absoluteString)
+    }
+
+    func testTreeCardGuideToolReturnsItsBundledAnswerWithoutCallingTheCatalogue() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [OfflineCatalogue.self]
+        let reader = CatalogueReader(session: URLSession(configuration: configuration))
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), gradeReader: reader)
+        let tools = try await session.catalogue()
+        let answer = try await tools.perform("search_game_guides", argumentsJSON:
+            #"{"query":"Which tree should I try for the Reading Room Flooring today?"}"#)
+        await session.close()
+        XCTAssertTrue(answer.contains("Find tree Inspo Cards"))
+        XCTAssertTrue(answer.contains("https://petitcatalog.com/crafting-recipes"))
+        XCTAssertTrue(answer.contains("Ginkgo: Lounge Chair, Locker Unit, Wall, Flooring"))
+        XCTAssertTrue(answer.contains("visitor drops for these cards"))
+        let german = try await tools.perform("search_game_guides", argumentsJSON:
+            #"{"query":"Wo finde ich Focus Flooring Ideenkarten fürs Atelier?"}"#)
+        XCTAssertTrue(german.contains("Baum-Ideenkarten finden"))
+        XCTAssertTrue(german.contains("Die Kartennamen stehen auf Englisch"))
+        XCTAssertTrue(german.contains("https://gamewith.jp/petitplanet/588177"))
+    }
+
     func testTodayReadsThePublicWindowsAndKeepsTheReturnDateLocal() async throws {
         let now = try XCTUnwrap(PlanetReading.instant("2026-12-29T12:00:00Z"))
         let twoWeeksAgo = try XCTUnwrap(PlanetReading.instant("2026-12-15T12:00:00Z"))
