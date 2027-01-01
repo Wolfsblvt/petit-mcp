@@ -8246,10 +8246,12 @@ final class JournalNavigationTests: XCTestCase {
         dialog.buttons["Use saved time"].tap()
         XCTAssertTrue(estimate.waitForExistence(timeout: 5), app.debugDescription)
         estimate.tap()
-        app.textFields["Estimated minutes (optional)"].tap()
-        app.textFields["Estimated minutes (optional)"].typeText("10")
+        let estimateField = app.textFields["Estimated minutes (optional)"]
+        estimateField.tap()
+        estimateField.typeText("10")
+        XCTAssertEqual(estimateField.value as? String, "10", app.debugDescription)
         app.buttons["Save"].tap()
-        XCTAssertTrue(app.staticTexts["5 min left after planned goals."].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["5 min left after planned goals."].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertFalse(estimate.exists)
         let editPlan = app.buttons["Edit this plan"]
         revealVisitRow(editPlan)
