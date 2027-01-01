@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 from random import Random
 import re
+import sys
 from tempfile import TemporaryDirectory
 import threading
 import time
@@ -23,7 +24,8 @@ from anyio import CancelScope
 from cryptography.hazmat.primitives.asymmetric import rsa
 import httpx
 import jwt
-from mcp import ClientSession
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import streamable_http_client
 from PIL import Image
 from PIL.PngImagePlugin import PngInfo
@@ -136,21 +138,42 @@ class BookRendering(unittest.TestCase):
             with self.assertRaisesRegex(book.BookProblem, "more than one journal"):
                 private_book("Ambiguous", all_journals=True, pages_in_order=[entry])
 
-    def test_a_book_with_a_sketch_and_a_later_memory_only_prints_the_memory(self):
+    def test_only_exactly_selected_ideas_join_a_book_and_keep_their_status_and_credit(self):
         with TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state}):
             journal, ids = journal_with_pages(Path(state))
             sketch = uuid4()
             pages.save(journal, None, sketch, "Lamp sketch", "Try a lamp by the bench.", "",
                        datetime(2025, 9, 3, tzinfo=UTC), GREEN_PNG, page_kind="idea")
+            finished = uuid4()
+            pages.save(journal, None, finished, "Garden bench", "Build the bench beside the garden.", "",
+                       datetime(2025, 9, 4, tzinfo=UTC), None, page_kind="idea_done")
             order = [f"personal:{sketch}", f"fixture/42:{ids['bench']}"]
             made, book_id = handle(private_book("A year by the river", all_journals=True, pages_in_order=order))
-            self.assertEqual(made["not_included"], order[:1])
-            self.assertEqual([page["reference"] for page in made["pages"]], order[1:])
-            self.assertEqual(made["picture_count"], 1)
+            self.assertEqual(made["not_included"], [])
+            self.assertEqual([page["reference"] for page in made["pages"]], order)
+            self.assertEqual(made["pages"][0]["idea"], "idea")
+            self.assertEqual(made["picture_count"], 2)
             html = server.books.file("local", book_id)["text"]
             self.assertIn("First sunset", html)
-            self.assertNotIn("Lamp sketch", html)
+            self.assertIn("Lamp sketch", html)
+            self.assertIn("<p class=\"when\">Idea</p>", html)
+            self.assertIn('<p class="who">Me</p>', html)
+            self.assertIn(GREEN_PNG, html)
+            self.assertNotIn("Garden bench", html)
             self.assertNotIn("Hidden hollow", html)
+
+            all_pages = private_book("All memories", all_journals=True).structuredContent
+            self.assertNotIn("Garden bench", json.dumps(all_pages))
+            self.assertNotIn("Lamp sketch", json.dumps(all_pages))
+            date_span = private_book("Autumn memories", all_journals=True,
+                                     since=datetime(2026, 9, 1, tzinfo=UTC),
+                                     before=datetime(2026, 10, 1, tzinfo=UTC)).structuredContent
+            self.assertNotIn("Garden bench", json.dumps(date_span))
+            self.assertNotIn("Lamp sketch", json.dumps(date_span))
+
+            completed, completed_id = handle(private_book("Finished idea", pages_in_order=[finished]))
+            self.assertEqual(completed["pages"][0]["idea"], "idea_done")
+            self.assertIn("<p class=\"when\">Idea · finished</p>", server.books.file("local", completed_id)["text"])
 
     def test_combined_volumes_keep_the_exact_requested_pages_and_check_withdrawal(self):
         with TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state}), \
@@ -700,6 +723,35 @@ class MakingBound(unittest.IsolatedAsyncioTestCase):
 
 
 class PrivateServerBook(unittest.IsolatedAsyncioTestCase):
+    async def test_explicit_idea_book_export_works_in_a_fresh_stdio_process(self):
+        with TemporaryDirectory() as state:
+            params = StdioServerParameters(command=sys.executable, args=["-m", "petit_mcp.stdio"],
+                                           env={"PETIT_STATE_DIR": state, "PETIT_HOYOLAB_SESSION": ""})
+            entry_id = str(uuid4())
+            async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+                await client.initialize()
+                saved = await client.call_tool("remember_journal_page", {
+                    "entry_id": entry_id, "title": "Garden sketch", "place": "Beside the garden",
+                    "happened_at": "2025-09-03T10:00:00Z", "player_text": "Try a little bench here.",
+                    "page_kind": "idea", "image_base64": GREEN_PNG})
+                self.assertFalse(saved.isError, saved.content)
+
+            # The next server process must recover the exact idea from the journal on disk.
+            async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+                await client.initialize()
+                made = await client.call_tool("make_journal_book", {
+                    "title": "Beside the garden", "pages_in_order": [entry_id]})
+                self.assertFalse(made.isError, made.content)
+                result = made.structuredContent
+                self.assertEqual(result["pages"][0]["idea"], "idea")
+                fetched = await client.call_tool("get_journal_book_file", {"book_id": made.meta["book_id"]})
+                self.assertFalse(fetched.isError, fetched.content)
+                html = fetched.structuredContent["text"]
+                self.assertIn("Garden sketch", html)
+                self.assertIn("<p class=\"when\">Idea</p>", html)
+                self.assertIn('<p class="who">Me</p>', html)
+                self.assertIn(GREEN_PNG, html)
+
     async def test_book_reaches_the_admitted_player_through_card_or_access_protected_link(self):
         from petit_mcp.remote import Settings, application
 

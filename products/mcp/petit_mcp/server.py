@@ -489,7 +489,8 @@ async def make_journal_book(title: book.Title, planet: PlanetRole | None = None,
     def make():
         began = books.begin()
         source = journal()
-        rows = pages.book_rows(source, planet, all_journals=all_journals)
+        # Ideas enter a book only through the player's exact ordered page selection.
+        rows = pages.book_rows(source, planet, all_journals=all_journals, include_ideas=pages_in_order is not None)
         if all_journals:
             rows = book.combined_rows(rows, language)
         selection = book.select_book(rows, voice, since=since, before=before,

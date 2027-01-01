@@ -475,6 +475,10 @@ def book_html(title: str, pages: list[dict], voice: Voice, *, opening_words: str
             yield f'<p class="place">{text(page["place"])}</p>'
         if page["title"].strip():
             yield f"<h2>{text(page['title'].strip())}</h2>"
+        if page.get("page_kind"):
+            idea = ("Idee" if german else "Idea")
+            status = " · abgeschlossen" if german else " · finished"
+            yield f'<p class="when">{idea}{status if page["page_kind"] == "idea_done" else ""}</p>'
         if not page["recall"]:
             yield '<span class="just-for-me">Nur für mich</span>' if german else '<span class="just-for-me">Just for me</span>'
         yield "</header>"
@@ -564,6 +568,7 @@ def summary(kind: str, title: str, html: str | bytes, pages: list[dict], skipped
               "picture_count": sum(1 for page in pages for _ in book_pictures(page)),
               "pages": [{"entry_id": page["entry_id"], "title": page["title"], "place": page.get("place"),
                          "date": moment(page).isoformat(), "picture": bool(page.get("image_size")),
+                         **({"idea": page["page_kind"]} if page.get("page_kind") else {}),
                          **({"scope": page["scope"], "reference": page_reference(page), "journal": page["journal_label"]}
                              if "book_reference" in page else {})} for page in pages],
               "not_included": skipped}
@@ -1019,7 +1024,10 @@ title and opening_words are the player's own words, exactly. If they gave no tit
 and say they can change it. For a combined book use one opening note: opening_words or assistant_words.
 Put anything you wrote yourself in assistant_words, which
 the book marks as an assistant's, with assistant_name if you have one. Saved pages stay unchanged.
-Books collect memories. Ideas stay in the journal. Pages kept just for the player are never included or described.
+Books collect memories. Ideas stay in the journal unless the player names their exact IDs in pages_in_order. Date-span
+and all-page selections never include ideas. A selected idea is labeled as an idea (and as finished when the player
+marked it done); that label records the player's status and does not prove the plan happened. Pages kept just for the
+player are never included or described.
 Check not_included before saying every requested page made it. An ID alone does not say why it was skipped.
 Follow handover and tell the player whether the pictures are originals or print copies. For needs_volumes, offer the
 returned dates and page counts, explain the pages are spread over those files, then use the exact returned
