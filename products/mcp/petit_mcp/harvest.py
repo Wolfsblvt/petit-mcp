@@ -581,8 +581,14 @@ async def recorded_sale(records: list[dict], shop: dict, board: dict, keep: dict
         return {**result, "status": "all_reserved", "stacks": candidates}
     if shop.get("crop_period_expired") is not False or observation_pending(shop):
         return {**result, "status": "needs_fresh_prices", "stacks": candidates, "shop_observed_at": shop.get("observed_at")}
-    reference = await catalogue.fetch("/datasets/crop-grades", langs=language)
-    grades = crop_prices.grade_index(reference.pop("data", None), language)
+    from . import sample
+    if sample.sample_active.get():
+        reference = {"status": "ok", "source": "Fictional sample grade table"}
+        grade_data = sample.crop_grades()
+    else:
+        reference = await catalogue.fetch("/datasets/crop-grades", langs=language)
+        grade_data = reference.pop("data", None)
+    grades = crop_prices.grade_index(grade_data, language)
     result.update(catalogue=reference, shop_observed_at=shop["observed_at"])
     if reference["status"] != "ok" or not grades:
         status = reference["status"] if reference["status"] != "ok" else "source_schema_changed"

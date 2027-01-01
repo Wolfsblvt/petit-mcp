@@ -2015,7 +2015,7 @@ struct PlanetJournalView: View {
                     .padding(12)
                     .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 18))
                 } else if firstEvening {
-                    VStack(alignment: .leading, spacing: 8) {
+                    let welcome = VStack(alignment: .leading, spacing: 8) {
                         if pullsOpen {
                             Capsule().fill(.white.opacity(todayPull >= phoneTodayOpenDistance ? 0.9 : 0.45))
                                 .frame(width: 32, height: 4)
@@ -2050,7 +2050,11 @@ struct PlanetJournalView: View {
                     .padding(12)
                     .background(.white.opacity(0.13), in: RoundedRectangle(cornerRadius: 18))
                     .contentShape(RoundedRectangle(cornerRadius: 18))
-                    .simultaneousGesture(pullOpenToday(enabled: pullsOpen), including: pullsOpen ? .all : .subviews)
+                    if pullsOpen {
+                        welcome.simultaneousGesture(pullOpenToday(enabled: true))
+                    } else {
+                        welcome
+                    }
                 } else if let initial, !bookNavigation || bookRoom != .today {
                     Button { orbitDestination = .reading(initial) } label: {
                         OrbitHomeAction(title: initial.origin == .planetCard ? String(localized: "Open saved Planet Card") : String(localized: "Open imported readings"),
@@ -2927,6 +2931,7 @@ private struct SamplePlanetView: View {
         .navigationTitle(String(localized: "Sample planet"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(OrbitPalette.night, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .environment(\.colorScheme, .dark)
     }

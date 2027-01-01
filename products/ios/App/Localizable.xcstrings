@@ -7211,13 +7211,13 @@
         }
       }
     },
-    "Check the current conversation and any Bond or task credit in game.": {
+    "Tap a Neighbor’s portrait on the in-game map to check today’s chat and gift. Check Bond and task credit separately.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prüfe im Spiel das aktuelle Gespräch und ob es für Vertrautheit oder Aufgaben zählt."
+            "value": "Tippe auf der Karte im Spiel auf das Porträt eines Nachbarn. Dort siehst du, ob ihr heute schon gesprochen habt und ob du schon etwas verschenkt hast. Prüfe getrennt, was für Vertrautheit und Aufgaben zählt."
           }
         }
       }
@@ -25070,13 +25070,13 @@
         }
       }
     },
-    "Open place through time": {
+    "Open saved place": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ort im Lauf der Zeit ansehen"
+            "value": "Gespeicherten Ort öffnen"
           }
         }
       }
@@ -29518,6 +29518,16 @@
         }
       }
     },
+    "Friendship Flower guide": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ratgeber zur Freundschaftsblume"
+          }
+        }
+      }
+    },
     "Record Bond level": {
       "extractionState": "manual",
       "localizations": {
@@ -33615,6 +33625,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verkauf schätzen"
+          }
+        }
+      }
+    },
+    "See ideas for this place": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ideen für diesen Ort ansehen"
           }
         }
       }
@@ -39647,6 +39668,26 @@
         }
       }
     },
+    "Time not checked": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeit nicht geprüft"
+          }
+        }
+      }
+    },
+    "Upcoming": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demnächst"
+          }
+        }
+      }
+    },
     "Upcoming crop rotations": {
       "extractionState": "manual",
       "localizations": {
@@ -41500,6 +41541,16 @@
         }
       }
     },
+    "What would you like to remember about the Friendship Flower with %@?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was möchtest du über die Freundschaftsblume mit %@ festhalten?"
+          }
+        }
+      }
+    },
     "What would you like to try?": {
       "localizations": {
         "de": {
@@ -42078,6 +42129,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eine Tagebuchnotiz schreiben"
+          }
+        }
+      }
+    },
+    "Write about the bloom": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Über die Blüte schreiben"
           }
         }
       }
@@ -44854,6 +44915,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Miracle Parade · Besuche und Geschenke"
+          }
+        }
+      }
+    },
+    "GameNavi · Gifts between players": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GameNavi · Geschenke zwischen Spielern"
+          }
+        }
+      }
+    },
+    "Illustrated guide · Gifts between players": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bebilderter Guide · Geschenke zwischen Spielern"
           }
         }
       }

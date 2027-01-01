@@ -83,7 +83,7 @@ struct NeighborChatsView: View {
                 } else if failure == nil { ProgressView("Opening chat reports…") }
                 Section {
                     Link("Daily chats and Bond", destination: NeighborChatRound.guide)
-                } footer: { Text("Check the current conversation and any Bond or task credit in game.") }
+                } footer: { Text("Tap a Neighbor’s portrait on the in-game map to check today’s chat and gift. Check Bond and task credit separately.") }
             }
         }
         .scrollDismissesKeyboard(.immediately)

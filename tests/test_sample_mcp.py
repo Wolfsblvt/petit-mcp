@@ -72,6 +72,40 @@ with patch("petit_mcp.catalogue.fetch", fetch), patch("petit_mcp.catalogue.detai
 
 
 class PracticeServerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_fresh_mcp_player_gets_specific_gift_and_missing_gift_table_guidance(self):
+        with TemporaryDirectory() as state:
+            async with connect(state, "--sample") as (client, _):
+                result = await client.call_tool("plan_friend_visit", {
+                    "uid": "42", "server": "sample", "part": "visiting", "language": "en",
+                    "said_counts": [],
+                })
+                self.assertFalse(result.isError, result.content)
+                steps = str(result.structuredContent["steps"])
+                for fact in ("specific gift", "flower", "random", "furniture or clothes", "Neighbor gift wrap",
+                             "Gift Table is missing", "For a Brand-New Planet Station", "station is rebuilt",
+                             "Welcome Gift Stand"):
+                    self.assertIn(fact.casefold(), steps.casefold())
+                self.assertIn("https://gamenavi.net/petit-planet/guides/friendship-surprise-box/",
+                              result.structuredContent["sources"])
+
+    async def test_offline_sample_packs_gifts_and_prices_only_the_exact_wheat_surplus(self):
+        with TemporaryDirectory() as state:
+            async with connect(state, "--sample") as (client, _):
+                result = await client.call_tool("what_should_i_do_next", {
+                    "uid": "42", "server": "sample", "visits_since": "2026-12-31T10:00:00+00:00",
+                    "pack_round_gifts": True,
+                })
+                self.assertFalse(result.isError, result.content)
+                harvest = result.structuredContent["recorded_harvest"]
+                wheat, = harvest["stacks"]
+                self.assertEqual((wheat["item_id"], wheat["quantity"], wheat["keep_quantity"],
+                                  wheat["available_to_sell"], wheat["status"]),
+                                 ("crop.1", 4, 3, 1, "priced"))
+                self.assertEqual(harvest["unmatched_crop_ids"], [])
+                self.assertEqual(harvest["catalogue"]["source"], "Fictional sample grade table")
+                self.assertEqual(harvest["sale"]["home"]["total_proceeds"], 17)
+                self.assertEqual(harvest["sale"]["complete_trips"][0]["total_proceeds"], 22)
+
     async def test_common_questions_reach_their_planner_in_a_shortened_introduction(self):
         # A client was observed passing on only the first 4,000 characters.
         with TemporaryDirectory() as state:

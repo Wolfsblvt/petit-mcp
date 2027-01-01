@@ -503,6 +503,14 @@ def recallable(book: Journal, planet: PlanetRole | None) -> list[dict]:
             FROM journal_pages WHERE scope=? AND recall=1 AND page_kind IS NULL""", (scope(planet),))]
 
 
+def recallable_ideas(book: Journal, planet: PlanetRole | None) -> list[dict]:
+    """Saved ideas available to the assistant, separate from memory timelines and counts."""
+    with book.open() as db:
+        return [dict(row) for row in db.execute("""
+            SELECT id AS entry_id,title,place,page_kind,recorded_at,player_text,agent_note,correction,image_format,recall
+            FROM journal_pages WHERE scope=? AND recall=1 AND page_kind IS NOT NULL""", (scope(planet),))]
+
+
 def naming(rows, planet: PlanetRole, name: str) -> dict:
     """The newest recallable pages that mention a Neighbor, from this planet's journal and the personal one."""
     said = re.escape(name.strip().casefold())
@@ -524,21 +532,21 @@ def naming(rows, planet: PlanetRole, name: str) -> dict:
 
 
 def book_rows(book: Journal, planet: PlanetRole | None, *, all_journals: bool = False,
-              include_private: bool = False) -> list[dict]:
-    """Read memories and picture size metadata, without loading originals."""
+              include_private: bool = False, include_ideas: bool = False) -> list[dict]:
+    """Read selected memories and idea candidates with picture metadata, without loading originals."""
     scope_name = None if all_journals else scope(planet)
     with book.open() as db:
         rows = [dict(row) for row in db.execute("""
             SELECT scope,id AS entry_id,title,place,recorded_at,happened_at,player_text,agent_note,correction,
-                   length(image) AS image_size,image_format,image_sha256,recall,planet.name AS planet_name,
+                   length(image) AS image_size,image_format,image_sha256,recall,page_kind,planet.name AS planet_name,
                    (SELECT json_group_array(json_object('position',position,'image_size',image_size,
                             'image_format',image_format,'image_sha256',image_sha256))
                     FROM (SELECT position,length(image) AS image_size,image_format,image_sha256
                           FROM journal_page_pictures AS pictures
                           WHERE pictures.scope=page.scope AND pictures.entry_id=page.id ORDER BY position)) AS extras
             FROM journal_pages AS page LEFT JOIN told_planets AS planet ON scope=planet.server || '/' || planet.uid
-            WHERE (? IS NULL OR scope=?) AND (recall=1 OR ?) AND page_kind IS NULL""",
-            (scope_name, scope_name, include_private))]
+            WHERE (? IS NULL OR scope=?) AND (recall=1 OR ?) AND (? OR page_kind IS NULL)""",
+            (scope_name, scope_name, include_private, include_ideas))]
     for row in rows:
         row["book_extra_pictures"] = json.loads(row.pop("extras"))
     return rows

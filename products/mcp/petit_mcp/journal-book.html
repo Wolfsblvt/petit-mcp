@@ -34,7 +34,7 @@
       </div>
       <p id="book-feedback" role="status"></p>
       <div class="book-note source">
-        <p id="book-private" hidden>Pages you keep just for yourself never go into a book an assistant makes.</p>
+        <p id="book-private" hidden></p>
         <p id="book-offline"></p>
       </div>
     </section>
@@ -229,23 +229,34 @@
       facts.replaceChildren();
       const list = byId("book-pages");
       list.hidden = !book;
+      let includesIdeas = false;
       if (book) {
         const pictures = made.picture_count === 1 ? words("1 picture", "1 Bild")
           : made.picture_count + words(" pictures", " Bilder");
         for (const fact of [made.dates, pageCount(made.page_count), pictures, megabytes(made.bytes)]) {
           if (fact) facts.append(element("span", fact));
         }
+        if (made.not_included?.length) {
+          facts.append(element("span", pageCount(made.not_included.length) + words(" left out", " ausgelassen")));
+        }
         byId("book-pages-summary").textContent = words("Pages in this book", "Seiten in diesem Buch");
         const rows = list.querySelector("ol");
         // A long book lists its first pages for the assistant and all of them for this card.
         const pages = Array.isArray(result._meta.pages) ? result._meta.pages : made.pages;
-        rows.replaceChildren(...pages.map(page =>
-          element("li", [page.title || page.place || words("A page", "Eine Seite"), page.journal,
-            bookDate(page.date, german ? "de" : undefined)].filter(Boolean).join(" · "))));
+        includesIdeas = pages.some(page => page.idea);
+        rows.replaceChildren(...pages.map(page => {
+          const idea = page.idea === "idea_done" ? words("Idea · finished", "Idee · abgeschlossen")
+            : page.idea ? words("Idea", "Idee") : "";
+          return element("li", [page.title || page.place || words("A page", "Eine Seite"), idea, page.journal,
+            bookDate(page.date, german ? "de" : undefined)].filter(Boolean).join(" · "));
+        }));
       }
       byId("book-private").hidden = !book;
-      byId("book-private").textContent = words("Pages you keep just for yourself never go into a book an assistant makes.",
-        "Seiten, die du nur für dich behältst, bleiben aus einem vom Assistenten erstellten Buch draußen.");
+      byId("book-private").textContent = includesIdeas
+        ? words("This book includes ideas you chose. Pages you keep just for yourself stay in your journal.",
+          "Dieses Buch enthält ausgewählte Ideen. Seiten, die du nur für dich behältst, bleiben im Tagebuch.")
+        : words("This book collects memories. Ideas you haven’t chosen and pages you keep just for yourself stay in your journal.",
+          "Dieses Buch sammelt Erinnerungen. Nicht ausgewählte Ideen und Seiten, die du nur für dich behältst, bleiben im Tagebuch.");
       const offline = byId("book-offline");
       if (!book) {
         offline.textContent = words("The web postcard opens in a browser and can include an invitation to reply.",

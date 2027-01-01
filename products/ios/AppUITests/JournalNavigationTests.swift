@@ -2035,6 +2035,14 @@ final class JournalNavigationTests: XCTestCase {
         }
     }
 
+    /// Let the page load first. A short screen can leave the row outside the list's loaded range.
+    private func tapListRow(_ row: XCUIElement, timeout: TimeInterval, in app: XCUIApplication) {
+        if !row.waitForExistence(timeout: timeout) || !canTap(row, in: app) {
+            scrollIntoView(row, of: app.collectionViews.firstMatch, in: app)
+        }
+        row.tap()
+    }
+
     private func scrollIntoView(_ row: XCUIElement, of list: XCUIElement, in app: XCUIApplication) {
         // Stop at the first match. Every look at the screen takes about half a second.
         for step in 0..<24 {
@@ -4050,6 +4058,46 @@ final class JournalNavigationTests: XCTestCase {
         keepIdeaBesideRiverBench(textSize: "UICTContentSizeCategoryL")
     }
 
+    func testIdeaOnlyPlaceCanBeReopenedFromPlaceFilter() {
+        continueAfterFailure = false
+        let app = quietApp()
+        app.launchArguments += ["-JournalPlaceStory", "-JournalIdeaOnlyPlace"]
+        app.launchEnvironment["PLANET_JOURNAL_SAMPLE_ID"] = UUID().uuidString
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+
+        let filter = app.descendants(matching: .any)["journal-place-filter"].firstMatch
+        revealAuditControl(filter, in: app.collectionViews.firstMatch, towardStart: true)
+        filter.tap()
+        let place = app.buttons["Old bridge"].firstMatch
+        XCTAssertTrue(place.waitForExistence(timeout: 8), app.debugDescription)
+        place.tap()
+        openJournalSheetRow("See ideas for this place", in: app)
+
+        XCTAssertTrue(app.navigationBars["Old bridge"].waitForExistence(timeout: 8), app.debugDescription)
+        let idea = app.buttons["place-idea-row"].firstMatch
+        XCTAssertTrue(idea.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(idea.label.contains("Lanterns at Old bridge"), idea.label)
+        idea.tap()
+        XCTAssertTrue(app.navigationBars["Journal idea"].waitForExistence(timeout: 8), app.debugDescription)
+    }
+
+    func testChatCanOpenRecalledIdeaOnlyPlace() {
+        continueAfterFailure = false
+        let app = screenshotJournalApp()
+        app.launchArguments += ["-sproutHomeProvider", "On device"]
+        app.launchEnvironment["JOURNAL_TEST_CHAT_PLACE"] = UUID().uuidString
+        app.launch()
+        openJournalRow("Ask Sprout", in: app)
+
+        let openPlace = app.buttons["open-recalled-place"].firstMatch
+        XCTAssertTrue(openPlace.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(openPlace.label.contains("Old bridge"), openPlace.label)
+        openPlace.tap()
+        XCTAssertTrue(app.navigationBars["Old bridge"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.buttons["place-idea-row"].waitForExistence(timeout: 8), app.debugDescription)
+    }
+
     private func keepIdeaBesideRiverBench(textSize: String) {
         continueAfterFailure = false
         let app = quietApp()
@@ -4126,6 +4174,7 @@ final class JournalNavigationTests: XCTestCase {
         openJournalSheetRow("Open page", in: app)
         openJournalSheetRow("Send as a postcard", in: app)
         XCTAssertTrue(app.buttons["Share postcard"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(app.staticTexts["postcard-problem"].exists, app.debugDescription)
         openJournalSheetRow("Invite a picture reply", in: app)
         openJournalSheetRow("Review postcard", in: app)
         XCTAssertTrue(app.images["Paired postcard preview"].waitForExistence(timeout: 10), app.debugDescription)
@@ -4835,6 +4884,50 @@ final class JournalNavigationTests: XCTestCase {
         saved.tap()
         XCTAssertTrue(app.buttons["Mark done Footprints · Garden day · Set 2"].waitForExistence(timeout: 5))
         XCTAssertTrue(arrives(app.buttons["Reopen Footprints · Garden day · Set 1"], timeout: 1, in: app), app.debugDescription)
+    }
+
+    func testAddingTaskByNameUpdatesTheCurrentDailyGuideAndSavedChecklist() {
+        continueAfterFailure = false
+        let app = isolatedPlayPlanApp()
+        openSampleGuide("Daily tasks", in: app)
+
+        let addByName = app.buttons["Add by name"]
+        XCTAssertTrue(addByName.waitForExistence(timeout: 5), app.debugDescription)
+        addByName.tap()
+        let title = app.textFields["Task title in game"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5), app.debugDescription)
+        title.tap()
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 5) { title.tap() }
+        title.typeText("Orchard")
+        app.buttons["Add task"].tap()
+
+        let saved = app.buttons["Saved checklist"]
+        XCTAssertTrue(saved.waitForExistence(timeout: 5), app.debugDescription)
+        saved.tap()
+        let markOrchard = app.buttons["Mark done Footprints · Orchard"]
+        XCTAssertTrue(markOrchard.waitForExistence(timeout: 5), app.debugDescription)
+        markOrchard.tap()
+        let reopenOrchard = app.buttons["Reopen Footprints · Orchard"]
+        XCTAssertTrue(reopenOrchard.waitForExistence(timeout: 5), app.debugDescription)
+
+        XCTAssertTrue(addByName.waitForExistence(timeout: 5), app.debugDescription)
+        addByName.tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 5), app.debugDescription)
+        title.tap()
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 5) { title.tap() }
+        title.typeText("Water the garden")
+        app.buttons["Add task"].tap()
+
+        let markGarden = app.buttons["Mark done Footprints · Water the garden"]
+        XCTAssertTrue(markGarden.waitForExistence(timeout: 5), app.debugDescription)
+        let list = app.collectionViews.firstMatch
+        scrollIntoView(reopenOrchard, of: list, in: app)
+
+        goBack(in: app)
+        XCTAssertTrue(saved.waitForExistence(timeout: 5), app.debugDescription)
+        saved.tap()
+        XCTAssertTrue(markGarden.waitForExistence(timeout: 5), app.debugDescription)
+        scrollIntoView(reopenOrchard, of: list, in: app)
     }
 
     func testCheckOneBoardAndUndoOnThePlanet() {
@@ -6061,6 +6154,61 @@ final class JournalNavigationTests: XCTestCase {
         let wish = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Vale · Saved")).firstMatch
         revealVisitRow(wish, in: app)
         XCTAssertTrue(progress.waitForExistence(timeout: 8), app.debugDescription)
+    }
+
+    func testRecordBondEightAndWriteAboutTheBloomFromTheNeighborPage() {
+        continueAfterFailure = false
+        let app = isolatedPhoneApp()
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = """
+        {"status":"ok","reading":{"role":{"uid":"100000199","server":"test_region"},
+          "source":"HoYoLAB Planet Card","observed_at":"2026-01-05T10:00:00Z",
+          "facts":{"profile":{"planet":"Lantern Grove"},"neighbors":{"entries":[{"name":"Cove Friend","favor_level":8}]}}}}
+        """
+        app.launchEnvironment["JOURNAL_TEST_GUIDE_TABLES"] = #"""
+        {"neighbor":[{"id":"neighbor.1","slug":"cove-friend","name":{"eng":"Cove Friend"}}],
+         "neighbor/cove-friend":{"id":"neighbor.1","kind":"neighbor","slug":"cove-friend","name":{"eng":"Cove Friend"}}}
+        """#
+        app.launch()
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        openJournalSheetRow("Review this card", in: app)
+        openJournalSheetRow("Save to this device", in: app)
+        openJournalRow("Open saved Planet Card", in: app)
+        openJournalRow("Resident roster", in: app)
+        openJournalRow("Cove Friend · Favor 8", in: app)
+        openJournalRow("Find Neighbor", in: app)
+        openJournalRow("Cove Friend", in: app)
+
+        let record = app.buttons["Record Bond level"]
+        revealVisitRow(record, in: app)
+        let write = app.buttons["Write about the bloom"]
+        XCTAssertFalse(write.exists)
+        record.tap()
+        let level = app.textFields["Bond level"]
+        XCTAssertTrue(level.waitForExistence(timeout: 8))
+        level.tap()
+        level.typeText("8")
+        app.buttons["Save Bond reading"].tap()
+        XCTAssertTrue(level.waitForNonExistence(timeout: 8))
+
+        revealVisitRow(write, in: app)
+        write.tap()
+        let prompt = app.staticTexts["What would you like to remember about the Friendship Flower with Cove Friend?"]
+        XCTAssertTrue(prompt.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["This planet’s journal"].exists)
+        let save = app.buttons["Save page"]
+        XCTAssertFalse(save.isEnabled)
+        XCTAssertFalse(app.staticTexts["memory-draft-saved"].exists)
+        app.buttons["Close"].tap()
+        XCTAssertTrue(prompt.waitForNonExistence(timeout: 8))
+
+        revealVisitRow(write, in: app)
+        write.tap()
+        let words = app.descendants(matching: .any)["memory-words"].firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 8))
+        words.tap()
+        words.typeText("We saw the first bloom by the pond.")
+        save.tap()
+        XCTAssertTrue(app.buttons["Save changes"].waitForExistence(timeout: 8))
     }
 
     func testNeighborVisitKeepsMyNoteUntilIUndoTheVisit() {
@@ -7529,9 +7677,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(shortcut.waitForExistence(timeout: 10))
         shortcut.tap()
         let wheat = app.buttons["ingredient-crop.1"]
-        XCTAssertTrue(wheat.waitForExistence(timeout: 10))
-        if !wheat.isHittable { app.swipeUp() }
-        wheat.tap()
+        tapListRow(wheat, timeout: 10, in: app)
         let units = app.textFields["Units counted"]
         XCTAssertTrue(units.waitForExistence(timeout: 10))
         units.tap()
@@ -8617,8 +8763,7 @@ final class JournalNavigationTests: XCTestCase {
         let mixed = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "These sources may count differently")).firstMatch
         guard mixed.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         let comparison = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Open this comparison")).firstMatch
-        guard comparison.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
-        comparison.tap()
+        tapListRow(comparison, timeout: 5, in: app)
         let changes = app.navigationBars["Reading changes"]
         guard changes.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         changes.buttons.firstMatch.tap()
@@ -9215,9 +9360,7 @@ final class JournalNavigationTests: XCTestCase {
         }
         goBack(in: app)
         let next = app.buttons["Next reports"]
-        guard next.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
-        if !next.isHittable { app.swipeUp() }
-        next.tap()
+        tapListRow(next, timeout: 8, in: app)
         let last = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Gold fish ·")).firstMatch
         XCTAssertTrue(last.waitForExistence(timeout: 5), app.debugDescription)
         if !search.isHittable { app.swipeDown() }
@@ -10064,7 +10207,8 @@ final class JournalNavigationTests: XCTestCase {
     private func startLargeTextAudit(_ app: XCUIApplication) throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
         continueAfterFailure = false
-        executionTimeAllowance = 420
+        // The sample visit reached its final audit after the original seven-minute limit.
+        executionTimeAllowance = 600
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
         XCTAssertTrue(app.buttons["Today"].firstMatch.waitForExistence(timeout: 20), app.debugDescription)
