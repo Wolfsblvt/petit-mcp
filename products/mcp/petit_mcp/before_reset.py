@@ -412,6 +412,8 @@ async def plan(clock_report: ClockReport, minutes: int | None, snow: SnowReport 
               "minutes_available": minutes,
               "reset": clock.reset_evidence(clock_report),
               "featured_crop_rotation": calendar}
+    if recorded_harvest is not None:
+        answer["recorded_harvest"] = recorded_harvest
     activities = catalogue.event_activity_opportunities(clock.now, clock.server_zone, language)
     if clock.server_zone is None:
         if any(catalogue.event_activity_opportunities(clock.now, timezone(timedelta(hours=offset)), language)["activities"]
@@ -426,8 +428,6 @@ async def plan(clock_report: ClockReport, minutes: int | None, snow: SnowReport 
             step = f"{status} · {activity['name']} · {activity['published_time']} · {activity['action']}"
             deadline = window_instant(activity["ends_at_exclusive"], clock.server_zone).astimezone(UTC)
             actions.append(("event_activity", step, deadline, False))
-    if recorded_harvest is not None:
-        answer["recorded_harvest"] = recorded_harvest
     if clock.server_zone:
         next_refresh = next_wall_time(clock.now.astimezone(clock.server_zone), PRICE_UPDATE_HOURS)
         answer["next_listed_price_update_local"] = clock.local(next_refresh)
