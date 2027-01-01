@@ -1971,7 +1971,7 @@
 " · short by %@" = " · Es fehlen %@";
 " · short by at least %@" = " · Es fehlen mindestens %@";
 " · %@ left" = " · %@ übrig";
-"Reference prices for the requested quantities. Check stock and purchase limits in game." = "Die Summe beruht auf den veröffentlichten Preisen. Schau im Spiel nach, was vorrätig ist und wie viel du kaufen kannst.";
+"Reference prices and shelves do not confirm today's stock or unlocks. Check availability, unlocks and purchase limits in game." = "Die veröffentlichten Preise und Regale bestätigen weder den heutigen Vorrat noch deine Freischaltungen. Prüfe Verfügbarkeit, Freischaltungen und Kauflimits im Spiel.";
 "For the known subtotal only. " = "Nur für die bekannten Preise. ";
 "Sold at · %@ · %@" = "Zu finden bei %1$@ · %2$@";
 "On no published shelf · %@" = "Auf keinem veröffentlichten Regal aufgeführt: %@";
@@ -2452,6 +2452,9 @@
 "Listed rarity · rare" = "Angegebene Seltenheit · selten";
 "Listed rarity · uncommon" = "Angegebene Seltenheit · ungewöhnlich";
 "Miracle Parade community guide · https://miracleparade.com/data/flower-breeding" = "Community-Guide von Miracle Parade · https://miracleparade.com/data/flower-breeding";
+"Grow a spare before picking a rare color for gifts or dye. The plant can still breed after picking, but its color may revert." = "Zieh erst eine zweite Pflanze heran, bevor du eine seltene Farbe für Geschenke oder Haarfarbe pflückst. Die Pflanze kann sich danach weiter kreuzen, aber ihre Farbe kann sich zurückbilden.";
+"Community planting guidance: plant two flowers of the same species next to each other, leave an empty space beside them, and water both flowers each day. A new color may grow in the open space on a later day; this is a chance, not a schedule." = "Pflanze zwei Blumen derselben Art nebeneinander, lass daneben ein Feld frei und gieße beide täglich. Auf dem freien Feld kann später eine neue Farbe wachsen. Wann das klappt, ist Glückssache.";
+"Planting sources · https://gamewith.jp/petitplanet/582799 · https://wiki.biligame.com/xbgd/%E6%9D%82%E4%BA%A4" = "Pflanzhinweise · https://gamewith.jp/petitplanet/582799 · https://wiki.biligame.com/xbgd/%E6%9D%82%E4%BA%A4";
 "No confirmed pairs for a new color. Check uncounted flowers in your bag." = "Für eine neue Farbe ist kein Elternpaar bestätigt. Schau im Rucksack nach Blumen, die du noch nicht gezählt hast.";
 "No counted creature with a usable count has a listed rarity." = "Für die Lebewesen mit überprüftem Bestand ist keine Seltenheit angegeben.";
 "No exact count saved" = "Kein genauer Bestand gespeichert";
@@ -2610,6 +2613,15 @@
 "Part of your planet's staff: no Starsea encounter needed." = "Gehört zum Personal deines Planeten. Eine Begegnung im Sternenmeer ist nicht nötig.";
 "Joins your planet through a Memo that opens once Glenn's Goods is built." = "Zieht über eine Memo auf deinen Planeten. Die Memo erscheint, sobald Glenns Glänzende Güter gebaut ist.";
 "Met at the beginning of the tutorial" = "Begegnung am Anfang des Tutorials";
+"Only whole plants reported in your garden confirm parents. Picked flowers in your bag do not confirm a pair." = "Für ein Elternpaar zählen nur gemeldete ganze Pflanzen im Garten. Gepflückte Blumen im Rucksack zählen dafür nicht.";
+"No listed cross is confirmed by the plants reported in your garden." = "Mit den gemeldeten Pflanzen in deinem Garten ist noch keine Kreuzung bestätigt.";
+"Picked flowers in bag: %@ · need %@" = "Gepflückte Blumen im Rucksack: %@ · benötigt %@";
+" · %@ whole plants in garden" = " · %@ ganze Pflanzen im Garten";
+" · use garden plants" = " · Pflanzen im Garten verwenden";
+" · starting seed %@ · no listed parent pair" = " · Ausgangssamen %@ · kein Elternpaar aufgeführt";
+" · no published shop listing found" = " · kein veröffentlichtes Shopangebot gefunden";
+" · Check whether you can dig up and transplant a whole plant. The HoYoLAB guide is from Final Beta. Check the current game. · https://www.hoyolab.com/article/46890496" = " · Prüfe im aktuellen Spiel, ob du eine ganze Pflanze ausgraben und umpflanzen kannst. Der HoYoLAB-Guide stammt aus der Final Beta. · https://www.hoyolab.com/article/46890496";
+" · StarNook lists a chance to find these seeds in Hexia’s Starsea Voyage Surprise Chest. · %@" = " · Laut StarNook können diese Samen in Hexias Starsea-Voyage-Überraschungstruhe sein. · %@";
 "Choose your game server to check when event activities are open." = "Wähle deinen Spielserver, um die Zeiten der Eventaktivitäten zu prüfen.";
 "Open on your game server · %@" = "Auf deinem Spielserver geöffnet · %@";
 "Later · %@ opens %@ · %@" = "Später · %1$@ beginnt %2$@ · %3$@";

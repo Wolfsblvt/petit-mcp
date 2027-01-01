@@ -1971,7 +1971,7 @@
 " · short by %@" = " · short by %@";
 " · short by at least %@" = " · short by at least %@";
 " · %@ left" = " · %@ left";
-"Reference prices for the requested quantities. Check stock and purchase limits in game." = "Reference prices for the requested quantities. Check stock and purchase limits in game.";
+"Reference prices and shelves do not confirm today's stock or unlocks. Check availability, unlocks and purchase limits in game." = "Reference prices and shelves do not confirm today's stock or unlocks. Check availability, unlocks and purchase limits in game.";
 "For the known subtotal only. " = "For the known subtotal only. ";
 "Sold at · %@ · %@" = "Sold at · %@ · %@";
 "On no published shelf · %@" = "On no published shelf · %@";
@@ -2446,6 +2446,8 @@
 "Bag counts saved · %@. Ask Sprout what’s rare or valuable in your bag." = "Bag counts saved · %@. Ask Sprout what’s rare or valuable in your bag.";
 "Breeding can take several tries. Check seed stock and unlocks in game." = "Breeding can take several tries. Check seed stock and unlocks in game.";
 "Check the current Vignette checklist and confirm flexible items before building." = "Check the current Vignette checklist and confirm flexible items before building.";
+"Grow a spare before picking a rare color for gifts or dye. The plant can still breed after picking, but its color may revert." = "Grow a spare before picking a rare color for gifts or dye. The plant can still breed after picking, but its color may revert.";
+"Community planting guidance: plant two flowers of the same species next to each other, leave an empty space beside them, and water both flowers each day. A new color may grow in the open space on a later day; this is a chance, not a schedule." = "Community planting guidance: plant two flowers of the same species next to each other, leave an empty space beside them, and water both flowers each day. A new color may grow in the open space on a later day; this is a chance, not a schedule.";
 "Highest listed normal price in the checked counts · %@ · %@ %@ each" = "Highest listed normal price in the checked counts · %@ · %@ %@ each";
 "Idea from" = "Idea from";
 "Listed normal price · %@ %@ each" = "Listed normal price · %@ %@ each";
@@ -2458,6 +2460,7 @@
 "No matching flower in Miracle Parade. Try the in-game name or a color." = "No matching flower in Miracle Parade. Try the in-game name or a color.";
 "No normal price is listed for an item with a usable count." = "No normal price is listed for an item with a usable count.";
 "No rarity listed" = "No rarity listed";
+"Planting sources · https://gamewith.jp/petitplanet/582799 · https://wiki.biligame.com/xbgd/%E6%9D%82%E4%BA%A4" = "Planting sources · https://gamewith.jp/petitplanet/582799 · https://wiki.biligame.com/xbgd/%E6%9D%82%E4%BA%A4";
 "Only creatures are rated for rarity here. Unlisted prices, unrecorded items and counts that need checking can change the answer." = "Only creatures are rated for rarity here. Unlisted prices, unrecorded items and counts that need checking can change the answer.";
 "Pairs from your counted flowers · check whether you already have uncounted colors." = "Pairs from your counted flowers · check whether you already have uncounted colors.";
 "Placement rules" = "Placement rules";
@@ -2610,6 +2613,15 @@
 "Part of your planet's staff: no Starsea encounter needed." = "Part of your planet's staff: no Starsea encounter needed.";
 "Joins your planet through a Memo that opens once Glenn's Goods is built." = "Joins your planet through a Memo that opens once Glenn's Goods is built.";
 "Met at the beginning of the tutorial" = "Met at the beginning of the tutorial";
+"Only whole plants reported in your garden confirm parents. Picked flowers in your bag do not confirm a pair." = "Only whole plants reported in your garden confirm parents. Picked flowers in your bag do not confirm a pair.";
+"No listed cross is confirmed by the plants reported in your garden." = "No listed cross is confirmed by the plants reported in your garden.";
+"Picked flowers in bag: %@ · need %@" = "Picked flowers in bag: %@ · need %@";
+" · %@ whole plants in garden" = " · %@ whole plants in garden";
+" · use garden plants" = " · use garden plants";
+" · starting seed %@ · no listed parent pair" = " · starting seed %@ · no listed parent pair";
+" · no published shop listing found" = " · no published shop listing found";
+" · Check whether you can dig up and transplant a whole plant. The HoYoLAB guide is from Final Beta. Check the current game. · https://www.hoyolab.com/article/46890496" = " · Check whether you can dig up and transplant a whole plant. The HoYoLAB guide is from Final Beta. Check the current game. · https://www.hoyolab.com/article/46890496";
+" · StarNook lists a chance to find these seeds in Hexia’s Starsea Voyage Surprise Chest. · %@" = " · StarNook lists a chance to find these seeds in Hexia’s Starsea Voyage Surprise Chest. · %@";
 "Choose your game server to check when event activities are open." = "Choose your game server to check when event activities are open.";
 "Open on your game server · %@" = "Open on your game server · %@";
 "Later · %@ opens %@ · %@" = "Later · %@ opens %@ · %@";

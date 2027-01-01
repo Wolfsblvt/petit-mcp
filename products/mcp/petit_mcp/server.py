@@ -2088,7 +2088,8 @@ async def plan_hair_dye(target: Name | None = None, said_counts: bag_names.Readi
 
 @mcp.tool(title=flower_breeding.TITLE, description=flower_breeding.DESCRIPTION, annotations=READ_SOURCE)
 async def plan_flower_breeding(target: Name | None = None, planet: PlanetRole | None = None,
-                               language: Language = "eng") -> dict[str, Any]:
+                               language: Language = "eng",
+                               plants_in_bed: dict[ItemId, ItemCount] | None = None) -> dict[str, Any]:
     book = journal()
     planet, ask = week.resolve_planet(planet, book.planning_roles())
     if ask:
@@ -2096,7 +2097,7 @@ async def plan_flower_breeding(target: Name | None = None, planet: PlanetRole | 
     role = planet.model_dump() if planet else {}
     return await flower_breeding.plan(target, language, planet, book.ingredient_counts(**role) if planet else [],
                                       book.list_goals() if planet else [],
-                                      book.gift_reports(**role) if planet else visits.GiftReports({}))
+                                      book.gift_reports(**role) if planet else visits.GiftReports({}), plants_in_bed)
 
 
 @mcp.tool(title="How do I earn the most Dough tonight?", description=dough.DESCRIPTION, annotations=READ_SOURCE,

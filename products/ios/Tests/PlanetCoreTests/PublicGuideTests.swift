@@ -11,6 +11,7 @@ final class FixtureGuides: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         let fixtures = [OmnidexRewards.source: "sample-omnidex",
                         FarmingGuide.source: "sample-farming", CropTable.source: "sample-seeds",
+                        URL(string: "https://api.miracleparade.com/v1/datasets/crop-grades?langs=deu,eng")!: "sample-seeds",
                         URL(string: "https://api.miracleparade.com/v1/critter?langs=eng")!: "sample-outing",
                         URL(string: "https://api.miracleparade.com/v1/islet?langs=eng")!: "sample-outing",
                         URL(string: "https://api.miracleparade.com/v1/datasets/vignettes?langs=eng")!: "sample-vignette-leads",
@@ -71,6 +72,45 @@ final class PublicGuideTests: XCTestCase {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [FixtureGuides.self]
         return CatalogueReader(session: URLSession(configuration: config))
+    }
+
+    func testGermanFlowerSeedSuggestionKeepsItsShopKeyWithoutAListing() async throws {
+        let reader = fixtureReader()
+        let guide = try await reader.flowerBreedingGuide(language: "deu")
+        let rose = try XCTUnwrap(guide.matches("Blaue Edelrose").first)
+        let step = try XCTUnwrap(guide.path(to: rose.id, plan: PlayGoals()).first)
+        let seed = try XCTUnwrap(step.seedSuggestion)
+        XCTAssertEqual(seed.englishName, "Blue Mooncycle Rose Seeds")
+        XCTAssertEqual(seed.name, "Samen einer blauen Edelrose")
+        XCTAssertEqual(seed.quantity, 1)
+
+        let table = try await CropTable.load(using: reader, language: "deu")
+        let offers = try await table.seedOffers(using: reader)
+        XCTAssertFalse(offers.contains { $0.englishName == seed.englishName })
+        let estimate = table.seedEstimate([seed.englishName: 3], availableDough: 10,
+                                          seedOffers: offers, suggestedSeedNames: [seed.englishName: seed.name])
+        XCTAssertTrue(estimate.lines.contains { $0.contains("3 × " + seed.name) && $0.contains("price unknown") })
+        XCTAssertTrue(estimate.lines.contains { $0.contains("Known subtotal") })
+        XCTAssertNil(estimate.fundingGap)
+    }
+
+    func testPickedFlowersDoNotReduceWholePlantOrSeedNeeds() async throws {
+        let guide = try await fixtureReader().flowerBreedingGuide(language: "eng")
+        let coral = try XCTUnwrap(guide.matches("Coral Lily").first)
+        var plan = PlayGoals()
+        plan.reportedIngredients = [BagCrop(itemID: "forage.1", name: "White Lily", quantity: 1, observedAt: .now)]
+        let steps = try guide.path(to: coral.id, plan: plan)
+        let parent = try XCTUnwrap(steps.first)
+        XCTAssertEqual(parent.needed, 2)
+        XCTAssertEqual(parent.counted, 1)
+        XCTAssertNil(parent.plantsInBed)
+        XCTAssertEqual(parent.seedSuggestion?.quantity, 2)
+
+        let partial = try guide.path(to: coral.id, plan: plan, plantsInBed: ["forage.1": 1])
+        XCTAssertEqual(partial.first?.seedSuggestion?.quantity, 1)
+        XCTAssertEqual(partial.first?.counted, 1)
+        let complete = try guide.path(to: coral.id, plan: plan, plantsInBed: ["forage.1": 2])
+        XCTAssertNil(complete.first?.seedSuggestion)
     }
 
     func testVoyageUsesReportedDockingsAndCrewWithoutInferringAccessFromTheCatalogue() async throws {
@@ -366,14 +406,22 @@ final class PublicGuideTests: XCTestCase {
         let name = "plan_flower_breeding"
         XCTAssertTrue(tools.contains(name))
         let instructions = SproutVoice.gameplayInstructions(in: tools)
-        XCTAssertTrue(instructions.contains("get a purple one") && instructions.contains(name))
+        XCTAssertTrue(instructions.contains("How do I start breeding flowers?") && instructions.contains(name))
+        let beginner = try await tools.perform(name, argumentsJSON: #"{"language":"eng"}"#)
+        XCTAssertTrue(beginner.contains("No listed cross is confirmed") && beginner.contains("https://gamewith.jp/petitplanet/582799"), beginner)
         let choices = try await tools.perform(name, argumentsJSON: #"{"target":"purple","language":"eng"}"#)
+        XCTAssertTrue(choices.contains("leave an empty space beside them") && choices.contains("water both flowers each day"), choices)
+        XCTAssertTrue(choices.contains("chance, not a schedule") && choices.contains("https://gamewith.jp/petitplanet/582799"), choices)
         XCTAssertTrue(choices.contains("Purple Lily Seeds") && choices.contains("Purple Rose Seeds"), choices)
         XCTAssertTrue(choices.contains("2 Dough each") && choices.contains("Uncounted"), choices)
-        XCTAssertFalse(choices.contains("breed "), choices)
-        XCTAssertTrue(choices.contains("grows only from seeds") && choices.contains("their source is unknown"), choices)
+        XCTAssertFalse(choices.contains(" · breed ") || choices.contains(" · If needed, breed "), choices)
+        XCTAssertTrue(choices.contains("no listed parent pair") && choices.contains("no published shop listing found"), choices)
+        XCTAssertTrue(choices.contains("dig up and transplant a whole plant"), choices)
         let answer = try await tools.reply(name, argumentsJSON: #"{"target":"Samtblume","language":"deu"}"#)
         let path = answer.text
+        XCTAssertTrue(path.contains("water both flowers each day"), path)
+        XCTAssertTrue(answer.displayText.contains("https://gamewith.jp/petitplanet/582799"), answer.displayText)
+        XCTAssertTrue(answer.displayText.contains("https://wiki.biligame.com/xbgd/"), answer.displayText)
         XCTAssertTrue(path.contains("2 × Weiße Lilie") && path.contains("several tries"), path)
         XCTAssertEqual(path.components(separatedBy: "Korallenlilie [forage.3]").count, 2)
         let coral = try XCTUnwrap(path.range(of: "Korallenlilie [forage.3]"))
@@ -384,7 +432,72 @@ final class PublicGuideTests: XCTestCase {
         await session.close()
     }
 
-    func testFlowerPairsUseOnlyThisPlanAndKeepASetupReservation() async throws {
+    func testNativeFlowerGuideUsesWholePlantsForCrossesAndKeepsBagEvidence() async throws {
+        let reader = fixtureReader()
+        let guide = try await reader.flowerBreedingGuide(language: "eng")
+        let blue = guide.matches("blue flower")
+        XCTAssertGreaterThan(blue.count, 1)
+        XCTAssertTrue(blue.contains { $0.name == "Sky Blue Bellflower" })
+        XCTAssertTrue(blue.contains { $0.name == "Blue Mooncycle Rose" })
+
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "123", server: "fixture"))
+        let date = Date(timeIntervalSince1970: 0)
+        _ = try await journal.recordCrop(itemID: "forage.1", name: "White Lily", quantity: 2, in: scope, now: date)
+        let plan = try await journal.read(scope)
+        let crosses = guide.possibleCrosses()
+        XCTAssertFalse(crosses.contains { $0.result.name == "Coral Lily" })
+        let crossesFromGarden = guide.possibleCrosses(plantsInBed: ["forage.1": 2])
+        XCTAssertTrue(crossesFromGarden.contains { $0.first.name == "White Lily" && $0.second.name == "White Lily" && $0.result.name == "Coral Lily" })
+
+        let path = try guide.path(to: "forage.4", plan: plan)
+        XCTAssertEqual(path.map(\.flower.name), ["White Lily", "Coral Lily", "Purple Lily", "Pink Lily"])
+        XCTAssertEqual(path.first?.needed, 2)
+        XCTAssertEqual(path.first?.counted, 2)
+        XCTAssertNil(path.first?.plantsInBed)
+        let plantedPath = try guide.path(to: "forage.4", plan: plan, plantsInBed: ["forage.1": 1])
+        XCTAssertEqual(plantedPath.first?.plantsInBed, 1)
+        XCTAssertEqual(plantedPath.first?.seedSuggestion?.quantity, 1)
+        XCTAssertEqual(path.first?.evidence.contains(AdviceLanguage.player.stamp(date)), true)
+        XCTAssertEqual(path.last?.parents?.map(\.name), ["Coral Lily", "Purple Lily"])
+
+        let german = try await reader.flowerBreedingGuide(language: "deu")
+        XCTAssertTrue(german.matches("blue flower").contains { $0.name == "Himmelblaue Glockenblume" })
+    }
+
+    func testBlueFlowerQuestionsKeepBlueSpeciesAsSeparateLocalizedChoices() async throws {
+        let session = try await LocalPlanetSession.openGuides(gradeReader: fixtureReader())
+        let tools = try await session.catalogue()
+        for target in ["blue flower", "blue flowers", "blaue", "blaue Blume", "blaue Blumen"] {
+            let answer = try await tools.perform("plan_flower_breeding",
+                argumentsJSON: #"{"target":"\#(target)","language":"deu"}"#)
+            XCTAssertTrue(answer.contains("Which flower do you want?"), answer)
+            XCTAssertTrue(answer.contains("Himmelblaue Glockenblume"), answer)
+            XCTAssertTrue(answer.contains("Blaue Edelrose"), answer)
+            XCTAssertTrue(answer.contains("Gelbe Glockenblume") && answer.contains("Türkise Glockenblume"), answer)
+        }
+        await session.close()
+    }
+
+    func testBellflowerParentsShowTheirOwnHexiaSourceAndKeepTheirPair() async throws {
+        let reader = fixtureReader()
+        let guide = try await reader.flowerBreedingGuide(language: "deu")
+        let steps = try guide.path(to: "forage.56214", plan: PlayGoals(), plantsInBed: ["forage.52061": 0])
+        let shops = try await reader.flowerSeedShopNames(language: "deu")
+        let parents = steps.filter { $0.flower.id != "forage.56214" }
+        XCTAssertEqual(parents.map(\.flower.name), ["Gelbe Glockenblume", "Türkise Glockenblume"])
+        XCTAssertEqual(parents.compactMap { $0.flower.hexiaSeedSource?.lastPathComponent },
+                       ["yellow-bellflower-seeds", "teal-bellflower-seeds"])
+        XCTAssertFalse(parents.contains { $0.flower.hasShopOffer(in: shops) })
+
+        let result = try await reader.flowerPlanAnswer(target: "forage.56214", language: "deu", plan: nil,
+                                                      showPlayer: false, plantsInBed: ["forage.52061": 0])
+        XCTAssertTrue(result.text.contains("Gelbe Glockenblume + Türkise Glockenblume"), result.text)
+        XCTAssertTrue(result.text.contains("a chance to find these seeds in Hexia"), result.text)
+        XCTAssertTrue(result.text.contains("dig up and transplant a whole plant"), result.text)
+    }
+
+    func testFlowerPairsUseExplicitPlantsAndKeepBagReservationsSeparate() async throws {
         let journal = PlayGoalJournal()
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "123", server: "fixture"))
         let date = Date(timeIntervalSince1970: 0)
@@ -392,18 +505,22 @@ final class PublicGuideTests: XCTestCase {
         let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: fixtureReader())
         let tools = try await session.catalogue()
         let name = "plan_flower_breeding"
-        let ready = try await tools.perform(name, argumentsJSON: #"{"language":"eng"}"#)
-        XCTAssertTrue(ready.contains("2 × White Lily → Coral Lily") && ready.contains("1970-01-01"), ready)
+        let pickedOnly = try await tools.perform(name, argumentsJSON: #"{"language":"eng"}"#)
+        XCTAssertTrue(pickedOnly.contains("No listed cross is confirmed"), pickedOnly)
+        let ready = try await tools.perform(name, argumentsJSON: #"{"language":"eng","plants_in_bed":{"forage.1":2}}"#)
+        XCTAssertTrue(ready.contains("2 × White Lily → Coral Lily"), ready)
         let guide = try await LocalPlanetSession.openGuides(gradeReader: fixtureReader())
         let other = try await guide.catalogue().perform(name, argumentsJSON: #"{"language":"eng"}"#)
-        XCTAssertTrue(other.contains("No confirmed pairs"), other)
+        XCTAssertTrue(other.contains("No listed cross is confirmed"), other)
         var goal = PlayGoal(title: "Garden")
         let flower = try JSONDecoder().decode(ReferenceTable.ItemReference.self,
             from: Data(#"{"ref":"forage.1","name":{"eng":"White Lily"}}"#.utf8))
         goal.setup = SavedSetup(capturedAt: date, items: [.init(reference: flower, quantity: 1)])
         _ = try await journal.save(goal, in: scope)
-        let after = try await tools.perform(name, argumentsJSON: #"{"target":"Coral Lily","language":"eng"}"#)
-        XCTAssertTrue(after.contains("1 reserved") && after.contains("short by 1"), after)
+        let after = try await tools.perform(name, argumentsJSON: #"{"target":"Coral Lily","language":"eng","plants_in_bed":{"forage.1":1}}"#)
+        XCTAssertTrue(after.contains("1970-01-01") && after.contains("1 reserved") && after.contains("short by 1"), after)
+        await guide.close()
+        await session.close()
     }
 
     func testNativeCropBreedingCombinesAReportedLayoutAndPublicCareWithoutOpeningAPlan() async throws {
@@ -772,6 +889,35 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertNil(table.seedEstimate(["Wheat": 5, "Rice": 3], availableDough: nil).mix)
         XCTAssertNil(table.seedEstimate(["Wheat": 5, "Other": 1], availableDough: 8).mix)
         XCTAssertTrue(table.seedEstimate(["Wheat": 5, "Other": 1], availableDough: 8).options.isEmpty)
+    }
+
+    func testFlowerSeedOfferJoinsCropShoppingAndUsesItsPublishedLimit() throws {
+        let data = Data(#"{"sections":[{"id":"crops","rows":[{"crop":{"eng":"Wheat","deu":"Weizen"},"seed_price":2,"limit":20}]}]}"#.utf8)
+        let table = try JSONDecoder().decode(CropTable.self, from: data)
+        let offer = CropTable.SeedOffer(name: "Blaue Mondrose-Samen", englishName: "Blue Mooncycle Rose Seeds",
+                                        shelf: "Glenn's Goods: Crop seeds", itemID: "seed.flower.001", price: 2, limit: 10)
+        let now = Date()
+        let item = try JSONDecoder().decode(ShopShelf.Item.self, from: Data(#"{"id":"001"}"#.utf8))
+        var shop = HomeShopReading(observedAt: now, endsAt: nil, bids: [])
+        shop.shelves = [.init(section: .seeds, observedAt: now, items: [item], endsAt: now.addingTimeInterval(60))]
+        let result = table.seedEstimate(["Wheat": 3, "Blaue Mondrose-Samen": 2], availableDough: 7,
+                                        shop: shop, at: now, seedOffers: [offer])
+        XCTAssertTrue(result.lines.contains("Seen at home · Blaue Mondrose-Samen"), result.lines.joined(separator: "\n"))
+        XCTAssertEqual(result.fundingGap, 3)
+        XCTAssertTrue(result.lines.contains("Reference total · 10 Dough · short by 3"), result.lines.joined(separator: "\n"))
+        XCTAssertTrue(result.lines.contains(where: { $0.contains("Blaue Mondrose-Samen") && $0.contains("listed limit 10") }))
+        XCTAssertTrue(result.lines.contains(where: { $0.contains("Glenn's Goods: Crop seeds") }))
+    }
+
+    func testShoppingLoadsStableFlowerSeedOffersWithoutDuplicatingCropSeeds() async throws {
+        let reader = fixtureReader()
+        let table = try await CropTable.load(using: reader)
+        let offers = try await table.seedOffers(using: reader)
+        XCTAssertEqual(offers.map(\.englishName), ["Purple Lily Seeds"])
+        XCTAssertEqual(offers.first?.price, 2)
+        let result = table.seedEstimate(["Wheat": 1, "Purple Lily Seeds": 2], availableDough: 6, seedOffers: offers)
+        XCTAssertTrue(result.lines.contains("Reference total · 6 Dough · 0 left"), result.lines.joined(separator: "\n"))
+        XCTAssertTrue(result.lines.contains(where: { $0.contains("Purple Lily Seeds") && $0.contains("2 each") }))
     }
 
     func testSeedShoppingUsesOnlyTheFixedTableAndKeepsIncompleteTotalsDistinct() async throws {

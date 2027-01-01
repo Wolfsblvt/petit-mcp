@@ -1,5 +1,112 @@
 import Foundation
 
+private let hexiaSeedPages = [
+    "forage.52061": "https://starnook.ccslemon.com/items/yellow-bellflower-seeds?lang=en",
+    "forage.50217": "https://starnook.ccslemon.com/items/teal-bellflower-seeds?lang=en"
+]
+
+private func standingSeedListings(_ table: CatalogueValue, language: String) -> [ShopListing] {
+    ShopListing.read(table, language: language).filter { !$0.price.temporary && $0.matchesKind("seeds") }
+}
+
+/// A typed view of the public flower table, shared by the player guide and the MCP answer.
+public struct FlowerBreedingGuide: Sendable {
+    /// Protect the first rare bloom before harvesting it for other uses.
+    public static func pickingAdvice(copy: AdviceLanguage) -> String {
+        copy.core("Grow a spare before picking a rare color for gifts or dye. The plant can still breed after picking, but its color may revert.")
+    }
+
+    public struct Flower: Identifiable, Equatable {
+        public let id: String
+        public let name: String
+        public let seed: String?
+        fileprivate let englishSeed: String?
+
+        public var hexiaSeedSource: URL? { hexiaSeedPages[id].flatMap { URL(string: $0) } }
+        public func hasShopOffer(in seedNames: Set<String>) -> Bool {
+            englishSeed.map { seedNames.contains(RecipeGuide.catalogueNameKey($0)) } ?? false
+        }
+    }
+
+    public struct Step: Equatable {
+        public let flower: Flower
+        public let needed: Int
+        /// Picked flowers reported in the bag. This cannot satisfy a planting step.
+        public let counted: Int?
+        /// Whole plants the player explicitly reports in the garden.
+        public let plantsInBed: Int?
+        public let evidence: String
+        public let parents: [Flower]?
+
+        /// Seed quantity suggested by the flowers still needed for this step.
+        public var seedSuggestion: SeedSuggestion? {
+            let quantity = needed - (plantsInBed ?? 0)
+            guard quantity > 0, let name = flower.seed, let englishName = flower.englishSeed,
+                  !englishName.isEmpty else { return nil }
+            return SeedSuggestion(englishName: englishName, name: name, quantity: quantity)
+        }
+    }
+
+    public struct Cross: Identifiable, Equatable {
+        public var id: String { "\(result.id):\(first.id):\(second.id)" }
+        public let first: Flower
+        public let second: Flower
+        public let result: Flower
+    }
+
+    public struct SeedSuggestion: Equatable {
+        public let englishName: String
+        public let name: String
+        public let quantity: Int
+    }
+
+    private let guide: FlowerGuide
+
+    fileprivate init(_ table: CatalogueValue, language: String) throws {
+        guide = try FlowerGuide(table, language: language)
+    }
+
+    public var flowers: [Flower] { guide.flowers.map(Self.publicFlower) }
+
+    /// Returns every distinct catalogue match so a color never silently chooses one flower.
+    public func matches(_ query: String) -> [Flower] {
+        guide.matches(query).map(Self.publicFlower)
+    }
+
+    /// Builds a planting path. Only explicit whole-plant counts can satisfy its steps.
+    public func path(to flowerID: String, plan: PlayGoals, plantsInBed: [String: Int] = [:]) throws -> [Step] {
+        guard let target = guide.byID[flowerID] else { return [] }
+        let bag = FlowerBag(plan, names: guide.flowers.map { ($0.id, $0.name) }, copy: .player)
+        return try guide.path(to: target, counts: plantsInBed).map { entry in
+            let flower = entry.flower
+            let pair = entry.pair.map { pair in
+                [guide.byID[pair.a], guide.byID[pair.b]].compactMap { $0 }.map(Self.publicFlower)
+            }
+            return Step(flower: Self.publicFlower(flower), needed: entry.needed,
+                        counted: bag.counts[flower.id], plantsInBed: plantsInBed[flower.id],
+                        evidence: bag.evidence[flower.id] ?? AdviceLanguage.player.core("Uncounted · check your bag"),
+                        parents: pair)
+        }
+    }
+
+    /// Finds listed crosses supported by explicitly reported whole plants in the garden.
+    public func possibleCrosses(plantsInBed: [String: Int] = [:]) -> [Cross] {
+        var result: [Cross] = []
+        for flower in guide.flowers where plantsInBed[flower.id, default: 0] == 0 {
+            for pair in guide.pairs[flower.id] ?? [] where pair.needs.allSatisfy({ plantsInBed[$0.key, default: 0] >= $0.value }) {
+                guard let first = guide.byID[pair.a], let second = guide.byID[pair.b] else { continue }
+                result.append(Cross(first: Self.publicFlower(first), second: Self.publicFlower(second),
+                                    result: Self.publicFlower(flower)))
+            }
+        }
+        return result
+    }
+
+    private static func publicFlower(_ flower: FlowerGuide.Flower) -> Flower {
+        Flower(id: flower.id, name: flower.name, seed: flower.seed, englishSeed: flower.englishSeed)
+    }
+}
+
 /// A flower is identified by its catalogue ID. Seed listings have names but no flower IDs.
 private struct FlowerGuide {
     struct Flower {
@@ -15,6 +122,8 @@ private struct FlowerGuide {
     let flowers: [Flower]
     let byID: [String: Flower]
     let pairs: [String: [Pair]]
+    private static let genericFlowerWords: Set<String> = ["flower", "flowers", "blume", "blumen"]
+    private static let germanBlueForms: Set<String> = ["blaue", "blauer", "blaues", "blauen", "blauem"]
 
     init(_ table: CatalogueValue, language: String) throws {
         let sections = table["sections"]?.array ?? []
@@ -57,14 +166,20 @@ private struct FlowerGuide {
     }
 
     func matches(_ target: String) -> [Flower] {
-        let query = RecipeGuide.catalogueNameKey(target)
-        let words = target.split(whereSeparator: \.isWhitespace).map { RecipeGuide.catalogueNameKey(String($0)) }
+        let original = RecipeGuide.catalogueNameKey(target)
+        let words = ItemKind.words(original)
+        let specificWords = words.filter { !Self.genericFlowerWords.contains($0) }.map {
+            Self.germanBlueForms.contains($0) ? "blau" : $0
+        }
+        let query = specificWords.isEmpty || specificWords == words
+            ? original : specificWords.joined(separator: " ")
+        let terms = ItemKind.words(query)
         var exact: [Flower] = [], partial: [Flower] = [], loose: [Flower] = []
         for flower in flowers {
             let names = [flower.name, flower.english].map(RecipeGuide.catalogueNameKey)
-            if flower.id == query || names.contains(query) { exact.append(flower) }
+            if flower.id == original || names.contains(original) { exact.append(flower) }
             else if GameNames.finds(query, in: [flower.name], aliases: [flower.english]) { partial.append(flower) }
-            else if !words.isEmpty, names.contains(where: { name in words.allSatisfy { name.contains($0) } }) { loose.append(flower) }
+            else if !terms.isEmpty, names.contains(where: { name in terms.allSatisfy { name.contains($0) } }) { loose.append(flower) }
         }
         return [exact, partial].first { !$0.isEmpty } ?? loose
     }
@@ -110,7 +225,6 @@ private struct FlowerGuide {
 struct FlowerBag {
     var counts: [String: Int] = [:]
     var evidence: [String: String] = [:]
-    var owned = Set<String>()
 
     init(_ plan: PlayGoals, names: [(id: String, name: String)], copy: AdviceLanguage = .tool) {
         var holds: [String: Int] = [:]
@@ -129,7 +243,6 @@ struct FlowerBag {
         for flower in names {
             let id = flower.id
             guard let stack = stacks[id] else { continue }
-            if stack.quantity > 0 { owned.insert(id) }
             let dated = copy.core("%@ counted · %@", copy.number(stack.quantity), copy.stamp(stack.observedAt))
             if let warning = plan.countWarning(stack, ingredientID: id, ingredientName: flower.name, copy: copy) {
                 evidence[id] = dated + " · " + warning
@@ -150,32 +263,43 @@ struct FlowerBag {
         return name + " · " + (evidence[flower.id] ?? copy.core("Uncounted · check your bag"))
     }
 
-    fileprivate func possible(_ guide: FlowerGuide, copy: AdviceLanguage) -> [String] {
-        var parents = Set<String>(), lines: [String] = []
-        for flower in guide.flowers where !owned.contains(flower.id) {
-            for pair in guide.pairs[flower.id] ?? [] where pair.needs.allSatisfy({ counts[$0.key, default: 0] >= $0.value }) {
-                parents.formUnion([pair.a, pair.b])
-                lines.append(guide.describe(pair) + " → " + describe(flower, copy: copy))
-            }
-        }
-        if lines.isEmpty { return [copy.core("No confirmed pairs for a new color. Check uncounted flowers in your bag.")] }
-        return [copy.core("Pairs from your counted flowers · check whether you already have uncounted colors.")] +
-            lines + guide.flowers.filter { parents.contains($0.id) }.map { describe($0, copy: copy) }
-    }
 }
 
 extension CatalogueReader {
+    public struct InvalidFlowerPlantIDs: Error {}
+
+    private func flowerShopListings(language: String) async throws -> CatalogueValue {
+        try await read(CatalogueValue.self, path: "datasets/shops", route: "datasets",
+                       params: [], language: language, publicGuide: true)
+    }
+
+    /// Names of seeds with published standing offers, for the direct flower guide.
+    public func flowerSeedShopNames(language: String) async throws -> Set<String> {
+        let table = try await flowerShopListings(language: language)
+        return Set(standingSeedListings(table, language: language)
+            .map { RecipeGuide.catalogueNameKey($0.english) })
+    }
+
+    /// Reads the public reference table for the native flower guide.
+    public func flowerBreedingGuide(language: String) async throws -> FlowerBreedingGuide {
+        let table = try await read(CatalogueValue.self, path: "datasets/flower-breeding", route: "datasets",
+                                   params: [], language: language, publicGuide: true)
+        return try FlowerBreedingGuide(table, language: language)
+    }
+
     /// Only fixed public table paths and the game language leave the phone.
     public func flowerPlan(target: String?, language: String, plan: PlayGoals?) async throws -> String {
         try await flowerPlanAnswer(target: target, language: language, plan: plan, showPlayer: false).text
     }
 
-    public func flowerPlanAnswer(target: String?, language: String, plan: PlayGoals?, showPlayer: Bool)
+    public func flowerPlanAnswer(target: String?, language: String, plan: PlayGoals?, showPlayer: Bool,
+                                 plantsInBed: [String: Int] = [:])
         async throws -> (text: String, display: String?) {
         let displayLanguage = showPlayer && language == "eng" ? GameLanguage.selected.rawValue : language
         let table = try await read(CatalogueValue.self, path: "datasets/flower-breeding", route: "datasets",
                                    params: [], language: displayLanguage, publicGuide: true)
         let guide = try FlowerGuide(table, language: language)
+        guard plantsInBed.keys.allSatisfy({ guide.byID[$0] != nil }) else { throw InvalidFlowerPlantIDs() }
         let displayGuide = displayLanguage == language ? guide : try FlowerGuide(table, language: displayLanguage)
         let plan = plan ?? PlayGoals()
         let names = guide.flowers.map { ($0.id, $0.name) }
@@ -184,13 +308,12 @@ extension CatalogueReader {
             let original = guide.matches(name)
             return original.isEmpty ? displayGuide.matches(name) : original
         } ?? []
-        let paths = try matches.map { try guide.path(to: $0, counts: bag.counts) }
+        let paths = try matches.map { try guide.path(to: $0, counts: plantsInBed) }
         var shopTable: CatalogueValue?
         var shopUnavailable = false
-        if paths.joined().contains(where: { $0.flower.seed != nil && bag.counts[$0.flower.id, default: 0] < $0.needed }) {
+        if paths.joined().contains(where: { $0.flower.seed != nil && plantsInBed[$0.flower.id, default: 0] < $0.needed }) {
             do {
-                shopTable = try await read(CatalogueValue.self, path: "datasets/shops", route: "datasets",
-                                           params: [], language: displayLanguage, publicGuide: true)
+                shopTable = try await flowerShopListings(language: displayLanguage)
             } catch {
                 try Task.checkCancellation()
                 shopUnavailable = true
@@ -200,10 +323,23 @@ extension CatalogueReader {
             let shownGuide = copy.isTool ? guide : displayGuide
             let shownBag = copy.isTool ? bag : FlowerBag(plan, names: names, copy: copy)
             let shopLanguage = copy.isTool ? language : displayLanguage
-            let shops = shopTable.map { ShopListing.read($0, language: shopLanguage) } ?? []
+            let shops = shopTable.map { standingSeedListings($0, language: shopLanguage) } ?? []
             var lines = [copy.core("Miracle Parade community guide · https://miracleparade.com/data/flower-breeding"),
-                         copy.core("Breeding can take several tries. Check seed stock and unlocks in game.")]
-            guard target != nil else { return (lines + shownBag.possible(shownGuide, copy: copy)).joined(separator: "\n") }
+                         copy.core("Breeding can take several tries. Check seed stock and unlocks in game."),
+                         copy.core("Community planting guidance: plant two flowers of the same species next to each other, leave an empty space beside them, and water both flowers each day. A new color may grow in the open space on a later day; this is a chance, not a schedule."),
+                         FlowerBreedingGuide.pickingAdvice(copy: copy),
+                         copy.core("Planting sources · https://gamewith.jp/petitplanet/582799 · https://wiki.biligame.com/xbgd/%E6%9D%82%E4%BA%A4")]
+            guard target != nil else {
+                let crosses = shownGuide.flowers.flatMap { flower -> [String] in
+                    guard plantsInBed[flower.id, default: 0] == 0 else { return [] }
+                    return (shownGuide.pairs[flower.id] ?? []).compactMap { pair in
+                        guard pair.needs.allSatisfy({ plantsInBed[$0.key, default: 0] >= $0.value }) else { return nil }
+                        return shownGuide.describe(pair) + " → " + flower.name
+                    }
+                }
+                return (lines + [copy.core("Only whole plants reported in your garden confirm parents. Picked flowers in your bag do not confirm a pair.")] +
+                    (crosses.isEmpty ? [copy.core("No listed cross is confirmed by the plants reported in your garden.")] : crosses)).joined(separator: "\n")
+            }
             guard !matches.isEmpty else { return copy.core("No matching flower in Miracle Parade. Try the in-game name or a color.") }
             if matches.count > 1 { lines.append(copy.core("Which flower do you want? These are separate choices.")) }
             if shopUnavailable { lines.append(copy.core("Shop prices unavailable.")) }
@@ -211,25 +347,32 @@ extension CatalogueReader {
                 lines.append("\n" + (shownGuide.byID[flower.id]?.name ?? flower.name))
                 for step in path {
                     let item = shownGuide.byID[step.flower.id] ?? step.flower
-                    let available = bag.counts[item.id]
-                    var line = shownBag.describe(item, copy: copy) + copy.core(" · need %@", copy.number(step.needed))
+                    let available = plantsInBed[item.id]
+                    var line = copy.core("Picked flowers in bag: %@ · need %@", shownBag.describe(item, copy: copy),
+                                         copy.number(step.needed))
+                    if let available { line += copy.core(" · %@ whole plants in garden", copy.number(available)) }
                     if let available, available >= step.needed {
                         if let seed = item.seed { line += copy.core(" · sold as %@", seed) }
-                        lines.append(line + copy.core(" · use counted flowers"))
+                        lines.append(line + copy.core(" · use garden plants"))
                         continue
                     }
                     if let available { line += copy.core(" · short by %@", copy.number(step.needed - available)) }
                     if let seed = item.seed {
-                        line += available == nil ? copy.core(" · If needed, buy %@", seed) : copy.core(" · buy %@", seed)
-                        line += copy.core(" · grows only from seeds, no listed pair makes it")
+                        line += copy.core(" · starting seed %@ · no listed parent pair", seed)
                         let offers = shops.filter {
-                            !$0.price.temporary && RecipeGuide.catalogueNameKey($0.english) == RecipeGuide.catalogueNameKey(item.englishSeed ?? "")
+                            RecipeGuide.catalogueNameKey($0.english) == RecipeGuide.catalogueNameKey(item.englishSeed ?? "")
                         }
                         for listing in offers {
                             line += " · " + (copy.isTool ? listing.price.line(displayCurrency: listing.displayCurrency)
                                 : listing.price.shop + " · " + listing.price.presentation(copy: copy))
                         }
-                        if offers.isEmpty, !shops.isEmpty { line += copy.core(" · no published shop sells these seeds, so their source is unknown") }
+                        if offers.isEmpty {
+                            if shopTable != nil { line += copy.core(" · no published shop listing found") }
+                            line += copy.core(" · Check whether you can dig up and transplant a whole plant. The HoYoLAB guide is from Final Beta. Check the current game. · https://www.hoyolab.com/article/46890496")
+                            if let source = hexiaSeedPages[item.id] {
+                                line += copy.core(" · StarNook lists a chance to find these seeds in Hexia’s Starsea Voyage Surprise Chest. · %@", source)
+                            }
+                        }
                     } else if let pair = step.pair {
                         let plants = shownGuide.describe(pair)
                         line += available == nil ? copy.core(" · If needed, breed %@", plants) : copy.core(" · breed %@", plants)

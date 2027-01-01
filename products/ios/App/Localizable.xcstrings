@@ -11619,6 +11619,17 @@
         }
       }
     },
+    "Couldn’t read published flower seed listings. Try again when you’re online.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die veröffentlichten Blumenangebote sind gerade nicht verfügbar. Versuche es erneut, sobald du online bist."
+          }
+        }
+      }
+    },
     "Couldn’t read the home shop. Check current bids in game.": {
       "extractionState": "manual",
       "localizations": {
@@ -14423,6 +14434,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gib eine Menge für diesen Artikel ein oder lösch den Namen."
+          }
+        }
+      }
+    },
+    "Enter a flower name or color before searching.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib vor der Suche einen Blumennamen oder eine Farbe ein."
           }
         }
       }
@@ -22309,6 +22330,16 @@
         }
       }
     },
+    "No flowers match that search. Try another name or color.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu dieser Suche passt keine Blume. Versuche einen anderen Namen oder eine andere Farbe."
+          }
+        }
+      }
+    },
     "No crops were listed at home.": {
       "extractionState": "manual",
       "localizations": {
@@ -29847,6 +29878,17 @@
         }
       }
     },
+    "Reload seed listings": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saatgutangebote neu laden"
+          }
+        }
+      }
+    },
     "Reload chat reports": {
       "extractionState": "manual",
       "localizations": {
@@ -33702,6 +33744,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Saatgutangebote zum Speichern (%lld)"
+          }
+        }
+      }
+    },
+    "Quantities are suggestions for the flowers you still need. Check the seeds in your bag before buying.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Mengen sind Vorschläge für die Blumen, die dir noch fehlen. Prüfe vor dem Kauf das Saatgut in deinem Rucksack."
           }
         }
       }
@@ -45424,7 +45476,47 @@
           }
         }
       }
-    }
+    },
+    "Flower breeding": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Blumen züchten"}}}},
+    "Shop listings are unavailable.": {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Die Shopangebote konnten nicht geprüft werden."}}}},
+    "No published shop listing found.": {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Kein veröffentlichtes Shopangebot gefunden."}}}},
+    "If you find a whole plant on a Starsea outing, check whether you can dig it up and replant it at home.": {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Wenn du im Sternenmeer eine ganze Pflanze findest, prüfe, ob du sie ausgraben und zu Hause einpflanzen kannst."}}}},
+    "Hexia’s Starsea Voyage Surprise Chest has a chance to contain these seeds.": {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Diese Samen können in Hexias Starsea-Voyage-Überraschungstruhe sein."}}}},
+    "StarNook · Hexia seed source": {"localizations":{"de":{"stringUnit":{"state":"translated","value":"StarNook · Samen aus Hexias Truhe"}}}},
+    "How a cross works": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "So klappt die Kreuzung"}}}},
+    "Transplanting and sources": {"localizations":{"de":{"stringUnit":{"state":"translated","value":"Umpflanzen und Quellen"}}}},
+    "Plant two flowers of the same kind beside an empty space and water both each day. A new color may grow there later; it can take several tries, and the timing is unknown.": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Pflanze zwei Blumen derselben Art neben einem freien Feld und gieße beide täglich. Später kann dort eine neue Farbe wachsen. Es kann mehrere Versuche dauern; wann genau, ist unbekannt."}}}},
+    "You can also transplant a whole flower. The linked HoYoLAB guide is from Final Beta, so check the current game.": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Du kannst auch eine ganze Blume umpflanzen. Der verlinkte HoYoLAB-Guide stammt aus der Final Beta; prüfe daher das aktuelle Spiel."}}}},
+    "HoYoLAB · Final Beta flower guide": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "HoYoLAB · Blumen-Guide aus der Final Beta"}}}},
+    "Miracle Parade · Flower breeding": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Miracle Parade · Blumenzucht"}}}},
+    "GameWith · Flower breeding": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "GameWith · Blumenzucht"}}}},
+    "Biligame · Flower breeding": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Biligame · Blumenzucht"}}}},
+    "Choose a flower or color": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Blume oder Farbe auswählen"}}}},
+    "Flower name or color": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Blumenname oder Farbe"}}}},
+    "Find flowers": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Blumen suchen"}}}},
+    "Choose a flower": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Blume auswählen"}}}},
+    "Search by a color to compare every matching flower, or browse the list below.": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Suche nach einer Farbe, um alle passenden Blumen zu vergleichen, oder stöbere in der Liste."}}}},
+    "Flower list": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Blumenliste"}}}},
+    "Browse all flowers": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Alle Blumen ansehen"}}}},
+    "Couldn’t open the saved bag. You can still browse flower pairs.": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Der gespeicherte Rucksack ließ sich nicht öffnen. Du kannst weiterhin Blumenpaare ansehen."}}}},
+    "Starting path to %@": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Weg zu %@"}}}},
+    "Follow the steps from top to bottom. Counts come from this phone’s latest saved bag; other flowers remain unknown unless counted.": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Geh die Schritte von oben nach unten durch. Die Mengen stammen aus dem zuletzt gespeicherten Rucksack auf diesem Handy. Andere Blumen bleiben unbekannt, bis du sie zählst."}}}},
+    "Need %lld": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Benötigt: %lld"}}}},
+    "Use the counted flowers.": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Verwende die gezählten Blumen."}}}},
+    "Starting seed: %@": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Ausgangssamen: %@"}}}},
+    "This color is listed as seed-grown; no parent pair is listed.": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Für diese Farbe sind Samen aufgeführt, aber kein Elternpaar."}}}},
+    "Breed: %@": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Züchte aus: %@"}}}},
+    "No parent pair is listed for this step.": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Für diesen Schritt ist kein Elternpaar aufgeführt."}}}},
+    "What can grow from my counted flowers?": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Was kann aus meinen gezählten Blumen wachsen?"}}}},
+    "No listed cross is confirmed by the counts saved on this phone. Uncounted flowers remain unknown.": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Keine aufgeführte Kreuzung ist durch die auf diesem Handy gespeicherten Mengen bestätigt. Nicht gezählte Blumen bleiben unbekannt."}}}},
+    "Follow the steps from top to bottom. Bag counts are picked flowers. Enter whole plants currently in your garden; a blank field means unknown and 0 means none.": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Geh die Schritte von oben nach unten durch. Rucksackmengen zählen gepflückte Blumen. Gib ganze Pflanzen in deinem Garten ein. Ein leeres Feld bedeutet unbekannt, 0 bedeutet keine."}}}},
+    "Picked in bag: %@": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Gepflückt im Rucksack: %@"}}}},
+    "Whole plants in garden (blank = unknown)": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Ganze Pflanzen im Garten (leer = unbekannt)"}}}},
+    "Use the whole plants in your garden.": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Verwende die ganzen Pflanzen in deinem Garten."}}}},
+    "What can grow from my garden plants?": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Was kann aus meinen Gartenpflanzen wachsen?"}}}},
+    "No listed cross is confirmed by the whole plants reported in your garden. Picked flowers in your bag do not confirm a parent pair.": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Keine aufgeführte Kreuzung ist durch die gemeldeten ganzen Pflanzen in deinem Garten bestätigt. Gepflückte Blumen im Rucksack bestätigen kein Elternpaar."}}}},
+    "Opening the flower table…": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Blumentabelle wird geöffnet …"}}}},
+    "Couldn’t open the flower guide. Check your connection and try again.": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "Der Blumenguide ließ sich nicht öffnen. Prüfe deine Verbindung und versuche es erneut."}}}}
   },
   "version": "1.0"
 }

@@ -5,6 +5,13 @@ struct SeedRequest {
     let name: String
     let labels, ids: [String]
 
+    init(name: String, labels: [String], references: [String]) {
+        self.name = name
+        self.labels = labels
+        // Starmigo uses the final ID of a catalogue reference, including any leading zeroes.
+        ids = references.compactMap { $0.split(separator: ".").last.map(String.init) }
+    }
+
     func matches(id: String?, label: String?) -> Bool {
         if let id, !ids.isEmpty { return ids.contains(id) }
         guard let label else { return false }

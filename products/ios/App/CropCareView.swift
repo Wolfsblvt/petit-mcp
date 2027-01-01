@@ -166,18 +166,36 @@ struct SeedShoppingView: View {
     let sample: Bool
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
+    let suggestedSeedNames: [String: String]
+    private let prefilledSeedNames: Set<String>
     @State private var plan: PlayGoals?
     @State private var balanceUnavailable = false
-    @State var counts: [String: String]
+    @State private var seedOffers: [CropTable.SeedOffer] = []
+    @State private var seedOffersFailure: String?
+    @State private var seedOfferAttempt = 0
+    @State private var counts: [String: String]
     @State private var budget = ""
     @FocusState private var typing: Bool
+
+    init(table: CropTable, sample: Bool, journal: PlayGoalJournal, scope: PlayGoalScope,
+         suggestedSeedNames: [String: String] = [:], counts: [String: String]) {
+        self.table = table
+        self.sample = sample
+        self.journal = journal
+        self.scope = scope
+        self.suggestedSeedNames = suggestedSeedNames
+        prefilledSeedNames = Set(counts.filter { !$0.value.isEmpty }.keys)
+        _counts = State(initialValue: counts)
+    }
 
     private var estimate: SeedEstimate {
         let funds = Int(budget)
         if !budget.isEmpty && (funds ?? -1) < 0 { return .init(lines: [String(localized: "Enter a whole Dough budget of zero or more.")]) }
         var order: [String: Int] = [:]
         for (crop, text) in counts where !text.isEmpty {
-            guard let count = Int(text), count > 0 else { return .init(lines: [String(localized: "Use a positive whole number for \(crop) or clear the field.")]) }
+            guard let count = Int(text), count > 0 else {
+                return .init(lines: [String(localized: "Use a positive whole number for \(displayName(crop)) or clear the field.")])
+            }
             order[crop] = count
         }
         if order.isEmpty { return .init(lines: [String(localized: "Enter seed quantities below. Leave other crops blank.")]) }
@@ -185,7 +203,22 @@ struct SeedShoppingView: View {
         return table.seedEstimate(order, availableDough: funds ?? saved?.quantity,
                                   currency: GameMoney.name("Dough", language: gameNames.code),
                                   doughCounts: budget.isEmpty ? plan?.doughCounts ?? [] : [],
-                                  dateLabel: { $0.formatted() }, copy: .player)
+                                  dateLabel: { $0.formatted() }, copy: .player, seedOffers: seedOffers,
+                                  suggestedSeedNames: suggestedSeedNames)
+    }
+
+    private var shoppingNames: [String] {
+        Set(table.namesAsShown + seedOffers.map(\.englishName) + Array(suggestedSeedNames.keys))
+            .sorted {
+                let firstIsPrefilled = prefilledSeedNames.contains($0)
+                let secondIsPrefilled = prefilledSeedNames.contains($1)
+                if firstIsPrefilled != secondIsPrefilled { return firstIsPrefilled }
+                return displayName($0).localizedStandardCompare(displayName($1)) == .orderedAscending
+            }
+    }
+
+    private func displayName(_ name: String) -> String {
+        suggestedSeedNames[name] ?? seedOffers.first(where: { $0.englishName == name })?.name ?? table.cropName(name)
     }
 
     var body: some View {
@@ -203,6 +236,10 @@ struct SeedShoppingView: View {
                     }
                 } else if balanceUnavailable {
                     Text("Couldn’t open your saved balance. Enter a trip budget to compare prices.")
+                }
+                if let seedOffersFailure {
+                    Text(seedOffersFailure).font(.footnote)
+                    Button("Reload seed listings") { seedOfferAttempt += 1 }
                 }
                 let lines = result.lines
                 ForEach(lines.indices, id: \.self) { i in
@@ -234,25 +271,45 @@ struct SeedShoppingView: View {
                 }
             }
             GuideSection("Seeds to buy") {
-                ForEach(table.namesAsShown, id: \.self) { name in
+                if !suggestedSeedNames.isEmpty {
+                    Text("Quantities are suggestions for the flowers you still need. Check the seeds in your bag before buying.")
+                        .font(.footnote)
+                        .accessibilityIdentifier("seed-check-bag")
+                }
+                ForEach(shoppingNames, id: \.self) { name in
                     HStack {
-                        Text(table.cropName(name))
+                        Text(displayName(name))
                         Spacer()
                         TextField("Quantity", text: Binding(get: { counts[name] ?? "" }, set: { counts[name] = $0 }))
                             .keyboardType(.numberPad).multilineTextAlignment(.trailing)
-                            .accessibilityLabel("Seeds for \(table.cropName(name))").focused($typing)
+                            .accessibilityLabel("Seeds for \(displayName(name))").focused($typing)
+                            .accessibilityIdentifier("seed-quantity-\(name)")
                     }
                 }
             }
             Section {
                 Text("Quantities and the trip budget clear when you leave. Shopping estimates never spend Dough.")
                 if !sample { Link("Miracle Parade · Crops and seeds", destination: CropTable.source) }
+                if !sample && !seedOffers.isEmpty { Link("Miracle Parade · Shops", destination: ReferenceTable.source("shops")) }
             }
         }
         .task(id: scope.role) {
             guard scope.role != nil else { return }
             do { plan = try await journal.read(scope) }
             catch { balanceUnavailable = true }
+        }
+        .task(id: [gameNames.code, String(seedOfferAttempt)]) {
+            seedOffersFailure = nil
+            do {
+                let reader: CatalogueReader = try sample ? .examples() : .shared
+                seedOffers = try await table.seedOffers(using: reader)
+            } catch {
+                if !Task.isCancelled {
+                    seedOffers = []
+                    seedOffersFailure = PlayerError.message(error, fallback:
+                        "Couldn’t read published flower seed listings. Try again when you’re online.")
+                }
+            }
         }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { typing = false } }

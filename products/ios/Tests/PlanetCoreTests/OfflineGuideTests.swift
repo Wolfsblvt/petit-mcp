@@ -388,8 +388,10 @@ final class OfflineGuideTests: XCTestCase {
         let cache = URLCache(memoryCapacity: 1_000_000, diskCapacity: 0, directory: nil)
         config.urlCache = cache
         let headers = ["Cache-Control": policy, "Date": "Mon, 02 Mar 2026 10:00:00 GMT"]
+        let shopTable = URL(string: "https://api.miracleparade.com/v1/datasets/shops?langs=eng")!
         for (url, name) in [(DailyGuide.source, "sample-daily"), (SnowfallGuide.source, "sample-snowfall"),
-                            (OmnidexRewards.source, "sample-omnidex")] {
+                            (OmnidexRewards.source, "sample-omnidex"), (CropTable.source, "sample-seeds"),
+                            (shopTable, "sample-flower-shop")] {
             let file = try XCTUnwrap(Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures"))
             let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: headers))
             cache.storeCachedResponse(CachedURLResponse(response: response, data: try Data(contentsOf: file)),
@@ -422,6 +424,15 @@ final class OfflineGuideTests: XCTestCase {
             XCTFail("An empty cache should refuse the lookup")
         } catch CatalogueReader.Failure.unavailable {}
         XCTAssertEqual(BriefCatalogueFailure.count("saved-only-missing"), 0)
+    }
+
+    func testSeedShoppingKeepsFlowerPricesFromTheSavedPublicShopTable() async throws {
+        let reader = try reader()
+        let table = try await CropTable.load(using: reader)
+        let offers = try await table.seedOffers(using: reader)
+
+        let estimate = table.seedEstimate(["Wheat": 1, "Purple Lily Seeds": 2], availableDough: 6, seedOffers: offers)
+        XCTAssertTrue(estimate.lines.contains("Reference total · 6 Dough · 0 left"), estimate.lines.joined(separator: "\n"))
     }
 
     func testOfflineSightingAndOutingKeepSeparateReferenceDates() async throws {

@@ -51,6 +51,31 @@ def names(label, language: str) -> set[str]:
             if isinstance(name := catalogue.localized(label, lang), str) and name.strip()}
 
 
+def published_seed_options(listings: list[reference_tables.ShopListing], language: str,
+                           existing: set[str]) -> list[tuple[dict, list[dict], set[str], set[str]]]:
+    """Add exact, non-temporary seed offers not already represented as crops."""
+    grouped = {}
+    for listing in listings:
+        if ("seed" not in listing.section.casefold() or listing.currency.casefold() != "dough"
+                or listing.temporary):
+            continue
+        key = catalogue.name_key(listing.english_name)
+        if not key or key in existing:
+            continue
+        grouped.setdefault(key, []).append(listing)
+    options = []
+    for matches in grouped.values():
+        first = matches[0]
+        aliases = {name.casefold() for item in matches for name in (item.name, item.english_name) if name}
+        price = first.price if len({item.price for item in matches}) == 1 else None
+        row = {"crop": {"eng": first.english_name, language: first.name},
+               "seed": [{"name": {"eng": first.english_name, language: first.name}}],
+               "seed_price": price,
+               "limit": first.limit if all(item.limit == first.limit for item in matches) else None}
+        options.append((row, farming.named(row["seed"], language), aliases, aliases))
+    return options
+
+
 def sightings(record: dict, section: str, labels: set[str]) -> dict:
     """Keep unknown periods and missing visit codes out of a suggested shopping stop."""
     rows = (record.get("facts") or {}).get(section)
@@ -82,11 +107,12 @@ def sightings(record: dict, section: str, labels: set[str]) -> dict:
             "listings_without_code": len(confirmed) - len(codes)}
 
 
-async def published_shelves(lines: list[dict], seed_names: list[set[str]], language: str) -> dict:
+async def published_shelves(lines: list[dict], seed_names: list[set[str]], language: str,
+                            shops: tuple[dict, list[reference_tables.ShopListing]] | None = None) -> dict:
     """Name the shelves the public table sells these seeds on. A listing is where to look, not today's stock."""
     if not any(seed_names):
         return {}
-    source, listings = await reference_tables.read_shops(language)
+    source, listings = shops if shops is not None else await reference_tables.read_shops(language)
     if source["status"] != "ok":
         return {}
     shelves, unlisted = {}, []
@@ -191,7 +217,9 @@ async def plan(requests: dict[str, int], shop: dict, board: dict, language: str,
     table = farming.rows(reference.pop("data", {}), "crops")
     if not table and reference["status"] == "ok":
         reference["status"] = "source_schema_changed"
+    shop_reference, listings = await reference_tables.read_shops(language)
     options = []
+    crop_aliases = set()
     for row in table:
         seeds = farming.named(row.get("seed"), language)
         seed_labels = set()
@@ -199,7 +227,11 @@ async def plan(requests: dict[str, int], shop: dict, board: dict, language: str,
             for item in row["seed"]:
                 if isinstance(item, dict):
                     seed_labels.update(names(item.get("name"), language))
-        options.append((row, seeds, seed_labels, names(row.get("crop"), language) | seed_labels))
+        aliases = names(row.get("crop"), language) | seed_labels
+        crop_aliases.update(aliases)
+        options.append((row, seeds, seed_labels, aliases))
+    if shop_reference["status"] == "ok":
+        options.extend(published_seed_options(listings, language, crop_aliases))
     lines, seed_names, stops, used = [], [], {}, set()
     filtered_to = board_item_filter(board)
     subtotal = 0
@@ -226,7 +258,8 @@ async def plan(requests: dict[str, int], shop: dict, board: dict, language: str,
             # Preserve exact seed-name sightings even if the public table is unavailable.
             labels = {key}
             seed_names.append(set())
-            line.update(reference_match="ambiguous" if matches else "unmatched" if table else "reference_unavailable",
+            line.update(reference_match="ambiguous" if matches else
+                        "reference_unavailable" if not table or shop_reference["status"] != "ok" else "unmatched",
                         reference_cost_dough=None)
         line["home"] = sightings(shop, "seeds", labels)
         line["board"] = sightings(board, "entries", labels)
@@ -251,8 +284,9 @@ async def plan(requests: dict[str, int], shop: dict, board: dict, language: str,
             budget["dough_outlook"]["target_is_known_subtotal"] = True
     changes = smaller_lists(lines, total, budget)
     mixed = None if changes else variety_option(lines, total, budget)
-    shelves = await published_shelves(lines, seed_names, language)
-    return {"status": "planned", "reference": reference, "seeds": lines, **shelves, "known_subtotal_dough": subtotal,
+    shelves = await published_shelves(lines, seed_names, language, (shop_reference, listings))
+    return {"status": "planned", "reference": reference, "shops_reference": shop_reference, "seeds": lines,
+            **shelves, "known_subtotal_dough": subtotal,
             "priced_lines": priced, "estimated_total_dough": total,
             "budget": budget, "single_change_options": changes, **({"variety_option": mixed} if mixed else {}),
             "suggested_route": shopping_route(lines, stops),
@@ -265,7 +299,7 @@ async def plan(requests: dict[str, int], shop: dict, board: dict, language: str,
                         "Shelf and board sightings match exact display names at their own observation times. "
                         "An item-filtered display leaves other seed listings unchecked. "
                         "The route checks home first, then the most remaining names at each step. "
-                        "Confirm stock, price, remaining purchase allowance and access in game."}
+            "Published shelves and prices do not confirm today's stock or your unlocks. Check availability, unlocks and purchase limits in game."}
 
 
 def exceeds_limit(shopping: dict) -> bool:

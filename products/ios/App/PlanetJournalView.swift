@@ -80,6 +80,9 @@ private struct AlmanacLinks: View {
             if includeOuting { OutingLink(files: files, cards: cards, planets: planets, initial: initial, busy: busy) }
         }
         GuideSection("Grow") {
+            RoomLink("Flower breeding") {
+                FlowerBreedingView(journal: .device, scope: .personal)
+            }
             RoomLink("What should I plant?") {
                 PlantingView(journal: .device, scope: .personal, sample: false)
             }

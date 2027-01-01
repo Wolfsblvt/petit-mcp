@@ -132,3 +132,243 @@ struct PlantingView: View {
         return date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: TimeZone(secondsFromGMT: 0)!))
     }
 }
+
+/// A direct, offline-friendly player path through the same public breeding table used by the MCP tool.
+struct FlowerBreedingView: View {
+    @Environment(\.gameNames) private var gameNames
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    @State private var guide: FlowerBreedingGuide?
+    @State private var plan = PlayGoals()
+    @State private var query = ""
+    @State private var choices: [FlowerBreedingGuide.Flower] = []
+    @State private var searched = false
+    @State private var selectedID = ""
+    @State private var steps: [FlowerBreedingGuide.Step] = []
+    @State private var crosses: [FlowerBreedingGuide.Cross] = []
+    @State private var plantCountText: [String: String] = [:]
+    @State private var shopSeedNames: Set<String>?
+    @State private var shopCheckFinished = false
+    @FocusState private var editingPlant: String?
+    @State private var error: String?
+    @State private var bagNotice: String?
+    @State private var attempt = 0
+
+    var body: some View {
+        GuidePage(.growing, title: "Flower breeding") {
+            GuideSection("How a cross works") {
+                Text("Plant two flowers of the same kind beside an empty space and water both each day. A new color may grow there later; it can take several tries, and the timing is unknown.")
+                Text(FlowerBreedingGuide.pickingAdvice(copy: .player))
+                DisclosureGroup("Transplanting and sources") {
+                    Text("You can also transplant a whole flower. The linked HoYoLAB guide is from Final Beta, so check the current game.")
+                    Link("Miracle Parade · Flower breeding", destination: URL(string: "https://miracleparade.com/data/flower-breeding")!)
+                    Link("GameWith · Flower breeding", destination: URL(string: "https://gamewith.jp/petitplanet/582799")!)
+                    Link("Biligame · Flower breeding", destination: URL(string: "https://wiki.biligame.com/xbgd/%E6%9D%82%E4%BA%A4")!)
+                    Link("HoYoLAB · Final Beta flower guide", destination: URL(string: "https://www.hoyolab.com/article/46890496")!)
+                }
+            }
+            if let guide {
+                GuideSection("Choose a flower or color") {
+                    TextField("Flower name or color", text: $query)
+                        .submitLabel(.search)
+                        .onSubmit { find(in: guide) }
+                        .accessibilityIdentifier("flower-query")
+                    Button("Find flowers") { find(in: guide) }
+                        .buttonStyle(GuideMainButtonStyle())
+                        .accessibilityIdentifier("flower-find")
+                    if !choices.isEmpty {
+                        ForEach(choices) { flower in
+                            Button(flower.name) {
+                                selectedID = flower.id
+                                show(flower.id, in: guide)
+                            }
+                            .accessibilityIdentifier("flower-choice-\(flower.id)")
+                            .foregroundStyle(GuidePagePalette.action)
+                        }
+                    } else if searched && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text("No flowers match that search. Try another name or color.")
+                            .font(.footnote)
+                            .accessibilityIdentifier("flower-no-results")
+                    } else if searched {
+                        Text("Enter a flower name or color before searching.").font(.footnote)
+                    } else {
+                        Text("Search by a color to compare every matching flower, or browse the list below.")
+                            .font(.footnote)
+                    }
+                }
+                GuideSection("Flower list") {
+                    DisclosureGroup("Browse all flowers") {
+                        ForEach(guide.flowers) { flower in
+                            Button(flower.name) {
+                                query = flower.name
+                                choices = [flower]
+                                selectedID = flower.id
+                                show(flower.id, in: guide)
+                            }
+                            .foregroundStyle(GuidePagePalette.action)
+                        }
+                    }
+                }
+                if let bagNotice { Text(bagNotice).font(.footnote) }
+                if !steps.isEmpty, let target = choices.first(where: { $0.id == selectedID }) {
+                    GuideSection("Starting path to \(target.name)") {
+                        Text("Follow the steps from top to bottom. Bag counts are picked flowers. Enter whole plants currently in your garden; a blank field means unknown and 0 means none.")
+                            .font(.footnote)
+                        ForEach(steps, id: \.flower.id) { step in
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(step.flower.name).font(.headline)
+                                Text("Picked in bag: \(step.evidence)").font(.footnote)
+                                TextField("Whole plants in garden (blank = unknown)",
+                                          text: plantCountBinding(for: step.flower.id, guide: guide))
+                                    .keyboardType(.numberPad)
+                                    .focused($editingPlant, equals: step.flower.id)
+                                    .accessibilityIdentifier("flower-plants-\(step.flower.id)")
+                                Text("Need \(step.needed)")
+                                if let count = step.plantsInBed, count >= step.needed {
+                                    Text("Use the whole plants in your garden.")
+                                } else if let seed = step.flower.seed {
+                                    Text("Starting seed: \(seed)")
+                                    Text("This color is listed as seed-grown; no parent pair is listed.").font(.footnote)
+                                    if shopCheckFinished, !step.flower.hasShopOffer(in: shopSeedNames ?? []) {
+                                        seedSource(for: step.flower)
+                                    }
+                                } else if let parents = step.parents {
+                                    Text("Breed: \(parents.map(\.name).joined(separator: " + "))")
+                                } else {
+                                    Text("No parent pair is listed for this step.").font(.footnote)
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
+                        let suggestions = steps.compactMap(\.seedSuggestion)
+                        if steps.contains(where: {
+                            $0.seedSuggestion != nil && $0.flower.hasShopOffer(in: shopSeedNames ?? [])
+                        }) {
+                            NavigationLink {
+                                SeedShoppingLoader(journal: journal, scope: scope,
+                                    initialCounts: Dictionary(suggestions.map { ($0.englishName, $0.quantity) },
+                                                              uniquingKeysWith: +).mapValues { String($0) },
+                                    suggestedSeedNames: Dictionary(suggestions.map { ($0.englishName, $0.name) },
+                                                                   uniquingKeysWith: { first, _ in first }))
+                            } label: {
+                                GuideLinkLabel("Plan seed shopping", symbol: "basket")
+                            }
+                            .accessibilityIdentifier("flower-seed-shopping")
+                        }
+                    }
+                }
+                GuideSection("What can grow from my garden plants?") {
+                    if crosses.isEmpty {
+                        Text("No listed cross is confirmed by the whole plants reported in your garden. Picked flowers in your bag do not confirm a parent pair.")
+                    } else {
+                        ForEach(crosses) { cross in
+                            Button {
+                                query = cross.result.name
+                                choices = [cross.result]
+                                selectedID = cross.result.id
+                                show(cross.result.id, in: guide)
+                            } label: {
+                                Text(verbatim: "\(cross.first.name) + \(cross.second.name) → \(cross.result.name)")
+                            }
+                            .foregroundStyle(GuidePagePalette.action)
+                        }
+                    }
+                }
+            } else if let error {
+                Text(error)
+                Button("Try again") { attempt += 1 }
+            } else {
+                ProgressView("Opening the flower table…")
+            }
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { editingPlant = nil }
+            }
+        }
+        .task(id: [gameNames.code, String(attempt)]) {
+            error = nil
+            guide = nil
+            bagNotice = nil
+            choices = []
+            searched = false
+            selectedID = ""
+            steps = []
+            plantCountText = [:]
+            shopSeedNames = nil
+            shopCheckFinished = false
+            do {
+                let loaded = try await CatalogueReader.shared.flowerBreedingGuide(language: gameNames.code)
+                var saved = PlayGoals()
+                do { saved = try await journal.read(scope) }
+                catch { bagNotice = String(localized: "Couldn’t open the saved bag. You can still browse flower pairs.") }
+                try Task.checkCancellation()
+                plan = saved
+                guide = loaded
+                crosses = loaded.possibleCrosses()
+                let seedNames = try? await CatalogueReader.shared.flowerSeedShopNames(language: gameNames.code)
+                try Task.checkCancellation()
+                shopSeedNames = seedNames
+                shopCheckFinished = true
+            } catch {
+                if !Task.isCancelled {
+                    self.error = PlayerError.message(error, fallback: "Couldn’t open the flower guide. Check your connection and try again.")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func seedSource(for flower: FlowerBreedingGuide.Flower) -> some View {
+        if shopSeedNames == nil {
+            Text("Shop listings are unavailable.").font(.footnote)
+        } else {
+            Text("No published shop listing found.").font(.footnote)
+        }
+        Text("If you find a whole plant on a Starsea outing, check whether you can dig it up and replant it at home.")
+            .font(.footnote)
+            .accessibilityIdentifier("flower-transplant-source")
+        if let source = flower.hexiaSeedSource {
+            Text("Hexia’s Starsea Voyage Surprise Chest has a chance to contain these seeds.")
+                .font(.footnote)
+                .accessibilityIdentifier("flower-hexia-\(flower.id)")
+            Link("StarNook · Hexia seed source", destination: source)
+        }
+    }
+
+    private func find(in guide: FlowerBreedingGuide) {
+        searched = true
+        choices = guide.matches(query.trimmingCharacters(in: .whitespacesAndNewlines))
+        selectedID = choices.count == 1 ? choices[0].id : ""
+        steps = []
+        if choices.count == 1 { show(choices[0].id, in: guide) }
+    }
+
+    private func show(_ id: String, in guide: FlowerBreedingGuide) {
+        guard !id.isEmpty else { steps = []; return }
+        do { steps = try guide.path(to: id, plan: plan, plantsInBed: reportedPlants) }
+        catch {
+            steps = []
+            self.guide = nil
+            self.error = PlayerError.message(error, fallback: "Couldn’t open the flower guide. Check your connection and try again.")
+        }
+    }
+
+    private var reportedPlants: [String: Int] {
+        plantCountText.compactMapValues { text in
+            guard !text.isEmpty, let count = Int(text), count >= 0 else { return nil }
+            return count
+        }
+    }
+
+    private func plantCountBinding(for id: String, guide: FlowerBreedingGuide) -> Binding<String> {
+        Binding(get: { plantCountText[id, default: ""] }, set: { value in
+            guard value.isEmpty || Int(value).map({ $0 >= 0 }) == true else { return }
+            plantCountText[id] = value
+            show(selectedID, in: guide)
+            crosses = guide.possibleCrosses(plantsInBed: reportedPlants)
+        })
+    }
+}

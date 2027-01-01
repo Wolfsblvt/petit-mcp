@@ -3582,7 +3582,8 @@ final class JournalNavigationTests: XCTestCase {
     func testLinkAndKeepALaterPageFromASavedGoal() {
         executionTimeAllowance = 420
         continueAfterFailure = false
-        let app = quietApp()
+        let app = isolatedPlayPlanApp()
+        app.launchEnvironment["JOURNAL_TEST_CHAT_PAGE"] = UUID().uuidString
         app.launch()
         openJournalRow("Open my journal", in: app)
         let suffix = String(UUID().uuidString.prefix(6))
@@ -4326,6 +4327,7 @@ final class JournalNavigationTests: XCTestCase {
     func testCloseTheKeyboardToAddPictures() {
         continueAfterFailure = false
         let app = isolatedPlayPlanApp()
+        app.launchEnvironment["JOURNAL_TEST_CHAT_PAGE"] = UUID().uuidString
         app.launch()
         openJournalRow("Open my journal", in: app)
         app.collectionViews.buttons["Write a page"].firstMatch.tap()
@@ -8029,7 +8031,115 @@ final class JournalNavigationTests: XCTestCase {
         for _ in 0..<3 where !shop.isHittable { app.swipeUp() }
         shop.tap()
         XCTAssertTrue(app.navigationBars["Seed shopping"].waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertEqual(app.textFields["Seeds for Sunbean"].value as? String, "1")
+        let shoppingSeeds = app.textFields["Seeds for Sunbean"]
+        XCTAssertTrue(shoppingSeeds.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(shoppingSeeds.isHittable, app.debugDescription)
+        XCTAssertEqual(shoppingSeeds.value as? String, "1")
+        shoppingSeeds.tap()
+        shoppingSeeds.typeText("1")
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertEqual(shoppingSeeds.value as? String, "11")
+    }
+
+    private static let flowerShoppingTables = #"""
+        {"datasets/flower-breeding":{"sections":[
+          {"id":"pairs","rows":[
+            {"result":[{"ref":"forage.3"}],"parentA":[{"ref":"forage.1"}],"parentB":[{"ref":"forage.1"}]},
+            {"result":[{"ref":"forage.2"}],"parentA":[{"ref":"forage.52061"}],"parentB":[{"ref":"forage.50217"}]}
+          ]},
+          {"id":"colours","rows":[
+            {"colour":[{"ref":"forage.1","name":{"eng":"Blue Mooncycle Rose","deu":"Blaue Edelrose"}}],
+             "obtained":{"eng":"Seeds"},"seed":[{"name":{"eng":"Blue Mooncycle Rose Seeds","deu":"Samen einer blauen Edelrose"}}]},
+            {"colour":[{"ref":"forage.2","name":{"eng":"Sky Blue Bellflower","deu":"Himmelblaue Glockenblume"}}],
+             "obtained":{"eng":"Breeding only"}},
+            {"colour":[{"ref":"forage.52061","name":{"eng":"Yellow Bellflower","deu":"Gelbe Glockenblume"}}],
+             "obtained":{"eng":"Seeds"},"seed":[{"name":{"eng":"Yellow Bellflower Seeds"}}]},
+            {"colour":[{"ref":"forage.50217","name":{"eng":"Teal Bellflower","deu":"Türkise Glockenblume"}}],
+             "obtained":{"eng":"Seeds"},"seed":[{"name":{"eng":"Teal Bellflower Seeds"}}]},
+            {"colour":[{"ref":"forage.3","name":{"eng":"Copper Rose","deu":"Kupferrose"}}],"obtained":{"eng":"Breeding only"}}
+          ]}]},
+         "datasets/crop-grades":{"sections":[{"id":"crops","rows":[{"crop":{"eng":"Sunbean"},"stages":2,"seed_price":7}]}]},
+         "datasets/shops":{"sections":[{"id":"glenn-flower-tree-seeds","rows":[
+           {"item":[{"name":{"eng":"Blue Mooncycle Rose Seeds","deu":"Samen einer blauen Edelrose"}}],"price":2,"currency":{"eng":"Dough"},"limit":20}
+         ]}]}}
+        """#
+
+    func testFlowerSearchShowsAPlantSourceOrAnEditableShopOffer() {
+        continueAfterFailure = false
+        executionTimeAllowance = 180
+        for german in [true, false] {
+            let app = isolatedPhoneApp()
+            app.launchArguments += [
+                "-AppleLanguages", german ? "(de)" : "(en)",
+                "-AppleLocale", german ? "de_DE" : "en_US",
+                "-gameLanguage", german ? "deu" : "eng"
+            ]
+            app.launchEnvironment["JOURNAL_TEST_GUIDE_TABLES"] = Self.flowerShoppingTables
+            app.launchEnvironment["JOURNAL_TEST_GAME_NAMES"] = "{}"
+            app.launch()
+            openJournalRow(german ? "Almanach" : "Almanac", in: app)
+            openLowerAlmanacGuide(german ? "Blumen züchten" : "Flower breeding", in: app)
+
+            let query = app.textFields["flower-query"]
+            let list = app.collectionViews.firstMatch
+            XCTAssertTrue(query.waitForExistence(timeout: 10), app.debugDescription)
+            scrollIntoView(query, of: list, in: app)
+            query.tap()
+            query.typeText(german ? "blau\n" : "blue\n")
+            let first = app.buttons["flower-choice-forage.1"]
+            let second = app.buttons["flower-choice-forage.2"]
+            XCTAssertTrue(first.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(second.exists, app.debugDescription)
+            let choice = german ? first : second
+            scrollIntoView(choice, of: list, in: app)
+            choice.tap()
+            let shopLink = app.buttons["flower-seed-shopping"]
+            if !german {
+                let source = app.staticTexts["flower-hexia-forage.52061"]
+                scrollIntoView(source, of: list, in: app)
+                XCTAssertTrue(source.exists, app.debugDescription)
+                XCTAssertTrue(app.staticTexts["flower-transplant-source"].firstMatch.exists, app.debugDescription)
+                XCTAssertFalse(shopLink.exists, app.debugDescription)
+                app.terminate()
+                continue
+            }
+            scrollIntoView(shopLink, of: list, in: app)
+            shopLink.tap()
+            XCTAssertTrue(app.navigationBars[german ? "Saatgut kaufen" : "Seed shopping"].waitForExistence(timeout: 10),
+                          app.debugDescription)
+
+            let name = "Blue Mooncycle Rose Seeds"
+            let seeds = app.textFields["seed-quantity-\(name)"]
+            XCTAssertTrue(seeds.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(seeds.isHittable, app.debugDescription)
+            XCTAssertTrue(app.staticTexts["seed-check-bag"].exists, app.debugDescription)
+            XCTAssertEqual(seeds.label, german ? "Saatgut für Samen einer blauen Edelrose" : "Seeds for Sky Blue Bellflower Seeds")
+            XCTAssertEqual(seeds.value as? String, "1")
+            seeds.tap()
+            // A tap on the one-digit field can leave the caret on either side.
+            seeds.typeText("1")
+            app.buttons[german ? "Fertig" : "Done"].firstMatch.tap()
+            XCTAssertEqual(seeds.value as? String, "11")
+            app.terminate()
+        }
+    }
+
+    func testFlowerSearchExplainsWhenNoNameOrColorMatches() {
+        continueAfterFailure = false
+        let app = isolatedPlayPlanApp()
+        app.launchEnvironment["JOURNAL_TEST_GUIDE_TABLES"] = Self.flowerShoppingTables
+        app.launchEnvironment["JOURNAL_TEST_GAME_NAMES"] = "{}"
+        app.launchEnvironment["JOURNAL_TEST_RESET_LANGUAGE"] = "1"
+        app.launch()
+        openJournalRow("Almanac", in: app)
+        openLowerAlmanacGuide("Flower breeding", in: app)
+
+        let query = app.textFields["flower-query"]
+        XCTAssertTrue(query.waitForExistence(timeout: 10), app.debugDescription)
+        scrollIntoView(query, of: app.collectionViews.firstMatch, in: app)
+        query.tap()
+        query.typeText("violet\n")
+        XCTAssertTrue(app.staticTexts["flower-no-results"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testGiftPageAsksWhichItemAndKeepsUnknownReactionsSeparate() {
@@ -8341,11 +8451,17 @@ final class JournalNavigationTests: XCTestCase {
         different.tap()
         let dialog = app.alerts["Time for this visit"]
         guard dialog.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
-        dialog.textFields.firstMatch.tap()
-        dialog.textFields.firstMatch.typeText("8")
+        let temporaryEstimate = dialog.textFields.firstMatch
+        temporaryEstimate.tap()
+        temporaryEstimate.typeText("8")
+        XCTAssertEqual(temporaryEstimate.value as? String, "8", app.debugDescription)
         dialog.buttons["Try estimate"].tap()
+        XCTAssertTrue(dialog.waitForNonExistence(timeout: 5), app.debugDescription)
+        let visitList = app.collectionViews["visit-plan"].firstMatch
+        guard visitList.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         let applied = app.buttons["This visit only · 8 min"]
-        guard arrives(applied, timeout: 10, in: app) else { return XCTFail(app.debugDescription) }
+        for _ in 0..<8 where !canTap(applied, in: app) { stepBack(in: visitList) }
+        guard canTap(applied, in: app) else { return XCTFail(app.debugDescription) }
         let estimatedFinish = app.buttons["finish-first-goal"]
         XCTAssertTrue(estimatedFinish.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertEqual(estimatedFinish.label, "Finish and plan for 7 min", app.debugDescription)
