@@ -502,13 +502,19 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
             }
             if !landmarks.isEmpty {
                 HStack(spacing: 16) {
-                    Button { turn(1) } label: { Image(systemName: "arrow.counterclockwise") }
-                        .accessibilityLabel("Turn journal places left")
+                    Button { turn(1) } label: {
+                        Image(systemName: "arrow.counterclockwise")
+                            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Turn journal places left")
                     Text("Places from your journal").font(.caption)
                         // The planet makes room, not these words.
                         .fixedSize(horizontal: false, vertical: true)
-                    Button { turn(-1) } label: { Image(systemName: "arrow.clockwise") }
-                        .accessibilityLabel("Turn journal places right")
+                    Button { turn(-1) } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Turn journal places right")
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.white.opacity(0.9))
