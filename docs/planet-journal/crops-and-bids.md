@@ -126,7 +126,9 @@ Enter the seeds you counted beside each crop. Leave the field blank for an unche
 
 The page and Sprout use the same comparison. The phone checks the whole public crop and calendar tables and shows the date of a saved copy when offline. The sample planet uses its fictional seed table.
 
-Ask Sprout “What should I plant if I only log in once a day?” Each seedling stage needs watering. A crop with fewer stages needs fewer waterings, but the public guide gives no growing hours. Check the timer on your plot before planning a harvest for a featured week.
+Ask Sprout “What should I plant if I only log in once a day?” Compare **Days to first harvest** with **Listed harvests**. Each seedling stage needs watering, so fewer stages mean fewer trips to the watering can.
+
+For example, eight Wheat seeds and eight Strawberry seeds each cost 16 Dough at the [listed prices](https://api.miracleparade.com/v1/datasets/crop-grades?langs=eng). Wheat gives you one harvest after one day. Strawberries have three harvests, with the first after two days. Choose Wheat if you want to replant sooner. The harvest count tells you how many times you can pick the crop. Check your plot in game for its timer and how much you actually get.
 
 Tell Sprout which seeds you counted and what you already planted. `compare_crops_to_plant` compares every crop’s seed price and limit with the regular and Dreamcrown selling prices for one harvested crop. It also shows the regular Greenmarket range and current or next featured week. If the calendar is unavailable, you can still compare prices and stages. The phone reads the public tables and adds your reports on the device.
 

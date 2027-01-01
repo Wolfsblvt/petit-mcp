@@ -9,16 +9,21 @@ from petit_mcp import catalogue, planting, server
 NAMES = {"Wheat": "Weizen", "Tomato": "Tomate", "Moonberry": "Mondbeere"}
 
 
-def crop(name, sell, *, stages=2, seed=2):
+def crop(name, sell, *, stages=2, seed=2, days=None, harvests=None):
     said = {"eng": name, "deu": NAMES[name]}
     grades = [{"grade": {"eng": grade}, "sell": sell * times, "market_low": sell * times // 2, "market_high": sell * times * 2}
               for grade, times in (("Stunted", 1), ("Regular", 2), ("Dreamcrown", 20))]
     row = {"crop": said, "stages": stages, **({"seed_price": seed, "limit": 20} if seed else {})}
+    if days is not None:
+        row["days_to_harvest"] = days
+    if harvests is not None:
+        row["harvests"] = harvests
     return row, {"id": name.casefold(), "title": said, "rows": grades}
 
 
 def tables(week=True):
-    rows, sections = zip(*(crop("Wheat", 5, stages=1), crop("Tomato", 10), crop("Moonberry", 10, seed=None)), strict=True)
+    rows, sections = zip(*(crop("Wheat", 5, stages=1, days=1, harvests=1),
+                           crop("Tomato", 10, days=2, harvests=3), crop("Moonberry", 10, seed=None)), strict=True)
     answers = {"/datasets/crop-grades": {"sections": [{"id": "crops", "rows": list(rows)}, *sections]}}
     if week:
         answers["/datasets/calendar"] = {"market": [{
@@ -40,10 +45,18 @@ class WhatToPlant(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("seed_price_dough", berry)
         self.assertNotIn("next_featured", tomato)
         self.assertEqual(wheat, {"crop": "Weizen", "canonical_name": "Wheat", "seed_price_dough": 2, "listed_seed_purchase_limit": 20,
-                                 "seedling_stages": 1, "regular_sell_dough": 10, "greenmarket_low_dough": 5,
+                                 "seedling_stages": 1, "days_to_first_harvest": 1, "listed_harvests": 1,
+                                 "regular_sell_dough": 10, "greenmarket_low_dough": 5,
                                  "greenmarket_high_dough": 20, "dreamcrown_sell_dough": 100})
+        self.assertEqual((tomato["seedling_stages"], tomato["days_to_first_harvest"], tomato["listed_harvests"]), (2, 2, 3))
+        self.assertIsNone(berry["days_to_first_harvest"])
+        self.assertIsNone(berry["listed_harvests"])
         self.assertIn("not a promised better price", found["greenmarket"]["meaning"])
-        self.assertIn("No source gives the hours", found["coverage"])
+        self.assertIn("Genaue Stunden sind nicht angegeben", found["coverage"])
+        self.assertIn("Katalogangaben", found["coverage"])
+        with tables():
+            english = await planting.compare("eng")
+        self.assertIn("separate facts", english["coverage"])
 
     async def test_prices_stay_useful_without_the_calendar(self):
         with tables(week=False):
@@ -61,8 +74,15 @@ class WhatToPlant(unittest.IsolatedAsyncioTestCase):
             content = await server.mcp.call_tool("compare_crops_to_plant", {"language": "deu", "game_server": "asia"})
         self.assertEqual(featured.call_args.args[1], "os_asia")
         answer = json.loads((content[0] if isinstance(content, tuple) else content)[0].text)
-        self.assertIn("stays in the field until it is harvested", answer["coverage"])
+        self.assertIn("bis zur Ernte im Beet", answer["coverage"])
         self.assertEqual(answer["money_names"], {"Dough": "Moneten"})
+        self.assertIn("Tagen bis zur ersten Ernte", answer["coverage"])
+
+    async def test_german_coverage_keeps_calendar_facts_distinct_from_stages(self):
+        with tables():
+            found = await planting.compare("deu")
+        self.assertIn("Tagen bis zur ersten Ernte", found["coverage"])
+        self.assertIn("Setzlingsphase", found["coverage"])
 
 
 if __name__ == "__main__":

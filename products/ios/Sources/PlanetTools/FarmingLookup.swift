@@ -4,7 +4,7 @@ import PlanetCore
 
 enum FarmingLookup {
     static let compareCrops = Tool(name: "compare_crops_to_plant", title: "What should I plant?",
-        description: "Compare every crop for money or fewer waterings, including for a player who logs in once a day. Shows seed cost, purchase limit, seedling stages, regular and Dreamcrown prices, Greenmarket range and current and next featured weeks. No public growth hours. Pass language and a known game_server. Optionally add checked seed_counts by crop and planted crop names. These stay on the phone and nothing is saved.",
+        description: "Compare every crop for money or fewer waterings, including for a player who logs in once a day. Shows seed cost, purchase limit, seedling stages, days to first harvest, listed harvest count, regular and Dreamcrown prices, Greenmarket range and current and next featured weeks. No exact growing hours or live plot timer. Pass language and a known game_server. Optionally add checked seed_counts by crop and planted crop names. These stay on the phone and nothing is saved.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "language": CatalogueLanguage.schema, "game_server": BeforeResetLookup.clockFields["game_server"]!,
             "seed_counts": ["type": "object", "maxProperties": 100, "propertyNames": ["minLength": 1, "maxLength": 100],
@@ -208,7 +208,7 @@ enum FarmingLookup {
     }
 
     static let tool = Tool(name: "plan_crop_care", title: "Plan the next step for a plot",
-        description: "Check watering, pests, target grade, Farming Skill and fertilizer options. Only supply conditions the player reports. Crop is an optional English base crop name. Miracle Parade receives fixed table requests only.",
+        description: "Check watering, pests, target grade, Farming Skill and fertilizer options. With a crop, also show catalogue days to first harvest and listed harvest count, separate from stages and live plot status. Only supply conditions the player reports. Crop is an optional English base crop name. Miracle Parade receives fixed table requests only.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "language": CatalogueLanguage.schema,
             "crop": ["type": "string", "minLength": 1],
@@ -273,6 +273,7 @@ enum FarmingLookup {
             var lines = plan.care + plan.target
             if let crop, let table {
                 lines += table.details(for: crop, grade: grade, currency: currency, prose: copy)
+                lines.append(copy.tools("Catalogue days to first harvest are separate from seedling stages and the live plot timer. Listed harvests give neither an amount per picking nor guaranteed proceeds."))
                 lines.append(CropTable.source.absoluteString)
             } else if let tableError {
                 lines.append(copy.isTool ? "Seed and variant details unavailable. " + tableError

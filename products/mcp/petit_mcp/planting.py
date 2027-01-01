@@ -2,11 +2,16 @@
 
 from . import catalogue, farming, market_weeks
 
-COVERAGE = ("Published prices for one harvested crop, highest regular price first, then the soonest featured week. A crop without a seed "
-            "price has none listed. Every seedling stage needs its own watering, or the crop comes out Stunted, so fewer stages mean fewer "
-            "visits that matter. A ripe crop stays in the field until it is harvested, so being away costs nothing after the last "
-            "watering. No source gives the hours a crop takes to grow, so there is no profit per day here. Have the player "
-            "check the time a planted plot shows in game before counting on a featured week.")
+COVERAGE = {
+    "eng": ("Published prices are per harvested crop, highest regular price first, then the soonest featured week. A crop without a seed price has none listed. "
+            "Water every seedling stage or the crop comes out Stunted; fewer stages mean fewer waterings. Catalogue days to first harvest and listed harvest count are separate facts, "
+            "not the live plot timer or exact growing hours. The harvest count gives neither an amount per picking nor guaranteed proceeds. A ripe crop stays in the field until harvested, "
+            "so being away costs nothing after the last watering. Exact hours are not listed, so profit per day cannot be calculated. Check the planted plot in game before counting on a featured week."),
+    "deu": ("Die veröffentlichten Preise gelten pro geernteter Pflanze. Zuerst stehen die höchsten Normalpreise, danach die nächste Aktionswoche. Für Pflanzen ohne Saatpreis ist keiner aufgeführt. "
+            "Gieße in jeder Setzlingsphase, sonst verkümmert die Pflanze; weniger Phasen bedeuten weniger Gießen. Die Katalogangaben zu Tagen bis zur ersten Ernte und zur Zahl der Ernten sind getrennte Fakten, "
+            "kein aktueller Beet-Timer und keine genauen Wachstumsstunden. Die Zahl der Ernten nennt weder die Menge pro Ernte noch einen garantierten Erlös. Reife Pflanzen bleiben bis zur Ernte im Beet; "
+            "nach dem letzten Gießen kostet Abwesenheit daher nichts. Genaue Stunden sind nicht angegeben, deshalb lässt sich kein Tagesgewinn berechnen. Prüfe das bepflanzte Beet im Spiel, bevor du mit einer Aktionswoche rechnest."),
+}
 
 
 async def compare(language: str, region: str | None = None) -> dict:
@@ -26,10 +31,12 @@ async def compare(language: str, region: str | None = None) -> dict:
                   for entry in farming.rows(table, section.get("id", ""))}
         regular = grades.get("regular", {})
         facts = {"seed_price_dough": row.get("seed_price"), "listed_seed_purchase_limit": row.get("limit"),
-                 "seedling_stages": row.get("stages"), "regular_sell_dough": regular.get("sell"),
+                 "seedling_stages": row.get("stages"),
+                 "regular_sell_dough": regular.get("sell"),
                  "greenmarket_low_dough": regular.get("market_low"), "greenmarket_high_dough": regular.get("market_high"),
                  "dreamcrown_sell_dough": grades.get("dreamcrown", {}).get("sell")}
         choices.append({"crop": catalogue.localized(row.get("crop"), language), "canonical_name": crop,
+                        **farming.harvest_facts(row),
                         **{key: value for key, value in facts.items() if type(value) is int}})
     if not choices:
         return {"status": "source_schema_changed", "source": catalogue.SOURCE}
@@ -42,4 +49,4 @@ async def compare(language: str, region: str | None = None) -> dict:
     choices.sort(key=lambda choice: (-choice.get("regular_sell_dough", 0),
                                      choice.get("next_featured", {}).get("days_away", float("inf")), choice["crop"]))
     return {**guide, "crops": choices, **({"greenmarket": calendar} if calendar else {"greenmarket_status": "calendar_unavailable"}),
-            "coverage": COVERAGE}
+            "coverage": COVERAGE.get(language, COVERAGE["eng"])}

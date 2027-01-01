@@ -2749,7 +2749,7 @@ async def plan_crop_care(crop: Annotated[str, Field(min_length=1, max_length=100
                          watered_this_stage: bool | None = None, pests_present: bool | None = None,
                          language: Language = "eng") -> dict[str, Any]:
     """Give just the current Farming Skill for the next goal, rewards, and listed unlocks. Add a crop and
-    target grade for growing advice. For a Radiant Crown, use the base crop or exact variant name with
+    target grade for growing advice, including catalogue days to first harvest and listed harvest count. For a Radiant Crown, use the base crop or exact variant name with
     target_grade radiant_crown. Harvest values and seed limits are catalogue entries; use the market tools for live
     bids and shop sightings. Supply only conditions actually seen on the plot."""
     return await farming.plan(crop, target_grade, farming_skill, watered_this_stage, pests_present, language)
@@ -2757,8 +2757,8 @@ async def plan_crop_care(crop: Annotated[str, Field(min_length=1, max_length=100
 
 @mcp.tool(title="What should I plant?", annotations=READ_SOURCE)
 async def compare_crops_to_plant(language: Language = "eng", game_server: starting.GameServer | None = None) -> dict[str, Any]:
-    """Compare every crop before choosing what to plant: seed price, regular and Dreamcrown price, seedling stages and the
-    next Greenmarket week that features it. For "what should I plant?", "best crop for money" or a player who logs in once
+    """Compare every crop before choosing what to plant: seed price, regular and Dreamcrown price, seedling stages,
+    days to first harvest, listed harvest count and the next Greenmarket week that features it. For "what should I plant?", "best crop for money" or a player who logs in once
     a day. Then use plan_crop_care for the chosen crop and plan_seed_planting for its seeds."""
     return await planting.compare(language, before_reset.REGIONS.get(game_server or ""))
 

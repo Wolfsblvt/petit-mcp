@@ -31,7 +31,8 @@ class FarmingPlan(unittest.IsolatedAsyncioTestCase):
                 {"material": "Fish", "adds": "Growth", "favors": [{"name": "Different fertilizer"}]}]},
         ]}
         crops = {"sections": [
-            {"id": "crops", "rows": [{"crop": wheat, "seed": [{"name": "Wheat Seed"}], "limit": 20}]},
+            {"id": "crops", "rows": [{"crop": wheat, "seed": [{"name": "Wheat Seed"}], "limit": 20,
+                                         "stages": 2, "days_to_harvest": 2, "harvests": 3}]},
             {"id": "wheat", "title": wheat, "rows": [
                 {"grade": "Radiant Crown", "item": [aqua], "sell": 225,
                  "plant": [{"name": "Sample Aqua Plant"}]},
@@ -46,6 +47,9 @@ class FarmingPlan(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(answer["crop"]["name"], "Weizen")
         self.assertEqual(answer["crop"]["seeds"], [{"name": "Wheat Seed"}])
         self.assertEqual(answer["crop"]["listed_seed_purchase_limit"], 20)
+        self.assertEqual((answer["crop"]["growth_stages"], answer["crop"]["days_to_first_harvest"],
+                          answer["crop"]["listed_harvests"]), (2, 2, 3))
+        self.assertIn("Tagen bis zur ersten Ernte", answer["coverage"])
         self.assertEqual(answer["crop"]["yield_steps"], [{"yield_points": 50, "effect": "Mehr Ertrag"}])
         self.assertEqual(answer["crop"]["pest_risk_steps"], [{"pest_points": 15, "chance_percent": 0}])
         harvest, = answer["crop"]["harvest_reference"]

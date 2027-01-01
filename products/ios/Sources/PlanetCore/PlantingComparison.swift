@@ -141,6 +141,7 @@ extension CropTable {
             var facts = [copy.core("Seed %@", price(seed.seed_price?.value))]
             if let limit = seed.limit?.value { facts.append(copy.core("listed limit %@", copy.number(limit))) }
             facts.append(copy.core("Seedling stages %@", seed.stages?.value.map(copy.number) ?? copy.core("unknown")))
+            facts += seed.harvestFacts(copy)
             facts.append(copy.core("Regular %@", price(regular?.sell?.value)))
             if let low = regular?.market_low?.value, let high = regular?.market_high?.value, low <= high {
                 facts.append(copy.core("Greenmarket %@–%@ %@", copy.number(low), copy.number(high), currency))
@@ -178,7 +179,7 @@ extension CropTable {
         let currency = GameMoney.name("Dough", language: language)
         var lines = [
             copy.core("What to plant · %@ crops · %@", copy.number(choices.count), sample ? copy.core("Sample plot") : "Miracle Parade"),
-            copy.core("Water each seedling stage or the crop comes out Stunted. Fewer stages mean fewer waterings. No public source gives growing hours, so a daily visit may miss a stage. A ripe crop stays in the field until it is harvested, so being away costs nothing after the last watering. You can’t calculate profit per day. Check the plot timer in game before counting on a featured week."),
+            copy.core("Water each seedling stage or the crop comes out Stunted. Fewer stages mean fewer waterings. The catalogue lists days to first harvest and total harvest count, not a live plot timer or exact growing hours. The harvest count gives neither an amount per picking nor guaranteed proceeds. A ripe crop stays in the field until it is harvested, so being away costs nothing after the last watering. You can’t calculate profit per day. Check the planted plot in game before counting on a featured week."),
             copy.core("Published prices per seed and per harvested crop. Highest regular price first, then soonest next featured day. Greenmarket ranges are for Regular crops.")
         ]
         if sample {

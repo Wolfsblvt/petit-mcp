@@ -214,9 +214,19 @@ public struct CropTable: Decodable, Sendable {
         let rows: [Row]
         struct Row: Decodable {
             let crop, grade: [String: String]?
-            let stages, seed_price, limit: MarketNumber?
+            let stages, seed_price, limit, days_to_harvest, harvests: MarketNumber?
             let item, seed: [Item]?
             let sell, market_low, market_high: MarketNumber?
+
+            func harvestFacts(_ copy: AdviceLanguage) -> [String] {
+                func count(_ field: MarketNumber?) -> String {
+                    guard let value = field?.value, value >= 0 else { return copy.core("not listed") }
+                    return copy.number(value)
+                }
+                return [copy.core("Days to first harvest · %@", count(days_to_harvest)),
+                        copy.core("Listed harvests · %@", count(harvests))]
+            }
+
             struct MarketNumber: Decodable {
                 let value: Int?
 
@@ -482,6 +492,7 @@ public struct CropTable: Decodable, Sendable {
         if !seedNames.isEmpty { result.append(seedNames.joined(separator: ", ")) }
         if let price = row.seed_price?.value { result.append(prose.core("Seed price · %@ %@", price, currency)) }
         if let stages = row.stages?.value { result.append(prose.core("Growth stages · %@", stages)) }
+        result += row.harvestFacts(prose)
         let variants = sections.filter { $0.id != "crops" && $0.title?["eng"] == name }
             .flatMap(\.rows).filter { $0.grade?["eng"] == grade.label }
             .flatMap { $0.item ?? [] }.compactMap { $0.name?.gameName(language) }
