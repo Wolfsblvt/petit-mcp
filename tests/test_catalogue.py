@@ -357,6 +357,20 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
                     self.assertIn("petitplanetplanet.com/guides/track-mining-ore/", passage["url"])
                     self.assertIn("your position" if language == "eng" else "deine Position", passage["excerpt"])
 
+    async def test_neighbor_offer_questions_return_the_bundled_guide_in_english_and_german(self):
+        from petit_mcp.server import search_game_guides
+        for query, language, expected in [
+            ("Is a Neighbor’s offer worth taking?", "eng", "asks for a lower price"),
+            ("Kann ich ein Angebot vom Nachbarn ablehnen?", "deu", "ein Angebot ablehnen"),
+        ]:
+            with self.subTest(query=query):
+                answer = await search_game_guides(query, language=language)
+                passage, = answer["passages"]
+                self.assertEqual(passage["language"], language)
+                self.assertIn(expected, passage["excerpt"])
+                self.assertIn("unknown" if language == "eng" else "unbekannt", passage["excerpt"])
+                self.assertEqual(len(answer["sources"]), 3)
+
     async def test_rebella_gifts_still_use_the_public_guide_search(self):
         query = "What does Rebella love?"
         row = {"title": "Rebella’s gifts", "path": "/guides/gifts", "text": "Sample gift guide"}

@@ -28,6 +28,16 @@
         "title": "Track mining spots"
       },
       {
+        "aliases": ["neighbor offer", "neighbor offers", "neighbor sells", "neighbor buys", "haggle with a neighbor", "haggle with neighbors", "buy from a neighbor", "sell to a neighbor"],
+        "english": "Is a Neighbor’s offer worth taking?",
+        "localGuide": "neighbor-offers",
+        "rules": [
+          [["neighbor", "neighbor’s offer", "neighbor offer"], ["buy", "sell", "haggle", "worth", "price"]],
+          [["neighbor", "neighbor’s offer", "neighbor offer"], ["walk away", "decline", "refuse"]]
+        ],
+        "title": "Decide on a Neighbor’s offer"
+      },
+      {
         "aliases": ["visit a friend", "visit my friend", "visit another player", "visit someone else's planet", "visit my cousin", "flatmate's planet", "star code", "star codes", "multiplayer"],
         "english": "Can You Trade in Petit Planet? Trading Racks, Gifting and Sharing Items with Friends: Visiting by Star Code",
         "toolLookup": true,
@@ -1121,6 +1131,16 @@
           ]
         ],
         "title": "Erz- und Steinvorkommen finden"
+      },
+      {
+        "aliases": ["angebot vom nachbarn", "angebote von nachbarn", "nachbar verkauft", "nachbar kauft", "mit nachbarn feilschen", "bei nachbarn kaufen", "an nachbarn verkaufen"],
+        "english": "Is a Neighbor’s offer worth taking?",
+        "localGuide": "neighbor-offers",
+        "rules": [
+          [["nachbar", "nachbarn"], ["kaufen", "verkaufen", "feilschen", "preis", "lohnt"]],
+          [["nachbar", "nachbarn"], ["ablehnen", "weggehen", "zurücktreten"]]
+        ],
+        "title": "Ein Angebot von Nachbarn einschätzen"
       },
       {
         "aliases": ["tageslicht", "tageslichtwechsel", "tageslichtänderung", "sommerzeit", "winterzeit"],

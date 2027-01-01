@@ -300,6 +300,27 @@ final class OfflineGuideTests: XCTestCase {
         XCTAssertEqual(answer.title, "Erz- und Steinvorkommen finden")
     }
 
+    func testNeighborOfferGuideAnswersBothDirectionsAndTheWalkAwayQuestionOffline() async throws {
+        let reader = CatalogueReader(session: URLSession(configuration: .ephemeral))
+        for (question, language, expected, title) in [
+            ("Is a Neighbor’s offer worth taking?", GameLanguage.eng, "asks for a lower price", "Is a Neighbor’s offer worth taking?"),
+            ("Kann ich ein Angebot vom Nachbarn ablehnen?", GameLanguage.deu, "ein Angebot ablehnen", "Lohnt sich ein Angebot von Nachbarn?")
+        ] {
+            let search = try XCTUnwrap(GameGuideSearch(question, language: language), question)
+            let result = try await reader.searchGuides(search)
+            let passage = try XCTUnwrap(result.passages.first, question)
+            XCTAssertEqual(result.language, language)
+            XCTAssertEqual(passage.title, title)
+            XCTAssertTrue(passage.text.contains(expected), passage.text)
+            XCTAssertTrue(passage.text.localizedCaseInsensitiveContains(language == .eng ? "unknown" : "unbekannt"), passage.text)
+            XCTAssertEqual(passage.bundledSources.count, 3)
+        }
+        guard case .guide(let answer) = try XCTUnwrap(SproutSignpost("Kann ich ein Angebot vom Nachbarn ablehnen?", language: .deu)) else {
+            return XCTFail("Ask should route a Neighbor offer question to its guide")
+        }
+        XCTAssertEqual(answer.title, "Ein Angebot von Nachbarn einschätzen")
+    }
+
     func testPublicPassageCannotChooseBundledSourceLinks() throws {
         let data = Data(#"{"title":"Sample","text":"Guide text","path":"/guides/sample","linkedSource":"https://example.org","bundledSources":[{"title":"Other","url":"https://example.org"}]}"#.utf8)
         let passage = try JSONDecoder().decode(CatalogueReader.GuidePassage.self, from: data)
