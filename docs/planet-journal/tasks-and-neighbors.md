@@ -74,6 +74,10 @@ Ask Sprout “My friend is coming over tomorrow, can you help me get my planet r
 
 Going to their planet? Ask “I’m visiting a friend tonight. What should I bring?” Name their galaxy if you want a spot to catch together. The limits come from community guides, so check them in game. Counts you give for this answer stay in the conversation. [Trading and gifting](https://miracleparade.com/guides/trading-and-gifting)
 
+Want to give one particular thing? A flower is a supported direct gift when you are together. For another held item, use the give interaction only when the game offers that item for that person. Neighbor gift wrap is for in-game Neighbors, not a way to pack a chosen item into the player-to-player Friendship Surprise Box. The box’s contents are random, so you cannot put your own furniture or clothes in it for your friend. A Welcome Gift Stand is on your planet for your own guests; it is not the Gift Table where a visitor leaves a box for the host. If your friend’s Gift Table is missing, ask them to check the Memo task **For a Brand-New Planet Station** and the station’s rebuild. Until their table appears, you can still hand over a flower in person.
+
+The player-to-player distinction and unlock route are described by [GameNavi](https://gamenavi.net/petit-planet/guides/friendship-surprise-box/) and the [illustrated Japanese gift guide](https://petitplanet-guide.com/friend-gifts/). [GameWith’s gift guide](https://gamewith.jp/petitplanet/588147) covers gifts to in-game Neighbors, a different system from giving another player an item.
+
 Try “What’s the most special thing about my planet?” with on-device Sprout. She answers with places you named and your own words. Pages kept private stay out.
 
 ## Who moves in next?
