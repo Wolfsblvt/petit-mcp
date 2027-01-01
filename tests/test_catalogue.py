@@ -17,6 +17,27 @@ from petit_mcp import catalogue, server
 
 
 class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
+    async def test_msafiri_pack_and_actual_reward_collection_questions_use_the_bundled_guide(self):
+        with patch.object(catalogue, "fetch", side_effect=AssertionError("bundled answer should stay offline")):
+            answers = []
+            for query, language in [
+                ("What should I pack for Msafiri’s expedition tonight?", "eng"),
+                ("Where do I collect the rewards from Msafiri's expedition?", "eng"),
+                ("Wo hole ich die Belohnungen von Msafiris Expedition ab?", "deu"),
+            ]:
+                with self.subTest(query=query):
+                    _, answer = await server.mcp.call_tool("search_game_guides", {"query": query, "language": language})
+                    passage, = answer["passages"]
+                    self.assertEqual(passage["language"], language)
+                    self.assertEqual(answer["source"], "Bundled community guide")
+                    answers.append(passage["excerpt"])
+
+        self.assertIn("ordinary foods", answers[0])
+        self.assertIn("PuffPost Box", answers[1])
+        self.assertIn("December 16, 2026", answers[1])
+        self.assertIn("Luftbriefkasten", answers[2])
+        self.assertIn("16. Dezember 2026", answers[2])
+
     async def test_voyage_keeps_player_chart_and_crew_separate_from_published_leads(self):
         from petit_mcp.snowfall import END
         from petit_mcp.voyage import Report, plan
