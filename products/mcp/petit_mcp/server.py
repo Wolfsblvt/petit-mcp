@@ -393,14 +393,15 @@ def suggest_journal_outing(mood: outings.Mood = "surprise", minutes: Minutes = 1
 @mcp.tool(title="Revisit a place", annotations=READ_LOCAL)
 def revisit_journal_place(place: pages.Place | None = None, planet: PlanetRole | None = None,
                           offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
-    """Remember a corner of the planet the player named. Omit place to list their named places with page counts and dates.
-    With place, read its pages from oldest to newest, open goals that mention it, and then_and_now when it has two pictures.
-    Use it for “how has my river corner changed” or “what did I want to do there”. Pass the player's planet for its journal,
-    or omit planet for the personal one. If a place is missing in one, try the other. Describe a picture only after opening it.
-    A page shows the past, so ask before calling it current. To plan the next change, use save_goal with the place in its title."""
+    """Revisit a place in this journal. Omit place to list named places; memory page counts and dates exclude saved ideas.
+    With place, return its memory timeline, saved ideas, and open goals as separate kinds of evidence. A place with only
+    an idea can still be found. Ideas are plans, not proof of what happened; private pages stay out. Picture comparison
+    uses memories only. Pass the player's planet for its journal, or omit planet for the personal one. If a place is
+    missing in one, try the other. Describe a picture only after opening it. A memory shows the past, not current game state."""
     book = journal()
     return places.revisit(pages.recallable(book, planet), book.list_goals(), place, planet=planet,
-                          journal_scope=pages.scope(planet), offset=offset)
+                          journal_scope=pages.scope(planet), offset=offset,
+                          ideas=pages.recallable_ideas(book, planet))
 
 
 @mcp.tool(title="What did I do on my planet?", description=week.TOOL, annotations=READ_LOCAL)

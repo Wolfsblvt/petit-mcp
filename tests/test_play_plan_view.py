@@ -6331,7 +6331,8 @@ async def kept_page_browser_specimen(preview: Path | None = None):
         async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
             await client.initialize()
             source, = (await client.read_resource("ui://petit-planet/kept-page-v1.html")).contents
-            key = {"entry_id": str(uuid4()), "planet": {"uid": "42", "server": "fixture"}}
+            # The privacy check scans visible text, including dates that might contain a short number.
+            key = {"entry_id": str(uuid4()), "planet": {"uid": "734619250887", "server": "fixture"}}
             words = {**key, "title": "First snow", "player_text": "Snow on the pear trees.",
                      "agent_note": "Footprints by the gate.", "pictures_base64": [PNG, GREEN_PNG]}
             save = await client.call_tool("remember_journal_page", words)

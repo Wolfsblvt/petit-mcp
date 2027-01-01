@@ -490,9 +490,13 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertTrue(going.contains { $0.contains("Multiplayer Settings") }, going.joined(separator: "\n"))
         XCTAssertTrue(going.contains { $0.contains("Water your host’s flowers") }, going.joined(separator: "\n"))
         XCTAssertTrue(going.contains { $0.contains("Any flower you own") }, going.joined(separator: "\n"))
+        XCTAssertTrue(going.contains { $0.contains("Specific gifts") && $0.contains("random") }, going.joined(separator: "\n"))
+        XCTAssertTrue(going.contains { $0.contains("No Gift Table?") && $0.contains("For a Brand-New Planet Station") }, going.joined(separator: "\n"))
+        XCTAssertTrue(going.contains { $0.contains("Welcome Gift Stand") && $0.contains("your own guests") }, going.joined(separator: "\n"))
         XCTAssertTrue(going.contains { $0.contains("Agree what you may gather and where") }, going.joined(separator: "\n"))
         let hosting = FriendVisitGuide.steps(hosting: true).joined(separator: "\n")
         XCTAssertTrue(hosting.contains("guest can water yours"), hosting)
+        XCTAssertTrue(hosting.contains("Gift Table") && hosting.contains("box contents are random"), hosting)
         XCTAssertTrue(hosting.contains("Agree what they may gather and where"), hosting)
         XCTAssertFalse((going + FriendVisitGuide.steps(hosting: true)).contains { $0.contains("https://") })
 
