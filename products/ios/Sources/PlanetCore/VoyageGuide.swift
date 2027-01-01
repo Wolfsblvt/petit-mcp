@@ -464,7 +464,8 @@ public struct VoyageGuide: Sendable {
         public let zone: Zone
         public let kind, unlock, tiers: String?
         public let specialties, creatures, encounters: [ReferenceTable.ItemReference]
-        var seasonal: Bool { zone.id == VoyageGuide.snowfallZone }
+        // Snowfall gates its Neighbor encounters, not ordinary exploration of H84.
+        var seasonal: Bool { zone.id == VoyageGuide.snowfallZone && !encounters.isEmpty }
     }
 
     public enum Access: Int, Sendable {

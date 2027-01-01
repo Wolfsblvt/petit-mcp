@@ -53,6 +53,43 @@ class VoyageChoice(unittest.IsolatedAsyncioTestCase):
         _, answer = await server.mcp.call_tool("plan_starsea_voyage", {"report": report})
         return answer
 
+    def test_h84_remains_a_chart_qualified_voyage_after_snowfall(self):
+        data = {
+            "sections": [{"id": "season-of-snowfall-h84", "title": "Season of Snowfall - Hexia Zone H84",
+                          "english": "Season of Snowfall - Hexia Zone H84"}],
+            "entries": [
+                {"section": "season-of-snowfall-h84", "fields": {"islet": "Winterglass Islet", "kind": "Ore",
+                                                                     "unlock": "From the start", "specialties": [
+                                                                         {"ref": "forage.84", "name": "H84 quartz"}]}},
+                {"section": "encounters", "fields": {"islet": "Encounter: Lantern Bay",
+                                                         "zone": "Season of Snowfall - Hexia Zone H84",
+                                                         "neighbor": ["Sample Lantern"]}},
+            ],
+        }
+        report = voyage.Report(destination="Winterglass Islet")
+        before = datetime(2026, 12, 10, 21, 59, tzinfo=UTC)
+        during = datetime(2027, 1, 1, tzinfo=UTC)
+        after = voyage.snowfall.END
+
+        for now in (before, during, after):
+            with self.subTest(now=now):
+                destinations = voyage._islets(data, report, now)
+                self.assertEqual(len(destinations), 1)
+                self.assertEqual(destinations[0]["access"], "check_chart")
+                checks = voyage._departure(report, 0, destinations[0])
+                self.assertIn("check_chart", [check["status"] for check in checks])
+                self.assertNotIn("season_ended", [check["status"] for check in checks])
+                recommendation = voyage._rank(destinations, report, voyage.Journal([], [], [], []), {}, [],
+                                              "eng", [], set())
+                self.assertEqual(recommendation["first"]["leads"][0]["name"], "H84 quartz")
+
+        encounter = voyage.Report(destination="Encounter: Lantern Bay")
+        for now, expected in ((before, "season_upcoming"), (during, "check_encounter"),
+                              (after, "season_ended")):
+            with self.subTest(encounter_at=now):
+                destinations = voyage._islets(data, encounter, now)
+                self.assertEqual(destinations[0]["access"], expected)
+
     async def test_now_uses_the_reported_game_server(self):
         current = {"game_server": "europe", "planet_hour": 22, "server_time": "2026-12-28T22:15+01:00", "holds_until": "2026-12-29T06:00+01:00"}
         with patch("petit_mcp.catching.server_clock", return_value=current):

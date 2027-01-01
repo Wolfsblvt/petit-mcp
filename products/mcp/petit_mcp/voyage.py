@@ -102,7 +102,8 @@ def _islets(data: dict, report: Report, now: datetime) -> list[dict]:
         if zone and zone not in {catalogue.name_key(section), catalogue.name_key(zone_title),
                                 catalogue.name_key(english_zones.get(section))}:
             continue
-        seasonal = section == SNOWFALL_ZONE
+        # Snowfall gates its Neighbor encounters, not ordinary exploration of H84.
+        seasonal = is_encounter and section == SNOWFALL_ZONE
         if seasonal and not snowfall.START <= now < snowfall.END:
             if not (zone or report.destination):
                 continue
