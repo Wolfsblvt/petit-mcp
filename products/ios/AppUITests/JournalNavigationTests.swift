@@ -5786,6 +5786,61 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(progress.waitForExistence(timeout: 8), app.debugDescription)
     }
 
+    func testRecordBondEightAndWriteAboutTheBloomFromTheNeighborPage() {
+        continueAfterFailure = false
+        let app = isolatedPhoneApp()
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = """
+        {"status":"ok","reading":{"role":{"uid":"100000199","server":"test_region"},
+          "source":"HoYoLAB Planet Card","observed_at":"2026-01-05T10:00:00Z",
+          "facts":{"profile":{"planet":"Lantern Grove"},"neighbors":{"entries":[{"name":"Cove Friend","favor_level":8}]}}}}
+        """
+        app.launchEnvironment["JOURNAL_TEST_GUIDE_TABLES"] = #"""
+        {"neighbor":[{"id":"neighbor.1","slug":"cove-friend","name":{"eng":"Cove Friend"}}],
+         "neighbor/cove-friend":{"id":"neighbor.1","kind":"neighbor","slug":"cove-friend","name":{"eng":"Cove Friend"}}}
+        """#
+        app.launch()
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        openJournalSheetRow("Review this card", in: app)
+        openJournalSheetRow("Save to this device", in: app)
+        openJournalRow("Open saved Planet Card", in: app)
+        openJournalRow("Resident roster", in: app)
+        openJournalRow("Cove Friend · Favor 8", in: app)
+        openJournalRow("Find Neighbor", in: app)
+        openJournalRow("Cove Friend", in: app)
+
+        let record = app.buttons["Record Bond level"]
+        revealVisitRow(record, in: app)
+        let write = app.buttons["Write about the bloom"]
+        XCTAssertFalse(write.exists)
+        record.tap()
+        let level = app.textFields["Bond level"]
+        XCTAssertTrue(level.waitForExistence(timeout: 8))
+        level.tap()
+        level.typeText("8")
+        app.buttons["Save Bond reading"].tap()
+        XCTAssertTrue(level.waitForNonExistence(timeout: 8))
+
+        revealVisitRow(write, in: app)
+        write.tap()
+        let prompt = app.staticTexts["What would you like to remember about the Friendship Flower with Cove Friend?"]
+        XCTAssertTrue(prompt.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["This planet’s journal"].exists)
+        let save = app.buttons["Save page"]
+        XCTAssertFalse(save.isEnabled)
+        XCTAssertFalse(app.staticTexts["memory-draft-saved"].exists)
+        app.buttons["Close"].tap()
+        XCTAssertTrue(prompt.waitForNonExistence(timeout: 8))
+
+        revealVisitRow(write, in: app)
+        write.tap()
+        let words = app.descendants(matching: .any)["memory-words"].firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 8))
+        words.tap()
+        words.typeText("We saw the first bloom by the pond.")
+        save.tap()
+        XCTAssertTrue(app.buttons["Save changes"].waitForExistence(timeout: 8))
+    }
+
     func testNeighborVisitKeepsMyNoteUntilIUndoTheVisit() {
         continueAfterFailure = false
         let app = isolatedPhoneApp()

@@ -29518,6 +29518,16 @@
         }
       }
     },
+    "Friendship Flower guide": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ratgeber zur Freundschaftsblume"
+          }
+        }
+      }
+    },
     "Record Bond level": {
       "extractionState": "manual",
       "localizations": {
@@ -41500,6 +41510,16 @@
         }
       }
     },
+    "What would you like to remember about the Friendship Flower with %@?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was möchtest du über die Freundschaftsblume mit %@ festhalten?"
+          }
+        }
+      }
+    },
     "What would you like to try?": {
       "localizations": {
         "de": {
@@ -42078,6 +42098,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eine Tagebuchnotiz schreiben"
+          }
+        }
+      }
+    },
+    "Write about the bloom": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Über die Blüte schreiben"
           }
         }
       }

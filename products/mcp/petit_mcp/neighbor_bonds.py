@@ -14,8 +14,8 @@ DESCRIPTION = ("Which of my neighbors should I raise friendship with first and w
                "What do I get from Glenn next? Compare all residents or name one. "
                "Use progress for reported Bond levels, reward for a named outfit or recipe, "
                "or aim=neglected for visits. At a reported Bond 8, explain the Friendship Flower as an optional next "
-               "step and offer to save a journal memory; never claim or save flower progress without the player's "
-               "report and explicit request. Show only the next Memo unless asked for later ones.")
+               "step. When journal writing is available, offer to remember a bloom only in the player's words "
+               "and save only on explicit request. Show only the next Memo unless asked for later ones.")
 Aim = Literal["quickest", "neglected"]
 BFF = 8  # Miracle Parade's Bond Levels introduction sets the BFF threshold for both gifts.
 LANGS = ",".join(catalogue.LANGUAGES)
@@ -23,6 +23,7 @@ SCALE = ("The Planet Card shows favor. We cannot confirm it uses the same scale 
          "next_favor reads the published favor ladder from the level on the card.")
 GROWS = "Bond grows from chats, one gift a day and requests"
 REFERENCE = "https://miracleparade.com/data/bond-levels"
+FLOWER_GUIDE = "https://tooltip.gg/petit-planet/guides/neighbors/"
 
 
 class Report(BaseModel):
@@ -98,15 +99,12 @@ def requirements(rows: list[dict], level: int | None, language: str, later: bool
 def bond_8_follow_up(language: str) -> dict[str, str]:
     """Keep the next useful step clear without pretending the journal tracks flower state."""
     guidance = {
-        "eng": "Friendship Flower: chat or give a gift to tend it. Check its current stage in game; this companion "
-               "does not track flower progress or set reminders. If you like, ask me to save a journal memory about the bloom.",
-        "deu": "Freundschaftsblume: Pflege sie, indem du mit dem Nachbarn sprichst oder ihm ein Geschenk gibst. "
-               "Prüfe ihre aktuelle Stufe im Spiel; dieser Begleiter verfolgt den Blütenfortschritt nicht und setzt "
-               "keine Erinnerungen. Wenn du möchtest, "
-               "kannst du mich bitten, eine Erinnerung an die Blüte im Tagebuch festzuhalten.",
+        "eng": "A quick chat or a gift helps tend the Friendship Flower. Check Starcove in the game to see its stage.",
+        "deu": "Ein kurzes Gespräch oder ein Geschenk pflegt die Freundschaftsblume. "
+               "In der Sternenbucht siehst du, wie weit sie gewachsen ist.",
     }
     return {"name": "Friendship Flower" if language != "deu" else "Freundschaftsblume",
-            "guidance": guidance.get(language, guidance["eng"])}
+            "guidance": guidance.get(language, guidance["eng"]), "guide_url": FLOWER_GUIDE}
 
 
 def next_favor(level: int | None, ladder: dict[int, dict], perks: list[dict], staff: bool, language: str) -> dict:

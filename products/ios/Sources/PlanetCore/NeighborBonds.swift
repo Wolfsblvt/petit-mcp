@@ -3,6 +3,13 @@ import Foundation
 /// A read-only comparison. Card favor can guide a check and name its own next unlock, but only a reported Bond supplies a gap.
 public enum NeighborBonds {
     private static let bff = 8
+    public static let friendshipFlowerGuide = URL(string: "https://tooltip.gg/petit-planet/guides/neighbors/")!
+
+    /// Give care advice only from a Bond reading. The flower's stage is visible in the game.
+    public static func friendshipFlowerAdvice(bond: Int?, copy: AdviceLanguage) -> String? {
+        guard bond == bff else { return nil }
+        return copy.core("A quick chat or a gift helps tend the Friendship Flower. Check Starcove in the game to see its stage.")
+    }
     private static let growth = "Bond grows from chats, one gift a day and requests"
     private static func key(_ name: String) -> String { RecipeGuide.catalogueNameKey(name) }
 
@@ -218,8 +225,9 @@ public enum NeighborBonds {
                 text.append(copy.core("No rows listed for this person in the Bond table.") + (next.isEmpty ? " " + copy.core("Check in game for unlocks.") : ""))
             } else {
                 text.append(requirements(memos, level: level, language: language, later: later, copy: copy))
-                if level == bff {
-                    text.append(copy.core("Friendship Flower: chat or give a gift to tend it. Check its current stage in game; this companion does not track flower progress or set reminders. If you like, ask me to save a journal memory about the bloom."))
+                if let advice = friendshipFlowerAdvice(bond: level, copy: copy) {
+                    text.append(advice)
+                    text.append(friendshipFlowerGuide.absoluteString)
                 }
                 let giftRow = rewards.count == 1 ? rewards.first : nil
                 for (kind, title) in [("outfit", "BFF outfit"), ("recipe", "Secret Recipe")] {

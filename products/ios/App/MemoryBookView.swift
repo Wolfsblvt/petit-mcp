@@ -2177,6 +2177,7 @@ private struct JournalPicturePicker: View {
 struct WriteMemoryPage: View {
     let scope: PlayGoalScope
     let name: String
+    var writingPrompt: String?
     var startingPlace: String?
     var recordingOutcome = false
     var startingPrivate = false
@@ -2248,6 +2249,9 @@ struct WriteMemoryPage: View {
                     Section(name) {
                         if let goalMoment {
                             Text("For “\(goalMoment.title)”").foregroundStyle(.secondary)
+                        }
+                        if let writingPrompt {
+                            Text(writingPrompt).foregroundStyle(.secondary)
                         }
                         if !recordingOutcome {
                             Picker("Page kind", selection: $idea) {
