@@ -395,6 +395,7 @@ struct ReadingRefreshSettings: View {
                 }
             }
             .navigationTitle("Reading refresh")
+            .barStays()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .onAppear {

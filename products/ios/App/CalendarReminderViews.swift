@@ -116,6 +116,7 @@ private struct CalendarReminderEditor: View {
                 .interactiveDismissDisabled(reminders.busy)
             }
             .navigationTitle("Reminder")
+            .barStays()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() }.disabled(reminders.busy) } }
         }
     }

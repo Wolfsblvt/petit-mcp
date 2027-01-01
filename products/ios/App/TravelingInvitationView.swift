@@ -173,6 +173,7 @@ private struct InvitationShare: View {
                 }
             }
             .navigationTitle("Share invitation")
+            .barStays()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
             .journalTransferDirectory()
             .fileExporter(isPresented: $exporting, document: file, contentType: SharedFileFormat.invitation.contentType,

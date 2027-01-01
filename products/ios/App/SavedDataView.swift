@@ -53,6 +53,7 @@ struct SavedDataView: View {
                 }
             }
             .navigationTitle("Saved data")
+            .barStays()
             .toolbar {
                 ScreenshotButton(planets: viewed.map { .init(origin: .planetCard, role: $0) }
                     + imported.map { .init(origin: .files, role: $0) }, files: files, cards: cards)
