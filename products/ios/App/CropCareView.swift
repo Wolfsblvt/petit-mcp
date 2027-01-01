@@ -196,8 +196,12 @@ struct SeedShoppingView: View {
     }
 
     private var shoppingNames: [String] {
-        Set(table.namesAsShown + seedOffers.map(\.englishName) + Array(suggestedSeedNames.keys))
-            .sorted { displayName($0).localizedStandardCompare(displayName($1)) == .orderedAscending }
+        let selected = Set(counts.filter { !$0.value.isEmpty }.map(\.key))
+        return Set(table.namesAsShown + seedOffers.map(\.englishName) + Array(suggestedSeedNames.keys))
+            .sorted {
+                if selected.contains($0) != selected.contains($1) { return selected.contains($0) }
+                return displayName($0).localizedStandardCompare(displayName($1)) == .orderedAscending
+            }
     }
 
     private func displayName(_ name: String) -> String {

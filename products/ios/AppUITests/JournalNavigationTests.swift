@@ -7566,7 +7566,14 @@ final class JournalNavigationTests: XCTestCase {
         for _ in 0..<3 where !shop.isHittable { app.swipeUp() }
         shop.tap()
         XCTAssertTrue(app.navigationBars["Seed shopping"].waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertEqual(app.textFields["Seeds for Sunbean"].value as? String, "1")
+        let seeds = app.textFields["Seeds for Sunbean"]
+        XCTAssertTrue(seeds.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(seeds.isHittable, app.debugDescription)
+        XCTAssertEqual(seeds.value as? String, "1")
+        seeds.tap()
+        seeds.typeText("1")
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertEqual(seeds.value as? String, "11")
     }
 
     private static let flowerShoppingTables = #"""
@@ -7639,10 +7646,10 @@ final class JournalNavigationTests: XCTestCase {
             let name = "Blue Mooncycle Rose Seeds"
             let seeds = app.textFields["seed-quantity-\(name)"]
             XCTAssertTrue(seeds.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(seeds.isHittable, app.debugDescription)
             XCTAssertTrue(app.staticTexts["seed-check-bag"].exists, app.debugDescription)
             XCTAssertEqual(seeds.label, german ? "Saatgut für Samen einer blauen Edelrose" : "Seeds for Sky Blue Bellflower Seeds")
             XCTAssertEqual(seeds.value as? String, "1")
-            scrollIntoView(seeds, of: list, in: app)
             seeds.tap()
             // A tap on the one-digit field can leave the caret on either side.
             seeds.typeText("1")
