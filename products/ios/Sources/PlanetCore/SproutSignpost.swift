@@ -217,6 +217,7 @@ public enum SproutSignpost: Equatable, Sendable {
         case "market": return .market
         case "house": return .house
         case "journalPrivacy": return .journalPrivacy
+        case "returningPlayer": return .returningPlayer
         default:
             if let action = Action(rawValue: intent) { return .cannotAct(action) }
             if let page = Page(rawValue: intent) { return .page(page) }

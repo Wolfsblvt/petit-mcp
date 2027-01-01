@@ -155,7 +155,7 @@ struct SproutFallback {
         }
         switch signpost {
         case .returningPlayer:
-            return await returningPlayerBrief()
+            return await lookup(signpost, page: nil, missing: String(localized: "Couldn’t open this planet’s local tools."))
         case .journalPrivacy:
             return message(String(localized: "Other players can’t see the journal on your phone. Sprout can use pages to help you, except pages marked Just for you. If you share a copy or switch to an online chat provider, what you send is handled separately."))
         case .cannotAct(let action):
@@ -244,21 +244,8 @@ struct SproutFallback {
         }
     }
 
-    private func returningPlayerBrief() async -> JournalMessage {
-        do {
-            let shop = try? await HomeShopReading.forJournal(sample: sample)
-            let session = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals, homeShop: shop,
-                samplePrices: sample, displayAdviceCards: true)
-            let reply = try? await session.ownAnswer(to: .returningPlayer, language: gameLanguage)
-            await session.close()
-            guard let reply else { return message(String(localized: "Couldn’t open this planet’s local tools.")) }
-            return message(reply.displayText, reply: reply)
-        } catch {
-            return message(String(localized: "Couldn’t open this planet’s local tools."))
-        }
-    }
-
-    private func lookup(_ signpost: SproutSignpost, page: SproutAnswerDetails.Page, missing: String) async -> JournalMessage {
+    private func lookup(_ signpost: SproutSignpost, page: SproutAnswerDetails.Page?, missing: String) async -> JournalMessage {
+        let pages = page.map { [$0] } ?? []
         do {
             try Task.checkCancellation()
             let shop = try? await HomeShopReading.forJournal(sample: sample)
@@ -269,12 +256,12 @@ struct SproutFallback {
             let reply = try? await session.ownAnswer(to: signpost, language: gameLanguage)
             await session.close()
             if let reply {
-                return message(reply.displayCards.isEmpty ? reply.displayText : "", pages: [page], reply: reply)
+                return message(reply.displayCards.isEmpty ? reply.displayText : "", pages: pages, reply: reply)
             }
         } catch {
             // The existing guide remains available even when the lookup could not open.
         }
-        return message(missing, pages: [page])
+        return message(missing, pages: pages)
     }
 
     private func message(_ text: String, pages: [SproutAnswerDetails.Page] = [],
