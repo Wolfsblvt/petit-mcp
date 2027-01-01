@@ -3,12 +3,15 @@
 import asyncio
 from datetime import UTC, date, datetime
 import json
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 import httpx
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
 
 from petit_mcp import catalogue, server
 
@@ -362,6 +365,65 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("cookware_unlock", found)
             self.assertEqual((await search_game_guides("invalid"))["status"], "source_schema_changed")
             self.assertEqual((await search_game_guides("later"))["status"], "rate_limited")
+
+    async def test_rebella_stone_questions_return_the_bundled_guide_over_stdio(self):
+        root = Path(__file__).resolve().parents[1]
+        with TemporaryDirectory() as state:
+            params = StdioServerParameters(command=sys.executable, args=["-m", "petit_mcp.server"],
+                                           env={"PETIT_STATE_DIR": state, "PYTHONPATH": str(root / "products/mcp")})
+            async with stdio_client(params) as channels, ClientSession(*channels) as client:
+                await client.initialize()
+                for query, language in [
+                    ("Which stones can Rebella open today?", "eng"),
+                    ("Wie viele Steine kann Rebella pro Tag öffnen?", "deu"),
+                    ("I have four unidentified stones. How many can I crack?", "eng"),
+                ]:
+                    with self.subTest(query=query):
+                        reply = await client.call_tool("search_game_guides", {"query": query})
+                        self.assertFalse(reply.isError, reply.content)
+                        guide = reply.structuredContent
+                        passage, = guide["passages"]
+                        self.assertEqual(passage["language"], language)
+                        self.assertIn("PuffPost" if language == "eng" else "Flugpost", passage["excerpt"])
+                        self.assertNotIn("https://", passage["excerpt"])
+                        self.assertEqual(len(guide["sources"]), 2)
+
+    async def test_mining_spot_questions_return_the_bundled_guide_in_english_and_german(self):
+        from petit_mcp.server import search_game_guides
+        with patch.object(catalogue, "fetch", side_effect=AssertionError("bundled answer should stay offline")):
+            for query, language, expected in (
+                    ("Where can I track mining spots?", "eng", "Miscellaneous"),
+                    ("Wie finde ich Erzvorkommen?", "deu", "Reißzwecke")):
+                with self.subTest(query=query):
+                    answer = await search_game_guides(query, language=language)
+                    passage, = answer["passages"]
+                    self.assertEqual(passage["language"], language)
+                    self.assertIn(expected, passage["excerpt"])
+                    self.assertIn("petitplanetplanet.com/guides/track-mining-ore/", passage["url"])
+                    self.assertIn("your position" if language == "eng" else "deine Position", passage["excerpt"])
+
+    async def test_neighbor_offer_questions_return_the_bundled_guide_in_english_and_german(self):
+        from petit_mcp.server import search_game_guides
+        for query, language, expected in [
+            ("A Neighbor wants to buy my fish. Can I ask for more?", "eng", "usual sale value"),
+            ("Can I haggle with a Neighbor who is selling furniture?", "eng", "shop price"),
+            ("Kann ich ein Angebot vom Nachbarn ablehnen?", "deu", "das Angebot ablehnen"),
+        ]:
+            with self.subTest(query=query):
+                answer = await search_game_guides(query, language=language)
+                passage, = answer["passages"]
+                self.assertEqual(passage["language"], language)
+                self.assertIn(expected, passage["excerpt"])
+                self.assertEqual(passage["url"], "https://miracleparade.com/data/neighbor-services")
+
+    async def test_rebella_gifts_still_use_the_public_guide_search(self):
+        query = "What does Rebella love?"
+        row = {"title": "Rebella’s gifts", "path": "/guides/gifts", "text": "Sample gift guide"}
+        with patch.object(catalogue, "fetch", return_value={"status": "ok", "data": {"chunks": [row]}}) as fetch:
+            answer = await server.search_game_guides(query)
+        fetch.assert_awaited_once_with("/retrieve", q=query, limit=4, lang="eng")
+        self.assertEqual(answer["passages"][0]["url"], catalogue.SOURCE + row["path"])
+        self.assertNotIn("sources", answer)
 
     async def test_boat_question_reads_fixed_public_table_and_keeps_each_listed_cost(self):
         rows = [

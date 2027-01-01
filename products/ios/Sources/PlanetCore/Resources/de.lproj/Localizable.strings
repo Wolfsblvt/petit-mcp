@@ -1725,6 +1725,11 @@
 "Welcome Gift Stand · Leave a gift and check who may claim it in Station Management. One claim a day per planet." = "Willkommensgeschenk · Lege ein Geschenk bereit und prüfe in der Stationsverwaltung, wer es abholen darf. Pro Planet ist eine Abholung am Tag möglich.";
 "Your Glenn’s Goods · They can buy 5 limited items a day. It takes nothing from your stock." = "Glenns Glänzende Güter auf deinem Planeten · Dein Besuch kann fünf limitierte Artikel pro Tag kaufen. Dein eigener Vorrat wird dadurch nicht kleiner.";
 "Tools · Give permission if they want to gather." = "Werkzeuge · Erteile deinem Besuch die Erlaubnis, wenn er etwas sammeln möchte.";
+"Flowers · Water your host’s flowers; this may help new colors grow." = "Blumen · Gieße die Blumen deines Gastgebers; das kann neue Farben begünstigen.";
+"Flowers · Any flower you own can be a gift from your Backpack." = "Blumen · Jede eigene Blume aus deinem Rucksack kann ein Geschenk sein.";
+"Flowers · A guest can water yours; this may help new colors grow." = "Blumen · Dein Besuch kann deine Blumen gießen; das kann neue Farben begünstigen.";
+"Tools · Agree what you may gather and where before using tools." = "Werkzeuge · Vereinbart vor dem Einsatz, was und wo gesammelt werden darf.";
+"Tools · Agree what they may gather and where before giving permission." = "Werkzeuge · Vereinbart vor der Freigabe, was dein Besuch wo sammeln darf.";
 "Ask which galaxy your friend is in before choosing where to catch creatures." = "Frag, in welcher Galaxie dein Freund spielt, bevor du einen Fangplatz für Lebewesen auswählst.";
 "Try catching creatures together" = "Fangt gemeinsam Lebewesen";
 "These are game-clock hours. Check what your friend still needs." = "Die Zeiten gelten nach der Spieluhr. Frag, welche Lebewesen deinem Freund noch fehlen.";
