@@ -70,12 +70,15 @@ class VoyageChoice(unittest.IsolatedAsyncioTestCase):
         before = datetime(2026, 12, 10, 21, 59, tzinfo=UTC)
         during = datetime(2027, 1, 1, tzinfo=UTC)
         after = voyage.snowfall.END
+        self.assertEqual(voyage._islets(data, report, before)[0]["access"], "season_upcoming")
 
-        for now in (before, during, after):
+        for now in (during, after):
             with self.subTest(now=now):
                 destinations = voyage._islets(data, report, now)
                 self.assertEqual(len(destinations), 1)
                 self.assertEqual(destinations[0]["access"], "check_chart")
+                self.assertIsNone(destinations[0]["season_ends_at"])
+                self.assertEqual(destinations[0]["snowfall_collection_title_ends_at"], after.isoformat())
                 checks = voyage._departure(report, 0, destinations[0])
                 self.assertIn("check_chart", [check["status"] for check in checks])
                 self.assertNotIn("season_ended", [check["status"] for check in checks])

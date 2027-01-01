@@ -100,12 +100,16 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertEqual(closed.destinations.first?.access, .seasonEnded)
         XCTAssertEqual(closed.destinations.first?.seasonEnd, Snowfall.end)
 
-        for date in [Snowfall.start.addingTimeInterval(-1), Snowfall.start, Snowfall.end] {
+        let beforeH84 = try guide.plan(.init(voyageUnlocked: true, anchors: 1,
+                                             destination: "Winterglass Islet"), at: Snowfall.start.addingTimeInterval(-1))
+        XCTAssertEqual(beforeH84.destinations.first?.access, .seasonUpcoming)
+        for date in [Snowfall.start, Snowfall.end] {
             let h84 = try guide.plan(.init(voyageUnlocked: true, anchors: 1,
                                            destination: "Winterglass Islet"), at: date)
             XCTAssertEqual(h84.destinations.first?.access, .checkChart)
             XCTAssertNil(h84.destinations.first?.seasonEnd)
             XCTAssertTrue(h84.actions.contains { $0.contains("current voyage chart") }, h84.actions.joined(separator: "\n"))
+            XCTAssertTrue(h84.actions.contains { $0.contains("Snow-Defying Explorer") })
         }
         let savedH84 = try guide.plan(.init(voyageUnlocked: true, anchors: 1,
                                             destination: "Winterglass Islet", dockableIslets: ["Winterglass Islet"]),
