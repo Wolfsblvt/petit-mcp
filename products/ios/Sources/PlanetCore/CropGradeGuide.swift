@@ -299,7 +299,7 @@ public struct CropTable: Decodable, Sendable {
     /// Keep flower seeds in the same visit planner as crop seeds. Temporary and non-Dough listings cannot price this order.
     public func seedOffers(using reader: CatalogueReader) async throws -> [SeedOffer] {
         let table = try await reader.read(CatalogueValue.self, path: "datasets/shops", route: "datasets",
-                                          params: [], language: language)
+                                          params: [], language: language, publicGuide: true)
         let cropNames = Set(seeds.flatMap { row in
             ([row.crop?["eng"], row.crop?[language]] + (row.seed ?? []).flatMap { [$0.name?["eng"], $0.name?[language]] })
                 .compactMap { $0 }.map(RecipeGuide.catalogueNameKey)
