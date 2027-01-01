@@ -1339,6 +1339,11 @@ private struct ApplePlanetChat: View {
             openedDraft = true
             draftFocused = true
         }
+        .onAppear {
+            // Navigation can restore the text field's UIKit focus after the pushed guide leaves.
+            // Reapply the unfocused state so the returned conversation is ready for a new draft.
+            draftFocused = false
+        }
         .onDisappear {
             // A pushed guide can cover the composer while its keyboard stays up. Leave the
             // conversation ready to resume with its visible controls when the player returns.
