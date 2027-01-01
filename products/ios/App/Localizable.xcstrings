@@ -7211,13 +7211,13 @@
         }
       }
     },
-    "Check the current conversation and any Bond or task credit in game.": {
+    "Tap a Neighbor’s portrait on the in-game map to check today’s chat and gift. Check Bond and task credit separately.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prüfe im Spiel das aktuelle Gespräch und ob es für Vertrautheit oder Aufgaben zählt."
+            "value": "Tippe auf der Karte im Spiel auf das Porträt eines Nachbarn. Dort siehst du, ob ihr heute schon gesprochen habt und ob du schon etwas verschenkt hast. Prüfe getrennt, was für Vertrautheit und Aufgaben zählt."
           }
         }
       }
