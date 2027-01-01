@@ -35,6 +35,8 @@
 "It’s %@ on the %@ server. The creatures change at %@." = "Auf dem Server %2$@ ist es %1$@ Uhr. Die Lebewesen wechseln um %3$@ Uhr.";
 "Current season unavailable. Check it in game." = "Aktuelle Jahreszeit unbekannt. Prüfe sie im Spiel.";
 "Deadline falls during this visit" = "Die Frist endet während dieses Besuchs";
+"Deadline at or before your return · %@" = "Frist liegt bei oder vor deiner Rückkehr · %@";
+"Deadline after your return · %@" = "Frist liegt nach deiner Rückkehr · %@";
 "Deadline passed · %@" = "Frist abgelaufen · %@";
 "Deadline unknown" = "Frist unbekannt";
 "Discovered and donated catches hidden. Remaining matches: %@" = "Entdeckte und gespendete Fänge ausgeblendet. Übrige Treffer: %@";
@@ -2613,4 +2615,5 @@
 "Choose your game server to check when event activities are open." = "Wähle deinen Spielserver, um die Zeiten der Eventaktivitäten zu prüfen.";
 "Open on your game server · %@" = "Auf deinem Spielserver geöffnet · %@";
 "Later · %@ opens %@ · %@" = "Später · %1$@ beginnt %2$@ · %3$@";
+"%@ will be over when you return · %@–%@ · Return %@" = "%1$@ ist bei deiner Rückkehr vorbei · %2$@–%3$@ · Rückkehr %4$@";
 "Check your eligibility and progress in game." = "Prüfe im Spiel, ob du teilnehmen kannst und wie weit du bist.";

@@ -35,6 +35,8 @@
 "It’s %@ on the %@ server. The creatures change at %@." = "It’s %@ on the %@ server. The creatures change at %@.";
 "Current season unavailable. Check it in game." = "Current season unavailable. Check it in game.";
 "Deadline falls during this visit" = "Deadline falls during this visit";
+"Deadline at or before your return · %@" = "Deadline at or before your return · %@";
+"Deadline after your return · %@" = "Deadline after your return · %@";
 "Deadline passed · %@" = "Deadline passed · %@";
 "Deadline unknown" = "Deadline unknown";
 "Discovered and donated catches hidden. Remaining matches: %@" = "Discovered and donated catches hidden. Remaining matches: %@";
@@ -2613,4 +2615,5 @@
 "Choose your game server to check when event activities are open." = "Choose your game server to check when event activities are open.";
 "Open on your game server · %@" = "Open on your game server · %@";
 "Later · %@ opens %@ · %@" = "Later · %@ opens %@ · %@";
+"%@ will be over when you return · %@–%@ · Return %@" = "%@ will be over when you return · %@–%@ · Return %@";
 "Check your eligibility and progress in game." = "Check your eligibility and progress in game.";

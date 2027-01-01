@@ -694,6 +694,7 @@ struct BeforeResetView: View {
 
         let clock: Clock
         let minutes: Int?
+        let returnAt: String?
         let snow: Snow?
         let homeOnly: Bool
         let keep: [String: Int]
@@ -724,6 +725,8 @@ struct BeforeResetView: View {
     @State private var reset = Date.now.addingTimeInterval(3600)
     @State private var gameDate = ""
     @State private var minutes = ""
+    @State private var compareReturnTime = false
+    @State private var returnAt = Date.now.addingTimeInterval(3600)
     @State private var includeSnow = false
     @State private var snowOnGround: Bool?
     @State private var snowUnlocked: Bool?
@@ -746,7 +749,8 @@ struct BeforeResetView: View {
     private var date: String { gameDate.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var clockValid: Bool {
         (server != nil || date.isEmpty || NeighborGuide.BirthdayCalendar.gameDate(date) != nil) &&
-        (minutes.isEmpty || Int(minutes).map { (1...1440).contains($0) } == true)
+        (minutes.isEmpty || Int(minutes).map { (1...1440).contains($0) } == true) &&
+        (!compareReturnTime || returnAt > Date.now)
     }
     private var snowValid: Bool { !includeSnow || [snowBuilt, snowPlaced, snowFree].allSatisfy(Self.isOptionalCount) }
     private var keepValid: Bool { keep.values.allSatisfy(Self.isOptionalCount) }
@@ -759,7 +763,9 @@ struct BeforeResetView: View {
                                               builtThisGameDay: Int(snowBuilt), snowmenPlaced: Int(snowPlaced),
                                               freePlacements: Int(snowFree)) : nil
         let reserves = keep.compactMapValues { Int($0) }.filter { $0.value > 0 }
-        return Options(clock: clock, minutes: Int(minutes), snow: snow, homeOnly: homeOnly, keep: reserves)
+        return Options(clock: clock, minutes: Int(minutes),
+                       returnAt: compareReturnTime ? PlanetReading.exportTimestamp(returnAt) : nil,
+                       snow: snow, homeOnly: homeOnly, keep: reserves)
     }
 
     var body: some View {
@@ -824,7 +830,16 @@ struct BeforeResetView: View {
                 TextField("Game date (YYYY-MM-DD, optional)", text: $gameDate).keyboardType(.numbersAndPunctuation)
             }
             TextField("Minutes available (optional)", text: $minutes).keyboardType(.numberPad)
-            if !clockValid {
+            Toggle("Compare deadlines with my return time", isOn: $compareReturnTime)
+            if compareReturnTime {
+                DatePicker("Next return (local time)", selection: $returnAt, in: Date.now...)
+                    .accessibilityIdentifier("before-reset-return")
+                Text("A deadline shows when time runs out. Check in game whether the task, item, or reward is still available.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            if compareReturnTime && returnAt <= Date.now {
+                Text("Choose a future return time or turn off this option.").font(.footnote)
+            } else if !clockValid {
                 Text("Use 1–1,440 minutes and a game date like 2026-12-27, or leave them blank.").font(.footnote)
             }
         } header: {
