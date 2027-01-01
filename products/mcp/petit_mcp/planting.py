@@ -30,18 +30,14 @@ async def compare(language: str, region: str | None = None) -> dict:
         grades = {str(catalogue.localized(entry.get("grade"), "eng") or "").casefold(): entry
                   for entry in farming.rows(table, section.get("id", ""))}
         regular = grades.get("regular", {})
-        days = row.get("days_to_harvest")
-        harvests = row.get("harvests")
         facts = {"seed_price_dough": row.get("seed_price"), "listed_seed_purchase_limit": row.get("limit"),
                  "seedling_stages": row.get("stages"),
-                 "days_to_first_harvest": days if type(days) is int and days >= 0 else None,
-                 "listed_harvests": harvests if type(harvests) is int and harvests >= 0 else None,
                  "regular_sell_dough": regular.get("sell"),
                  "greenmarket_low_dough": regular.get("market_low"), "greenmarket_high_dough": regular.get("market_high"),
                  "dreamcrown_sell_dough": grades.get("dreamcrown", {}).get("sell")}
         choices.append({"crop": catalogue.localized(row.get("crop"), language), "canonical_name": crop,
-                        **{key: value for key, value in facts.items()
-                           if type(value) is int or key in {"days_to_first_harvest", "listed_harvests"}}})
+                        **farming.harvest_facts(row),
+                        **{key: value for key, value in facts.items() if type(value) is int}})
     if not choices:
         return {"status": "source_schema_changed", "source": catalogue.SOURCE}
     calendar = (await market_weeks.featured({choice["canonical_name"]: [choice["canonical_name"]] for choice in choices},

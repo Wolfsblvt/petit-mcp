@@ -115,15 +115,21 @@ def crop_details(table: dict, crop: str, grade: str, language: str, *, care_tabl
                                  "greenmarket_low_dough": variant.get("market_low"),
                                  "greenmarket_high_dough": variant.get("market_high"),
                                  "mature_plants": named(variant.get("plant"), language)})
-    days = row.get("days_to_harvest")
-    harvest_count = row.get("harvests")
     return {"status": "listed", "name": catalogue.localized(row.get("crop"), language), "canonical_name": name,
             "seeds": named(row.get("seed"), language),
             "seed_price_dough": row.get("seed_price"), "listed_seed_purchase_limit": row.get("limit"),
-            "growth_stages": row.get("stages"), "days_to_first_harvest": days if type(days) is int and days >= 0 else None,
-            "listed_harvests": harvest_count if type(harvest_count) is int and harvest_count >= 0 else None,
+            "growth_stages": row.get("stages"), **harvest_facts(row),
             "listed_target_variants": variants, "harvest_reference": harvest_rows,
             **(crop_care_reference(care_table, name, language) if name else {})}
+
+
+def harvest_facts(row: dict) -> dict[str, int | None]:
+    """Keep unknown harvest timing distinct from a listed zero in both crop guides."""
+    def count(value: object) -> int | None:
+        return value if type(value) is int and value >= 0 else None
+
+    return {"days_to_first_harvest": count(row.get("days_to_harvest")),
+            "listed_harvests": count(row.get("harvests"))}
 
 
 def radiant_choices(table: dict, query: str, language: str) -> tuple[str, list[dict]]:

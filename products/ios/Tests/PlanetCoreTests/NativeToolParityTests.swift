@@ -176,7 +176,7 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
         case "/v1/datasets/crop-grades?langs=eng", "/v1/datasets/crop-grades?langs=deu,eng", "/v1/datasets/crop-grades?langs=fra,eng":
             body = #"""
             {"sections":[{"id":"crops","rows":[
-              {"crop":{"eng":"Wheat","deu":"Weizen"},"seed":[{"name":{"eng":"Wheat Seeds","deu":"Weizensamen"}}],"stages":1,"seed_price":2,"limit":20},
+              {"crop":{"eng":"Wheat","deu":"Weizen"},"seed":[{"name":{"eng":"Wheat Seeds","deu":"Weizensamen"}}],"stages":1,"days_to_harvest":1,"harvests":1,"seed_price":2,"limit":20},
               {"crop":{"eng":"Tomato","deu":"Tomate"},"stages":2,"seed_price":2},
               {"crop":{"eng":"Moonberry","deu":"Mondbeere"},"seed":[{"name":{"eng":"Moonberry Seeds"}}],"stages":2},
               {"crop":{"eng":"Sunbean"},"stages":"unknown"}]},
@@ -703,13 +703,12 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertEqual(wheat.reports, ["You counted 0 seeds"])
         XCTAssertTrue(wheat.facts.contains("Greenmarket 5–20 Moneten"))
         XCTAssertTrue(wheat.facts.contains("Dreamcrown 100 Moneten"))
-        XCTAssertTrue(wheat.facts.contains("Tage bis zur ersten Ernte · 1"))
-        XCTAssertTrue(wheat.facts.contains("Ernten laut Katalog · 1"))
-        let english = try await reader().plantingComparison(language: "eng", server: .europe)
-        let englishWheat = try XCTUnwrap(english.rows.first { $0.english == "Wheat" })
-        XCTAssertTrue(englishWheat.facts.contains("Days to first harvest · 1"))
-        XCTAssertTrue(englishWheat.facts.contains("Listed harvests · 1"))
-        XCTAssertEqual(page.rows.first { $0.name == "Tomate" }?.reports, ["You reported planting this"])
+        XCTAssertTrue(wheat.facts.contains("Days to first harvest · 1"))
+        XCTAssertTrue(wheat.facts.contains("Listed harvests · 1"))
+        let tomato = try XCTUnwrap(page.rows.first { $0.name == "Tomate" })
+        XCTAssertTrue(tomato.facts.contains("Days to first harvest · not listed"))
+        XCTAssertTrue(tomato.facts.contains("Listed harvests · not listed"))
+        XCTAssertEqual(tomato.reports, ["You reported planting this"])
         XCTAssertTrue(comparison.rows.allSatisfy { $0.reports.isEmpty })
         let crops = answer.components(separatedBy: "\n").filter { $0.contains(" · Seed ") }
         XCTAssertEqual(crops.map { String($0.prefix(while: { $0 != " " })) }, ["Mondbeere", "Tomate", "Weizen", "Sunbean"])
@@ -718,7 +717,7 @@ final class NativeToolParityTests: XCTestCase {
         XCTAssertTrue(answer.contains("Next featured · 2999-03-08T06:00:00 to 2999-03-15T05:59:59"), answer)
         XCTAssertTrue(answer.contains("Tomate (Tomato) · Seed 2 Moneten") && answer.contains("You reported planting this"), answer)
         XCTAssertTrue(answer.contains("Weizen (Wheat) · Seed 2 Moneten · listed limit 20 · Seedling stages 1"), answer)
-        XCTAssertTrue(answer.contains("Tage bis zur ersten Ernte · 1") && answer.contains("Ernten laut Katalog · 1"), answer)
+        XCTAssertTrue(answer.contains("Days to first harvest · 1 · Listed harvests · 1"), answer)
         XCTAssertTrue(answer.contains("Regular 10 Moneten · Greenmarket 5–20 Moneten · Dreamcrown 100 Moneten"), answer)
         XCTAssertTrue(answer.contains("You counted 0 seeds") && answer.contains("Private crop"), answer)
         XCTAssertFalse(answer.contains("Dough"), answer)

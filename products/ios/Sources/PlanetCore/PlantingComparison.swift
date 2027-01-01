@@ -141,8 +141,7 @@ extension CropTable {
             var facts = [copy.core("Seed %@", price(seed.seed_price?.value))]
             if let limit = seed.limit?.value { facts.append(copy.core("listed limit %@", copy.number(limit))) }
             facts.append(copy.core("Seedling stages %@", seed.stages?.value.map(copy.number) ?? copy.core("unknown")))
-            facts.append(copy.core("Days to first harvest · %@", seed.days_to_harvest?.value.flatMap { $0 >= 0 ? copy.number($0) : nil } ?? copy.core("not listed")))
-            facts.append(copy.core("Listed harvests · %@", seed.harvests?.value.flatMap { $0 >= 0 ? copy.number($0) : nil } ?? copy.core("not listed")))
+            facts += seed.harvestFacts(copy)
             facts.append(copy.core("Regular %@", price(regular?.sell?.value)))
             if let low = regular?.market_low?.value, let high = regular?.market_high?.value, low <= high {
                 facts.append(copy.core("Greenmarket %@–%@ %@", copy.number(low), copy.number(high), currency))
