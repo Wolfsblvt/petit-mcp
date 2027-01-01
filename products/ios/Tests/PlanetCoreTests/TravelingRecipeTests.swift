@@ -102,8 +102,9 @@ final class TravelingRecipeTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: url) }
         let imported = try SharedFileFormat.readJSON(at: url, hintedBy: "petitrecipe")
         XCTAssertEqual(imported.kind, .recipe)
-        XCTAssertEqual(imported.data, completeFile)
-        XCTAssertEqual(try TravelingRecipe(file: imported.data), history)
+        let importedData = try XCTUnwrap(imported.data)
+        XCTAssertEqual(importedData, completeFile)
+        XCTAssertEqual(try TravelingRecipe(file: importedData), history)
     }
 
     func testCardRefusesAnUnchangedIngredientOrAFileWithTwoSwapsAtOnce() throws {
