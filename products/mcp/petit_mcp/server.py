@@ -63,7 +63,7 @@ PLAYER_QUESTIONS = (
     "\"My sofa\", garden or pet means in-game. Nothing needs connecting first. "
     "Check list_planets or chat before asking. Use their language. "
     "Bag full, review_bag_space. What did I miss, get_returning_player_brief (away_days or include_game). "
-    "Best sales, plan_earn_dough; achievements, plan_achievements. "
+    "Best sales, plan_earn_dough; easy achievements tonight, plan_achievements. "
     "Friend visit, plan_friend_visit; my planet's best, find_what_is_special. "
     "Days off or unlocks, plan_bigger_project. "
     "Friendship or Glenn's unlocks, plan_neighbor_bonds. "
