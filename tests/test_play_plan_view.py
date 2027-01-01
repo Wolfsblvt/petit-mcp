@@ -6331,7 +6331,8 @@ async def kept_page_browser_specimen(preview: Path | None = None):
         async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
             await client.initialize()
             source, = (await client.read_resource("ui://petit-planet/kept-page-v1.html")).contents
-            key = {"entry_id": str(uuid4()), "planet": {"uid": "42", "server": "fixture"}}
+            # The privacy check scans visible text, including dates that might contain a short number.
+            key = {"entry_id": str(uuid4()), "planet": {"uid": "734619250887", "server": "fixture"}}
             words = {**key, "title": "First snow", "player_text": "Snow on the pear trees.",
                      "agent_note": "Footprints by the gate.", "pictures_base64": [PNG, GREEN_PNG]}
             save = await client.call_tool("remember_journal_page", words)
@@ -6478,6 +6479,54 @@ async def kept_page_browser_specimen(preview: Path | None = None):
                     await context.close()
 
 
+async def gift_surplus_browser_specimen():
+    """Render the real offline sample sale through the typed planner card."""
+    from playwright.async_api import async_playwright
+
+    with TemporaryDirectory() as state:
+        params = StdioServerParameters(command=sys.executable, args=["-m", "petit_mcp.stdio", "--sample"],
+                                       env={"PETIT_STATE_DIR": state})
+        async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+            await client.initialize()
+            source = (await client.read_resource("ui://petit-planet/play-plan-v1.html")).contents[0].text
+            options = {"uid": "42", "server": "sample", "minutes": 15,
+                       "visits_since": "2026-12-31T10:00:00+00:00", "pack_round_gifts": True}
+            plan = await client.call_tool("what_should_i_do_next", options)
+            assert not plan.isError, plan.content
+
+            async with async_playwright() as pw:
+                context = await pw.chromium.launch_persistent_context(str(Path(state) / "view-browser"),
+                    channel="msedge" if sys.platform == "win32" else "chrome", headless=True,
+                    viewport={"width": 390, "height": 844})
+                try:
+                    page = await context.new_page()
+                    await page.set_content("""<style>body{margin:0}iframe{width:100%;height:100vh;border:0}</style>
+                        <script>window.requests=[]; window.capabilities={serverTools:{},message:{text:{}},updateModelContext:{structuredContent:{}}};
+                        onmessage=e=>{const m=e.data;if(m.method==='ui/initialize')e.source.postMessage({
+                          jsonrpc:'2.0',id:m.id,result:{hostCapabilities:capabilities}},'*');
+                          else if(m.method==='ui/notifications/initialized')window.ready=true;
+                          else if(['tools/call','ui/update-model-context','ui/message','ui/open-link'].includes(m.method))requests.push(m)}
+                        </script><iframe sandbox="allow-scripts allow-same-origin"></iframe>""")
+                    iframe = page.locator("iframe")
+                    await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
+                    await page.wait_for_function("window.ready")
+                    frame = page.frame_locator("iframe")
+                    await iframe.evaluate("(f,m)=>f.contentWindow.postMessage(m,'*')", {
+                        "jsonrpc": "2.0", "method": "ui/notifications/tool-input", "params": {"arguments": options}})
+                    await iframe.evaluate("(f,m)=>f.contentWindow.postMessage(m,'*')", {
+                        "jsonrpc": "2.0", "method": "ui/notifications/tool-result",
+                        "params": {"structuredContent": plan.structuredContent}})
+                    await frame.get_by_text("Gifts planned for 3 of 3 stops", exact=False).wait_for()
+                    await frame.get_by_text("What to keep before selling").click()
+                    bag = await frame.locator("#bag").inner_text()
+                    assert "Wheat" in bag and "4" in bag and "3" in bag and "1 left after packing" in bag, bag
+                    body = await frame.locator("body").inner_text()
+                    assert "22 Dough" in body and "5 more than selling at home" in body, body
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                finally:
+                    await context.close()
+
+
 if __name__ == "__main__":
     asyncio.run(browser_specimen())
     asyncio.run(setup_browser_specimen())
@@ -6485,3 +6534,4 @@ if __name__ == "__main__":
     asyncio.run(calendar_browser_specimen())
     asyncio.run(connection_browser_specimen())
     asyncio.run(kept_page_browser_specimen())
+    asyncio.run(gift_surplus_browser_specimen())

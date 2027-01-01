@@ -24,17 +24,24 @@ struct FriendVisit {
         guard hosting else {
             return [Self.sameServer, "Star Code · Enter theirs in Multiplayer Settings. These visits don’t count toward the visiting limit.",
                     "Gift Table · Put a Friendship Surprise Box on it at their Planet Station, or give it in person. A daily limit exists. Its number is unknown.",
+                    "Specific gifts · A flower is a supported direct gift when you are together. Use another held item only if the game offers that item in the give interaction. Neighbor gift wrap is for in-game Neighbors, not a way to pack a chosen item into a Friendship Surprise Box. The box is random; you cannot choose its contents or pack your furniture or clothes into it.",
+                    "No Gift Table? · Ask the host to check Memo. Their Planet Station needs to be built through For a Brand-New Planet Station; the Gift Table appears after the station is rebuilt. Until then, you can still give a flower in person.",
+                    "Welcome Gift Stand · This is on your planet for your own guests. It is separate from the Gift Table where a visitor leaves a Friendship Surprise Box for the host.",
+                    "Flowers · Water your host’s flowers; this may help new colors grow.",
+                    "Flowers · Any flower you own can be a gift from your Backpack.",
                     "Their Trading Rack · 3 purchases a day. Several of one item count as one, so buy them together.",
                     "Their Glenn’s Goods · Their picks differ from yours. 5 limited items a day on friends’ planets.",
                     "Their Greenmarket · Sell crops there if they have one. A daily limit exists. Its number is unknown.",
-                    "Tools · Ask before gathering.", shared].map { copy.core($0) }
+                    "Tools · Agree what you may gather and where before using tools.", shared].map { copy.core($0) }
         }
         return [Self.sameServer, "First · Finish building. Opening Planetmaker ends a multiplayer session.",
                 "Star Code · Share yours, or open your planet for a set time in Multiplayer Settings. These visits don’t count toward the visiting limit.",
                 "Trading Rack · Set your own price. Each visitor gets 3 purchases a day. A slot takes one kind of item a day.",
                 "Welcome Gift Stand · Leave a gift and check who may claim it in Station Management. One claim a day per planet.",
+                "Gift Table · Your Planet Station’s table is where visitors leave Friendship Surprise Boxes for you. The box contents are random; the Welcome Gift Stand is where you leave chosen items for guests.",
                 "Your Glenn’s Goods · They can buy 5 limited items a day. It takes nothing from your stock.",
-                "Tools · Give permission if they want to gather.", shared].map { copy.core($0) }
+                "Flowers · A guest can water yours; this may help new colors grow.",
+                "Tools · Agree what they may gather and where before giving permission.", shared].map { copy.core($0) }
     }
 
     /// Only the first shared stop. The catching tool has the alternatives.

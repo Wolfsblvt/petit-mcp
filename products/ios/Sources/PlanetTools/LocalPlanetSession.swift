@@ -95,6 +95,7 @@ public struct LocalPlanetSession: Sendable {
     private static let neighborPagesKey = "planet-journal/neighbor-pages"
     private static let historyPagesKey = "planet-journal/history-pages"
     private static let placeStoryKey = "planet-journal/place-story-page"
+    private static let placeStoryNameKey = "planet-journal/place-story-name"
     private static let pageSaveKey = "planet-journal/saved-at"
     private static let bookKey = "planet-journal/book"
     private static let sightingKey = "planet-journal/sighting"
@@ -259,8 +260,10 @@ public struct LocalPlanetSession: Sendable {
         public let matchingBag: BagLink?
         public let pageIDs: [UUID]
         public let journalPageLinks: [JournalPageLink]
-        /// A recalled pictured page that anchors an exact place in this journal.
+        /// A recalled page that anchors an exact place in this journal.
         public let placeStoryPageID: UUID?
+        /// The currently matched place name, paired with the page anchor above.
+        public let placeStoryName: String?
         /// Local save receipt only. A search result or an ID in answer text cannot invite a picture.
         public let pageSavedAt: Date?
         public let book: JournalBookRequest?
@@ -619,6 +622,7 @@ public struct LocalPlanetSession: Sendable {
         var pageIDs: [UUID] = []
         var journalPageLinks: [JournalPageLink] = []
         var placeStoryPageID: UUID?
+        var placeStoryName: String?
         var pageSavedAt: Date?
         var book: JournalBookRequest?
         var savedSighting: CreatureGuide.Sighting?
@@ -658,6 +662,9 @@ public struct LocalPlanetSession: Sendable {
             }
             if name == JournalSearch.tool.name, case .string(let value) = metadata?[Self.placeStoryKey] {
                 placeStoryPageID = UUID(uuidString: value)
+            }
+            if name == JournalSearch.tool.name, case .string(let value) = metadata?[Self.placeStoryNameKey] {
+                placeStoryName = value
             }
             if case .string(let value) = metadata?[Self.sightingKey] {
                 savedSighting = try JSONDecoder().decode(CreatureGuide.Sighting.self, from: Data(value.utf8))
@@ -715,7 +722,8 @@ public struct LocalPlanetSession: Sendable {
         return Reply(operation: name, text: text, collection: collection,
                      wantedCategory: wantedCategory, search: search, nextOffset: nextOffset,
                      outing: outing, sighting: sighting, priceCheck: check, observations: observations,
-                     goal: goal, matchingBag: matchingBag, pageIDs: pageIDs, journalPageLinks: journalPageLinks, placeStoryPageID: placeStoryPageID,
+                     goal: goal, matchingBag: matchingBag, pageIDs: pageIDs, journalPageLinks: journalPageLinks,
+                     placeStoryPageID: placeStoryPageID, placeStoryName: placeStoryName,
                      pageSavedAt: pageSavedAt, book: book, cards: cards,
                      localizedCards: presentation.cards, localizedText: shown)
     }
@@ -1081,10 +1089,12 @@ public struct LocalPlanetSession: Sendable {
                 var result = lines
                 var displayed = display
                 if request.arguments?["place"] != nil,
-                   let anchor = matches.first(where: { !$0.isIdea && $0.place != nil && !$0.pictures.isEmpty }) {
+                   let anchor = matches.first(where: { $0.place != nil && ($0.isIdea || !$0.pictures.isEmpty) }),
+                   let place = anchor.place {
                     fields[Self.placeStoryKey] = .string(anchor.id.uuidString)
-                    result.append("The player can tap Open place through time to revisit this place’s pictures.")
-                    displayed?.append(AdviceLanguage.player.tools("Tap Open place through time to revisit pictures of this place."))
+                    fields[Self.placeStoryNameKey] = .string(place)
+                    result.append("The player can open the saved place from chat to revisit its pictures and ideas.")
+                    displayed?.append(AdviceLanguage.player.tools("Open the saved place to revisit its pictures and ideas."))
                 }
                 if showTranslatedCards { presentation.text = displayed?.joined(separator: "\n\n") }
                 return .init(content: [.text(text: result.joined(separator: "\n"), annotations: nil,
@@ -3193,7 +3203,7 @@ extension LocalPlanetSession.Reply {
     public init(operation: String, text: String) {
         self.init(operation: operation, text: text, collection: nil, wantedCategory: nil, search: nil,
                   nextOffset: nil, outing: nil, sighting: nil, priceCheck: nil, observations: [], goal: nil,
-                  matchingBag: nil, pageIDs: [], journalPageLinks: [], placeStoryPageID: nil, pageSavedAt: nil, book: nil,
+                  matchingBag: nil, pageIDs: [], journalPageLinks: [], placeStoryPageID: nil, placeStoryName: nil, pageSavedAt: nil, book: nil,
                   cards: [], localizedCards: [], localizedText: nil)
     }
 }

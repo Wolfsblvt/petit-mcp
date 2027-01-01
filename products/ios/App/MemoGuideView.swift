@@ -203,7 +203,11 @@ struct GameGuidesView: View {
                         GuidePaper {
                             Text(passage.title).font(.headline)
                             Text(passage.sentences).textSelection(.enabled)
-                            if let source = passage.sourceURL {
+                            if !passage.bundledSources.isEmpty {
+                                ForEach(passage.bundledSources, id: \.url) { source in
+                                    Link(destination: source.url) { GuidePaperRow(source.title, symbol: "arrow.up.right") }
+                                }
+                            } else if let source = passage.sourceURL {
                                 Link(destination: source) { GuidePaperRow(passage.isGuide ? String(localized: "Read the full guide") : String(localized: "Open this page"), symbol: "arrow.up.right") }
                             }
                         }
@@ -464,8 +468,9 @@ struct GameEventCalendarView: View {
                     ForEach(calendar.events) { event in
                         GuidePaper { eventDetails(event, on: loadedDay) }
                     }
-                    if calendar.totalMatching > calendar.events.count {
-                        Text("Showing \(calendar.events.count) of \(calendar.totalMatching) published events.").font(.footnote).foregroundStyle(.secondary)
+                    let shownEvents = calendar.events.count
+                    if calendar.totalMatching > shownEvents {
+                        Text("Showing \(shownEvents) of \(calendar.totalMatching) published events.").font(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 if let failure {
@@ -505,16 +510,22 @@ struct GameEventCalendarView: View {
         let now = Date.now
         let upcoming = event.upcoming(on: day, at: day == calendarGameDate(now) ? now : nil)
         return VStack(alignment: .leading, spacing: 7) {
-            Text(upcoming ? String(localized: "Upcoming · Starts \(start)") : String(localized: "Started \(start)"))
+            if let parent = event.parentEvent { Text(parent).font(.caption).foregroundStyle(.secondary) }
+            Text(event.parentEvent == nil
+                 ? (upcoming ? String(localized: "Upcoming · Starts \(start)") : String(localized: "Started \(start)"))
+                 : (upcoming ? String(localized: "Upcoming") : String(localized: "Time not checked")))
                 .font(.caption).foregroundStyle(.secondary)
             Text(event.playerTitle(in: gameNames.language)).font(.headline)
-            Text(ending.map { String(localized: "Ends \($0)", locale: PlayerLanguage.locale) } ?? event.endingLabel(copy: .player))
-                .font(.subheadline.weight(.semibold))
-            if let own = event.end.flatMap({ PlayerLanguage.ownClock($0) }) {
+            if event.parentEvent == nil {
+                Text(ending.map { String(localized: "Ends \($0)", locale: PlayerLanguage.locale) } ?? event.endingLabel(copy: .player))
+                    .font(.subheadline.weight(.semibold))
+            }
+            if event.parentEvent == nil, let own = event.end.flatMap({ PlayerLanguage.ownClock($0) }) {
                 Text("That’s \(own) where you are.").font(.subheadline)
                     .accessibilityIdentifier("event-own-clock")
             }
             if let timing = event.supplementalTiming { Text(timing).font(.subheadline) }
+            if let action = event.playerAction(copy: .player) { Text(action).font(.subheadline) }
             if let reward = event.rewardSummary { Text(reward).font(.subheadline) }
             if let link = event.announcementURL { Link("Read announcement", destination: link).font(.subheadline) }
             if let occasion = event.reminder, occasion.key != focusedReminder?.key,

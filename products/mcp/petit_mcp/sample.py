@@ -13,12 +13,21 @@ from .journal import Journal
 from .planning import PlayPreferences
 
 sample_active = ContextVar("sample_active", default=False)
+SAMPLE_WHEAT_ID = "crop.1"
+
+
+def crop_grades() -> dict:
+    """Return the one fictional, exact grade needed to price the offline practice bag."""
+    return {"sections": [{"id": "practice", "rows": [{
+        "item": [{"ref": SAMPLE_WHEAT_ID, "name": {"eng": "Wheat"}}],
+        "grade": {"eng": "Regular"}, "sell": 17, "market_low": 10, "market_high": 30,
+    }]}]}
 
 
 def resident_guide(slug: str | None = None) -> dict:
     """Keep practice birthdays and favorites fictional, including when a client follows a sample slug."""
     guide = {"source": "Fictional sample calendar", "observed_at": datetime.now(UTC).isoformat()}
-    wheat = {"id": "crop.1", "name": {"eng": "Wheat"}}
+    wheat = {"id": SAMPLE_WHEAT_ID, "name": {"eng": "Wheat"}}
     residents = []
     for name, birthday in [("Cove", {"month": 12, "day": 31}), ("Dawn", {"month": 1, "day": 1}), ("Vale", None)]:
         key = "sample-" + name.lower()
@@ -51,7 +60,7 @@ def _populate(directory: Path) -> None:
                                  "neighbors": {"entries": [{"name": name} for name in names]}}})
     book.record_collection(CollectionEntry(**role, entry_id="local.pond", name="Pond fish", state="wanted",
                                            category="creatures", note="Try the pond near home.", observed_at=now))
-    book.record_ingredient(**role, item_id="crop.1", quantity=4, observed_at=now)
+    book.record_ingredient(**role, item_id=SAMPLE_WHEAT_ID, quantity=4, observed_at=now)
     shop = {"crops": [{"id": 1, "name": "Wheat", "unit_price": 17}],
             "crop_refresh_end_unix": int((now + timedelta(hours=2)).timestamp())}
     board = {"entries": [{"id": 1, "unit_price": 22, "visit_code": "Sample Garden", "stale_period": False},

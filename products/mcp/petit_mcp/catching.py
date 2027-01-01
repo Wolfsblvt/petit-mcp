@@ -35,7 +35,8 @@ DESCRIPTION = (
     "Which missing fish share one spot tonight? Welche fehlenden Fische kann ich gleichzeitig am selben Ort fangen? "
     "Set same_spot=true, kind=fish, planet_hour=tonight and give the planet if known. Rank by needed kinds, "
     "keep unknowns apart and name what leaves. Filter by season, hour, weather, region or habitat, e.g. ‘fish in winter’ "
-    "or ‘nachts im Fluss angeln’. "
+    "or ‘nachts im Fluss angeln’. With weather set, only_in_asked_weather counts matches that require it "
+    "across all pages, before hiding discoveries. Other matches can also appear in that weather. "
     "Use planet_hour=now for 'right now', even if it's evening for the player. This uses the planet or game_server clock. "
     "Say that game time and when the list changes. Tonight previews 22:00 and by day means 12:00. Call again for a "
     "different hour. Without an hour, out_now=false means outside the current game window. "
@@ -607,6 +608,8 @@ def from_table(rows: list, source: dict, asked: dict, language: str, *, limit: i
             result["only_in_asked_season"] = sum("only_in_asked_season" in row for row in found)
         if hour is not None:
             result["only_at_certain_hours"] = sum("only_at_certain_hours" in row for row in found)
+        if weather is not None:
+            result["only_in_asked_weather"] = sum("only_in_asked_weather" in row for row in found)
     if marks is not None:
         result["you_have"] = dict(Counter(row["you"]["status"] for row in found))
         if unmatched:
