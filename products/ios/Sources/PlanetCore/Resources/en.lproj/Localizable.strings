@@ -2112,7 +2112,6 @@
 "Proficiency tier %@" = "Proficiency tier %@";
 "Proficiency" = "Proficiency";
 "from %@%%" = "from %@%%";
-"not listed" = "not listed";
 "The level is player-reported. Requirements describe reaching the listed level. A missing row or requirement is unknown. Check your actual progress in game." = "The level is player-reported. Requirements describe reaching the listed level. A missing row or requirement is unknown. Check your actual progress in game.";
 " · %@ reserved for goals · %@ free" = " · %@ reserved for goals · %@ free";
 " · check open recipe requirements before using this stack" = " · check open recipe requirements before using this stack";
@@ -2600,3 +2599,9 @@
 "Part of your planet's staff: no Starsea encounter needed." = "Part of your planet's staff: no Starsea encounter needed.";
 "Joins your planet through a Memo that opens once Glenn's Goods is built." = "Joins your planet through a Memo that opens once Glenn's Goods is built.";
 "Met at the beginning of the tutorial" = "Met at the beginning of the tutorial";
+"Days to first harvest · %@" = "Days to first harvest · %@";
+"Listed harvests · %@" = "Listed harvests · %@";
+"not listed" = "not listed";
+"Conditions and skill are your report. Growth stages are watering steps, not a harvest time. A grade is never guaranteed." = "Conditions and skill are your report. Growth stages are watering steps, not a harvest time. A grade is never guaranteed.";
+"Catalogue days to first harvest are separate from seedling stages and the live plot timer. Listed harvests give neither an amount per picking nor guaranteed proceeds." = "Catalogue days to first harvest are separate from seedling stages and the live plot timer. Listed harvests give neither an amount per picking nor guaranteed proceeds.";
+"Water each seedling stage or the crop comes out Stunted. Fewer stages mean fewer waterings. The catalogue lists days to first harvest and total harvest count, not a live plot timer or exact growing hours. The harvest count gives neither an amount per picking nor guaranteed proceeds. A ripe crop stays in the field until it is harvested, so being away costs nothing after the last watering. You can’t calculate profit per day. Check the planted plot in game before counting on a featured week." = "Water each seedling stage or the crop comes out Stunted. Fewer stages mean fewer waterings. The catalogue lists days to first harvest and total harvest count, not a live plot timer or exact growing hours. The harvest count gives neither an amount per picking nor guaranteed proceeds. A ripe crop stays in the field until it is harvested, so being away costs nothing after the last watering. You can’t calculate profit per day. Check the planted plot in game before counting on a featured week.";

@@ -11,6 +11,8 @@ final class FixtureGuides: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         let fixtures = [OmnidexRewards.source: "sample-omnidex",
                         FarmingGuide.source: "sample-farming", CropTable.source: "sample-seeds",
+                        URL(string: "https://api.miracleparade.com/v1/datasets/farming?langs=deu,eng")!: "sample-farming",
+                        URL(string: "https://api.miracleparade.com/v1/datasets/crop-grades?langs=deu,eng")!: "sample-seeds",
                         URL(string: "https://api.miracleparade.com/v1/critter?langs=eng")!: "sample-outing",
                         URL(string: "https://api.miracleparade.com/v1/islet?langs=eng")!: "sample-outing",
                         URL(string: "https://api.miracleparade.com/v1/datasets/vignettes?langs=eng")!: "sample-vignette-leads",
@@ -257,6 +259,13 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(answer.contains("Level up first."))
         XCTAssertTrue(answer.contains("Seed price · 7 Dough"))
         XCTAssertTrue(answer.contains("Growth stages · 2"))
+        XCTAssertTrue(answer.contains("Days to first harvest · 2"))
+        XCTAssertTrue(answer.contains("Listed harvests · 3"))
+        let german = try await catalogue.perform("plan_crop_care", argumentsJSON:
+            #"{"crop":"Sunbean","target_grade":"regular","language":"deu"}"#)
+        XCTAssertTrue(german.contains("Tage bis zur ersten Ernte · 2"), german)
+        XCTAssertTrue(german.contains("Ernten laut Katalog · 3"), german)
+        XCTAssertTrue(german.contains("Die Katalogangaben zu Tagen bis zur ersten Ernte"), german)
         XCTAssertTrue(answer.contains("Copper Sunbean, Silver Sunbean"))
         XCTAssertTrue(answer.contains("50 yield points · More chance of an extra harvest."))
         XCTAssertTrue(answer.contains("Unlocks Sunbean trellis."))

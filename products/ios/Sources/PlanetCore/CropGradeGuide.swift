@@ -214,7 +214,7 @@ public struct CropTable: Decodable, Sendable {
         let rows: [Row]
         struct Row: Decodable {
             let crop, grade: [String: String]?
-            let stages, seed_price, limit: MarketNumber?
+            let stages, seed_price, limit, days_to_harvest, harvests: MarketNumber?
             let item, seed: [Item]?
             let sell, market_low, market_high: MarketNumber?
             struct MarketNumber: Decodable {
@@ -482,6 +482,8 @@ public struct CropTable: Decodable, Sendable {
         if !seedNames.isEmpty { result.append(seedNames.joined(separator: ", ")) }
         if let price = row.seed_price?.value { result.append(prose.core("Seed price · %@ %@", price, currency)) }
         if let stages = row.stages?.value { result.append(prose.core("Growth stages · %@", stages)) }
+        result.append(prose.core("Days to first harvest · %@", row.days_to_harvest?.value.flatMap { $0 >= 0 ? prose.number($0) : nil } ?? prose.core("not listed")))
+        result.append(prose.core("Listed harvests · %@", row.harvests?.value.flatMap { $0 >= 0 ? prose.number($0) : nil } ?? prose.core("not listed")))
         let variants = sections.filter { $0.id != "crops" && $0.title?["eng"] == name }
             .flatMap(\.rows).filter { $0.grade?["eng"] == grade.label }
             .flatMap { $0.item ?? [] }.compactMap { $0.name?.gameName(language) }

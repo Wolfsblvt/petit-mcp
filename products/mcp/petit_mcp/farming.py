@@ -104,21 +104,25 @@ def crop_details(table: dict, crop: str, grade: str, language: str, *, care_tabl
     section = next((s for s in table["sections"] if isinstance(s, dict) and name and
                     catalogue.localized(s.get("title"), "eng") == name and s.get("id") != "crops"), {})
     variants = []
-    harvests = []
+    harvest_rows = []
     for variant in rows(table, section.get("id", "")):
         if str(catalogue.localized(variant.get("grade"), "eng") or "").casefold() != grade:
             continue
         for item in named(variant.get("item"), language):
             variants.append(item)
             if not variant_ids or item.get("ref") in variant_ids:
-                harvests.append({"item": item, "base_sell_dough": variant.get("sell"),
+                harvest_rows.append({"item": item, "base_sell_dough": variant.get("sell"),
                                  "greenmarket_low_dough": variant.get("market_low"),
                                  "greenmarket_high_dough": variant.get("market_high"),
                                  "mature_plants": named(variant.get("plant"), language)})
+    days = row.get("days_to_harvest")
+    harvest_count = row.get("harvests")
     return {"status": "listed", "name": catalogue.localized(row.get("crop"), language), "canonical_name": name,
             "seeds": named(row.get("seed"), language),
             "seed_price_dough": row.get("seed_price"), "listed_seed_purchase_limit": row.get("limit"),
-            "growth_stages": row.get("stages"), "listed_target_variants": variants, "harvest_reference": harvests,
+            "growth_stages": row.get("stages"), "days_to_first_harvest": days if type(days) is int and days >= 0 else None,
+            "listed_harvests": harvest_count if type(harvest_count) is int and harvest_count >= 0 else None,
+            "listed_target_variants": variants, "harvest_reference": harvest_rows,
             **(crop_care_reference(care_table, name, language) if name else {})}
 
 
@@ -175,8 +179,10 @@ async def plan(crop: str | None, grade: Grade, skill_level: int | None, watered:
               "target": {"grade": grade, "required_skill": required, "skill_status": status,
                          "growing_conditions": catalogue.localized(target.get("how"), language)},
               "next_listed_skill_level": None,
-              "coverage": "Skill and plot conditions are supplied by the player. Stage counts do not give a harvest time. "
-                          "Meeting growing conditions does not guarantee a particular harvest."}
+              "coverage": catalogue.localized({
+                  "eng": "Skill and plot conditions are supplied by the player. Growth stages are watering steps, not a harvest time. Meeting growing conditions does not guarantee a particular harvest.",
+                  "deu": "Fähigkeitsstufe und Beetbedingungen stammen aus den Angaben des Spielers. Wachstumsphasen beschreiben das Gießen, nicht die Erntezeit. Gute Wachstumsbedingungen garantieren keine bestimmte Ernte.",
+              }, language)}
     if next_level:
         answer["next_listed_skill_level"] = {"level": next_level["level"], "goal": catalogue.localized(next_level.get("goal"), language),
             "perk": catalogue.localized(next_level.get("perk"), language), "rewards": named(next_level.get("reward"), language),
@@ -198,13 +204,27 @@ async def plan(crop: str | None, grade: Grade, skill_level: int | None, watered:
                 variant_ids = {item["ref"] for row in variants for item in row["variants"]
                                if isinstance(item.get("ref"), str)}
                 answer["radiant_variants"] = variants
-                answer["coverage"] += " Radiant Crown color weights compare variants. They are relative weights, not harvest percentages."
+                answer["coverage"] += catalogue.localized({
+                    "eng": " Radiant Crown color weights compare variants. They are relative weights, not harvest percentages.",
+                    "deu": " Farbgewichte der Schillernden Königsfrucht vergleichen Varianten. Es sind relative Gewichte, keine Erntewahrscheinlichkeiten.",
+                }, language)
         crops = await catalogue.fetch("/datasets/crop-grades", langs=langs)
         crop_table = crops.pop("data", {})
         answer["crop_reference"] = crops
         answer["crop"] = (crop_details(crop_table, crop, grade_key, language, care_table=table, variant_ids=variant_ids)
                           if crops["status"] == "ok" else {"status": crops["status"]})
-        answer["coverage"] += " Seed limits and harvest values are catalogue reference, not current shop stock or market bids."
+        if crops["status"] == "ok":
+            answer["coverage"] += catalogue.localized({
+                "eng": " The catalogue's days to first harvest are separate from seedling stages and the live plot timer. Listed harvests give neither an amount per picking nor guaranteed proceeds.",
+                "deu": " Die Katalogangabe zu Tagen bis zur ersten Ernte ist getrennt von Setzlingsphasen und dem aktuellen Beet-Timer. Die angegebene Zahl der Ernten nennt weder die Menge pro Ernte noch einen garantierten Erlös.",
+            }, language)
+        answer["coverage"] += catalogue.localized({
+            "eng": " Seed limits and harvest values are catalogue reference, not current shop stock or market bids.",
+            "deu": " Saatlimits und Erntewerte sind Katalogangaben, keine aktuelle Warenverfügbarkeit oder Marktgebote.",
+        }, language)
         if "yield_steps" in answer["crop"] or "pest_risk_steps" in answer["crop"]:
-            answer["coverage"] += " Yield and pest steps compare the guide's point thresholds. Check your plot for its actual conditions."
+            answer["coverage"] += catalogue.localized({
+                "eng": " Yield and pest steps compare the guide's point thresholds. Check your plot for its actual conditions.",
+                "deu": " Ertrags- und Schädlingsstufen zeigen die Punktschwellen des Ratgebers. Prüfe die tatsächlichen Bedingungen an deinem Beet.",
+            }, language)
     return answer
