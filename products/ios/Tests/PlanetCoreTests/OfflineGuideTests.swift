@@ -136,6 +136,25 @@ private final class BriefCatalogueFailure: URLProtocol, @unchecked Sendable {
 }
 
 final class OfflineGuideTests: XCTestCase {
+    func testMsafiriGuideAnswersPackingAndRewardCollectionQuestionsOffline() async throws {
+        let german = try XCTUnwrap(GameGuideSearch.bundledGuide(
+            "Wo hole ich die Belohnungen von Msafiris Expedition ab?", language: .deu))
+        XCTAssertTrue(german.text.contains("Luftbriefkasten"), german.text)
+        XCTAssertTrue(german.text.contains("16. Dezember 2026"), german.text)
+
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: PlayGoalJournal(), gradeReader: reader())
+        let tools = try await session.catalogue()
+        let packing = try await tools.perform("search_game_guides",
+            argumentsJSON: #"{"query":"What should I pack for Msafiri’s expedition tonight?"}"#)
+        XCTAssertTrue(packing.contains("ordinary foods"), packing)
+        let rewards = try await tools.perform("search_game_guides",
+            argumentsJSON: #"{"query":"Where do I collect the rewards from Msafiri's expedition?"}"#)
+        XCTAssertTrue(rewards.contains("PuffPost Box"), rewards)
+        XCTAssertTrue(rewards.contains("December 16, 2026"), rewards)
+        await session.close()
+    }
+
     func testTodayReadsThePublicWindowsAndKeepsTheReturnDateLocal() async throws {
         let now = try XCTUnwrap(PlanetReading.instant("2026-12-29T12:00:00Z"))
         let twoWeeksAgo = try XCTUnwrap(PlanetReading.instant("2026-12-15T12:00:00Z"))

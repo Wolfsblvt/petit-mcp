@@ -1,0 +1,30 @@
+{
+  "sources": [
+    {
+      "title": "BWiki · Msafiri’s expedition guide (中文)",
+      "url": "https://wiki.biligame.com/xbgd/%E7%94%9F%E6%B4%BB%E6%8C%87%E5%8D%97/%E5%A6%82%E4%BD%95%E4%B8%8E%E8%90%A8%E9%A3%9E%E9%87%8C%E8%BF%9B%E8%A1%8C%E6%8E%A2%E9%99%A9%E5%90%88%E4%BD%9C%EF%BC%9F"
+    },
+    {
+      "title": "Tooltip.gg · German Msafiri expedition steps",
+      "url": "https://tooltip.gg/de/petit-planet/tutorials/neighbor-interactions/"
+    },
+    {
+      "title": "HoYoLAB · Known Issues & Optimizations [December 17 Update Details]",
+      "url": "https://www.hoyolab.com/article/47663555"
+    },
+    {
+      "title": "Player report · Msafiri expedition furniture find",
+      "url": "https://www.reddit.com/r/PetitPlanet/comments/1yxfgjn/did_i_just_get_extremely_lucky_from_my_msafiri/"
+    }
+  ],
+  "answers": {
+    "eng": {
+      "title": "Pack and collect on Msafiri’s expedition",
+      "text": "At Bond Level 5, you can send Msafiri on one co-op expedition per day. Pack up to two foods, choose a destination, and optionally add emergency materials. His favorite foods give him more energy and can bring back more finds; the guide gives no exact odds or material-by-material yield. Choose the destination for the place or resources you want to explore, and check the destination shown in game. He leaves at night.\n\nFor a low-cost try, use two ordinary foods you already have and only surplus Broken Wood if you want to test an emergency supply. One player reported a furniture find after packing basic food and Broken Wood. That is a single anecdote, not a rate, proof of what caused the find, or a guarantee. There is no evidence here that expensive food or rare materials are worth spending to chase furniture.\n\nAfter he returns, collect his finds and report from the PuffPost Box. The official HoYoLAB notice dated December 16, 2026 says cancelling by talking to Msafiri was temporarily disabled because of an expedition-task issue; completing all steps still earns the usual rewards. It does not confirm another cancellation route or a supply refund. Check the current in-game notice before relying on the dated restriction."
+    },
+    "deu": {
+      "title": "Msafiris Expedition vorbereiten und Funde abholen",
+      "text": "Ab Vertrautheitsstufe 5 kannst du Msafiri einmal täglich auf eine Koop-Expedition schicken. Packe bis zu zwei Speisen ein, wähle ein Ziel und füge bei Bedarf Notfallmaterial hinzu. Seine Lieblingsgerichte geben ihm mehr Energie und können mehr Funde bringen; genaue Chancen oder Erträge je Material werden nicht genannt. Wähle das Ziel nach dem Ort oder den Ressourcen, die du erkunden möchtest, und prüfe das angezeigte Ziel im Spiel. Msafiri bricht nachts auf.\n\nFür einen günstigen Versuch kannst du zwei gewöhnliche Speisen aus deinem Vorrat und nur überschüssiges Broken Wood als Notfallmaterial verwenden. Ein Spielerbericht beschreibt einen Möbelfund nach einfachen Speisen und Broken Wood. Das ist eine einzelne Beobachtung, keine Quote, kein Beleg für die Ursache und keine Garantie. Es gibt hier keinen Beleg dafür, dass teure Gerichte oder seltene Materialien sich für die Möbeljagd lohnen.\n\nNach seiner Rückkehr holst du Funde und Expeditionsbericht im Luftbriefkasten ab. Der offizielle HoYoLAB-Hinweis vom 16. Dezember 2026 sagt, dass das Abbrechen durch Ansprechen von Msafiri wegen eines Problems mit Expeditionsaufgaben vorübergehend deaktiviert war; nach Abschluss aller Schritte gab es weiterhin die üblichen Belohnungen. Ein anderer Abbruchweg oder eine Erstattung der Vorräte ist damit nicht bestätigt. Prüfe den aktuellen Hinweis im Spiel, bevor du dich auf die datierte Einschränkung verlässt."
+    }
+  }
+}
