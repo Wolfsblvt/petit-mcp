@@ -547,20 +547,23 @@ public enum GiftFinder {
         public let neighbor, item, basis, reaction, how, why: String
         public let sources: [String]
 
-        func text(copy: AdviceLanguage) -> String {
-            let evidence: String
+        /// Describe the tip's evidence without turning it into a catalogue reaction.
+        public func evidence(copy: AdviceLanguage) -> String {
             switch basis {
-            case "exact": evidence = copy.core("Exact catalogue item")
-            case "category": evidence = copy.core("Listed category")
-            default: evidence = copy.core("Community guide")
+            case "exact": copy.core("Exact catalogue item")
+            case "category": copy.core("Listed category")
+            default: copy.core("Community guide")
             }
+        }
+
+        func text(copy: AdviceLanguage) -> String {
             let reactionText: String
             switch reaction {
             case "loved": reactionText = copy.core("Guide reaction: loved")
             case "liked": reactionText = copy.core("Guide reaction: liked")
             default: reactionText = copy.core("Community guide suggestion only")
             }
-            return ([copy.core("%@ · %@", neighbor, item), evidence, reactionText, how, why] + sources)
+            return ([copy.core("%@ · %@", neighbor, item), evidence(copy: copy), reactionText, how, why] + sources)
                 .filter { !$0.isEmpty }.joined(separator: "\n  ")
         }
     }
@@ -635,8 +638,9 @@ public enum GiftFinder {
         return Answer(outcome: .matches(compare(item, id: gift.id, table: table, planet: planet, language: "eng", sample: true, copy: copy)), notice: nil)
     }
 
-    private static func compare(_ row: CatalogueValue, id: String, table: [Neighbor], planet: Planet?,
-                                language: String, sample: Bool = false, copy: AdviceLanguage = .tool) -> Matches {
+    static func compare(_ row: CatalogueValue, id: String, table: [Neighbor], planet: Planet?,
+                        language: String, sample: Bool = false, copy: AdviceLanguage = .tool,
+                        guide: [String: EasyGifts.Row]? = nil) -> Matches {
         let tags = itemTags(row, language: language)
         let itemName = row["name"]?.localized(language) ?? id
         let traits = tags.isEmpty ? copy.core("No published traits to compare. Only exact gift listings apply.")
@@ -701,33 +705,26 @@ public enum GiftFinder {
         } else {
             notes.append(copy.core("Open a planet to put its Neighbors first with their Favor and today's reported gifts."))
         }
-        let tips = sourcedTips(itemID: id, kind: row["kind"]?.string, language: language, excluding: blockedTipSlugs)
+        let tips = sample ? [] : sourcedTips(itemID: id, itemName: itemName, kind: row["kind"]?.string,
+                                             language: language, excluding: blockedTipSlugs, guide: guide ?? EasyGifts.guide)
         return Matches(itemName: itemName, id: id, kind: row["kind"]?.string, traits: traits,
                        rosterHeading: rosterHeading, local: local, others: known, rosterNotes: notes,
                        needsClock: planet?.giftCutoff == nil && !local.isEmpty,
                        noReaction: noReaction.sorted(), noPreferences: noPreferences.sorted(), sourcedTips: tips, sample: sample)
     }
 
-    private static func sourcedTips(itemID: String, kind: String?, language: String,
-                                    excluding blocked: Set<String>) -> [SourcedTip] {
-        let guide = EasyGifts.guide
+    private static func sourcedTips(itemID: String, itemName: String, kind: String?, language: String,
+                                    excluding blocked: Set<String>, guide: [String: EasyGifts.Row]) -> [SourcedTip] {
         var tips: [SourcedTip] = []
         for slug in guide.keys.sorted() where !blocked.contains(slug) {
             guard let row = guide[slug] else { continue }
             for choice in [row.first] + row.alternatives {
-                let basis = choice.basis.rawValue
-                let matches: Bool
-                if basis == "exact" || basis == "guide" {
-                    matches = choice.id == itemID
-                } else if basis == "category" {
-                    matches = kind == "forage" && (choice.matchingIDs?.contains(itemID) ?? false)
-                } else {
-                    matches = false
-                }
-                guard matches else { continue }
+                let matchesMappedFlower = choice.basis == .category && kind == "forage"
+                    && (choice.matchingIDs?.contains(itemID) ?? false)
+                guard choice.id == itemID || matchesMappedFlower else { continue }
                 func localized(_ field: [String: String]) -> String { field[language] ?? field["eng"] ?? "" }
-                tips.append(SourcedTip(neighbor: row.names[language] ?? row.names["eng"] ?? slug, item: localized(choice.item),
-                                       basis: basis, reaction: choice.reaction.rawValue, how: localized(choice.how),
+                tips.append(SourcedTip(neighbor: row.names[language] ?? row.names["eng"] ?? slug, item: itemName,
+                                       basis: choice.basis.rawValue, reaction: choice.reaction.rawValue, how: localized(choice.how),
                                        why: localized(choice.why), sources: choice.sources ?? []))
                 break
             }

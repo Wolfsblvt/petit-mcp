@@ -150,6 +150,13 @@ struct GiftFinderView: View {
                 Text(sample ? gameNames.name(matches.id, fallback: matches.itemName) : matches.itemName).font(.headline)
                 if !sample { Text(matches.traits).font(.footnote) }
             }
+            if !sample && !matches.sourcedTips.isEmpty {
+                GuideSection("Gift tips") {
+                    ForEach(matches.sourcedTips.indices, id: \.self) { index in
+                        giftTip(matches.sourcedTips[index])
+                    }
+                }
+            }
             if let heading = matches.rosterHeading {
                 GuideSection("On your planet") {
                     Text(heading.withPlainDates).font(.footnote)
@@ -179,6 +186,28 @@ struct GiftFinderView: View {
                     DisclosureGroup("How reactions are compared") { Text(GiftFinder.coverage(copy: .player)) }
                     Link("Miracle Parade · Neighbors", destination: GiftFinder.neighborSource)
                 }
+            }
+        }
+    }
+
+    private func giftTip(_ tip: GiftFinder.SourcedTip) -> some View {
+        let sources = tip.sources.compactMap { source -> URL? in
+            guard let url = URL(string: source), url.scheme == "https", url.host != nil else { return nil }
+            return url
+        }
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(tip.neighbor).font(.headline)
+            Text(tip.evidence(copy: .player)).font(.footnote).foregroundStyle(.secondary)
+            if !tip.how.isEmpty { Text(tip.how) }
+            if !tip.why.isEmpty { Text(tip.why).font(.subheadline) }
+            if !sources.isEmpty {
+                DisclosureGroup("Gift sources") {
+                    ForEach(sources.indices, id: \.self) { index in
+                        let source = sources[index]
+                        Link(destination: source) { Text(source.host ?? source.absoluteString) }
+                    }
+                }
+                .font(.subheadline)
             }
         }
     }

@@ -1,9 +1,57 @@
 import Foundation
-import PlanetCore
+@testable import PlanetCore
 import PlanetTools
 import XCTest
 
 final class EasyGiftsTests: XCTestCase {
+    func testReverseTipsPreserveEvidenceForFlowersAndConcreteDishes() throws {
+        let guide = try JSONDecoder().decode([String: EasyGifts.Row].self, from: Data("""
+            {
+                "friend": {
+                    "names":{"eng":"Garden Friend"}, "aliases":[],
+                    "first":{"id":"flower.white","basis":"category","reaction":"liked","matching_ids":["forage.50215"],
+                             "item":{"eng":"White Flower"},"how":{"eng":"Pick a spare."},"why":{"eng":"Category tip."}},
+                    "alternatives":[
+                        {"id":"recipe.2010311","basis":"category","reaction":"liked",
+                         "item":{"eng":"Skewers"},"how":{"eng":"Cook two spare fruit."},"why":{"eng":"Category tip."}},
+                        {"id":"recipe.2010027","basis":"guide","reaction":"guide_only",
+                         "item":{"eng":"Soup"},"how":{"eng":"Cook two spare fish."},"why":{"eng":"Community tip."},
+                         "sources":["https://example.com/gift-guide"]}
+                    ]
+                }
+            }
+            """.utf8))
+        func compare(_ id: String, kind: String, name: String, sample: Bool = false,
+                     table: [GiftFinder.Neighbor] = []) -> GiftFinder.Matches {
+            GiftFinder.compare(.fields(["kind": .text(kind), "name": .fields(["eng": .text(name)])]),
+                               id: id, table: table, planet: nil, language: "eng", sample: sample, guide: guide)
+        }
+
+        let flower = try XCTUnwrap(compare("forage.50215", kind: "forage", name: "White Bellflower").sourcedTips.first)
+        XCTAssertEqual(flower.item, "White Bellflower")
+        XCTAssertEqual(flower.basis, "category")
+        let skewers = compare("recipe.2010311", kind: "recipe", name: "Sizzling Mixed Fruit Skewers")
+        XCTAssertEqual(skewers.sourcedTips.first?.basis, "category")
+        XCTAssertEqual(skewers.sourcedTips.first?.how, "Cook two spare fruit.")
+        XCTAssertTrue(skewers.others.isEmpty)
+        let soup = try XCTUnwrap(compare("recipe.2010027", kind: "recipe", name: "Catch of the Day Soup").sourcedTips.first)
+        XCTAssertEqual(soup.reaction, "guide_only")
+        XCTAssertEqual(soup.sources, ["https://example.com/gift-guide"])
+        XCTAssertEqual(PlayerPassage.render(identifier: "de", locale: Locale(identifier: "de_DE")) {
+            soup.evidence(copy: .passage($0))
+        }, "Community-Guide")
+
+        let dislikesSoup = GiftFinder.Neighbor(row: .fields([
+            "id": .text("neighbor.1"), "slug": .text("friend"), "name": .fields(["eng": .text("Garden Friend")]),
+            "dislikedGifts": .list([.fields(["id": .text("recipe.2010027")])])
+        ]))
+        let conflict = compare("recipe.2010027", kind: "recipe", name: "Catch of the Day Soup", table: [dislikesSoup])
+        XCTAssertEqual(conflict.others.first?.reaction, .disliked)
+        XCTAssertTrue(conflict.sourcedTips.isEmpty)
+        XCTAssertTrue(compare("forage.50215", kind: "forage", name: "Sample Flower", sample: true).sourcedTips.isEmpty)
+        XCTAssertTrue(compare("item.30240", kind: "item", name: "White Daisy Seeds").sourcedTips.isEmpty)
+    }
+
     func testCategoryChoicesDecodeExactMatchingIDsAndOptionalSources() throws {
         let category = Data("""
             {"id":"flower.white","reaction":"liked","basis":"category",
