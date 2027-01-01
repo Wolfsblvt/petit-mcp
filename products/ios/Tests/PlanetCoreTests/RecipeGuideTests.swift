@@ -437,6 +437,28 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(calendar.contains("1 creature leaves when winter ends\nFish · Sample Ice Fish"), calendar)
         XCTAssertFalse(calendar.contains("Silver Trout"), calendar)
         let events = try await guide.reader.eventCalendar(starting: "2026-12-15")
+        XCTAssertTrue(events.events.allSatisfy { $0.parentEvent == nil })
+        let announced = try await guide.reader.eventCalendar(starting: "2026-12-31")
+        let activityIDs = announced.events.filter { $0.parentEvent != nil }.map(\.id)
+        XCTAssertEqual(Set(activityIDs), Set([
+            "new-year-2027/dear-future-me", "new-year-2027/fireworks-with-neighbors",
+            "new-year-2027/bazaar-fireworks-show", "new-year-2027/jumpstart-the-new-year",
+        ]))
+        let bazaar = try XCTUnwrap(announced.events.first { $0.id == "new-year-2027/bazaar-fireworks-show" })
+        XCTAssertTrue(bazaar.timing?.contains("23:58") == true)
+        XCTAssertTrue(bazaar.timing?.contains("Server Time") == true)
+        XCTAssertTrue(bazaar.playerAction(copy: .tool)?.contains("Invite your Friends") == true)
+        XCTAssertTrue(bazaar.playerTitle(in: .fra).contains("Bazaar Fireworks Show"))
+        XCTAssertNil(bazaar.reminder)
+        let historicActivities = try await guide.reader.eventCalendar(starting: "2027-01-03")
+        XCTAssertEqual(historicActivities.events.filter { $0.parentEvent != nil }.map(\.id), ["new-year-2027/dear-future-me"])
+        let beforeAnnouncement = try await guide.reader.eventCalendar(starting: "2026-12-30")
+        XCTAssertTrue(beforeAnnouncement.events.allSatisfy { $0.parentEvent == nil })
+        let afterActivities = try await guide.reader.eventCalendar(starting: "2027-01-05")
+        XCTAssertTrue(afterActivities.events.allSatisfy { $0.parentEvent == nil })
+        let oneEntry = try await guide.reader.eventCalendar(starting: "2026-12-31", limit: 1)
+        XCTAssertEqual(oneEntry.events.count, 1)
+        XCTAssertGreaterThanOrEqual(oneEntry.weekDeadlineCount, 4)
         XCTAssertEqual(events.events.map(\.title), [
             "Sample deadline", "Date only event", "Short weekend event", "Long-running event",
             "Until claimed reward", "Unknown ending", "Future event",
@@ -457,6 +479,14 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(eventReport.contains("Unknown ending · End unknown"), eventReport)
         XCTAssertTrue(eventReport.contains("https://planet.hoyoverse.com/en-us/news?detail=123"), eventReport)
         XCTAssertFalse(eventReport.contains("Closed event"), eventReport)
+        let activityReport = try await tools.perform("get_event_calendar", argumentsJSON: #"{"starting":"2026-12-31"}"#)
+        XCTAssertTrue(activityReport.contains("New Year Fireworks · Bazaar Fireworks Show · Time not checked"), activityReport)
+        XCTAssertTrue(activityReport.contains("2026/12/31 23:58 – 2027/01/01 01:00 (Server Time)"), activityReport)
+        XCTAssertTrue(activityReport.contains("https://www.hoyolab.com/article/47991532"), activityReport)
+        let activityReminders = try await guide.reader.publishedEventReminders(language: .deu)
+        let bazaarReminder = try XCTUnwrap(activityReminders.first { $0.occasion.key.sourceID == "new-year-2027/bazaar-fireworks-show" })
+        XCTAssertEqual(bazaarReminder.name, "Feuerwerk auf dem Basar")
+        XCTAssertEqual(bazaarReminder.occasion.published, "2027-01-01")
         let news = try await tools.perform("get_game_news", argumentsJSON: #"{"since":"2026-12-04"}"#)
         XCTAssertTrue(news.contains("https://planet.hoyoverse.com/en-us/news?detail=123"), news)
         XCTAssertTrue(news.contains("Community summary: Sample community summary"), news)

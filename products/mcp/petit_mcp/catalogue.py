@@ -22,6 +22,10 @@ from .account import now
 
 BASE = "https://api.miracleparade.com/v1"
 SOURCE = "https://miracleparade.com"
+
+EVENT_ACTIVITY_DATA = shared_files.read("event-activities.json")
+CURATED_EVENT_ACTIVITIES = EVENT_ACTIVITY_DATA["activities"]
+CURATED_EVENT_ANNOUNCEMENT = EVENT_ACTIVITY_DATA["source"]
 SEGMENT = re.compile(r"[a-z0-9][a-z0-9-]{0,119}")
 PUBLIC_ITEM = re.compile(r"(forage|item|recipe|clothing|furniture|crop|critter|currency)\.[0-9]{1,24}")
 _responses: OrderedDict[tuple, tuple[float, dict]] = OrderedDict()
@@ -436,7 +440,8 @@ async def event_calendar(starting: date, limit: int, language: str) -> dict:
     if reply["status"] != "ok":
         return reply
     events = []
-    for item in reply.pop("events"):
+    source_events = reply.pop("events")
+    for item in source_events:
         start = datetime.fromisoformat(item["starts"]).date()
         end = datetime.fromisoformat(item["ends"]).date() if item["ends"] else None
         if end and end < starting:
@@ -450,11 +455,65 @@ async def event_calendar(starting: date, limit: int, language: str) -> dict:
             rank = (1, end) if end else (2, start)
         else:
             rank = (3, start)
+        events.append(((rank[0], rank[1], item.get("ends") or item["starts"]), item))
+    language = language if language in ("eng", "deu") else "eng"
+    for activity in CURATED_EVENT_ACTIVITIES:
+        if starting < date.fromisoformat(EVENT_ACTIVITY_DATA["announced_on"]):
+            continue
+        starts_at, ends_at = activity["starts_at"], activity["ends_at_exclusive"]
+        start = date.fromisoformat(starts_at[:10])
+        end = date.fromisoformat(ends_at[:10])
+        if end < starting:
+            continue
+        item = {"name": activity["name"].get(language, activity["name"]["eng"]),
+                "event_id": activity["id"], "kind": "official_event_activity",
+                "parent_event": EVENT_ACTIVITY_DATA["parent_name"].get(language, EVENT_ACTIVITY_DATA["parent_name"]["eng"]),
+                "starts": starts_at[:10], "ends": end.isoformat(), "until_claimed": False,
+                "starts_at": starts_at, "ends_at_exclusive": ends_at,
+                "when": activity["published_time"].get(language, activity["published_time"]["eng"]),
+                "action": activity["action"].get(language, activity["action"]["eng"]),
+                "announcement_url": CURATED_EVENT_ANNOUNCEMENT}
+        item["window"] = "upcoming" if start > starting else "time_not_checked"
+        if (end - starting).days < 7:
+            rank = (0, end, ends_at)
+        elif start > starting:
+            rank = (3, start, starts_at)
+        else:
+            rank = (1, end, ends_at)
         events.append((rank, item))
     events.sort(key=lambda entry: entry[0])
     return {**reply, "starting": starting.isoformat(), "events": [item for _, item in events[:limit]],
             "week_deadline_count": sum(rank[0] == 0 for rank, _ in events),
             "total_matching": len(events)}
+
+
+def event_activity_opportunities(now: datetime, server_zone, language: str) -> dict:
+    """Use the selected game-server clock to separate open activities from near upcoming ones."""
+    source = EVENT_ACTIVITY_DATA["source"]
+    if server_zone is None:
+        return {"status": "server_clock_unknown", "source": source, "activities": []}
+    current = now.astimezone(server_zone)
+    horizon = current + timedelta(days=1)
+    if current.date().isoformat() < EVENT_ACTIVITY_DATA["announced_on"]:
+        return {"status": "outside_activity_window", "activities": []}
+    language = language if language in ("eng", "deu") else "eng"
+    activities = []
+    for row in CURATED_EVENT_ACTIVITIES:
+        starts = datetime.fromisoformat(row["starts_at"]).replace(tzinfo=server_zone)
+        ends = datetime.fromisoformat(row["ends_at_exclusive"]).replace(tzinfo=server_zone)
+        if ends <= current or (starts > current and starts > horizon):
+            continue
+        status = "open" if starts <= current < ends else "upcoming"
+        activities.append({"id": row["id"], "name": row["name"].get(language, row["name"]["eng"]),
+                           "parent_event": EVENT_ACTIVITY_DATA["parent_name"].get(
+                               language, EVENT_ACTIVITY_DATA["parent_name"]["eng"]),
+                           "status": status, "starts_at": row["starts_at"],
+                           "ends_at_exclusive": row["ends_at_exclusive"],
+                           "published_time": row["published_time"].get(language, row["published_time"]["eng"]),
+                           "action": row["action"].get(language, row["action"]["eng"])})
+    activities.sort(key=lambda activity: (activity["ends_at_exclusive"], activity["starts_at"]))
+    return {"status": "time_checked", "game_server_time": current.isoformat(), "source": source,
+            "personal_completion_and_eligibility": "unknown", "activities": activities}
 
 
 async def event_windows(language: str) -> dict:
@@ -492,7 +551,7 @@ async def event_windows(language: str) -> dict:
                 pass
         events.append(item)
     return {**reply, "events": events, "reference_url": SOURCE + "/data/events",
-            "coverage": "Published event windows compared by the listed date. Preserve supplied time offsets; date-only endings have no exact cutoff time. Until-claimed events require an in-game eligibility and reward check. The listing does not establish personal progress, availability or claims. Read the linked announcement before relying on a deadline."}
+            "coverage": "Published event windows compared by the listed date. Preserve supplied time offsets; a date-only ending has no exact cutoff by itself, while separately published server times remain in the supplied wording. Until-claimed events require an in-game eligibility and reward check. The listing does not establish personal progress, availability or claims. Read the linked announcement before relying on a deadline."}
 
 
 async def detail(kind: str, slug: str, language: str) -> dict:

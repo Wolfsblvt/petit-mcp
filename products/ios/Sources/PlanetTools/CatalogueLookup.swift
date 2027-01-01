@@ -92,7 +92,7 @@ enum CatalogueLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let events = Tool(name: "get_event_calendar", title: "Which game events end soon?",
-        description: "Find published event deadlines and rewards by the player's explicit in-game date. The next seven game days' deadlines appear first, with a count across the source before the list limit. Check original notices and in-game eligibility.",
+        description: "Find published event deadlines and rewards by the player's explicit in-game date. The next seven game days' deadlines appear first, with a count across the source before the list limit. Distinguish activities closing inside a longer event and give their short actions. Check original notices and in-game eligibility. Calendar lookup is read-only.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["starting"],
                       "properties": ["starting": ["type": "string", "format": "date"],
                                      "limit": ["type": "integer", "minimum": 1, "maximum": 30]]],
@@ -111,10 +111,13 @@ enum CatalogueLookup {
         for event in calendar.events {
             let status: String
             if event.upcoming(on: day) { status = "Upcoming" }
+            else if event.parentEvent != nil { status = "Time not checked" }
             else if event.end == nil && !event.continuesUntilClaimed { status = "End unknown" }
             else { status = "Listed current" }
-            lines.append("\(event.title) · \(status) · Starts \(event.start) · \(event.end == nil ? event.endingLabel : "Ends " + event.endingLabel)")
+            let title = [event.parentEvent, event.title].compactMap { $0 }.joined(separator: " · ")
+            lines.append("\(title) · \(status) · Starts \(event.start) · \(event.end == nil ? event.endingLabel : "Ends " + event.endingLabel)")
             if let timing = event.supplementalTiming { lines.append("Published timing: " + timing) }
+            if let action = event.playerAction(copy: .tool) { lines.append(action) }
             if let reward = event.rewardSummary { lines.append(reward) }
             if let url = event.announcementURL { lines.append(url.absoluteString) }
         }
@@ -132,13 +135,16 @@ enum CatalogueLookup {
         if published.events.isEmpty { display.append(copy.tools("No published events match this date.")) }
         for event in published.events {
             let status = if event.upcoming(on: day) { copy.tools("Upcoming") }
+                else if event.parentEvent != nil { copy.tools("Time not checked") }
                 else if event.end == nil && !event.continuesUntilClaimed { copy.tools("End unknown") }
                 else { copy.tools("Listed current") }
             let end: String
             if let date = event.end { end = copy.tools("Ends %@", copy.publishedTime(date)) }
             else { end = event.continuesUntilClaimed ? copy.tools("Until claimed · check eligibility") : copy.tools("End date unknown") }
-            display.append(copy.tools("%@ · %@ · Starts %@ · %@", event.playerTitle(in: language), status, copy.publishedTime(event.start), end))
+            let title = [event.parentEvent, event.playerTitle(in: language)].compactMap { $0 }.joined(separator: " · ")
+            display.append(copy.tools("%@ · %@ · Starts %@ · %@", title, status, copy.publishedTime(event.start), end))
             if let timing = event.supplementalTiming { display.append(copy.tools("Published timing (original wording): %@", timing)) }
+            if let action = event.playerAction(copy: .player) { display.append(action) }
             if let reward = event.rewardSummary { display.append(copy.tools("Published rewards (original wording): %@", reward)) }
             if let url = event.announcementURL { display.append(url.absoluteString) }
         }
