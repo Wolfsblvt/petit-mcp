@@ -2920,6 +2920,8 @@ final class JournalNavigationTests: XCTestCase {
             XCTAssertTrue(count.waitForExistence(timeout: 8), app.debugDescription)
             for _ in 0..<3 where !canTap(idea, in: app) { list.swipeDown() }
             XCTAssertTrue(canTap(idea, in: app), app.debugDescription)
+            waitUntilStill(idea)
+            XCTAssertTrue(canTap(idea, in: app), app.debugDescription)
         }
 
         checkCount("Pages in order · 4 · 4 pictures")
