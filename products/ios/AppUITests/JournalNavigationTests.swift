@@ -2446,7 +2446,11 @@ final class JournalNavigationTests: XCTestCase {
         for _ in 0..<4 where !compareReturnTime.isHittable { app.swipeUp() }
         XCTAssertTrue(compareReturnTime.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(compareReturnTime.value as? String, "0")
-        compareReturnTime.tap()
+        // SwiftUI exposes the labeled full row and its nested switch thumb as separate controls.
+        let returnTimeSwitch = compareReturnTime.children(matching: .switch).firstMatch
+        XCTAssertTrue(returnTimeSwitch.isHittable, app.debugDescription)
+        returnTimeSwitch.tap()
+        XCTAssertEqual(compareReturnTime.value as? String, "1")
         XCTAssertTrue(app.datePickers["before-reset-return"].waitForExistence(timeout: 10), app.debugDescription)
         openJournalSheetRow("Check what to do before reset", in: app)
         let unknownReset = app.staticTexts["Next game reset unconfirmed."].firstMatch
