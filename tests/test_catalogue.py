@@ -38,6 +38,14 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Luftbriefkasten", answers[2])
         self.assertIn("16. Dezember 2026", answers[2])
 
+    async def test_mcp_guide_tool_returns_bundled_tree_card_answer_without_public_requests(self):
+        with patch.object(catalogue, "fetch", side_effect=AssertionError("offline guide requested network")):
+            found = await server.search_game_guides("Which tree for Art Studio cards?", language="eng")
+        self.assertEqual(found["status"], "ok")
+        self.assertEqual(found["source"], "Bundled community guide")
+        self.assertIn("Mango or Avocado", found["passages"][0]["excerpt"])
+        self.assertIn("Taffeh", found["passages"][0]["excerpt"])
+
     async def test_voyage_keeps_player_chart_and_crew_separate_from_published_leads(self):
         from petit_mcp.snowfall import END
         from petit_mcp.voyage import Report, plan

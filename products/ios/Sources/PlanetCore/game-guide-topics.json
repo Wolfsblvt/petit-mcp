@@ -239,6 +239,18 @@
         "title": "Craft furniture"
       },
       {
+        "aliases": ["tree inspo cards", "reading room flooring", "reading room cards", "art studio cards", "art studio focus flooring",
+                    "which tree for the reading room", "where to find art studio cards"],
+        "english": "Tree Inspo Cards: Reading Room and Art Studio",
+        "toolLookup": true,
+        "rules": [
+          [["reading room", "art studio"], ["card", "cards", "inspo"]],
+          [["tree", "trees"], ["card", "cards", "inspo"]]
+        ],
+        "title": "Find tree Inspo Cards",
+        "localGuide": "tree-inspo"
+      },
+      {
         "aliases": ["kitchen", "how do i cook", "how to cook", "cooking station"],
         "english": "Life Guide: How do I cook?",
         "chapter": true,
@@ -1551,6 +1563,20 @@
           ]
         ],
         "title": "Möbel selbst bauen"
+      },
+      {
+        "aliases": ["ideenkarte vom baum", "lesezimmer ideenkarten", "ideenkarten fürs lesezimmer", "kunststudio ideenkarten",
+                    "ideenkarten fürs atelier", "ideenkarten für das atelier", "atelier ideenkarten", "focus flooring atelier",
+                    "welcher baum fürs lesezimmer", "wo finde ich ideenkarten vom kunststudio"],
+        "query": "Baum-Ideenkarten: Lesezimmer und Kunststudio",
+        "english": "Tree Inspo Cards: Reading Room and Art Studio",
+        "toolLookup": true,
+        "rules": [
+          [["lesezimmer", "kunststudio", "atelier"], ["karte", "karten", "ideenkarte", "ideenkarten"]],
+          [["baum", "bäume"], ["karte", "karten", "ideenkarte", "ideenkarten"]]
+        ],
+        "title": "Baum-Ideenkarten finden",
+        "localGuide": "tree-inspo"
       },
       {
         "aliases": ["möbel", "einrichten", "dekoration", "dekorieren", "hauswertung", "dekoriere", "einrichtung"],
