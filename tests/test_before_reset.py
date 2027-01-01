@@ -32,6 +32,24 @@ def public_reference(path, **_):
 
 
 class BeforeReset(unittest.IsolatedAsyncioTestCase):
+    async def test_return_time_is_separate_from_play_budget_and_includes_exact_expiry(self):
+        reset = NOW + timedelta(minutes=10)
+        with patch("petit_mcp.catalogue.fetch", side_effect=public_reference):
+            plan = await before_reset.plan(
+                ClockReport(game_server="europe", local_timezone="UTC"), 2,
+                None, None, None, "eng", return_at=reset, now=NOW)
+            no_return = await before_reset.plan(
+                ClockReport(game_server="europe", local_timezone="UTC"), 2,
+                None, None, None, "eng", now=NOW)
+
+        action = plan["actions"][0]
+        self.assertEqual(action["kind"], "reset")
+        self.assertFalse(action["deadline_within_visit"])
+        self.assertTrue(action["expires_before_return"])
+        self.assertEqual(plan["return_at_local"], reset.isoformat())
+        self.assertNotIn("return_at_local", no_return)
+        self.assertNotIn("expires_before_return", no_return["actions"][0])
+
     def test_the_reset_evidence_says_which_game_day_it_is_now(self):
         report = ClockReport(game_server="europe", local_timezone="Europe/Berlin")
         before = VisitClock.from_report(report, datetime(2026, 3, 1, 4, 20, tzinfo=UTC)).reset_evidence(report)
@@ -41,6 +59,21 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
         self.assertIn("This game day began Sun 01 Mar 06:00", after["in_words"])
         unknown = ClockReport()
         self.assertNotIn("in_words", VisitClock.from_report(unknown, datetime(2026, 3, 1, tzinfo=UTC)).reset_evidence(unknown))
+
+    async def test_python_mcp_reports_deadlines_that_pass_before_return(self):
+        now = datetime.now(UTC)
+        reset = now + timedelta(minutes=10)
+        with patch("petit_mcp.catalogue.fetch", side_effect=public_reference):
+            _, result = await server.mcp.call_tool("plan_before_reset", {
+                "clock": {"game_server": "europe", "local_timezone": "UTC", "next_reset_at": reset.isoformat()},
+                "minutes": 2,
+                "return_at": reset.isoformat(),
+                "use_saved_plan": False,
+            })
+
+        self.assertEqual(result["return_at_local"], reset.isoformat())
+        self.assertFalse(result["actions"][0]["deadline_within_visit"])
+        self.assertTrue(result["actions"][0]["expires_before_return"])
 
     async def test_saved_plan_uses_selected_planet_and_prices_only_counted_surplus(self):
         role = {"uid": "42", "server": "garden"}
