@@ -349,6 +349,7 @@ struct SproutWithoutModel: View {
     private func send() {
         let question = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty, response == nil else { return }
+        draftFocused = false
         draft = ""
         messages.append(JournalMessage(speaker: "You", text: question, permitsJournalSave: false))
         response = Task { @MainActor in

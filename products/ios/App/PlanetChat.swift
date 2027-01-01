@@ -1353,15 +1353,7 @@ private struct ApplePlanetChat: View {
             openedDraft = true
             draftFocused = true
         }
-        .onAppear {
-            // Navigation can restore the text field's UIKit focus after the pushed guide leaves.
-            // Reapply the unfocused state so the returned conversation is ready for a new draft.
-            draftFocused = false
-        }
         .onDisappear {
-            // A pushed guide can cover the composer while its keyboard stays up. Leave the
-            // conversation ready to resume with its visible controls when the player returns.
-            draftFocused = false
             stoppedModel = false
             fallbackLookup?.cancel()
             response?.cancel()
@@ -1777,6 +1769,7 @@ private struct ApplePlanetChat: View {
         let prompt = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prompt.isEmpty, response == nil else { return }
         if !sample, let request = ReminderRequest(prompt, playerLanguage: PlayerLanguage.identifier) {
+            draftFocused = false
             draft = ""
             messages.append(Message(speaker: "You", text: prompt, permitsJournalSave: false, localReminder: true))
             response = Task { @MainActor in
@@ -1787,6 +1780,7 @@ private struct ApplePlanetChat: View {
             return
         }
         if !provider.isCloud && provider.unavailable() != nil {
+            draftFocused = false
             draft = ""
             notice = nil
             messages.append(Message(speaker: "You", text: prompt))
@@ -1809,6 +1803,7 @@ private struct ApplePlanetChat: View {
             interruptedReadings.removeAll()
             needsFreshQuestion = false
         }
+        draftFocused = false
         draft = ""
         notice = nil
         messages.append(Message(speaker: "You", text: prompt))

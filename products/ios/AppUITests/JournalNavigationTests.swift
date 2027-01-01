@@ -8800,6 +8800,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Donate creatures"].firstMatch.exists, app.debugDescription)
         photographGuidePage("Ask · no model · a choice")
         ask("Cheap gifts for Manna?", expecting: "White Flower")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Category preference"))
             .firstMatch.exists, app.debugDescription)
         XCTAssertTrue(app.buttons["Quick gifts"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
