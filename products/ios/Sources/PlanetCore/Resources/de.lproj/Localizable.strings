@@ -1057,7 +1057,7 @@
 "Dreamcrown" = "Traumhaft";
 "Radiant Crown" = "Schillernde Königsfrucht";
 "Stunted" = "Verkümmert";
-"Conditions and skill are your report. Growth stages don’t give a harvest time. A grade is never guaranteed." = "Die Bedingungen und deine Fähigkeitsstufe stammen aus deinen Angaben. Aus den Wachstumsphasen lässt sich keine Erntezeit ableiten. Die Stufe der Ernte ist nie garantiert.";
+"Conditions and skill are your report. Growth stages are watering steps, not a harvest time. A grade is never guaranteed." = "Bedingungen und Fähigkeitsstufe stammen aus deinen Angaben. Wachstumsphasen beschreiben das Gießen, nicht die Erntezeit. Eine Erntestufe ist nie garantiert.";
 "These thresholds come from the guide. Check your plot for its actual conditions." = "Diese Schwellenwerte stammen aus dem Guide. Prüfe, wie es auf deinem Beet gerade aussieht.";
 "%@ (source wording)" = "%@ (Wortlaut der Quelle)";
 "Check whether you watered this stage." = "Prüfe, ob du in dieser Phase gegossen hast.";
@@ -1086,6 +1086,9 @@
 "Choose one crop: %@" = "Wähle eine Feldfrucht aus: %@";
 "Seed price · %@ %@" = "Samenpreis · %1$@ %2$@";
 "Growth stages · %@" = "Wachstumsphasen · %@";
+"Days to first harvest · %@" = "Tage bis zur ersten Ernte · %@";
+"Listed harvests · %@" = "Ernten laut Katalog · %@";
+"Catalogue days to first harvest are separate from seedling stages and the live plot timer. Listed harvests give neither an amount per picking nor guaranteed proceeds." = "Die Katalogangaben zu Tagen bis zur ersten Ernte und zur Zahl der Ernten sind getrennt von Setzlingsphasen und dem aktuellen Beet-Timer. Sie nennen weder die Menge pro Ernte noch einen garantierten Erlös.";
 "No %@ variant listed." = "Für die Stufe %@ ist keine Variante aufgeführt.";
 "%@ of %@ checked off" = "%1$@ von %2$@ abgehakt";
 "%@ checked off · %@ open · %@ to recheck" = "%1$@ abgehakt · %2$@ offen · %3$@ noch mal prüfen";
@@ -2033,7 +2036,7 @@
 "Seed %@" = "Saatgut: %@";
 "Seedling stages %@" = "Setzlingsphasen: %@";
 "The sample plot has no Greenmarket calendar." = "Für das Beispielbeet gibt es keinen Bauernmarkt-Kalender.";
-"Water each seedling stage or the crop comes out Stunted. Fewer stages mean fewer waterings. No public source gives growing hours, so a daily visit may miss a stage. A ripe crop stays in the field until it is harvested, so being away costs nothing after the last watering. You can’t calculate profit per day. Check the plot timer in game before counting on a featured week." = "Gieße in jeder Setzlingsphase. Sonst verkümmert die Pflanze. Weniger Phasen bedeuten weniger Gießen. Die Wachstumsdauer in Stunden ist nicht bekannt. Wenn du nur einmal am Tag vorbeischaust, kannst du eine Phase verpassen. Reife Pflanzen bleiben bis zur Ernte stehen. Ein Tagesgewinn lässt sich daraus nicht berechnen. Prüfe den Timer im Beet, bevor du mit einer Aktionswoche planst.";
+"Water each seedling stage or the crop comes out Stunted. Fewer stages mean fewer waterings. The catalogue lists days to first harvest and total harvest count, not a live plot timer or exact growing hours. The harvest count gives neither an amount per picking nor guaranteed proceeds. A ripe crop stays in the field until it is harvested, so being away costs nothing after the last watering. You can’t calculate profit per day. Check the planted plot in game before counting on a featured week." = "Gieße in jeder Setzlingsphase. Sonst verkümmert die Pflanze. Weniger Phasen bedeuten weniger Gießen. Der Katalog nennt die Tage bis zur ersten Ernte und die Gesamtzahl der Ernten, nicht den aktuellen Beet-Timer oder genaue Wachstumsstunden. Die Zahl der Ernten nennt weder die Menge pro Ernte noch einen garantierten Erlös. Reife Pflanzen bleiben bis zur Ernte im Beet, daher kostet Abwesenheit nach dem letzten Gießen nichts. Ein Tagesgewinn lässt sich daraus nicht berechnen. Prüfe das bepflanzte Beet im Spiel, bevor du mit einer Aktionswoche rechnest.";
 "What to plant · %@ crops · %@" = "Was du anbauen kannst · %1$@ Feldfrüchte · %2$@";
 "You counted %@ seeds" = "Du hast %@ Samen gezählt";
 "You reported planting this" = "Laut deiner Angabe schon gesät";

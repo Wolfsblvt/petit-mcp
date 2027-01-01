@@ -50,11 +50,11 @@ public struct FarmingGuide: Decodable, Sendable {
 
     private let sections: [Section]
     public static let source = URL(string: "https://api.miracleparade.com/v1/datasets/farming?langs=eng")!
-    public static let coverage = "Conditions and skill are your report. Growth stages don’t give a harvest time. A grade is never guaranteed."
+    public static let coverage = "Conditions and skill are your report. Growth stages are watering steps, not a harvest time. A grade is never guaranteed."
     public static let thresholdCoverage = "These thresholds come from the guide. Check your plot for its actual conditions."
 
     public static func coverage(_ prose: AdviceLanguage) -> String {
-        prose.core("Conditions and skill are your report. Growth stages don’t give a harvest time. A grade is never guaranteed.")
+        prose.core("Conditions and skill are your report. Growth stages are watering steps, not a harvest time. A grade is never guaranteed.")
     }
 
     public static func thresholdCoverage(_ prose: AdviceLanguage) -> String {

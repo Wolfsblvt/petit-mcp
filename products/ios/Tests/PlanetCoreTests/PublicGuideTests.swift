@@ -11,9 +11,11 @@ final class FixtureGuides: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         let fixtures = [OmnidexRewards.source: "sample-omnidex",
                         FarmingGuide.source: "sample-farming", CropTable.source: "sample-seeds",
+                        URL(string: "https://api.miracleparade.com/v1/datasets/crop-grades?langs=deu,eng")!: "sample-seeds",
                         URL(string: "https://api.miracleparade.com/v1/critter?langs=eng")!: "sample-outing",
                         URL(string: "https://api.miracleparade.com/v1/islet?langs=eng")!: "sample-outing",
                         URL(string: "https://api.miracleparade.com/v1/datasets/vignettes?langs=eng")!: "sample-vignette-leads",
+                        URL(string: "https://api.miracleparade.com/v1/datasets/farming?langs=deu,eng")!: "sample-farming",
                         MemoGuide.source: "sample-memos", DailyGuide.source: "sample-daily",
                         URL(string: "https://api.miracleparade.com/v1/datasets/calendar?langs=eng")!: "sample-reset-calendar",
                         SnowfallGuide.source: "sample-snowfall", RedeemCodes.source: "sample-redeem-codes",
@@ -276,6 +278,13 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(answer.contains("Level up first."))
         XCTAssertTrue(answer.contains("Seed price · 7 Dough"))
         XCTAssertTrue(answer.contains("Growth stages · 2"))
+        XCTAssertTrue(answer.contains("Days to first harvest · 2"))
+        XCTAssertTrue(answer.contains("Listed harvests · 3"))
+        let german = try await catalogue.perform("plan_crop_care", argumentsJSON:
+            #"{"crop":"Sonnenbohne","target_grade":"regular","language":"deu"}"#)
+        XCTAssertTrue(german.contains("Sonnenbohne"), german)
+        XCTAssertTrue(german.contains("Days to first harvest · 2"), german)
+        XCTAssertTrue(german.contains("Listed harvests · 3"), german)
         XCTAssertTrue(answer.contains("Copper Sunbean, Silver Sunbean"))
         XCTAssertTrue(answer.contains("50 yield points · More chance of an extra harvest."))
         XCTAssertTrue(answer.contains("Unlocks Sunbean trellis."))
