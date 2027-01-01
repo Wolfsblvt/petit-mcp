@@ -1,7 +1,8 @@
 <section id="card" class="inline-check-card" hidden aria-labelledby="quick-answer">
-  <header class="inline-check-header">
+  <header class="inline-check-header quick-header">
     <p id="quick-neighbor"></p>
-    <p id="quick-source" class="source"></p>
+    <label for="quick-neighbor-choice" id="quick-switch-label"></label>
+    <select id="quick-neighbor-choice"></select>
   </header>
   <h1 id="quick-answer"></h1>
   <p id="quick-reaction" class="gift-reaction"></p>
@@ -12,123 +13,244 @@
     <h2 id="quick-alternatives-title"></h2>
     <ol id="quick-list" class="inline-check-list"></ol>
   </section>
-  <p id="quick-note" class="source"></p>
-  <div class="quick-switch">
-    <label id="quick-switch-label" for="quick-neighbor-choice"></label>
-    <div class="quick-switch-controls">
-      <select id="quick-neighbor-choice"></select>
-      <button id="quick-switch-button" type="button"></button>
-    </div>
-    <p id="quick-feedback" class="source" role="status" aria-live="polite"></p>
-  </div>
+  <p id="quick-guide-note" class="source" role="note"></p>
+  <p id="quick-note" class="source" role="note" hidden></p>
+  <details id="quick-sources" class="quick-sources" hidden>
+    <summary id="quick-sources-title"></summary>
+    <ul id="quick-source-list"></ul>
+  </details>
+  <p id="quick-feedback" class="source" role="status" aria-live="polite"></p>
 </section>
 <style>
-  .quick-switch { border-top: 1px solid var(--rule); margin-top: 1rem; padding-top: .75rem; }
-  .quick-switch label { display: block; font-size: .9rem; font-weight: 600; }
-  .quick-switch-controls { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }
-  .quick-switch-controls select { flex: 1 1 9rem; min-width: 0; width: auto; min-height: 44px; }
-  .quick-switch-controls button { min-height: 44px; padding: .45rem .8rem; border: 1px solid var(--rule);
-    border-radius: 2rem; background: var(--paper); color: var(--ink); font: inherit; cursor: pointer; }
-  .quick-switch-controls button:disabled { opacity: .65; cursor: default; }
+  .quick-header { display: grid; grid-template-columns: minmax(0, 1fr) minmax(8rem, 11rem); align-items: center; gap: .35rem .65rem; }
+  .quick-header > p { margin: 0; font-size: 1rem; font-weight: 650; color: var(--ink); }
+  .quick-header label { grid-column: 2; grid-row: 1; font-size: .75rem; color: var(--muted); }
+  .quick-header select { grid-column: 2; grid-row: 2; width: 100%; min-width: 0; min-height: 44px; margin: 0; }
+  .quick-header > p { grid-column: 1; grid-row: 1 / 3; }
+  .quick-switching { opacity: .7; }
+  .quick-sources { border-top: 1px solid var(--rule); margin-top: .8rem; padding-top: .65rem; }
+  .quick-sources summary { min-height: 44px; display: flex; align-items: center; color: var(--leaf); font-weight: 600; cursor: pointer; }
+  .quick-sources ul { list-style: none; padding: 0; margin: .25rem 0; }
+  .quick-sources li { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; padding-block: .2rem; }
+  .quick-sources button { min-height: 40px; padding: .3rem .65rem; border: 1px solid var(--rule); border-radius: 2rem;
+    color: var(--ink); background: var(--paper); font: inherit; cursor: pointer; }
+  .quick-sources button:disabled { opacity: .6; cursor: default; }
+  @media (max-width: 360px) {
+    .quick-header { grid-template-columns: minmax(0, 1fr); }
+    .quick-header > p, .quick-header label, .quick-header select { grid-column: 1; grid-row: auto; }
+  }
 </style>
 <script>
   const toolName = "find_easy_neighbor_gifts";
   const viewName = "quick gift guide";
   const quickText = {
     eng: {
-      first: "The easiest first pick", alternatives: "Other ideas", switchLabel: "Choose another Neighbor",
-      switch: "Show gifts", switching: "Checking the guide…", failed: "Couldn’t confirm that Neighbor. Your current answer is still here.",
-      loved: "Listed as loved", liked: "Liked category", guide_only: "Community guide suggestion",
-      unknown: "Reaction evidence unavailable", sale: value => `Normal sale value: ${value} Dough.`,
-      noSale: "Normal sale value is not listed.", sources: "Community guide and catalogue reference",
+      forNeighbor: name => `Gifts for ${name}`, picker: "Neighbor", alternatives: "Other ideas",
+      exactLoved: "Exact favorite · loved", exactLiked: "Exact favorite · liked", categoryLiked: "Liked category",
+      guideOnly: "Community guide tip · reaction unlisted", loved: "Listed as loved",
+      likedUnknown: "Listed as liked · basis not supplied", exactUnknown: "Exact item · reaction unavailable",
+      categoryUnknown: "Category evidence · reaction unavailable", unknown: "Reaction evidence unavailable",
+      sale: (value, currency) => `Normal sale value: ${value} ${currency || "Dough"}.`, noSale: "Normal sale value is not listed.",
+      sources: "Sources", sourceUnavailable: "Source links are in the text answer.",
+      overallSources: "Guide and catalogue",
+      switching: name => `Checking gifts for ${name}…`, failed: (asked, shown) => `Couldn’t confirm ${asked}. Still showing gifts for ${shown}.`,
       showing: name => `Showing gifts for ${name}.`,
-      note: "Check today’s availability, your ingredients, unlocks and gift eligibility in game. This guide does not check your bag."
+      noTool: name => `Ask your assistant for gifts for ${name}; this card can’t call another tool.`,
+      note: name => `Your last visit note for ${name}`, unknownName: (name, choices) =>
+        `I couldn’t match “${name}”. Choose a Neighbor from the guide: ${choices}.`,
+      noMatch: "Ask your assistant to check that Neighbor’s name."
     },
     deu: {
-      first: "Der einfachste erste Tipp", alternatives: "Weitere Ideen", switchLabel: "Anderen Nachbarn wählen",
-      switch: "Geschenke anzeigen", switching: "Guide wird geladen…", failed: "Dieser Nachbar ließ sich nicht bestätigen. Die aktuelle Antwort bleibt geöffnet.",
-      loved: "Als geliebt gelistet", liked: "Beliebte Kategorie", guide_only: "Tipp aus einem Community-Guide",
-      unknown: "Keine Reaktionsbelege verfügbar", sale: value => `Normaler Verkaufswert: ${value} Moneten.`,
-      noSale: "Kein normaler Verkaufswert gelistet.", sources: "Community-Guide und Katalogreferenz",
+      forNeighbor: name => `Geschenke für ${name}`, picker: "Nachbar", alternatives: "Weitere Ideen",
+      exactLoved: "Exakter Favorit · geliebt", exactLiked: "Exakter Favorit · beliebt", categoryLiked: "Beliebte Kategorie",
+      guideOnly: "Community-Guide-Tipp · Reaktion nicht gelistet", loved: "Als geliebt gelistet",
+      likedUnknown: "Als beliebt gelistet · Grundlage fehlt", exactUnknown: "Exakter Gegenstand · Reaktion nicht verfügbar",
+      categoryUnknown: "Kategorietipp · Reaktion nicht verfügbar", unknown: "Keine Reaktionsbelege verfügbar",
+      sale: (value, currency) => `Normaler Verkaufswert: ${value} ${currency || "Moneten"}.`, noSale: "Kein normaler Verkaufswert gelistet.",
+      sources: "Quellen", sourceUnavailable: "Quellenlinks stehen in der Textantwort.",
+      overallSources: "Guide und Katalog",
+      switching: name => `Geschenke für ${name} werden geladen…`, failed: (asked, shown) => `„${asked}“ konnte nicht bestätigt werden. Geschenke für ${shown} bleiben geöffnet.`,
       showing: name => `Geschenke für ${name} werden angezeigt.`,
-      note: "Prüfe heutige Verfügbarkeit, Zutaten, Freischaltungen und Geschenkberechtigung im Spiel. Dieser Guide prüft nicht deine Tasche."
+      noTool: name => `Bitte deinen Assistenten um Geschenktipps für ${name}; diese Karte kann kein weiteres Tool aufrufen.`,
+      note: name => `Deine letzte Besuchsnotiz zu ${name}`, unknownName: (name, choices) =>
+        `„${name}“ wurde nicht gefunden. Wähle einen Nachbarn aus dem Guide: ${choices}.`,
+      noMatch: "Bitte deinen Assistenten, den Namen des Nachbarn zu prüfen."
     }
   };
   let quickRequest = 0;
+  let currentQuick = null;
 
   function quickLanguage(args) {
     return args?.language === "deu" ? "deu" : "eng";
   }
 
-  function quickReaction(value, language) {
+  function quickReaction(choice, language) {
     const text = quickText[language];
-    return text[value] || text.unknown;
+    if (choice.basis === "exact") {
+      if (choice.reaction === "loved") return text.exactLoved;
+      if (choice.reaction === "liked") return text.exactLiked;
+      return text.exactUnknown;
+    }
+    if (choice.basis === "category") return choice.reaction === "liked" ? text.categoryLiked : text.categoryUnknown;
+    if (choice.basis === "guide" || choice.basis === "guide_only") return text.guideOnly;
+    if (choice.reaction === "guide_only") return text.guideOnly;
+    if (choice.reaction === "loved") return text.loved;
+    if (choice.reaction === "liked") return text.likedUnknown;
+    return text.unknown;
   }
 
-  function renderQuickGift(report, args, feedback = "") {
+  function sourceName(value) {
+    const host = new URL(value).hostname.replace(/^www\./, "");
+    if (host === "api.miracleparade.com" || host === "miracleparade.com") return "Miracle Parade";
+    if (host === "reddit.com") return "Community gift guide";
+    if (host === "gamewith.ai") return "GameWith guide";
+    if (host === "askpetitplanet.com") return "Recipe guide";
+    if (host === "petitplanetdex.com") return "Recipe guide";
+    if (host === "petitplanet.tools" || host === "petitplanettools.com") return "Neighbor gift guide";
+    return host;
+  }
+
+  function openGiftSource(url, button, language) {
+    const text = quickText[language];
+    const id = nextId++;
+    button.disabled = true;
+    setPending({id, onMessage(accepted) {
+      button.disabled = false;
+      if (!accepted) byId("quick-feedback").textContent = text.sourceUnavailable;
+    }});
+    send({id, method: "ui/open-link", params: {url}});
+  }
+
+  function drawSources(report, language) {
+    const details = byId("quick-sources");
+    const list = byId("quick-source-list");
+    const text = quickText[language];
+    const groups = [report.first_pick, ...(report.alternatives || [])]
+      .filter(choice => choice.item && Array.isArray(choice.sources) && choice.sources.length)
+      .map(choice => ({label: choice.item, links: choice.sources}));
+    if (Array.isArray(report.sources) && report.sources.length)
+      groups.push({label: text.overallSources, links: report.sources});
+    const safeGroups = groups.map(group => ({...group, links: [...new Set(group.links)].filter(value => {
+      try { return new URL(value).protocol === "https:"; } catch { return false; }
+    })})).filter(group => group.links.length);
+    list.replaceChildren();
+    if (hostCapabilities.openLinks && safeGroups.length) {
+      for (const group of safeGroups) {
+        const row = element("li", "");
+        row.append(element("strong", group.label));
+        for (const url of group.links) {
+          const button = element("button", sourceName(url));
+          button.type = "button";
+          button.setAttribute("aria-label", `Open ${sourceName(url)} for ${group.label}`);
+          button.onclick = () => openGiftSource(url, button, language);
+          row.append(button);
+        }
+        list.append(row);
+      }
+      details.hidden = false;
+      byId("quick-sources-title").textContent = text.sources;
+      return;
+    }
+    details.hidden = true;
+    byId("quick-feedback").textContent = !hostCapabilities.openLinks && safeGroups.length ? text.sourceUnavailable : "";
+  }
+
+  function neighborOptions(report) {
+    const rows = [{neighbor: report.neighbor, first_pick: report.first_pick?.item}, ...(report.other_neighbors || [])];
+    return [...new Map(rows.filter(row => row.neighbor).map(row => [row.neighbor, row])).values()];
+  }
+
+  function configureNeighborPicker(report, args) {
     const language = quickLanguage(args);
     const text = quickText[language];
-    const first = report.first_pick;
-    byId("quick-neighbor").textContent = `${text.first}: ${report.neighbor}`;
-    byId("quick-answer").textContent = first.item;
-    byId("quick-reaction").textContent = quickReaction(first.reaction, language);
-    byId("quick-how").textContent = first.how;
-    byId("quick-why").textContent = first.why;
-    byId("quick-sale").textContent = Number.isFinite(first.sale_value) ? text.sale(first.sale_value) : text.noSale;
-    byId("quick-source").textContent = text.sources;
-    byId("quick-alternatives-title").textContent = text.alternatives;
-    byId("quick-note").textContent = report.note || text.note;
-    byId("quick-feedback").textContent = feedback;
-
-    const list = byId("quick-list");
-    list.replaceChildren();
-    for (const gift of report.alternatives || []) {
-      const row = element("li", "");
-      row.append(element("h2", gift.item));
-      row.append(element("p", quickReaction(gift.reaction, language), "gift-reaction"));
-      row.append(element("p", gift.how));
-      row.append(element("p", gift.why, "source"));
-      row.append(element("p", Number.isFinite(gift.sale_value) ? text.sale(gift.sale_value) : text.noSale, "source"));
-      list.append(row);
-    }
-    byId("quick-alternatives").hidden = !report.alternatives?.length;
-
     const select = byId("quick-neighbor-choice");
     select.replaceChildren();
-    for (const neighbor of report.other_neighbors || []) {
-      const option = element("option", neighbor.neighbor);
-      option.value = neighbor.neighbor;
+    for (const row of neighborOptions(report)) {
+      const option = element("option", row.first_pick ? `${row.neighbor} · ${row.first_pick}` : row.neighbor);
+      option.value = row.neighbor;
       select.append(option);
     }
-    byId("quick-switch-label").textContent = text.switchLabel;
-    byId("quick-switch-button").textContent = text.switch;
-    byId("quick-switch-button").disabled = !select.options.length;
-    byId("quick-switch-button").onclick = () => {
-      if (!select.value) return;
+    select.value = report.neighbor;
+    byId("quick-switch-label").textContent = text.picker;
+    select.onchange = () => {
+      const selected = select.value;
+      const requested = {neighbor: selected, language: args.language || "eng"};
+      const prior = currentQuick;
+      select.value = prior.report.neighbor;
+      if (!hostCapabilities.serverTools) {
+        byId("quick-feedback").textContent = text.noTool(selected);
+        return;
+      }
       const request = ++quickRequest;
-      const nextArgs = {neighbor: select.value, language: args.language || "eng"};
-      byId("quick-switch-button").disabled = true;
-      byId("quick-feedback").textContent = text.switching;
+      select.disabled = true;
+      byId("card").classList.add("quick-switching");
+      byId("quick-feedback").textContent = text.switching(selected);
+      const nextArgs = {...args, ...requested};
       callCardTool("find_easy_neighbor_gifts", nextArgs, (data, result) => {
         if (request !== quickRequest) return;
-        if (!data || result?.isError || data.status !== "ok" || !data.neighbor) {
-          byId("quick-switch-button").disabled = false;
-          byId("quick-feedback").textContent = text.failed;
+        select.disabled = false;
+        byId("card").classList.remove("quick-switching");
+        if (!data || result?.isError || data.status !== "ok" || data.neighbor !== selected || !data.first_pick) {
+          select.value = prior.report.neighbor;
+          byId("quick-feedback").textContent = text.failed(selected, prior.report.neighbor);
           return;
         }
         toolArguments = nextArgs;
         renderQuickGift(data, nextArgs, text.showing(data.neighbor));
       });
     };
+  }
+
+  function renderQuickGift(report, args, feedback = "") {
+    const language = quickLanguage(args);
+    const text = quickText[language];
+    const first = report.first_pick;
+    currentQuick = {report, args};
+    byId("quick-neighbor").textContent = text.forNeighbor(report.neighbor);
+    byId("quick-answer").textContent = first.item;
+    byId("quick-reaction").textContent = quickReaction(first, language);
+    byId("quick-how").textContent = first.how;
+    byId("quick-why").textContent = first.why;
+    const currency = first.sale_currency || (language === "deu" ? "Moneten" : "Dough");
+    byId("quick-sale").textContent = Number.isFinite(first.sale_value)
+      ? text.sale(first.sale_value, currency) : text.noSale;
+    byId("quick-guide-note").textContent = report.note || "";
+
+    const list = byId("quick-list");
+    list.replaceChildren();
+    for (const gift of report.alternatives || []) {
+      const row = element("li", "");
+      row.append(element("h2", gift.item));
+      row.append(element("p", quickReaction(gift, language), "gift-reaction"));
+      row.append(element("p", gift.how));
+      row.append(element("p", gift.why, "source"));
+      if (Number.isFinite(gift.sale_value)) {
+        const giftCurrency = gift.sale_currency || currency;
+        row.append(element("p", text.sale(gift.sale_value, giftCurrency), "source"));
+      }
+      list.append(row);
+    }
+    byId("quick-alternatives").hidden = !report.alternatives?.length;
+
+    const note = report.last_visit_note;
+    byId("quick-note").hidden = !note?.note;
+    byId("quick-note").textContent = note?.note ? `${text.note(report.neighbor)} · ${seenAt(note.visited_at)}: ${note.note}` : "";
+    byId("quick-feedback").textContent = feedback;
+    configureNeighborPicker(report, args);
+    drawSources(report, language);
     byId("status").hidden = true;
     byId("card").hidden = false;
   }
 
   function render(result) {
     const report = result?.structuredContent;
-    if (result?.isError || report?.status !== "ok" || !report.first_pick || !report.neighbor) {
-      status("Couldn’t confirm this gift guide. Ask your assistant to reopen it.");
-      return;
+    if (result?.isError || !report || report.status !== "ok" || !report.first_pick || !report.neighbor) {
+      const choices = report?.known_neighbors;
+      if (report?.status === "not_found" && choices?.length) {
+        const language = quickLanguage(toolArguments);
+        return status(quickText[language].unknownName(toolArguments?.neighbor || "", choices.join(", ")));
+      }
+      return status(quickText[quickLanguage(toolArguments)].noMatch);
     }
     renderQuickGift(report, toolArguments || {});
   }

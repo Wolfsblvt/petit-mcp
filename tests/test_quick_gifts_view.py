@@ -12,14 +12,17 @@ HOST = """
 <iframe title="Quick Neighbor gift"></iframe>
 <script>
 let ready = false;
+let hostCapabilities = {serverTools:{},openLinks:true};
 const calls = [];
+const opened = [];
 function deliver(message) {
   document.querySelector("iframe").contentWindow.postMessage({jsonrpc:"2.0", ...message}, "*");
 }
 window.addEventListener("message", ({data}) => {
-  if (data.method === "ui/initialize") deliver({id:data.id, result:{hostCapabilities:{serverTools:{}}}});
+  if (data.method === "ui/initialize") deliver({id:data.id, result:{hostCapabilities}});
   if (data.method === "ui/notifications/initialized") ready = true;
   if (data.method === "tools/call") calls.push(data);
+  if (data.method === "ui/open-link") opened.push(data);
   if (data.method === "ui/notifications/size-changed") {
     document.querySelector("iframe").style.height = data.params.height + "px";
   }
@@ -65,13 +68,24 @@ async def quick_gift_browser_specimen():
                     await page.evaluate("args => deliver({method:'ui/notifications/tool-input', params:{arguments:args}})", start)
                     await deliver_result(await call_tool("find_easy_neighbor_gifts", start))
                     await card.get_by_role("heading", name="Weiße Blume" if language == "deu" else "White Flower").wait_for()
-                    reaction = "Beliebte Kategorie" if language == "deu" else "Liked category"
+                    assert await card.locator("#quick-neighbor-choice").input_value() == "Manna"
+                    assert await card.locator("#quick-neighbor-choice").evaluate(
+                        "el => Boolean(el.compareDocumentPosition(document.querySelector('#quick-answer')) & Node.DOCUMENT_POSITION_FOLLOWING)")
+                    reaction = "Als beliebt gelistet · Grundlage fehlt" if language == "deu" else "Listed as liked · basis not supplied"
                     assert await card.locator("#quick-reaction").get_by_text(reaction, exact=True).is_visible()
                     assert await card.get_by_text("your bag" if language == "eng" else "Tasche", exact=False).is_visible()
                     assert await iframe.evaluate("f => f.contentDocument.documentElement.scrollWidth <= f.clientWidth")
+                    sources = card.locator("#quick-sources")
+                    if not await sources.evaluate("el => el.open"):
+                        await sources.locator("summary").click()
+                    source = card.locator("#quick-sources button").first
+                    await source.click()
+                    await page.wait_for_function("opened.length === 1")
+                    link = await page.evaluate("opened.shift()")
+                    assert link["method"] == "ui/open-link" and link["params"]["url"].startswith("https://")
+                    await page.evaluate("id => deliver({id, result:{}})", link["id"])
 
                     await card.locator("#quick-neighbor-choice").select_option("Yunguo")
-                    await card.get_by_role("button", name="Geschenke anzeigen" if language == "deu" else "Show gifts").click()
                     await page.wait_for_function("calls.length === 1")
                     request = await page.evaluate("calls.shift()")
                     expected = {"neighbor": "Yunguo", "language": language}
@@ -89,9 +103,86 @@ async def quick_gift_browser_specimen():
 
                 await exercise("eng")
                 await exercise("deu")
+                await exercise_failed_switch(page, iframe, card, deliver_result)
+                await exercise_unknown_name(page, card)
+                await exercise_without_card_tools(page, iframe, card, resource.content, deliver_result)
                 assert not errors, errors
             finally:
                 await context.close()
+
+
+async def exercise_failed_switch(page, iframe, card, deliver_result):
+    args = {"neighbor": "Manna", "language": "eng", "planet": {"uid": "42", "server": "garden"},
+            "selected_gifts": [{"id": "recipe.1", "quantity": 1}]}
+    report = {"status": "ok", "neighbor": "Manna", "first_pick": {
+        "item": "Honey Cake", "basis": "exact", "reaction": "loved", "how": "Cook one cake.",
+        "why": "An exact favorite.", "sources": ["https://example.com/gift-guide"]},
+        "alternatives": [
+            {"item": "Yellow Flower", "basis": "category", "reaction": "liked", "how": "Pick one.",
+             "why": "Yellow is a listed color category."},
+            {"item": "Sample dish", "basis": "guide_only", "reaction": "guide_only", "how": "Check first.",
+             "why": "A community guide suggests it."}],
+        "other_neighbors": [{"neighbor": "Yunguo", "first_pick": "Apple"}],
+        "last_visit_note": {"note": "Manna likes the cake warm.", "visited_at": "2026-03-01T10:00:00Z"}}
+    await page.evaluate("args => deliver({method:'ui/notifications/tool-input', params:{arguments:args}})", args)
+    await deliver_result(report)
+    await card.get_by_role("heading", name="Honey Cake").wait_for()
+    assert await card.locator("#quick-reaction").get_by_text("Exact favorite · loved", exact=True).is_visible()
+    assert await card.get_by_text("Liked category", exact=True).is_visible()
+    assert await card.get_by_text("Community guide tip · reaction unlisted", exact=True).is_visible()
+    note = card.locator("#quick-note")
+    assert await note.get_by_text("Manna likes the cake warm.", exact=False).is_visible()
+
+    await card.locator("#quick-neighbor-choice").select_option("Yunguo")
+    await page.wait_for_function("calls.length === 1")
+    request = await page.evaluate("calls.shift()")
+    assert request["params"] == {"name": "find_easy_neighbor_gifts", "arguments": {
+        **args, "neighbor": "Yunguo"}}
+    await page.evaluate("id => deliver({id, error:{code:-32603, message:'fixture failure'}})", request["id"])
+    await card.locator("#quick-feedback").get_by_text("Couldn’t confirm Yunguo. Still showing gifts for Manna.", exact=True).wait_for()
+    assert await card.locator("#quick-neighbor").get_by_text("Gifts for Manna", exact=True).is_visible()
+    assert await card.locator("#quick-neighbor-choice").input_value() == "Manna"
+    assert await note.get_by_text("Manna likes the cake warm.", exact=False).is_visible()
+
+    await card.locator("#quick-neighbor-choice").select_option("Yunguo")
+    await page.wait_for_function("calls.length === 1")
+    request = await page.evaluate("calls.shift()")
+    next_report = {"status": "ok", "neighbor": "Yunguo", "first_pick": {
+        "item": "Apple", "basis": "exact", "reaction": "loved", "how": "Pick an apple.",
+        "why": "A listed favorite."}, "alternatives": [],
+        "other_neighbors": [{"neighbor": "Manna", "first_pick": "Honey Cake"}]}
+    await page.evaluate("reply => deliver({id:reply.id, result:{structuredContent:reply.report}})",
+                        {"id": request["id"], "report": next_report})
+    await card.get_by_role("heading", name="Apple").wait_for()
+    assert await card.locator("#quick-neighbor-choice").input_value() == "Yunguo"
+    assert await card.locator("#quick-note").is_hidden()
+
+
+async def exercise_unknown_name(page, card):
+    args = {"neighbor": "Yun", "language": "eng"}
+    await page.evaluate("args => deliver({method:'ui/notifications/tool-input', params:{arguments:args}})", args)
+    _, report = await server.mcp.call_tool("find_easy_neighbor_gifts", args)
+    await page.evaluate("report => deliver({method:'ui/notifications/tool-result', params:{structuredContent:report}})", report)
+    await card.locator("#status").get_by_text("I couldn’t match", exact=False).wait_for()
+    assert await card.locator("#status").get_by_text("Manna", exact=False).is_visible()
+
+
+async def exercise_without_card_tools(page, iframe, card, source, deliver_result):
+    await page.evaluate("() => { ready=false; hostCapabilities={}; }")
+    await iframe.evaluate("(node, html) => node.srcdoc = html", source)
+    await page.wait_for_function("ready")
+    args = {"neighbor": "Manna", "language": "eng"}
+    report = {"status": "ok", "neighbor": "Manna", "first_pick": {
+        "item": "Apple", "basis": "exact", "reaction": "loved", "how": "Pick an apple.",
+        "why": "A listed favorite."}, "alternatives": [],
+        "other_neighbors": [{"neighbor": "Yunguo", "first_pick": "Apple"}]}
+    await page.evaluate("args => deliver({method:'ui/notifications/tool-input', params:{arguments:args}})", args)
+    await deliver_result(report)
+    await card.get_by_role("heading", name="Apple").wait_for()
+    await card.locator("#quick-neighbor-choice").select_option("Yunguo")
+    await card.locator("#quick-feedback").get_by_text("Ask your assistant for gifts for Yunguo", exact=False).wait_for()
+    assert await card.locator("#quick-neighbor").get_by_text("Gifts for Manna", exact=True).is_visible()
+    assert await card.locator("#quick-neighbor-choice").input_value() == "Manna"
 
 
 if __name__ == "__main__":
