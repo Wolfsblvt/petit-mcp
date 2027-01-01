@@ -39,6 +39,10 @@ enum JournalAlbum {
             if let sourceLabels, let label = sourceLabels[index] {
                 try append("<p class=\"when\">\(escape(label))</p>")
             }
+            if let idea = page.idea {
+                let label = copy.text(idea == .done ? "Idea · Done" : "Idea")
+                try append("<p class=\"when\">\(escape(label))</p>")
+            }
             if let place = page.place { try append("<p class=\"place\">\(escape(place))</p>") }
             if !page.title.isEmpty { try append("<h2>\(escape(page.title))</h2>") }
             if !page.allowsRecall { try append("<span class=\"just-for-me\">\(escape(copy.text("Just for me")))</span>") }

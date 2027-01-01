@@ -46,8 +46,8 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
     public var date: Date { happenedAt ?? recordedAt }
 
     /// Pictures belong to the moment regardless of the selected voice.
-    public func hasBookContent(_ voice: Voice) -> Bool {
-        !isIdea && (!pictures.isEmpty || (voice != .agent && (!playerText.isEmpty || correction != nil))
+    public func hasBookContent(_ voice: Voice, includingIdea: Bool = false) -> Bool {
+        (includingIdea || !isIdea) && (!pictures.isEmpty || (voice != .agent && (!playerText.isEmpty || correction != nil))
             || (voice != .player && !agentNote.isEmpty) || (voice == .all && keptCardText != nil))
     }
 
@@ -185,6 +185,17 @@ public struct KeepsakePage: Identifiable, Sendable {
             }
     }
 
+    /// Pages that can appear in the book review or export before the player chooses which ideas to include.
+    public static func eligible(in journals: [PlayGoalScope: [MemoryPage]], includePrivate: Bool,
+                                within dates: Range<Date>?, voice: MemoryPage.Voice) -> [KeepsakePage] {
+        chronological(journals.mapValues { pages in
+            pages.filter { page in
+                (includePrivate || page.allowsRecall) && (dates?.contains(page.date) ?? true)
+                    && page.hasBookContent(voice, includingIdea: page.isIdea)
+            }
+        })
+    }
+
     private var sourceOrder: String {
         "\(scope.role?.server ?? "")/\(scope.role?.uid ?? "")/\(scope.journalID?.uuidString ?? "")"
     }
@@ -203,15 +214,21 @@ public struct KeepsakeDraft: Codable, Equatable, Sendable {
     public var openingWords: String?
     public var scopedOrder: [KeepsakePage.ID]?
     public var scopedOmitted: Set<KeepsakePage.ID>?
+    // Optional so drafts written by earlier app versions still decode.
+    public var includedIdeas: Set<UUID>?
+    public var scopedIncludedIdeas: Set<KeepsakePage.ID>?
 
     public init() {}
 
     public mutating func reconcile(with pages: [MemoryPage], includeNew: Bool) {
-        let byDate = pages.sorted { ($0.date, $0.id.uuidString) < ($1.date, $1.id.uuidString) }.map(\.id)
-        let current = Set(byDate)
+        let byDate = pages.filter { !$0.isIdea }
+            .sorted { ($0.date, $0.id.uuidString) < ($1.date, $1.id.uuidString) }.map(\.id)
+        let current = Set(pages.map(\.id))
+        let ideas = Set(pages.filter(\.isIdea).map(\.id))
+        includedIdeas = (includedIdeas ?? []).intersection(ideas)
         let existing = Set(order)
         let added = byDate.filter { !existing.contains($0) }
-        order = order.filter(current.contains) + added
+        order = order.filter { current.contains($0) && (!ideas.contains($0) || includedIdeas?.contains($0) == true) } + added
         omitted.formIntersection(current)
         if !includeNew { omitted.formUnion(added) }
     }
@@ -1365,11 +1382,14 @@ extension MemoryBook {
                               matching reviewed: [PlayGoalScope: [MemoryPage]], order: [KeepsakePage.ID],
                               sourceLabels: [PlayGoalScope: String], includePrivate: Bool,
                               voice: MemoryPage.Voice, recallOnly: Bool, locale: Locale,
+                              selectedIdeas: Set<KeepsakePage.ID> = [], within dates: Range<Date>? = nil,
                               limitPreviewSize: Bool = false) throws {
         guard !recallOnly || !includePrivate,
               try keepsakePages(in: scope, recallOnly: recallOnly) == reviewed else { throw Problem.changed }
-        let available = Dictionary(uniqueKeysWithValues: Self.keepsakeSelection(from: reviewed,
-            includePrivate: includePrivate).map { ($0.id, $0) })
+        let eligible = KeepsakePage.eligible(in: reviewed, includePrivate: includePrivate, within: dates, voice: voice)
+        let available = Dictionary(uniqueKeysWithValues: eligible.lazy
+            .filter { !$0.page.isIdea || (!recallOnly && selectedIdeas.contains($0.id)) }
+            .map { ($0.id, $0) })
         let included = order.compactMap { available[$0] }
         guard !included.isEmpty, included.count == order.count, Set(order).count == order.count else {
             throw Problem.changed
@@ -1381,11 +1401,6 @@ extension MemoryBook {
                                     sourceLabels: included.map { sourceLabels[$0.scope] },
                                     picture: { index, key in try original(key, in: included[index].scope) }, write: write)
         }
-    }
-
-    private static func keepsakeSelection(from journals: [PlayGoalScope: [MemoryPage]],
-                                          includePrivate: Bool) -> [KeepsakePage] {
-        KeepsakePage.chronological(journals.mapValues { albumPages(from: $0, includePrivate: includePrivate, within: nil) })
     }
 
     private func writeStagedAlbum(to destination: URL, byteLimit: Int? = nil,

@@ -3035,6 +3035,50 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(receipt.waitForExistence(timeout: 20), app.debugDescription)
     }
 
+    func testKeepsakeAddsAnIdeaOnlyAfterThePlayerChoosesIt() {
+        continueAfterFailure = false
+        let app = quietApp()
+        app.launchArguments += ["-JournalPlaceStory", "-JournalPlaceIdeas"]
+        app.launchEnvironment["PLANET_JOURNAL_SAMPLE_ID"] = UUID().uuidString
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        openJournalRow("Make a keepsake", in: app)
+
+        let list = app.collectionViews.firstMatch
+        let ideas = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Lanterns under the willow"))
+        let idea = ideas.firstMatch
+        XCTAssertTrue(list.waitForExistence(timeout: 8), app.debugDescription)
+        for _ in 0..<3 where !canTap(idea, in: app) { list.swipeUp() }
+        XCTAssertTrue(canTap(idea, in: app), app.debugDescription)
+        XCTAssertEqual(ideas.count, 1)
+        for title in ["The cold bank", "The long evening", "Leaves on the water", "One more visit"] {
+            XCTAssertFalse(app.switches.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch.exists)
+        }
+
+        func checkCount(_ label: String) {
+            let count = app.staticTexts[label].firstMatch
+            for _ in 0..<3 where !count.exists { list.swipeUp() }
+            XCTAssertTrue(count.waitForExistence(timeout: 8), app.debugDescription)
+            for _ in 0..<3 where !canTap(idea, in: app) { list.swipeDown() }
+            XCTAssertTrue(canTap(idea, in: app), app.debugDescription)
+            waitUntilStill(idea)
+            XCTAssertTrue(canTap(idea, in: app), app.debugDescription)
+        }
+
+        // SwiftUI exposes the labeled row and the switch inside it as separate elements.
+        let ideaSwitch = idea.children(matching: .switch).firstMatch
+        checkCount("Pages in order · 4 · 4 pictures")
+        XCTAssertEqual(idea.value as? String, "0", app.debugDescription)
+        XCTAssertTrue(ideaSwitch.isHittable, app.debugDescription)
+        ideaSwitch.tap()
+        XCTAssertEqual(idea.value as? String, "1", app.debugDescription)
+        checkCount("Pages in order · 5 · 5 pictures")
+        XCTAssertTrue(ideaSwitch.isHittable, app.debugDescription)
+        ideaSwitch.tap()
+        XCTAssertEqual(idea.value as? String, "0", app.debugDescription)
+        checkCount("Pages in order · 4 · 4 pictures")
+    }
+
     func testRotateJournalPlanetAndOpenALandmark() {
         continueAfterFailure = false
         let app = screenshotJournalApp()
@@ -3582,7 +3626,8 @@ final class JournalNavigationTests: XCTestCase {
     func testLinkAndKeepALaterPageFromASavedGoal() {
         executionTimeAllowance = 420
         continueAfterFailure = false
-        let app = quietApp()
+        let app = isolatedPlayPlanApp()
+        app.launchEnvironment["JOURNAL_TEST_CHAT_PAGE"] = UUID().uuidString
         app.launch()
         openJournalRow("Open my journal", in: app)
         let suffix = String(UUID().uuidString.prefix(6))
@@ -8310,7 +8355,10 @@ final class JournalNavigationTests: XCTestCase {
         }
 
         openJournalRow("Today", in: app)
-        let budget = app.textFields["Minutes for this visit"]
+        let plan = app.collectionViews["visit-plan"].firstMatch
+        XCTAssertTrue(plan.waitForExistence(timeout: 10), app.debugDescription)
+        let budget = plan.textFields["Minutes for this visit"]
+        XCTAssertTrue(budget.waitForExistence(timeout: 10), app.debugDescription)
         let roomPages = app.collectionViews["orbit-room-pages"].firstMatch
         let page = roomPages.waitForExistence(timeout: 10) ? roomPages : app.collectionViews.firstMatch
         guard page.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
@@ -8321,6 +8369,7 @@ final class JournalNavigationTests: XCTestCase {
         }
         for _ in 0..<4 where !budgetInPage() { stepBack(in: page, towardEnd: true) }
         guard budgetInPage() else { return XCTFail(app.debugDescription) }
+        waitUntilStill(budget)
         enterVisitMinutes("15", in: budget, app: app)
         let addGoal = app.buttons["first-move-add-goal"]
         revealVisitRow(addGoal, towardStart: true)

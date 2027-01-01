@@ -17825,6 +17825,28 @@
         }
       }
     },
+    "Ideas stay out of books unless you choose them here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ideen erscheinen nur im Buch, wenn du sie hier auswählst."
+          }
+        }
+      }
+    },
+    "Ideas to include": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ideen für dein Buch"
+          }
+        }
+      }
+    },
     "Identify a quest dish": {
       "extractionState": "manual",
       "localizations": {
