@@ -23,6 +23,7 @@ class PassTheBowl(unittest.TestCase):
         mine = passed["with_earlier_versions"]
         self.assertEqual(mine["recipe"], {"title": "Berry evening", "ingredients": ["1 apple", "2 berries"], "note": "For Lena."})
         self.assertEqual(mine["earlier_versions"], ["Night Orchard Bowl", "Apple evening"])
+        self.assertEqual(mine["file_history"], "all versions")
         reopened = server.pass_traveling_recipe(mine["file_json"])
         self.assertEqual(reopened["from_sender"], mine)
         alone = passed["this_version_only"]
@@ -47,6 +48,30 @@ class PassTheBowl(unittest.TestCase):
                         lambda: server.pass_traveling_recipe("[]")):
             with self.assertRaises(invitations.InvitationProblem):
                 refused()
+
+    def test_large_history_stays_reopenable_when_only_the_current_version_is_shared(self):
+        history = [traveling_recipes.version("Bowl", ["1 pear"], "x" * 2000)]
+        for index in range(130):
+            history = traveling_recipes.swap(history, 1, f"ingredient {index}", f"Variation {index}", "x" * 2000)
+
+        complete_file = traveling_recipes.file_text(history).encode("utf-8")
+        self.assertGreater(len(complete_file), invitations.MAX_CARD_BYTES)
+        with self.assertRaisesRegex(invitations.InvitationProblem, "too large"):
+            traveling_recipes.parse(complete_file)
+
+        received = traveling_recipes.opened(history)
+        self.assertEqual(received["from_sender"]["file_history"], "current version only")
+
+        passed = traveling_recipes.opened(history, 1, "ingredient 130", "Variation 130")
+        offered = passed["with_earlier_versions"]
+        current_file = offered["file_json"].encode("utf-8")
+        self.assertEqual(offered["file_history"], "current version only")
+        self.assertLessEqual(len(current_file), invitations.MAX_CARD_BYTES)
+        full_history = traveling_recipes.swap(history, 1, "ingredient 130", "Variation 130")
+        self.assertEqual(offered["readable_card"], traveling_recipes.readable(full_history))
+        compact = traveling_recipes.parse(current_file)
+        self.assertEqual(compact[0]["title"], "Variation 130")
+        self.assertEqual(compact[0]["ingredients"], ["ingredient 130"])
 
     def test_damaged_files_are_named_as_damaged(self):
         for versions in ([], None, [{}], [{"id": "x", "title": "Stew", "ingredients": ["1 pear"]}],

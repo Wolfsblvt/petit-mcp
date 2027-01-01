@@ -87,6 +87,30 @@ final class TravelingRecipeTests: XCTestCase {
         XCTAssertTrue(shared.readableCard.hasSuffix("Change one ingredient and pass it on."))
     }
 
+    func testLargeHistoryCanBeKeptAndOpenedWhileACompactCopyRemainsShareable() throws {
+        var history = try TravelingRecipe(title: "Bowl", ingredients: ["1 pear"], note: String(repeating: "x", count: 2_000))
+        for index in 0..<130 {
+            history = try history.replacing(0, with: "ingredient \(index)", title: "Variation \(index)",
+                                            note: String(repeating: "x", count: 2_000))
+        }
+
+        let completeFile = try history.file()
+        XCTAssertGreaterThan(completeFile.count, TravelingRecipe.maximumShareFileBytes)
+        XCTAssertEqual(try TravelingRecipe(file: completeFile), history)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".petitrecipe")
+        try completeFile.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let imported = try SharedFileFormat.readJSON(at: url, hintedBy: "petitrecipe")
+        XCTAssertEqual(imported.kind, .recipe)
+        XCTAssertEqual(imported.data, completeFile)
+        XCTAssertThrowsError(try history.fileForSharing())
+
+        let currentOnly = history.shared(includeEarlierVersions: false)
+        let compactFile = try currentOnly.fileForSharing()
+        XCTAssertLessThanOrEqual(compactFile.count, TravelingRecipe.maximumShareFileBytes)
+        XCTAssertEqual(try TravelingRecipe(file: compactFile).versions, [history.current])
+    }
+
     func testCardRefusesAnUnchangedIngredientOrAFileWithTwoSwapsAtOnce() throws {
         let original = try TravelingRecipe(title: "Orchard Bowl", ingredients: ["1 pear", "1 melon"], note: "")
         XCTAssertThrowsError(try original.replacing(0, with: "  1 pear ", title: "Pear bowl", note: ""))

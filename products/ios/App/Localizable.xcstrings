@@ -18144,6 +18144,28 @@
         }
       }
     },
+    "The full history is too large to share as a file. Turn off Include earlier versions to share the current version.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die vollständige Geschichte ist zu groß, um sie als Datei zu teilen. Deaktiviere „Frühere Fassungen einbeziehen“, um die aktuelle Fassung zu teilen."
+          }
+        }
+      }
+    },
+    "This version is too large to share as a file. Shorten it before sharing.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Fassung ist zu groß, um sie als Datei zu teilen. Kürze sie vor dem Teilen."
+          }
+        }
+      }
+    },
     "Include pages kept just for me": {
       "extractionState": "manual",
       "localizations": {
@@ -18977,6 +18999,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "In diesem Tagebuch aufbewahren"
+          }
+        }
+      }
+    },
+    "Keep full history in this journal": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vollständige Rezeptgeschichte in diesem Tagebuch speichern"
           }
         }
       }
@@ -32768,6 +32801,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Als private Tagebuchseite gespeichert."
+          }
+        }
+      }
+    },
+    "Saved the full history as a private journal page.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die vollständige Rezeptgeschichte wurde als private Tagebuchseite gespeichert."
           }
         }
       }

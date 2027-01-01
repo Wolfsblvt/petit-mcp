@@ -80,9 +80,15 @@ def parse(data: str | bytes) -> list[dict]:
 def shareable(versions: list[dict]) -> dict:
     """Readable text to paste anywhere, and the file a friend can open in Pass the Bowl or a companion server."""
     current = versions[-1]
+    file_versions = versions
+    card_file = file_text(file_versions)
+    if len(card_file.encode("utf-8")) > MAX_CARD_BYTES:
+        file_versions = versions[-1:]
+        card_file = file_text(file_versions)
     return {"recipe": {"title": current["title"], "ingredients": current["ingredients"], "note": current["note"]},
             "earlier_versions": [row["title"] for row in versions[:-1]],
-            "readable_card": readable(versions), "file_name": FILE_NAME, "file_json": file_text(versions)}
+            "readable_card": readable(versions), "file_name": FILE_NAME, "file_json": card_file,
+            "file_history": "all versions" if len(file_versions) == len(versions) else "current version only"}
 
 
 def opened(versions: list[dict], ingredient_number: int | None = None, new_ingredient: str = "", title: str = "",
