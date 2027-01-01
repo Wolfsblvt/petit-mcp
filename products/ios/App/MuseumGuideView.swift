@@ -106,6 +106,7 @@ struct MuseumGuideView: View {
                     if let notice { Text(notice).foregroundStyle(.secondary) }
                 }
                 .navigationTitle("Confirm donation mark")
+                .barStays()
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { selected = nil } } }
             }
         }

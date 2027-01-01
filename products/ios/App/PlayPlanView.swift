@@ -958,6 +958,7 @@ struct PlayGoalEditor: View {
                         goal.recipe = recipe
                         choosingRecipe = false
                     })
+                    .barStays()
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button("Cancel") { choosingRecipe = false }

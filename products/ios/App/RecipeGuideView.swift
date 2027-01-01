@@ -839,6 +839,7 @@ private struct TravelingRecipeShare: View {
                 }
             }
             .navigationTitle("Share this recipe")
+            .barStays()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
             .journalTransferDirectory()
             .task {
