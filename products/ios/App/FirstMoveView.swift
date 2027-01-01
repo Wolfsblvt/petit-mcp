@@ -592,7 +592,10 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
     }
 
     private var moodMenu: some View {
-        Menu {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout())
+        return Menu {
             Button("Plan my visit") {
                 draft.outingMood = nil
                 draft.notFarming = false
@@ -610,7 +613,7 @@ private struct FirstMoveDetails<PlanControl: View, TimeControl: View>: View {
                 }
             }
         } label: {
-            HStack {
+            layout {
                 Text(draft.notFarming ? String(localized: "and I am") : String(localized: "and I feel like")).font(.system(.headline, design: .rounded))
                 Text(draft.outingMood?.title(copy: .player) ?? (draft.notFarming ? String(localized: "not farming") : String(localized: "making a plan")))
                     .font(.subheadline.weight(.bold))
