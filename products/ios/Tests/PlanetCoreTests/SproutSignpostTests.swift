@@ -4,6 +4,8 @@ import Testing
 
 struct SproutSignpostTests {
     @Test(arguments: [
+        ("What changed since I last played?", GameLanguage.eng, SproutSignpost.returningPlayer),
+        ("Was hat sich seit meinem letzten Besuch geändert?", .deu, .returningPlayer),
         ("Welche Tiere verschwinden nach dem Winter?", GameLanguage.deu, SproutSignpost.leaving(.winter)),
         ("What can I catch at the river right now?", .eng, .catchNow(habitat: "river")),
         ("What do turnips sell for?", .eng, .price(nil)),

@@ -690,6 +690,10 @@
       },
       "rules": [
         {
+          "intent": "returningPlayer",
+          "all": [["what changed since i last played"]]
+        },
+        {
           "intent": "journalPrivacy",
           "all": [
             ["journal", "notes", "note", "diary", "pages", "questions", "chat", "writing", "what i write", "stuff i write", "wrote", "data", "what i type", "i type here"],
@@ -1687,6 +1691,10 @@
         "": ["e", "en", "n", "s", "er"]
       },
       "rules": [
+        {
+          "intent": "returningPlayer",
+          "all": [["was hat sich seit meinem letzten besuch geändert"]]
+        },
         {
           "intent": "journalPrivacy",
           "all": [

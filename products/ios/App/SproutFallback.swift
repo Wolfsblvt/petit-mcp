@@ -154,6 +154,8 @@ struct SproutFallback {
             return await choices(for: question, language: language, catalogueLanguage: catalogueLanguage)
         }
         switch signpost {
+        case .returningPlayer:
+            return await returningPlayerBrief()
         case .journalPrivacy:
             return message(String(localized: "Other players can’t see the journal on your phone. Sprout can use pages to help you, except pages marked Just for you. If you share a copy or switch to an online chat provider, what you send is handled separately."))
         case .cannotAct(let action):
@@ -238,7 +240,21 @@ struct SproutFallback {
         case .house: return .house
         case .page(let page): return .reference(page)
         case .guide(let topic): return .topic(topic)
-        case .journalPrivacy, .cannotAct, .recipeIfNamed: return nil
+        case .journalPrivacy, .cannotAct, .recipeIfNamed, .returningPlayer: return nil
+        }
+    }
+
+    private func returningPlayerBrief() async -> JournalMessage {
+        do {
+            let shop = try? await HomeShopReading.forJournal(sample: sample)
+            let session = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals, homeShop: shop,
+                samplePrices: sample, displayAdviceCards: true)
+            let reply = try? await session.ownAnswer(to: .returningPlayer, language: gameLanguage)
+            await session.close()
+            guard let reply else { return message(String(localized: "Couldn’t open this planet’s local tools.")) }
+            return message(reply.displayText, reply: reply)
+        } catch {
+            return message(String(localized: "Couldn’t open this planet’s local tools."))
         }
     }
 

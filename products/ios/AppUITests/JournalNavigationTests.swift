@@ -2906,6 +2906,47 @@ final class JournalNavigationTests: XCTestCase {
         }
     }
 
+    func testReturningPlayerFreeTextWorksWithoutAModelInEnglishAndGerman() {
+        continueAfterFailure = false
+
+        for german in [false, true] {
+            let app = quietApp()
+            app.launchArguments += ["-AppleLanguages", german ? "(de)" : "(en)",
+                                    "-AppleLocale", german ? "de_DE" : "en_US"]
+            app.launchEnvironment["PLANET_JOURNAL_SAMPLE_ID"] = UUID().uuidString
+            app.launchEnvironment["JOURNAL_TEST_FORCE_NO_MODEL"] = "1"
+            app.launch()
+
+            XCTAssertTrue(app.buttons[german ? "Heute" : "Today"].waitForExistence(timeout: 45), app.debugDescription)
+            openJournalRow(german ? "Einen Beispielplaneten erkunden" : "Explore a sample planet", in: app)
+            openJournalRow(german ? "Auf diesem Gerät chatten" : "Chat on this device", in: app)
+
+            let unavailable = german
+                ? "Apple Intelligence ist gerade nicht verfügbar. Fragen an deinen Planeten funktionieren weiterhin."
+                : "Apple Intelligence is currently unavailable. Planet questions are still available."
+            XCTAssertTrue(app.staticTexts[unavailable].waitForExistence(timeout: 10), app.debugDescription)
+
+            let prompt = german
+                ? "Was hat sich seit meinem letzten Besuch geändert?"
+                : "What changed since I last played?"
+            let draft = app.descendants(matching: .any)["planet-chat-draft"].firstMatch
+            XCTAssertTrue(draft.waitForExistence(timeout: 10), app.debugDescription)
+            draft.tap()
+            draft.typeText(prompt)
+            let send = app.buttons[german ? "Senden" : "Send"]
+            XCTAssertTrue(send.waitForExistence(timeout: 5), app.debugDescription)
+            XCTAssertTrue(send.isEnabled, app.debugDescription)
+            send.tap()
+
+            let savedOnly = german ? "Nur gespeicherte Stände." : "Saved readings only."
+            let brief = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", savedOnly)).firstMatch
+            XCTAssertTrue(brief.waitForExistence(timeout: 15), app.debugDescription)
+            XCTAssertTrue(brief.label.contains(german ? "Nachbarschaftslisten" : "Neighbor lists"), brief.label)
+            XCTAssertTrue(brief.label.contains(german ? "Saatgut- und Warenregale" : "Seed and goods shelves"), brief.label)
+            app.terminate()
+        }
+    }
+
     func testExportKeepsakeFromDatedJournalPages() {
         continueAfterFailure = false
         let app = screenshotJournalApp()
