@@ -713,8 +713,8 @@ final class MemoryBookTests: XCTestCase {
         let garden = try await book.save(id: UUID(), in: .personal, title: "The garden a year later",
                                          playerText: "The first flowers opened.", pictures: [png],
                                          happenedAt: year.addingTimeInterval(365 * 24 * 60 * 60))
-        let unrelated = try await book.save(id: UUID(), in: .personal, title: "A different plan",
-                                            playerText: "Not part of this keepsake.", idea: .open)
+        _ = try await book.save(id: UUID(), in: .personal, title: "A different plan",
+                                playerText: "Not part of this keepsake.", idea: .open)
         let reviewed = try await book.pages(in: .personal)
         let selected = KeepsakePage.ID(scope: .personal, pageID: idea.id)
         let destination = directory.appendingPathComponent("Garden.html")

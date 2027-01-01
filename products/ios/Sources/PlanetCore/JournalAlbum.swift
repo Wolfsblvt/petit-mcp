@@ -41,7 +41,7 @@ enum JournalAlbum {
             }
             if let idea = page.idea {
                 let label = copy.text(idea == .done ? "Idea · Done" : "Idea")
-                try append("<span class=\"idea\">\(escape(label))</span>")
+                try append("<p class=\"when\">\(escape(label))</p>")
             }
             if let place = page.place { try append("<p class=\"place\">\(escape(place))</p>") }
             if !page.title.isEmpty { try append("<h2>\(escape(page.title))</h2>") }
@@ -199,8 +199,6 @@ enum JournalAlbum {
     .place { color: var(--leaf); margin: .15rem 0 0; font-style: italic; }
     article h2 { font-size: 1.7rem; margin: .4rem 0 0; }
     .just-for-me { display: inline-block; margin-top: .4rem; font-size: .8rem; color: var(--ember); }
-    .idea { display: inline-block; margin-top: .4rem; padding: .1rem .5rem; border: 1px solid var(--leaf); border-radius: 999px;
-      color: var(--leaf); font: .78rem/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
     figure { margin: 1.25rem 0; }
     img { display: block; max-width: 100%; max-height: 36rem; margin: 0 auto; object-fit: contain; border-radius: .2rem;
       box-shadow: 0 .6rem 1.4rem -1rem rgb(40 30 10 / .6); }
