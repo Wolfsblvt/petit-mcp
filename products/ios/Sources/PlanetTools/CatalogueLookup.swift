@@ -78,7 +78,7 @@ enum CatalogueLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let guides = Tool(name: "search_game_guides", title: "Find a gameplay guide",
-        description: "Find Miracle Parade guides for Bond, progression, events or Dough tips. For spending, include the currency name to get its shop prices. For someone who just started, search “Choices you cannot undo”, then “first week daily habits beginner”. For boat range, boosts or Wandering Stars, use the Starboat upgrade facts from the same tool. General guide search uses plain English game words. Summarize and link the original pages.",
+        description: "Find gameplay guides for Bond, progression, events, Dough and Rebella's stones. Ask how to get an Unidentified Stone, have Rebella guess its quality, or choose which three stones to crack today. For spending, include the currency name to get its shop prices. For someone who just started, search “Choices you cannot undo”, then “first week daily habits beginner”. For boat range, boosts or Wandering Stars, use the Starboat upgrade facts from the same tool. General guide search uses plain game words. Summarize and link the original pages.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["query"],
                       "properties": ["query": ["type": "string", "minLength": 1, "maxLength": 200],
                                      "limit": ["type": "integer", "minimum": 1, "maximum": 8]]],
@@ -92,7 +92,7 @@ enum CatalogueLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let events = Tool(name: "get_event_calendar", title: "Which game events end soon?",
-        description: "Find published event deadlines and rewards by the player's explicit in-game date. The next seven game days' deadlines appear first, with a count across the source before the list limit. Check original notices and in-game eligibility.",
+        description: "Find published event deadlines and rewards by the player's explicit in-game date. The next seven game days' deadlines appear first, with a count across the source before the list limit. Distinguish activities closing inside a longer event and give their short actions. Check original notices and in-game eligibility. Calendar lookup is read-only.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["starting"],
                       "properties": ["starting": ["type": "string", "format": "date"],
                                      "limit": ["type": "integer", "minimum": 1, "maximum": 30]]],
@@ -111,10 +111,13 @@ enum CatalogueLookup {
         for event in calendar.events {
             let status: String
             if event.upcoming(on: day) { status = "Upcoming" }
+            else if event.parentEvent != nil { status = "Time not checked" }
             else if event.end == nil && !event.continuesUntilClaimed { status = "End unknown" }
             else { status = "Listed current" }
-            lines.append("\(event.title) · \(status) · Starts \(event.start) · \(event.end == nil ? event.endingLabel : "Ends " + event.endingLabel)")
+            let title = [event.parentEvent, event.title].compactMap { $0 }.joined(separator: " · ")
+            lines.append("\(title) · \(status) · Starts \(event.start) · \(event.end == nil ? event.endingLabel : "Ends " + event.endingLabel)")
             if let timing = event.supplementalTiming { lines.append("Published timing: " + timing) }
+            if let action = event.playerAction(copy: .tool) { lines.append(action) }
             if let reward = event.rewardSummary { lines.append(reward) }
             if let url = event.announcementURL { lines.append(url.absoluteString) }
         }
@@ -132,13 +135,16 @@ enum CatalogueLookup {
         if published.events.isEmpty { display.append(copy.tools("No published events match this date.")) }
         for event in published.events {
             let status = if event.upcoming(on: day) { copy.tools("Upcoming") }
+                else if event.parentEvent != nil { copy.tools("Time not checked") }
                 else if event.end == nil && !event.continuesUntilClaimed { copy.tools("End unknown") }
                 else { copy.tools("Listed current") }
             let end: String
             if let date = event.end { end = copy.tools("Ends %@", copy.publishedTime(date)) }
             else { end = event.continuesUntilClaimed ? copy.tools("Until claimed · check eligibility") : copy.tools("End date unknown") }
-            display.append(copy.tools("%@ · %@ · Starts %@ · %@", event.playerTitle(in: language), status, copy.publishedTime(event.start), end))
+            let title = [event.parentEvent, event.playerTitle(in: language)].compactMap { $0 }.joined(separator: " · ")
+            display.append(copy.tools("%@ · %@ · Starts %@ · %@", title, status, copy.publishedTime(event.start), end))
             if let timing = event.supplementalTiming { display.append(copy.tools("Published timing (original wording): %@", timing)) }
+            if let action = event.playerAction(copy: .player) { display.append(action) }
             if let reward = event.rewardSummary { display.append(copy.tools("Published rewards (original wording): %@", reward)) }
             if let url = event.announcementURL { display.append(url.absoluteString) }
         }
@@ -566,6 +572,11 @@ enum CatalogueLookup {
             throw MCPError.invalidParams("Enter a public gameplay question of up to 200 characters and an optional result limit from 1 to 8.")
         }
         let language = GameLanguage.selected.rawValue
+        if let guide = GameGuideSearch.bundledGuide(query, language: GameLanguage.selected) {
+            let links = guide.bundledSources.map { "[\($0.title)](\($0.url.absoluteString))" }
+            let answer = ([guide.title, guide.text] + links).joined(separator: "\n\n")
+            return (answer, showTranslation ? answer : nil)
+        }
         if let upgrade = try await VoyageGuide.upgradeReport(query, reader: reader, language: language) {
             return (upgrade, nil)
         }

@@ -233,6 +233,46 @@ public struct BeforeResetGuide: Sendable {
                           cautions: cautions, expires: expiry, actions: [.openDailyGuide])
     }
 
+    /// Upcoming windows are information for a later visit, outside the action order.
+    public func eventActivityPlan() -> (actions: [Action], details: [String]) {
+        guard let table = CatalogueReader.curatedEventActivities else { return ([], []) }
+        func windows(in server: Server) -> [(CatalogueReader.EventActivity, Date, Date)] {
+            let parser = Self.formatter("yyyy-MM-dd'T'HH:mm:ss", zone: server.zone)
+            guard let announced = parser.date(from: table.announcedOn + "T00:00:00"), announced <= now else { return [] }
+            return table.activities.compactMap { activity in
+                guard let start = parser.date(from: activity.startsAt),
+                      let end = parser.date(from: activity.endsAtExclusive),
+                      now < end, start <= now.addingTimeInterval(Self.day) else { return nil }
+                return (activity, start, end)
+            }.sorted { $0.2 < $1.2 }
+        }
+        guard let server else {
+            return ([], Server.allCases.contains { !windows(in: $0).isEmpty }
+                    ? [language.core("Choose your game server to check when event activities are open.")] : [])
+        }
+        let gameLanguage = language.isTool ? GameLanguage.eng : .selected
+        let proseLanguage = language.usesLocalizedProse &&
+            Locale.Language(identifier: PlayerLanguage.identifier).languageCode?.identifier == "de" ? "deu" : "eng"
+        var actions: [Action] = []
+        var details: [String] = []
+        for (activity, start, end) in windows(in: server) {
+            let name = activity.localizedName(gameLanguage)
+            let timing = activity.publishedTime.value(proseLanguage)
+            if start <= now {
+                let title = language.core("Open on your game server · %@", name)
+                actions.append(.init([title, timing, activity.action.value(proseLanguage)].joined(separator: " · "),
+                                     by: end, cardTitle: title))
+            } else {
+                details.append(language.core("Later · %@ opens %@ · %@", name, local(start), timing))
+            }
+        }
+        if !actions.isEmpty || !details.isEmpty {
+            details.append(language.core("Check your eligibility and progress in game."))
+            details.append(table.source)
+        }
+        return (actions, details)
+    }
+
     private static func nextWallTime(after now: Date, hours: [Int], zone: TimeZone) -> Date {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone

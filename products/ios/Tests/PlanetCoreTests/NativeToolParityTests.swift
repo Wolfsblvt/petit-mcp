@@ -280,6 +280,26 @@ final class NativeToolParityTests: XCTestCase {
         await session.close()
     }
 
+    func testGameGuideSearchReturnsRebellaStoneAnswerInSelectedGerman() async throws {
+        let defaults = UserDefaults.standard
+        let previousLanguage = defaults.string(forKey: GameLanguage.preferenceKey)
+        defaults.set("deu", forKey: GameLanguage.preferenceKey)
+        defer {
+            if let previousLanguage { defaults.set(previousLanguage, forKey: GameLanguage.preferenceKey) }
+            else { defaults.removeObject(forKey: GameLanguage.preferenceKey) }
+        }
+
+        let session = try await LocalPlanetSession.openGuides(gradeReader: reader())
+        let tools = try await session.catalogue()
+        let answer = try await tools.perform("search_game_guides",
+            argumentsJSON: #"{"query":"Welche Steine kann Rebella heute öffnen?"}"#)
+        XCTAssertTrue(answer.contains("Rebella kann pro Tag drei Steine öffnen"), answer)
+        XCTAssertTrue(answer.contains("keine Garantie"), answer)
+        XCTAssertTrue(answer.contains("https://tooltip.gg/petit-planet/tutorials/how-do-i-have-rebella-guess-the-quality-of-stones-and-crack-them-open/"), answer)
+        XCTAssertFalse(answer.contains("Miracle Parade returned no matching guide passages"), answer)
+        await session.close()
+    }
+
     func testAchievementsUseDatedCountsAndOneCallReports() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "one"))
         let journal = PlayGoalJournal()
@@ -468,7 +488,24 @@ final class NativeToolParityTests: XCTestCase {
     func testTheVisitPageExplainsVisitsAndLeavesOutWhatOnlyFitsAChat() async throws {
         let going = FriendVisitGuide.steps(hosting: false)
         XCTAssertTrue(going.contains { $0.contains("Multiplayer Settings") }, going.joined(separator: "\n"))
+        XCTAssertTrue(going.contains { $0.contains("Water your host’s flowers") }, going.joined(separator: "\n"))
+        XCTAssertTrue(going.contains { $0.contains("Any flower you own") }, going.joined(separator: "\n"))
+        XCTAssertTrue(going.contains { $0.contains("Specific gifts") && $0.contains("random") }, going.joined(separator: "\n"))
+        XCTAssertTrue(going.contains { $0.contains("No Gift Table?") && $0.contains("For a Brand-New Planet Station") }, going.joined(separator: "\n"))
+        XCTAssertTrue(going.contains { $0.contains("Welcome Gift Stand") && $0.contains("your own guests") }, going.joined(separator: "\n"))
+        XCTAssertTrue(going.contains { $0.contains("Agree what you may gather and where") }, going.joined(separator: "\n"))
+        let hosting = FriendVisitGuide.steps(hosting: true).joined(separator: "\n")
+        XCTAssertTrue(hosting.contains("guest can water yours"), hosting)
+        XCTAssertTrue(hosting.contains("Gift Table") && hosting.contains("box contents are random"), hosting)
+        XCTAssertTrue(hosting.contains("Agree what they may gather and where"), hosting)
         XCTAssertFalse((going + FriendVisitGuide.steps(hosting: true)).contains { $0.contains("https://") })
+
+        let german = PlayerPassage.render(identifier: "de", locale: Locale(identifier: "de")) { passage in
+            FriendVisit.steps(hosting: false, copy: .passage(passage)).joined(separator: "\n")
+        }
+        XCTAssertTrue(german?.contains("Rucksack") == true, german ?? "Missing German passage")
+        XCTAssertTrue(german?.contains("Gieße die Blumen") == true, german ?? "Missing German passage")
+        XCTAssertTrue(german?.contains("Vereinbart") == true, german ?? "Missing German passage")
 
         let lines = try await reader().friendVisitPage(hosting: false, plan: nil, question: CatchGuide.Question())
         XCTAssertTrue(lines.contains { $0.hasPrefix("Friendship Surprise Box") }, lines.joined(separator: "\n"))

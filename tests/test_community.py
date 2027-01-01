@@ -558,6 +558,14 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         # Another player sees only the level they gave, with nothing from the first player's roster.
                         self.assertEqual([row["name"] for row in answer["neighbors"]], ["Fern"])
                         self.assertEqual(answer["neighbors"][0]["rewards"]["recipe"]["ownership"], "unknown")
+                    flower = await self.call(access, "plan_neighbor_bonds", {
+                        "planet": PLANET, "neighbor": "Fern", "language": "deu",
+                        "progress": [{"neighbor": "Fern", "bond_level": 8}]})
+                    self.assertFalse(flower["isError"], flower)
+                    follow_up = flower["structuredContent"]["neighbors"][0]["bond_8_follow_up"]
+                    self.assertEqual(follow_up["name"], "Freundschaftsblume")
+                    self.assertIn("Blütentage", follow_up["guidance"])
+                    self.assertIn("tooltip.gg", follow_up["guide_url"])
                     named = await self.call(access, "plan_neighbor_bonds", {"planet": PLANET, "neighbor": "Glenn"})
                     self.assertFalse(named["structuredContent"]["neighbors"][0]["listed"])
                     fern = await self.call(access, "plan_neighbor_bonds", {"planet": PLANET, "neighbor": "Fern"})
@@ -1901,6 +1909,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 "player_text": "Their own spot.", "place": "Neighbor's garden"})
             await answer(player, "save_goal", {"id": "blue-fin", "title": "Blue fin at the river",
                                                "bookmark": "hint river small rain 22"})
+            await answer(player, "save_goal", {"id": "winter-lanterns", "title": "Try winter lanterns at Old bridge"})
 
             hint = await answer(player, "suggest_journal_outing", {"mood": "unwind", "minutes": 5, "planet": planet})
             self.assertNotIn("outing", hint)
@@ -1923,6 +1932,11 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([row["place"] for row in corners["places"]], ["River bench"])
             corner = await answer(player, "revisit_journal_place", {"place": "river bench", "planet": planet})
             self.assertEqual(corner["memories"][0]["player_words"], "I moved the bench for the view.")
+            idea_only = await answer(player, "revisit_journal_place", {"place": "Old bridge", "planet": planet})
+            self.assertEqual(idea_only["status"], "ideas")
+            self.assertNotIn("memories", idea_only)
+            self.assertEqual(idea_only["open_goals_here"], [{"goal_id": "winter-lanterns",
+                                                              "title": "Try winter lanterns at Old bridge"}])
             self.assertEqual((await answer(newcomer, "revisit_journal_place", {"place": "River bench", "planet": planet}))["places"], [])
             reader = self.token(str(uuid4()), READ)
             self.assertTrue((await answer(reader, "suggest_journal_outing", {}))["hint"])
