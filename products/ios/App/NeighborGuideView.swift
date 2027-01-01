@@ -1778,15 +1778,16 @@ struct EasyGiftGuideView: View {
     }
 
     private var prep: some View {
-        let chosen = rows.compactMap { slug, row -> EasyGifts.Choice? in
+        let chosen = rows.compactMap { slug, row -> (neighbor: String, gift: EasyGifts.Choice)? in
             guard let index = picks[slug] else { return nil }
-            return ([row.first] + row.alternatives)[index]
+            return (name(row.names), ([row.first] + row.alternatives)[index])
         }
         let batches = EasyGifts.batches(for: chosen)
         return NavigationStack {
             List {
                 ForEach(Array(batches.enumerated()), id: \.offset) { _, batch in
                     Section {
+                        Text(AdviceLanguage.player.names(batch.recipients)).font(.headline)
                         if let station = batch.choice.station {
                             Text(stationName(station))
                         }

@@ -54,8 +54,12 @@ final class EasyGiftsTests: XCTestCase {
         let skewers = try choice("recipe.fixture-skewers", "pot")
         let sameRecipeOtherStation = try choice("recipe.fixture-skewers", "oven")
         let otherDish = try choice("recipe.fixture-other", "pot")
-        let batches = EasyGifts.batches(for: [skewers, otherDish, skewers, sameRecipeOtherStation, skewers])
+        let batches = EasyGifts.batches(for: [
+            ("Manna", skewers), ("Tika", otherDish), ("Dorjelang", skewers),
+            ("Heyu", sameRecipeOtherStation), ("Msafiri", skewers)
+        ])
         XCTAssertEqual(batches.map(\.count), [3, 1, 1])
+        XCTAssertEqual(batches.first?.recipients, ["Manna", "Dorjelang", "Msafiri"])
         XCTAssertEqual(batches.map { $0.inputs.map(\.quantity) }, [[6], [2], [2]])
     }
 

@@ -68,7 +68,8 @@ public enum EasyGifts {
     /// One batch of identical selected gifts. A different station or recipe stays on its own line.
     public struct Batch: Sendable {
         public let choice: Choice
-        public fileprivate(set) var count: Int
+        public fileprivate(set) var recipients: [String]
+        public var count: Int { recipients.count }
 
         public var inputs: [Input] {
             (choice.inputs ?? []).map { Input(item: $0.item, quantity: $0.quantity * count) }
@@ -97,15 +98,15 @@ public enum EasyGifts {
     }
 
     /// Combine one explicitly chosen gift per visit. Never combine different catalogue items or preparations.
-    public static func batches(for choices: [Choice]) -> [Batch] {
+    public static func batches(for choices: [(neighbor: String, gift: Choice)]) -> [Batch] {
         var batches: [Batch] = []
-        for choice in choices {
+        for (neighbor, choice) in choices {
             if let index = batches.firstIndex(where: {
                 $0.choice.id == choice.id && $0.choice.station == choice.station && $0.choice.inputs == choice.inputs
             }) {
-                batches[index].count += 1
+                batches[index].recipients.append(neighbor)
             } else {
-                batches.append(Batch(choice: choice, count: 1))
+                batches.append(Batch(choice: choice, recipients: [neighbor]))
             }
         }
         return batches
