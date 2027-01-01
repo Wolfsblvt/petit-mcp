@@ -90,6 +90,12 @@ Tap **Save move-in goal** or ask Sprout to keep your choice. Reopen the goal in 
 
 ## Plan a Neighbor visit
 
+If Manna walks past, open **Almanac → Quick gifts** and tap **Manna**. A white flower is easy if you already have one blooming. With two spare fruit, you can make tea in the pot instead. **Switch Neighbor** changes the advice without starting a plan. The first suggestion also appears in **Neighbor gift guide** as soon as the name matches.
+
+Use **My note** to remember something Manna mentioned and the day you heard it. You can edit or remove it later. The Almanac keeps device notes. For a planet-specific note, open **Quick gifts** under **Cook and give** on that planet. Adding a note leaves your chat, gift and quest records alone.
+
+Preparing a round? Choose the skewers for Manna, Dorjelang and Msafiri. **Review gift prep** shows three servings in the oven and six fruit. It keeps pot recipes separate and leaves your bag and notes alone.
+
 Turn on **Lowest favor first** on the first-move screen to suggest an extra visit using the levels on the last card with a roster. Ties follow visit history. Unknown levels come last. Your scheduled goals keep their order. The choice carries into a question about this visit and into **Plan Neighbor visits**. In the full round, the order also decides which planned gift gets a scarce item first. You can ask Sprout for the same order in chat. Your saved goals and counts stay unchanged.
 
 Try it offline on a fresh sample planet. Cove Friend comes first by name. Orchard Friend has a recorded zero and Cove Friend has no reported level. Turn on the switch and Orchard Friend moves to the top. Mark that visit and Cove Friend comes next. Undo it to restore the round.
