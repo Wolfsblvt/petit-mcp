@@ -1788,9 +1788,11 @@ struct EasyGiftGuideView: View {
                 ForEach(Array(batches.enumerated()), id: \.offset) { _, batch in
                     Section {
                         Text(AdviceLanguage.player.names(batch.recipients)).font(.headline)
-                        if let station = batch.choice.station {
+                        // Cooking requirements already name the appliance. A card alone doesn't name the workbench.
+                        if let station = batch.choice.station, station == .bench || batch.choice.unlock == nil {
                             Text(stationName(station))
                         }
+                        if let unlock = batch.choice.unlock { Text(prose(unlock)) }
                         ForEach(Array(batch.inputs.enumerated()), id: \.offset) { _, input in
                             Text("\(input.quantity) × \(name(input.item))")
                         }

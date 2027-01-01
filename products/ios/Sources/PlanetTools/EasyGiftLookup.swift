@@ -33,6 +33,7 @@ enum EasyGiftLookup {
             ]
             if let value = choice.saleValue { fields["sale_value"] = .int(value) }
             if let station = choice.station { fields["station"] = .string(station.rawValue) }
+            if let unlock = choice.unlock { fields["unlock"] = .string(localized(unlock)) }
             if let inputs = choice.inputs {
                 fields["inputs"] = .array(inputs.map { ["item": .string(localized($0.item)), "quantity": .int($0.quantity)] })
             }

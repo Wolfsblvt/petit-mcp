@@ -58,10 +58,11 @@ public enum EasyGifts {
         public let sources: [String]?
         public let matchingIDs: [String]?
         public let station: Station?
+        public let unlock: [String: String]?
         public let inputs: [Input]?
 
         enum CodingKeys: String, CodingKey {
-            case id, item, how, why, reaction, basis, sources, station, inputs
+            case id, item, how, why, reaction, basis, sources, station, unlock, inputs
             case matchingIDs = "matching_ids"
             case saleValue = "sale_value"
         }

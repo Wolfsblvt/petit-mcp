@@ -92,7 +92,10 @@ final class EasyGiftsTests: XCTestCase {
             }
             let mannaReply = try object(mannaText)
             XCTAssertEqual(mannaReply["slug"] as? String, "manna")
-            XCTAssertFalse(try XCTUnwrap(mannaReply["alternatives"] as? [[String: Any]]).isEmpty)
+            let alternatives = try XCTUnwrap(mannaReply["alternatives"] as? [[String: Any]])
+            let skewers = try XCTUnwrap(alternatives.first { $0["id"] as? String == "recipe.2010311" })
+            XCTAssertEqual(skewers["station"] as? String, "oven")
+            XCTAssertTrue(try XCTUnwrap(skewers["unlock"] as? String).contains("Chef Level 4"))
             let yunguoReply = try object(yunguoText)
             let first = try XCTUnwrap(yunguoReply["first_pick"] as? [String: Any])
             XCTAssertEqual(yunguoReply["slug"] as? String, "yunguo")
