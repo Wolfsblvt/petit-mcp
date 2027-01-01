@@ -41,6 +41,7 @@ allow-direct-references = true
 packages = ["products/mcp/petit_mcp"]
 
 [tool.hatch.build.targets.wheel.force-include]
+"products/ios/Sources/PlanetCore/event-activities.json" = "petit_mcp/event-activities.json"
 "products/ios/Sources/PlanetCore/game-guide-topics.json" = "petit_mcp/game-guide-topics.json"
 "products/ios/Sources/PlanetCore/gift-hints.json" = "petit_mcp/gift-hints.json"
 "products/ios/Sources/PlanetCore/launch-rewards.json" = "petit_mcp/launch-rewards.json"
