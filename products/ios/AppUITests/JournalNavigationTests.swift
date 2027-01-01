@@ -2894,6 +2894,29 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(receipt.waitForExistence(timeout: 20), app.debugDescription)
     }
 
+    func testKeepsakeAddsAnIdeaOnlyAfterThePlayerChoosesIt() {
+        continueAfterFailure = false
+        let app = quietApp()
+        app.launchArguments += ["-JournalPlaceStory", "-JournalPlaceIdeas"]
+        app.launchEnvironment["PLANET_JOURNAL_SAMPLE_ID"] = UUID().uuidString
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        openJournalRow("Make a keepsake", in: app)
+
+        let initialPages = app.staticTexts["Pages in order · 4 · 4 pictures"]
+        XCTAssertTrue(initialPages.waitForExistence(timeout: 10), app.debugDescription)
+        let idea = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Lanterns under the willow")).firstMatch
+        XCTAssertTrue(idea.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(idea.value as? String, "0", app.debugDescription)
+
+        idea.tap()
+        XCTAssertTrue(app.staticTexts["Pages in order · 5 · 5 pictures"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(idea.value as? String, "1", app.debugDescription)
+        idea.tap()
+        XCTAssertTrue(initialPages.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(idea.value as? String, "0", app.debugDescription)
+    }
+
     func testRotateJournalPlanetAndOpenALandmark() {
         continueAfterFailure = false
         let app = screenshotJournalApp()

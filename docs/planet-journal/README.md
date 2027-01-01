@@ -243,7 +243,7 @@ In the native source preview, choose **Write a page**, then **Page kind → Idea
 
 Open the place to see its **Ideas** beside the pages and pictures of what happened there. **Plan from this idea** opens a play goal for you to review. **Explore furniture for this idea** uses the decorating catalogue and lets you change the words first. After trying it, tap **Mark idea done** and use **Write an outcome page** to keep a separate memory at the same place. That memory can enter the timeline and book.
 
-With journal access enabled, ask Sprout “What did I want to do with the river bench?” Ideas stay separate from a place’s picture history, recaps, globe, widgets, books and automatic outing suggestions. **Just for you** keeps the page out of Sprout’s recall.
+With journal access enabled, ask Sprout “What did I want to do with the river bench?” Ideas stay separate from a place’s picture history, recaps, globe, widgets and automatic outing suggestions. They stay out of books unless you explicitly choose them in **Make a keepsake**. **Just for you** keeps the page out of Sprout’s recall.
 
 Moving a page, backing up your journal and exporting a page to Files preserve its kind and status. A compatible private companion can receive a copy as an idea. If the companion cannot keep ideas yet, go back to **Export this page to Files**.
 
@@ -280,6 +280,8 @@ Open **Make a keepsake** in your journal. Choose **This journal** or **All journ
 Or ask on-device Sprout “Make one book from all my journals this winter” and tap **Review book** under the answer. Winter starts on the most recent 1 December and runs through the end of February. Check the dates and journals on the cover. You can ask for a different year, give your own dates or ask for one journal. Sprout’s review uses recallable pages and leaves your saved keepsake drafts alone.
 
 Expand a page to check its words, correction and pictures. Tap **Edit** to reorder pages or leave some out. You can put a page back from **Left out**. Only **Make a keepsake** in the journal offers **Include pages kept just for me**. This choice starts off each time you open the editor.
+
+Saved ideas appear in a separate **Ideas to include** section. They stay out of the book until you choose them. A chosen idea joins **Pages in order**, where you can move it beside a later photo of the place or garden. The book labels it **Idea** or **Idea · Done**, and carries the idea’s saved words, pictures and any source credit as part of the selected voices. The existing date and private-page choices still apply.
 
 The editor keeps one draft per journal and one for **All journals** on your device. Reopen **Make a keepsake** and choose the draft’s journal selection to continue. Pages added since you last worked on a draft appear under **Left out** when they fit its date and privacy settings. To begin another keepsake, choose **Start over**.
 

@@ -701,16 +701,92 @@ final class MemoryBookTests: XCTestCase {
         }
     }
 
+    func testKeepsakeCanExplicitlyPlaceAFinishedIdeaBesideItsLaterGardenPhoto() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let year = Date(timeIntervalSince1970: 1_800_000_000)
+        let idea = try await book.save(id: UUID(), in: .personal, title: "A garden in the margin",
+                                       playerText: "Idea credit: a sketch shared by another player.",
+                                       pictures: [png], happenedAt: year, idea: .done)
+        let garden = try await book.save(id: UUID(), in: .personal, title: "The garden a year later",
+                                         playerText: "The first flowers opened.", pictures: [png],
+                                         happenedAt: year.addingTimeInterval(365 * 24 * 60 * 60))
+        let unrelated = try await book.save(id: UUID(), in: .personal, title: "A different plan",
+                                            playerText: "Not part of this keepsake.", idea: .open)
+        let reviewed = try await book.pages(in: .personal)
+        let selected = KeepsakePage.ID(scope: .personal, pageID: idea.id)
+        let destination = directory.appendingPathComponent("Garden.html")
+        try await book.writeKeepsake(to: destination, in: .personal, name: "Garden through a year",
+            openingWords: "", matching: [.personal: reviewed],
+            order: [selected, KeepsakePage.ID(scope: .personal, pageID: garden.id)],
+            sourceLabels: [.personal: "Personal journal"], includePrivate: false, voice: .player,
+            recallOnly: false, locale: Locale(identifier: "en"), selectedIdeas: [selected])
+
+        let html = try String(contentsOf: destination, encoding: .utf8)
+        let sketch = try XCTUnwrap(html.range(of: "A garden in the margin"))
+        let laterGarden = try XCTUnwrap(html.range(of: "The garden a year later"))
+        XCTAssertLessThan(sketch.lowerBound, laterGarden.lowerBound)
+        XCTAssertTrue(html.contains("Idea · Done"))
+        XCTAssertTrue(html.contains("Idea credit: a sketch shared by another player."))
+        XCTAssertTrue(html.contains("data:image/png;base64," + png.base64EncodedString()))
+        XCTAssertFalse(html.contains("A different plan"))
+
+        let german = directory.appendingPathComponent("Garden-de.html")
+        try await book.writeKeepsake(to: german, in: .personal, name: "Garten im Wandel",
+            openingWords: "", matching: [.personal: reviewed],
+            order: [selected, KeepsakePage.ID(scope: .personal, pageID: garden.id)],
+            sourceLabels: [.personal: "Persönliches Tagebuch"], includePrivate: false, voice: .player,
+            recallOnly: false, locale: Locale(identifier: "de_DE"), selectedIdeas: [selected])
+        XCTAssertTrue(try String(contentsOf: german, encoding: .utf8).contains("Idee · Erledigt"))
+    }
+
+    func testIdeaSelectionIsExplicitAndStillHonorsThePrivatePageChoice() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let idea = try await book.save(id: UUID(), in: .personal, playerText: "A private sketch",
+                                       allowsRecall: false, idea: .open)
+        let reviewed = try await book.pages(in: .personal)
+        XCTAssertTrue(MemoryBook.albumPages(from: reviewed, includePrivate: true, within: nil).isEmpty)
+        let selected = KeepsakePage.ID(scope: .personal, pageID: idea.id)
+        let refused = directory.appendingPathComponent("Refused.html")
+        do {
+            try await book.writeKeepsake(to: refused, in: .personal, name: "", openingWords: "",
+                matching: [.personal: reviewed], order: [selected], sourceLabels: [:], includePrivate: false,
+                voice: .player, recallOnly: false, locale: Locale(identifier: "en"), selectedIdeas: [selected])
+            XCTFail("A private idea needs the existing private-page choice")
+        } catch MemoryBook.Problem.changed {}
+        XCTAssertFalse(FileManager.default.fileExists(atPath: refused.path))
+
+        var draft = KeepsakeDraft()
+        draft.includedIdeas = [idea.id]
+        draft.order = [idea.id]
+        draft.reconcile(with: reviewed, includeNew: true)
+        XCTAssertEqual(draft.includedIdeas, [idea.id])
+        XCTAssertEqual(draft.order, [idea.id])
+
+        let allowed = directory.appendingPathComponent("Private.html")
+        try await book.writeKeepsake(to: allowed, in: .personal, name: "", openingWords: "",
+            matching: [.personal: reviewed], order: [selected], sourceLabels: [:], includePrivate: true,
+            voice: .player, recallOnly: false, locale: Locale(identifier: "en"), selectedIdeas: [selected])
+        XCTAssertTrue(try String(contentsOf: allowed, encoding: .utf8).contains("Just for me"))
+        XCTAssertTrue(try String(contentsOf: allowed, encoding: .utf8).contains("A private sketch"))
+    }
+
     func testKeepsakeDraftRecoversItsOrderWithinOneJournalAndRejectsAnOlderEditor() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let book = MemoryBook(directory: directory)
         let first = try await book.save(id: UUID(), in: .personal, playerText: "First page")
         let second = try await book.save(id: UUID(), in: .personal, playerText: "Second page")
+        let idea = try await book.save(id: UUID(), in: .personal, playerText: "A chosen sketch", idea: .open)
         var draft = KeepsakeDraft()
         draft.title = "My first season"
         draft.voice = .player
-        draft.order = [second.id, first.id]
+        draft.order = [second.id, idea.id, first.id]
+        draft.includedIdeas = [idea.id]
         draft.omitted = [first.id]
         try await book.keepKeepsake(draft, replacing: nil, in: .personal)
 
@@ -726,7 +802,7 @@ final class MemoryBookTests: XCTestCase {
         let newPage = try await reopened.save(id: UUID(), in: .personal, playerText: "A new page")
         let pages = try await reopened.pages(in: .personal)
         draft.reconcile(with: pages, includeNew: false)
-        XCTAssertEqual(draft.order, [second.id, first.id, newPage.id])
+        XCTAssertEqual(draft.order, [second.id, idea.id, first.id, newPage.id])
         XCTAssertEqual(draft.omitted, [first.id, newPage.id])
         try await reopened.keepKeepsake(draft, replacing: restored, in: .personal)
         do {
