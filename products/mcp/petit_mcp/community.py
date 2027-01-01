@@ -3164,7 +3164,8 @@ def application(settings: CommunitySettings, keys=None):
                                   await journal.recipe_planning_evidence(player, **role) if planet else {},
                                   await journal.roster(player, **role) if planet else {},
                                   await journal.gift_reports(player, **role) if planet else visits.GiftReports({}),
-                                  language, said_counts, keep_in_bag)
+                                  language, said_counts, keep_in_bag,
+                                  donations=(await journal.list_museum_donations(player, **role))["entries"] if planet else [])
 
     @app.tool(annotations=READ_SOURCE)
     @week.optional_planet_tool(lambda: journal.planning_roles(player_subject()))

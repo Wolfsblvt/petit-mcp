@@ -376,22 +376,31 @@ struct BagReview {
         guard id.hasPrefix("critter.") else { return nil }
         let marks = plan.museumDonations.filter { $0.creatureID == id && $0.instant != nil }
         guard let latestDate = marks.compactMap(\.instant).max() else {
-            return copy.core("Omni-Gallery · no saved mark; status unknown. If you want to keep one, use keep_in_bag {\"%@\":1}.", id)
+            let status = copy.core("Omni-Gallery · no saved mark. Donation status is unknown.")
+            let choice = copy.isTool ? toolGalleryReserve(id) :
+                copy.core("Check the exhibit before cooking or selling. You can ask Sprout to set one aside for this plan.")
+            return status + " " + choice
         }
         let latest = marks.filter { $0.instant == latestDate }
         let states = Set(latest.map(\.mark))
         if states.count > 1 {
-            return copy.core("Omni-Gallery · conflicting marks from %@; check in game before deciding what to keep.", copy.stamp(latestDate))
+            return copy.core("Omni-Gallery · conflicting marks from %@. Check in game before deciding what to keep.", copy.stamp(latestDate))
         }
         guard let mark = latest.first?.mark else { return nil }
         switch mark {
         case .notDonated:
-            return copy.core("Omni-Gallery · marked not donated · %@. If you want to keep a first copy, use keep_in_bag {\"%@\":1}.",
-                             copy.stamp(latestDate), id)
+            let status = copy.core("Omni-Gallery · marked not donated · %@.", copy.stamp(latestDate))
+            let choice = copy.isTool ? toolGalleryReserve(id) :
+                copy.core("If you want to donate a first catch, ask Sprout to set one aside for this plan.")
+            return status + " " + choice
         case .donated:
             return copy.core("Omni-Gallery · marked donated · %@. Before selling or cooking this catch, compare its stars or Radiant quality with the exhibit in game.",
                              copy.stamp(latestDate))
         }
+    }
+
+    private func toolGalleryReserve(_ id: String) -> String {
+        "If you want to keep one for the gallery, use keep_in_bag {\"\(id)\":1}."
     }
 
     /// Compare the whole current bag before paging, using units counted before reservations.

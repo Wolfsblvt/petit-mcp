@@ -62,7 +62,7 @@ private final class ParityCatalogue: URLProtocol, @unchecked Sendable {
         case "/v1/search-index?lang=deu&langs=deu,eng":
             body = #"[{"id":"crop.1","kind":"crop","name":"Birne"},{"id":"forage.50000","kind":"forage","name":"Unkraut"},{"id":"forage.9","kind":"forage","name":"Veilchen"}]"#
         case "/v1/search-index?lang=eng&langs=eng":
-            body = #"[{"id":"crop.1","kind":"crop","name":"Pear"},{"id":"recipe.77","kind":"recipe","name":"Oven-Baked Potato"}]"#
+            body = #"[{"id":"crop.1","kind":"crop","name":"Pear"},{"id":"recipe.77","kind":"recipe","name":"Oven-Baked Potato"},{"id":"critter.2","kind":"critter","name":"Summer bug"}]"#
         case "/v1/crop?langs=deu,eng":
             body = #"[{"id":"crop.1","name":{"eng":"Pear","deu":"Birne"},"sellPrice":{"value":5}}]"#
         case "/v1/neighbor?langs=deu,eng":
@@ -694,21 +694,25 @@ final class NativeToolParityTests: XCTestCase {
                                          in: scope, now: Date(timeIntervalSince1970: 1))
         let creature = try JSONDecoder().decode(CreatureGuide.Creature.self,
             from: Data(#"{"id":"critter.2","name":{"eng":"Summer bug"}}"#.utf8))
-        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: reader())
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: reader(),
+                                                       displayAdviceCards: true)
         let tools = try await session.catalogue()
 
         let unknown = try await tools.perform("review_bag_space", argumentsJSON: "{}")
-        XCTAssertTrue(unknown.contains("Omni-Gallery · no saved mark; status unknown"), unknown)
+        XCTAssertTrue(unknown.contains("Donation status is unknown"), unknown)
         XCTAssertTrue(unknown.contains("keep_in_bag {\"critter.2\":1}"), unknown)
 
         _ = try await journal.recordMuseumDonations([
             MuseumDonation(role: role, creature: creature, mark: .notDonated, source: .playerReport,
                            at: Date(timeIntervalSince1970: 2))
         ], in: scope)
-        let missing = try await tools.perform("review_bag_space", argumentsJSON: "{}")
-        XCTAssertTrue(missing.contains("Omni-Gallery · marked not donated"), missing)
-        XCTAssertTrue(missing.contains("If you want to keep a first copy, use keep_in_bag {\"critter.2\":1}"), missing)
-        XCTAssertTrue(missing.contains("2 spare"), missing)
+        let missing = try await tools.reply("review_bag_space", argumentsJSON: "{}")
+        XCTAssertTrue(missing.text.contains("Omni-Gallery · marked not donated"), missing.text)
+        XCTAssertTrue(missing.text.contains("keep_in_bag {\"critter.2\":1}"), missing.text)
+        XCTAssertTrue(missing.text.contains("2 spare"), missing.text)
+        XCTAssertFalse(missing.displayText.contains("keep_in_bag"), missing.displayText)
+        XCTAssertFalse(missing.displayText.contains("critter.2"), missing.displayText)
+        XCTAssertTrue(missing.displayText.contains("ask Sprout to set one aside"), missing.displayText)
 
         _ = try await journal.recordMuseumDonations([
             MuseumDonation(role: role, creature: creature, mark: .donated, source: .screenshot,
@@ -726,14 +730,14 @@ final class NativeToolParityTests: XCTestCase {
         let otherPlanet = try await LocalPlanetSession.open(in: otherScope, readings: [], goals: journal, gradeReader: reader())
         let otherTools = try await otherPlanet.catalogue()
         let otherAnswer = try await otherTools.perform("review_bag_space", argumentsJSON: "{}")
-        XCTAssertTrue(otherAnswer.contains("Omni-Gallery · no saved mark; status unknown"), otherAnswer)
+        XCTAssertTrue(otherAnswer.contains("Donation status is unknown"), otherAnswer)
         await otherPlanet.close()
 
         let noPlanet = try await LocalPlanetSession.openGuides(gradeReader: reader())
         let noPlanetTools = try await noPlanet.catalogue()
         let noPlanetAnswer = try await noPlanetTools.perform("review_bag_space", argumentsJSON:
             #"{"said_counts":[{"name":"Summer bug","quantity":1}]}"#)
-        XCTAssertTrue(noPlanetAnswer.contains("Omni-Gallery · no saved mark; status unknown"), noPlanetAnswer)
+        XCTAssertTrue(noPlanetAnswer.contains("Donation status is unknown"), noPlanetAnswer)
         await noPlanet.close()
     }
 

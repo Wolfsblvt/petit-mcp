@@ -2448,6 +2448,12 @@
 "No matching flower in Miracle Parade. Try the in-game name or a color." = "Bei Miracle Parade finde ich keine passende Blume. Versuch es mit dem Namen aus dem Spiel oder einer Farbe.";
 "No normal price is listed for an item with a usable count." = "Für die Objekte mit überprüftem Bestand ist kein normaler Preis angegeben.";
 "No rarity listed" = "Keine Seltenheit angegeben";
+"Omni-Gallery · no saved mark. Donation status is unknown." = "Omni-Galerie · Kein Eintrag gespeichert. Spendenstatus unbekannt.";
+"Check the exhibit before cooking or selling. You can ask Sprout to set one aside for this plan." = "Schau dir das Exponat an, bevor du den Fang verkochst oder verkaufst. Sprout kann für diesen Plan einen Fang zurücklegen.";
+"Omni-Gallery · conflicting marks from %@. Check in game before deciding what to keep." = "Omni-Galerie · Widersprüchliche Einträge vom %@. Schau im Spiel nach, bevor du entscheidest, was du behältst.";
+"Omni-Gallery · marked not donated · %@." = "Omni-Galerie · Als nicht gespendet markiert · %@.";
+"If you want to donate a first catch, ask Sprout to set one aside for this plan." = "Wenn du deinen ersten Fang spenden möchtest, bitte Sprout, für diesen Plan einen zurückzulegen.";
+"Omni-Gallery · marked donated · %@. Before selling or cooking this catch, compare its stars or Radiant quality with the exhibit in game." = "Omni-Galerie · Als gespendet markiert · %@. Bevor du den Fang verkaufst oder verkochst, vergleiche im Spiel seine Sterne oder seinen schillernden Glanz mit dem Exponat.";
 "Only creatures are rated for rarity here. Unlisted prices, unrecorded items and counts that need checking can change the answer." = "Hier gibt es Seltenheitsangaben nur für Lebewesen. Fehlende Preise, nicht erfasste Objekte und Bestände, die du noch prüfen musst, können die Antwort ändern.";
 "Pairs from your counted flowers · check whether you already have uncounted colors." = "Mögliche Paare aus deinen gezählten Blumen. Schau nach, ob du die neuen Farben schon im Rucksack hast.";
 "Placement rules" = "Platzierungsregeln";
