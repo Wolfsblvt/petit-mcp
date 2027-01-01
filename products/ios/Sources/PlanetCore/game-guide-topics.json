@@ -39,6 +39,18 @@
         "title": "Track mining spots"
       },
       {
+        "aliases": ["meteorite ore", "meteorite ores", "keep meteorite ore", "sell meteorite ore", "find meteorite ore", "gather meteorite ore", "dirt mounds"],
+        "english": "Meteorite Ore and terraforming",
+        "localGuide": "meteorite-terraforming",
+        "rules": [
+          [
+            ["meteorite ore", "meteorite ores", "dirt mound", "dirt mounds"],
+            ["sell", "keep", "save", "find", "get", "gather", "need", "use", "where", "how many"]
+          ]
+        ],
+        "title": "Gather Meteorite Ore and unlock terrain modes"
+      },
+      {
         "aliases": ["neighbor offer", "neighbor offers", "neighbor sells", "neighbor buys", "haggle with a neighbor", "haggle with neighbors", "buy from a neighbor", "sell to a neighbor"],
         "english": "Is a Neighbor’s offer worth taking?",
         "localGuide": "neighbor-offers",
@@ -648,8 +660,9 @@
         "title": "Starsea voyages"
       },
       {
-        "aliases": ["terraform", "terraforming", "make a waterfall", "build a river"],
+        "aliases": ["terraform", "terraforming", "make a waterfall", "build a river", "unlock cliffs and water", "unlock cliff mode", "unlock water mode", "cliff mode", "water mode"],
         "english": "terraforming",
+        "localGuide": "meteorite-terraforming",
         "rules": [
           [
             ["make a waterfall", "build a river"]
@@ -1187,6 +1200,18 @@
         "title": "Erz- und Steinvorkommen finden"
       },
       {
+        "aliases": ["meteoritenerz", "meteoritenerze", "meteoritenerz verkaufen", "meteoritenerz aufheben", "meteoritenerz sammeln", "meteoritenerz finden", "erdehügel", "erdhügel"],
+        "english": "Meteorite Ore and terraforming",
+        "localGuide": "meteorite-terraforming",
+        "rules": [
+          [
+            ["meteoritenerz", "meteoritenerze", "erdehügel", "erdhügel"],
+            ["verkauf", "verkaufen", "aufheb", "aufbehalt", "sammel", "find", "bekomm", "brauch", "nutzen", "wo", "wie"]
+          ]
+        ],
+        "title": "Meteoritenerz sammeln und Geländemodi freischalten"
+      },
+      {
         "aliases": ["angebot vom nachbarn", "angebote von nachbarn", "nachbar verkauft", "nachbar kauft", "mit nachbarn feilschen", "bei nachbarn kaufen", "an nachbarn verkaufen"],
         "english": "Is a Neighbor’s offer worth taking?",
         "localGuide": "neighbor-offers",
@@ -1703,9 +1728,10 @@
         "title": "Reisen ins Sternenmeer"
       },
       {
-        "aliases": ["terra formen", "terraforming", "fluss bauen", "wasserfall", "gelände verändern"],
+        "aliases": ["terra formen", "terraforming", "fluss bauen", "wasserfall", "gelände verändern", "cliff mode", "water mode"],
         "query": "Terraforming",
         "english": "terraforming",
+        "localGuide": "meteorite-terraforming",
         "rules": [
           [
             ["terraform*", "wasserfall*", "wasserfälle"]

@@ -1,0 +1,30 @@
+{
+  "sources": [
+    {
+      "title": "Destructoid · How to get Meteorite Ore in Petit Planet",
+      "url": "https://www.destructoid.com/how-to-get-meteorite-ore-in-petit-planet/"
+    },
+    {
+      "title": "GameNavi · Petit Planet vignette requirements",
+      "url": "https://gamenavi.net/ja/petit-planet/guides/vignettes/"
+    },
+    {
+      "title": "Miracle Parade · How to Unlock Terraforming",
+      "url": "https://miracleparade.com/guides/how-to-unlock-terraforming"
+    },
+    {
+      "title": "GameWith · How to use the shovel",
+      "url": "https://gamewith.ai/petitplanet/zh-hans/articles/shovel"
+    }
+  ],
+  "answers": {
+    "eng": {
+      "title": "Keep Meteorite Ore for the terrain story",
+      "text": "If you have not finished the Meteor Shower story, keep your Meteorite Ore. At Luca Arbor level 23, the Stargazing Campsite needs a 4 × 4 space at Mobai’s marked site and 23 ore: craft a Radiant Star Bench (10 ore), Campfire (6), Streetlamp (5) and Jar (2), plus two additional ordinary Seat items. The Radiant Star Bench does not count as one of those seats. Finish the vignette, invite four Neighbors and then Mobai, and return to watch the shower. The later Memo “Planet Landscaping Galore” unlocks Cliff Mode and Water Mode in Planetmaker.\n\nTo gather ore, reach Luca Arbor level 9 to unlock Terrain: Dirt Mound, then dig the small dark mounds with your Shovel. A mound can give ore or an Inspo Card; ordinary-day totals vary, with guides reporting about five or six ore on average. If you are short, keep digging on later days or check another player’s Trading Rack; availability is not guaranteed.\n\nGlenn buys ore for 20 Dough each, but selling before the campsite can delay this story. If the Memo is already complete, check whether you still want ore for other furniture before selling.\n\nPlanetmaker’s earlier item and path tools are available while you wait: move buildings and objects, paint paths, and place bridges or inclines. Those do not unlock Cliff Mode or Water Mode. If your progress differs, follow the next task shown in the Luca Arbor or Memo rather than assuming a level alone completed the story."
+    },
+    "deu": {
+      "title": "Meteoritenerz für die Geländemodi aufheben",
+      "text": "Hebe dein Meteoritenerz auf, solange die Meteoriten-Quest noch offen ist. Ab Luca-Baum-Stufe 23 braucht der Sternenhimmel-Campingplatz am markierten Platz von Mobai eine Fläche von 4 × 4 Feldern und 23 Erz: eine Radiant Star Bench (10), ein Radiant Star Campfire (6), eine Radiant Star Streetlamp (5) und ein Radiant Star Jar (2) sowie zwei zusätzliche Sitzmöbel. Die Radiant Star Bench zählt nicht als einer der beiden Sitze. Stelle das Vignette fertig, lade vier Nachbarn und danach Mobai ein und kehre zurück, um den Meteoritenschauer anzusehen. Erst das spätere Memo „Planet Landscaping Galore“ schaltet Cliff Mode und Water Mode im Planetmaker frei.\n\nFür Erz brauchst du zuerst Luca-Baum-Stufe 9: Die Freischaltung „Terrain: Dirt Mound“ lässt kleine dunkle Erdhügel erscheinen. Grabe sie mit der Schaufel aus. Ein Hügel kann Erz oder eine Inspo Card enthalten; an normalen Tagen berichten Guides im Schnitt von ungefähr fünf bis sechs Erz, die Menge schwankt aber. Wenn dir Erz fehlt, grabe an weiteren Tagen oder prüfe den Trading Rack eines anderen Spielers. Das Angebot ist nicht sicher.\n\nGlenn kauft Erz für je 20 Dough. Vor dem Campingplatz zu verkaufen kann die Story verzögern. Wenn das Memo bereits erledigt ist, prüfe vor dem Verkauf, ob du Erz noch für andere Möbel behalten möchtest.\n\nWährend du wartest, kannst du die früheren Planetmaker-Werkzeuge nutzen: Gebäude und Gegenstände verschieben, Wege anlegen sowie Brücken und Treppen platzieren. Damit werden Cliff Mode und Water Mode noch nicht freigeschaltet. Richte dich bei abweichendem Fortschritt nach der nächsten Aufgabe im Luca-Baum oder Memo, statt anzunehmen, dass eine Stufe allein die Story abgeschlossen hat."
+    }
+  }
+}

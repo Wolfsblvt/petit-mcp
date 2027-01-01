@@ -425,6 +425,25 @@ final class OfflineGuideTests: XCTestCase {
         XCTAssertNil(GameGuideSearch.bundledGuide("What gift should I give this Neighbor?"))
     }
 
+    func testMeteoriteAndTerraformingQuestionsUseTheBundledGuideOffline() async throws {
+        let reader = CatalogueReader(session: URLSession(configuration: .ephemeral))
+        for (question, language, expected) in [
+            ("Should I sell Meteorite Ore?", GameLanguage.eng, "23"),
+            ("How do I unlock Cliff Mode and Water Mode?", .eng, "Planet Landscaping Galore"),
+            ("Soll ich Meteoritenerz verkaufen?", .deu, "23 Erz"),
+            ("Wie schalte ich Cliff Mode und Water Mode frei?", .deu, "Planet Landscaping Galore")
+        ] {
+            let search = try XCTUnwrap(GameGuideSearch(question, language: language), question)
+            let result = try await reader.searchGuides(search)
+            XCTAssertEqual(result.language, language)
+            let passage = try XCTUnwrap(result.passages.first, question)
+            XCTAssertTrue(passage.text.contains(expected), passage.text)
+            XCTAssertEqual(passage.bundledSources.count, 4)
+            XCTAssertEqual(passage.sourceURL?.absoluteString,
+                           "https://www.destructoid.com/how-to-get-meteorite-ore-in-petit-planet/")
+        }
+    }
+
     func testPublicPassageCannotChooseBundledSourceLinks() throws {
         let data = Data(#"{"title":"Sample","text":"Guide text","path":"/guides/sample","linkedSource":"https://example.org","bundledSources":[{"title":"Other","url":"https://example.org"}]}"#.utf8)
         let passage = try JSONDecoder().decode(CatalogueReader.GuidePassage.self, from: data)

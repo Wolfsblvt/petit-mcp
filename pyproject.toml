@@ -49,6 +49,7 @@ packages = ["products/mcp/petit_mcp"]
 "products/ios/Sources/PlanetCore/tree-inspo-guide.json" = "petit_mcp/tree-inspo-guide.json"
 "products/ios/Sources/PlanetCore/first-day-cooking-guide.json" = "petit_mcp/first-day-cooking-guide.json"
 "products/ios/Sources/PlanetCore/friend-gift-guide.json" = "petit_mcp/friend-gift-guide.json"
+"products/ios/Sources/PlanetCore/meteorite-terraforming-guide.json" = "petit_mcp/meteorite-terraforming-guide.json"
 "products/ios/Sources/PlanetCore/game-guide-topics.json" = "petit_mcp/game-guide-topics.json"
 "products/ios/Sources/PlanetCore/gift-hints.json" = "petit_mcp/gift-hints.json"
 "products/ios/Sources/PlanetCore/launch-rewards.json" = "petit_mcp/launch-rewards.json"
