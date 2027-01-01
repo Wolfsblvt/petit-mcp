@@ -1086,7 +1086,6 @@
 "Growth stages · %@" = "Growth stages · %@";
 "Days to first harvest · %@" = "Days to first harvest · %@";
 "Listed harvests · %@" = "Listed harvests · %@";
-"Catalogue days to first harvest are separate from seedling stages and the live plot timer. Listed harvests give neither an amount per picking nor guaranteed proceeds." = "Catalogue days to first harvest are separate from seedling stages and the live plot timer. Listed harvests give neither an amount per picking nor guaranteed proceeds.";
 "No %@ variant listed." = "No %@ variant listed.";
 "%@ of %@ checked off" = "%@ of %@ checked off";
 "%@ checked off · %@ open · %@ to recheck" = "%@ checked off · %@ open · %@ to recheck";

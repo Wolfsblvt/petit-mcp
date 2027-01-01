@@ -273,7 +273,7 @@ enum FarmingLookup {
             var lines = plan.care + plan.target
             if let crop, let table {
                 lines += table.details(for: crop, grade: grade, currency: currency, prose: copy)
-                lines.append(copy.core("Catalogue days to first harvest are separate from seedling stages and the live plot timer. Listed harvests give neither an amount per picking nor guaranteed proceeds."))
+                lines.append(copy.tools("Catalogue days to first harvest are separate from seedling stages and the live plot timer. Listed harvests give neither an amount per picking nor guaranteed proceeds."))
                 lines.append(CropTable.source.absoluteString)
             } else if let tableError {
                 lines.append(copy.isTool ? "Seed and variant details unavailable. " + tableError

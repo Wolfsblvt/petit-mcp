@@ -1086,7 +1086,6 @@
 "Growth stages · %@" = "Wachstumsphasen · %@";
 "Days to first harvest · %@" = "Tage bis zur ersten Ernte · %@";
 "Listed harvests · %@" = "Ernten laut Katalog · %@";
-"Catalogue days to first harvest are separate from seedling stages and the live plot timer. Listed harvests give neither an amount per picking nor guaranteed proceeds." = "Die Katalogangaben zu Tagen bis zur ersten Ernte und zur Zahl der Ernten sind getrennt von Setzlingsphasen und dem aktuellen Beet-Timer. Sie nennen weder die Menge pro Ernte noch einen garantierten Erlös.";
 "No %@ variant listed." = "Für die Stufe %@ ist keine Variante aufgeführt.";
 "%@ of %@ checked off" = "%1$@ von %2$@ abgehakt";
 "%@ checked off · %@ open · %@ to recheck" = "%1$@ abgehakt · %2$@ offen · %3$@ noch mal prüfen";

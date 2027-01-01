@@ -762,6 +762,7 @@
 "Ask Sprout what you could sell to raise %@ %@. Keep anything you packed for this visit." = "Ask Sprout what you could sell to raise %@ %@. Keep anything you packed for this visit.";
 "Planting targets and checked seed counts" = "Planting targets and checked seed counts";
 "Nothing is known to be short. Count any unchecked seeds before buying." = "Nothing is known to be short. Count any unchecked seeds before buying.";
+"Catalogue days to first harvest are separate from seedling stages and the live plot timer. Listed harvests give neither an amount per picking nor guaranteed proceeds." = "Catalogue days to first harvest are separate from seedling stages and the live plot timer. Listed harvests give neither an amount per picking nor guaranteed proceeds.";
 "Seed and crop variety details are unavailable. Check them in game." = "Seed and crop variety details are unavailable. Check them in game.";
 "Saved bed · %@" = "Saved bed · %@";
 "Check the current field, stock and crop care in game before acting." = "Check the current field, stock and crop care in game before acting.";
