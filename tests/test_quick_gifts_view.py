@@ -124,11 +124,15 @@ async def quick_gift_browser_specimen():
                     await exercise_recorded_notes(page, card, call_tool, deliver_result, language)
                 assert await iframe.evaluate("f => f.contentDocument.documentElement.scrollWidth <= f.clientWidth")
                 prep = {"neighbor": "Msafiri", "language": "deu", "planet": {"uid": "42", "server": "garden"},
-                        "selected_gifts": [{"id": "recipe.2010311", "quantity": 3}]}
+                        "selected_gifts": [{"id": "recipe.2010311", "quantity": 3},
+                                           {"id": "forage.30161", "quantity": 2}]}
                 await page.evaluate("args => deliver({method:'ui/notifications/tool-input', params:{arguments:args}})", prep)
                 await deliver_result(await call_tool(tool.name, prep))
                 await card.locator("#quick-prep").get_by_text("3 × Saftige Fruchtspieße").wait_for()
                 assert await card.get_by_text("6 × Frucht").is_visible()
+                apples = card.locator("#quick-prep li").filter(has_text="2 × Apfel")
+                assert await apples.get_by_text("Schüttle einen Apfelbaum", exact=False).is_visible()
+                assert await iframe.evaluate("f => f.contentDocument.documentElement.scrollWidth <= f.clientWidth")
                 assert await card.locator("#quick-note").is_hidden()
                 await card.locator("#quick-neighbor-choice").select_option("Manna")
                 await page.wait_for_function("calls.length === 1")

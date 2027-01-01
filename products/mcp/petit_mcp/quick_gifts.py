@@ -69,9 +69,8 @@ def _preparation(selected_gifts: Iterable[SelectedGift], language: str) -> list[
                "station": choice.get("station"), "inputs": inputs}
         if "unlock" in choice:
             row["unlock"] = _localized(choice["unlock"], language)
-        if not choice.get("inputs"):
-            row["note"] = ("No recipe or material list is published for this gift." if language == "eng"
-                           else "Für dieses Geschenk ist keine Rezept- oder Materialliste angegeben.")
+        if not inputs:
+            row["how"] = _localized(choice["how"], language)
         result.append(row)
     return result
 

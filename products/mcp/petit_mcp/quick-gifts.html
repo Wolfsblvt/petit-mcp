@@ -232,6 +232,7 @@
         row.append(element("p", batch.inputs.map(input => `${input.quantity} × ${input.item}`).join(" + ")));
       }
       if (batch.unlock) row.append(element("p", batch.unlock, "source"));
+      if (batch.how) row.append(element("p", batch.how));
       list.append(row);
     }
   }
