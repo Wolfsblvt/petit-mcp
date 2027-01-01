@@ -18,7 +18,7 @@ from mcp.server.fastmcp import Context, FastMCP, Image
 from mcp.types import CallToolResult, ToolAnnotations
 from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 
-from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, outfits, planting, price_history, recipes, shop_stock, shopping, traveling_recipes, visits
+from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, outfits, planting, price_history, quick_gifts, recipes, shop_stock, shopping, traveling_recipes, visits
 from .attachments import ChatAttachment
 from .journal import Journal
 from . import galaxy as galaxies
@@ -73,7 +73,7 @@ PLAYER_QUESTIONS = (
     "Shops, stall upgrade, browse_shops with budget; "
     "clothes, plan_outfit with feel, wearing, have; "
     "first steps, what_should_i_do_next and search_game_guides; "
-    "gifts, plan_neighbor_gift_round or plan_neighbor_gift_from_journal with include_cooking; "
+    "quick gift for one Neighbor, find_easy_neighbor_gifts; bag-based gift, plan_neighbor_gift_round or plan_neighbor_gift_from_journal with include_cooking; "
     "Chef Level, Banquets or next dish, plan_cooking_progress; "
     "cook or sell, find_dishes_from_my_bag (said_counts: mushrooms); "
     "quest dish, resolve_quest_dish with clue, Memo or ingredient; "
@@ -1197,6 +1197,16 @@ async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None,
                           gift_names=neighbors.visit_names(slug, visit)) if role else {}
     visit = neighbors.visit_journal(visit, role, choice, bag, history, gift_given)
     return {**visit, "saved_bond": choice} if choice and bond_level is None else visit
+
+
+@mcp.tool(title="Find an easy gift for one Neighbor", annotations=READ_LOCAL)
+def find_easy_neighbor_gifts(neighbor: str, language: Language = "eng") -> dict[str, Any]:
+    """For a quick, typical visit, give one Neighbor's easiest practical gift first and useful alternatives after it.
+    Explain whether each is loved, liked by category, or only suggested by a community guide. Name ingredients,
+    cookware, recipe and gathering conditions and normal sale value when known. This offline guide does not check
+    your bag, today's Neighbor availability or gift eligibility; check those and current unlocks in game.
+    Enter one Neighbor name. If it does not match exactly, show the available names and ask which one they mean."""
+    return quick_gifts.lookup(neighbor, language)
 
 
 async def _neighbor_visit(slug, candidates, language, bond_level, saved=(), *, bag=(), gift_reports=None) -> dict:

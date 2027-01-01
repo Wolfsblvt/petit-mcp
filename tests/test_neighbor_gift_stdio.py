@@ -11,6 +11,29 @@ from mcp.client.stdio import stdio_client
 
 
 class NeighborGiftStdioTests(unittest.IsolatedAsyncioTestCase):
+    async def easy_gift_answers(self, requests):
+        child = r'''
+from petit_mcp import catalogue
+from petit_mcp.stdio import main
+
+async def fail_if_called(*args, **kwargs):
+    raise AssertionError("the quick gift lookup must stay offline")
+
+catalogue.fetch = fail_if_called
+main([])
+'''
+        with TemporaryDirectory() as state:
+            params = StdioServerParameters(command=sys.executable, args=["-c", child], env={"PETIT_STATE_DIR": state})
+            async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+                await client.initialize()
+                answers = []
+                for neighbor, language in requests:
+                    result = await client.call_tool("find_easy_neighbor_gifts", {"neighbor": neighbor, "language": language})
+                    self.assertFalse(result.isError, result.content)
+                    self.assertEqual(result.structuredContent, json.loads(result.content[0].text))
+                    answers.append(result.structuredContent)
+                return answers
+
     async def answer(self, price_status="ok", keep_in_bag=None):
         child = r'''
 import os
@@ -97,3 +120,21 @@ main([])
 
         self.assertEqual(answer["suggestion"]["id"], "forage.2")
         self.assertNotIn("affordable_first", answer.get("gift_options", {}))
+
+    async def test_quick_lookup_switches_neighbors_in_a_fresh_offline_mcp_player(self):
+        manna, yunguo = await self.easy_gift_answers([("Mann", "deu"), ("Yunuo", "eng")])
+
+        self.assertEqual((manna["status"], manna["neighbor"], manna["first_pick"]["item"],
+                          manna["first_pick"]["reaction"]), ("ok", "Manna", "Weiße Blume", "liked"))
+        self.assertTrue(any(row["neighbor"] == "Heyu" and row["first_pick"] == "Weiße Blume"
+                            for row in manna["other_neighbors"]))
+        self.assertEqual((yunguo["neighbor"], yunguo["first_pick"]["item"],
+                          yunguo["first_pick"]["reaction"], yunguo["first_pick"]["sale_value"]),
+                         ("Yunguo", "Apple", "loved", 2))
+
+    async def test_quick_lookup_does_not_guess_an_unmatched_neighbor(self):
+        (answer,) = await self.easy_gift_answers([("Yun", "eng")])
+
+        self.assertEqual(answer["status"], "not_found")
+        self.assertEqual(answer["matches"], [])
+        self.assertIn("Manna", answer["known_neighbors"])
