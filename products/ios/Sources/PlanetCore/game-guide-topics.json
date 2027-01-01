@@ -662,6 +662,16 @@
       }
     ],
     "ask": {
+      "quickGiftPatterns": [
+        "what should I give {name}", "what should I give to {name}",
+        "what can I give {name}", "what can I give to {name}",
+        "quick gift for {name}", "quick gifts for {name}", "a quick gift for {name}",
+        "easy gift for {name}", "easy gifts for {name}", "an easy gift for {name}",
+        "cheap gift for {name}", "cheap gifts for {name}", "a cheap gift for {name}",
+        "what's a cheap gift for {name}", "what is a cheap gift for {name}",
+        "I just saw {name} what can I give her", "I just saw {name} what can I give him",
+        "I've just seen {name} what can I give her", "I've just seen {name} what can I give him"
+      ],
       "habitats": {
         "river": "river",
         "sea": "sea",
@@ -819,7 +829,7 @@
         {
           "intent": "gifts",
           "all": [
-            ["gifts", "gift", "present", "presents", "give to"]
+            ["gifts", "gift", "present", "presents", "give to", "what should i give", "what can i give"]
           ],
           "without": ["birthday", "code", "codes", "redeem", "star code", "free stuff", "goodies"]
         },
@@ -1661,6 +1671,13 @@
       }
     ],
     "ask": {
+      "quickGiftPatterns": [
+        "was kann ich {name} schenken", "was soll ich {name} schenken",
+        "günstiges Geschenk für {name}", "günstige Geschenke für {name}",
+        "ein günstiges Geschenk für {name}", "was ist ein günstiges Geschenk für {name}",
+        "einfaches Geschenk für {name}", "einfache Geschenke für {name}",
+        "schnelles Geschenk für {name}", "schnelle Geschenke für {name}"
+      ],
       "habitats": {
         "fluss": "river",
         "meer": "sea",

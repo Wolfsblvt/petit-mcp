@@ -1741,22 +1741,13 @@ struct EasyGiftGuideView: View {
 
     private func details(_ choice: EasyGifts.Choice) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(evidence(for: choice)).font(.footnote.weight(.semibold))
+            Text(choice.evidenceLabel).font(.footnote.weight(.semibold))
             Text(prose(choice.how))
             Text(prose(choice.why))
             if let saleValue = choice.saleValue {
                 let money = GameMoney.name("Dough", language: gameNames.code)
                 Text("Normal sale value: \(saleValue) \(money)").font(.footnote)
             }
-        }
-    }
-
-    private func evidence(for choice: EasyGifts.Choice) -> LocalizedStringKey {
-        switch (choice.basis, choice.reaction) {
-        case (.exact, .loved): "Listed favorite"
-        case (.exact, .liked): "Listed as liked"
-        case (.category, _): "Category preference"
-        default: "Community tip"
         }
     }
 
@@ -1837,6 +1828,18 @@ struct EasyGiftGuideView: View {
 
     private func prose(_ text: [String: String]) -> String {
         EasyGifts.localized(text, language: GameLanguage.preferred([PlayerLanguage.identifier]).rawValue)
+    }
+}
+
+extension EasyGifts.Choice {
+    /// Describe the evidence without treating a category preference as an individual item listing.
+    var evidenceLabel: String {
+        switch (basis, reaction) {
+        case (.exact, .loved): String(localized: "Listed favorite")
+        case (.exact, .liked): String(localized: "Listed as liked")
+        case (.category, _): String(localized: "Category preference")
+        default: String(localized: "Community tip")
+        }
     }
 }
 

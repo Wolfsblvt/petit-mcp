@@ -92,6 +92,8 @@ Tap **Save move-in goal** or ask Sprout to keep your choice. Reopen the goal in 
 
 If Manna walks past, open **Almanac → Quick gifts** and tap **Manna**. A white flower is easy if you already have one blooming. With two spare fruit, you can make tea in the pot instead. **Switch Neighbor** changes the advice without starting a plan. The first suggestion also appears in **Neighbor gift guide** as soon as the name matches.
 
+In **Ask Sprout**, ask what to give one clearly named Neighbor, such as “What should I give Manna?” or “Was kann ich Manna schenken?” The offline answer shows the first pick, how to get it and the tradeoff, then opens that Neighbor’s **Quick gifts** page for alternatives and your note. Check your supplies and gift availability in game; the suggestion does not inspect your bag or today’s eligibility. On a sample planet, the answer is labeled as sample guidance.
+
 Use **My note** to remember something Manna mentioned and the day you heard it. You can edit or remove it later. The Almanac keeps device notes. For a planet-specific note, open **Quick gifts** under **Cook and give** on that planet. Adding a note leaves your chat, gift and quest records alone.
 
 Preparing a round? Choose the skewers for Manna, Dorjelang and Msafiri. **Review gift prep** shows three servings, six fruit and the oven you unlock at Chef Level 4. It keeps pot recipes separate and leaves your bag and notes alone.
