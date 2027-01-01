@@ -205,13 +205,13 @@ final class OfflineGuideTests: XCTestCase {
         let tools = try await session.catalogue()
         let answer = try await tools.perform("search_game_guides", argumentsJSON:
             #"{"query":"Which tree should I try for the Reading Room Flooring today?"}"#)
-        await session.close()
         XCTAssertTrue(answer.contains("Find tree Inspo Cards"))
         XCTAssertTrue(answer.contains("https://petitcatalog.com/crafting-recipes"))
         XCTAssertTrue(answer.contains("Ginkgo: Lounge Chair, Locker Unit, Wall, Flooring"))
         XCTAssertTrue(answer.contains("visitor drops for these cards"))
         let german = try await tools.perform("search_game_guides", argumentsJSON:
             #"{"query":"Wo finde ich Focus Flooring Ideenkarten fürs Atelier?"}"#)
+        await session.close()
         XCTAssertTrue(german.contains("Baum-Ideenkarten finden"))
         XCTAssertTrue(german.contains("Die Kartennamen stehen auf Englisch"))
         XCTAssertTrue(german.contains("Baobab: Doodle Board, Paint Jar Set, Focus Wallpaper, Focus Flooring"))
