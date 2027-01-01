@@ -483,10 +483,18 @@ struct JournalMessageRow: View {
                     if !sample {
                         let places = Set(message.readings.compactMap(\.placeStoryPageID))
                         ForEach(places.sorted(by: { $0.uuidString < $1.uuidString }), id: \.self) { id in
-                            NavigationLink("Open place through time") {
-                                OpenPlaceStory(scope: scope, source: .recall(id))
+                            if let name = message.readings.first(where: { $0.placeStoryPageID == id })?.placeStoryName {
+                                NavigationLink {
+                                    OpenPlaceStory(scope: scope, source: .recall(id))
+                                } label: {
+                                    VStack(alignment: .leading) {
+                                        Text("Open saved place")
+                                        Text(name).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                                .accessibilityIdentifier("open-recalled-place")
+                                .disabled(busy)
                             }
-                            .disabled(busy)
                         }
                         ForEach(Array(message.readings.compactMap(\.book).enumerated()), id: \.offset) { _, book in
                             NavigationLink("Review book · \(book.title)") {
@@ -597,7 +605,7 @@ struct OpenJournalPicture: FoundationModels.Tool {
 @available(iOS 27, *)
 struct RecallForPicture: FoundationModels.Tool {
     let name = "search_journal_pages"
-    let description = "Read saved reasons, dates, and corrections in the current journal. Search by page words, place or calendar dates. For a place through time, use its exact place name and picturesOnly. For a legend, find the saved goal with list_play_goals and use goalID to read its linked pages. Pass a known page UUID to read it again before opening its picture. Follow an offset to check more pages."
+    let description = "Read saved reasons, dates, and corrections in the current journal. Search by page words, place or calendar dates. For what the player wanted to try at an exact place, set ideasOnly and place; ideas remain plans, including when marked done. For a place through time, use its exact place name and picturesOnly. For a legend, find the saved goal with list_play_goals and use goalID to read its linked pages. Pass a known page UUID to read it again before opening its picture. Follow an offset to check more pages."
     let catalogue: LocalPlanetSession.Catalogue
     let evidence: JournalEvidence
 
@@ -610,6 +618,7 @@ struct RecallForPicture: FoundationModels.Tool {
         @Guide(description: "Inclusive starting calendar date and time in ISO 8601 with a time zone.") var since: String?
         @Guide(description: "Exclusive ending calendar date and time in ISO 8601 with a time zone.") var before: String?
         @Guide(description: "Use true when looking for a picture to compare. Leave off if written pages could answer.") var picturesOnly: Bool?
+        @Guide(description: "Use true for what the player wanted to try or change; these are plans, not events.") var ideasOnly: Bool?
         @Guide(description: "An offset returned by the previous search.") var offset: Int?
     }
 
@@ -624,6 +633,7 @@ struct RecallForPicture: FoundationModels.Tool {
         filters["before"] = arguments.before
         var input: [String: Any] = filters
         if let picturesOnly = arguments.picturesOnly { input["pictures_only"] = picturesOnly }
+        if let ideasOnly = arguments.ideasOnly { input["ideas_only"] = ideasOnly }
         if let offset = arguments.offset { input["offset"] = offset }
         let body = try JSONSerialization.data(withJSONObject: input)
         let result = try await catalogue.reply(name, argumentsJSON: String(decoding: body, as: UTF8.self))
@@ -1425,6 +1435,24 @@ private struct ApplePlanetChat: View {
     @MainActor
     private func connect() async {
         #if targetEnvironment(simulator)
+        if canKeepJournalPage, let value = ProcessInfo.processInfo.environment["JOURNAL_TEST_CHAT_PLACE"],
+           let id = UUID(uuidString: value) {
+            guard messages.isEmpty else { return }
+            do {
+                _ = try await MemoryBook.device.save(id: id, in: scope, title: "Lantern sketch",
+                    playerText: "Try a warm path by the old bridge.", place: "Old bridge", idea: .open)
+                let session = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals, memories: .device)
+                defer { Task { await session.close() } }
+                let tools = try await session.catalogue()
+                let recalled = try await tools.reply("search_journal_pages",
+                    argumentsJSON: #"{"place":"Old bridge","ideas_only":true}"#)
+                try Task.checkCancellation()
+                messages = [Message(speaker: "Sprout", text: "You wanted to try a warm path at Old bridge.", readings: [recalled])]
+            } catch {
+                if !Task.isCancelled { notice = "Sample chat: \(error)" }
+            }
+            return
+        }
         if canKeepJournalPage, let value = ProcessInfo.processInfo.environment["JOURNAL_TEST_CHAT_PAGE"],
            let id = UUID(uuidString: value) {
             guard messages.isEmpty else { return }

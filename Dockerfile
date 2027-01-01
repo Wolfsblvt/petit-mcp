@@ -5,7 +5,8 @@ WORKDIR /src
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_PYTHON_DOWNLOADS=never
 RUN python -m pip install --no-cache-dir uv==0.13.14
 COPY pyproject.toml uv.lock README.md LICENSE ./
-COPY products/ios/Sources/PlanetCore/game-guide-topics.json products/ios/Sources/PlanetCore/gift-hints.json \
+COPY products/ios/Sources/PlanetCore/event-activities.json \
+     products/ios/Sources/PlanetCore/game-guide-topics.json products/ios/Sources/PlanetCore/gift-hints.json \
      products/ios/Sources/PlanetCore/launch-rewards.json products/ios/Sources/PlanetCore/rebella-stones-guide.json \
      products/ios/Sources/PlanetCore/mining-spots-guide.json \
      products/ios/Sources/PlanetCore/neighbor-offers-guide.json \

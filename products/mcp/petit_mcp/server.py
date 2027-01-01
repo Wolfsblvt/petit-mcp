@@ -137,7 +137,7 @@ instructions = (
     "Use only confirmed snow, open Footprints, placement space and harvest quantities. Keep the crop rotation separate from current bids. "
     "Use show_game_calendar when an interactive crop rotation or season calendar would help the player. "
     "Use get_game_news for official announcements indexed by Miracle Parade when the player asks what changed publicly or how to find new event notices. "
-    "Use get_event_calendar with the player's current game date to identify published event deadlines, ongoing rewards and upcoming events. Check personal eligibility in game. "
+    "Use get_event_calendar with the player's current game date to identify published event deadlines, ongoing rewards and upcoming events. When it lists activities within a longer event, distinguish that overall event from each activity's own closing time and action. Check personal eligibility in game. Calendar lookup is read-only. "
     "Use lookup_game_reference for detailed tables such as Bond Memos, Neighbor requests, achievements, weather and Vignettes. Omit table to discover available tables. "
     "For a home galaxy the player wants remembered, use remember_my_planet with galaxy. Explain galaxy_basis. "
     "For a Starsea voyage, use plan_starsea_voyage even without a chart. Give the first choice, reasons, alternatives and packing. Avoid inferring voyage access from the home galaxy. "
@@ -392,14 +392,15 @@ def suggest_journal_outing(mood: outings.Mood = "surprise", minutes: Minutes = 1
 @mcp.tool(title="Revisit a place", annotations=READ_LOCAL)
 def revisit_journal_place(place: pages.Place | None = None, planet: PlanetRole | None = None,
                           offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
-    """Remember a corner of the planet the player named. Omit place to list their named places with page counts and dates.
-    With place, read its pages from oldest to newest, open goals that mention it, and then_and_now when it has two pictures.
-    Use it for “how has my river corner changed” or “what did I want to do there”. Pass the player's planet for its journal,
-    or omit planet for the personal one. If a place is missing in one, try the other. Describe a picture only after opening it.
-    A page shows the past, so ask before calling it current. To plan the next change, use save_goal with the place in its title."""
+    """Revisit a place in this journal. Omit place to list named places; memory page counts and dates exclude saved ideas.
+    With place, return its memory timeline, saved ideas, and open goals as separate kinds of evidence. A place with only
+    an idea can still be found. Ideas are plans, not proof of what happened; private pages stay out. Picture comparison
+    uses memories only. Pass the player's planet for its journal, or omit planet for the personal one. If a place is
+    missing in one, try the other. Describe a picture only after opening it. A memory shows the past, not current game state."""
     book = journal()
     return places.revisit(pages.recallable(book, planet), book.list_goals(), place, planet=planet,
-                          journal_scope=pages.scope(planet), offset=offset)
+                          journal_scope=pages.scope(planet), offset=offset,
+                          ideas=pages.recallable_ideas(book, planet))
 
 
 @mcp.tool(title="What did I do on my planet?", description=week.TOOL, annotations=READ_LOCAL)
@@ -1033,8 +1034,8 @@ async def show_game_calendar(starting: date | None = None, windows: Annotated[in
 @mcp.tool(title="Explore event deadlines", annotations=READ_SOURCE, meta={"ui": {"resourceUri": CALENDAR_VIEW}})
 async def get_event_calendar(starting: date | None = None, limit: Annotated[int, Field(ge=1, le=30)] = 20,
                              language: Language = "eng") -> dict[str, Any]:
-    """Find published game events from the player's in-game date, today by default. The next seven game days' deadlines appear first, with a count across the source before the list limit.
-    Keep supplied offsets and date-only boundaries. Until-claimed rewards and personal eligibility need checking in game."""
+    """Find published game events from the player's in-game date, today by default. The next seven game days' deadlines appear first, with a count across the source before the list limit. Some longer events have separate activities with their own dates, server times, and short actions; distinguish these from the parent event.
+    Keep supplied offsets and date-only boundaries. Until-claimed rewards and personal eligibility need checking in game. Calendar lookup is read-only."""
     return await catalogue.event_calendar(starting or datetime.now(UTC).date(), limit, language)
 
 
@@ -2947,7 +2948,8 @@ async def plan_before_reset(clock: before_reset.ClockReport | None = None, minut
     needs_recheck are earlier reports. The sole saved planet supplies server, board, bag and ungifted Neighbor candidates.
     Override with planet, game server, reported reset with offset, checklist or already-free harvest. Use the same clock
     for plan_neighbor_gift_round. Protect open recipe plans and confirmed gift_reserves by catalogue ID. keep sets total
-    minimums. Check gift_reserve_checks. Set use_saved_plan=false for this call's reports only."""
+    minimums. Check gift_reserve_checks. Set use_saved_plan=false for this call's reports only.
+    Mention upcoming event activities separately from things the player can do now."""
     choice = None
     if planet is None and use_saved_plan:
         planet, choice = week.resolve_planet(None, journal().planning_roles())
