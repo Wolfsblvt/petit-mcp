@@ -25070,17 +25070,6 @@
         }
       }
     },
-    "Open place through time": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ort im Lauf der Zeit ansehen"
-          }
-        }
-      }
-    },
     "Open saved place": {
       "extractionState": "manual",
       "localizations": {
