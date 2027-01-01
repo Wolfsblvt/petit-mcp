@@ -9,12 +9,16 @@
   <p id="quick-how"></p>
   <p id="quick-why" class="inline-check-reason"></p>
   <p id="quick-sale" class="source"></p>
+  <p id="quick-note" role="note" hidden></p>
+  <section id="quick-prep" aria-labelledby="quick-prep-title" hidden>
+    <h2 id="quick-prep-title"></h2>
+    <ul class="inline-check-list" id="quick-batches"></ul>
+  </section>
   <section id="quick-alternatives" aria-labelledby="quick-alternatives-title">
     <h2 id="quick-alternatives-title"></h2>
     <ol id="quick-list" class="inline-check-list"></ol>
   </section>
   <p id="quick-guide-note" class="source" role="note"></p>
-  <p id="quick-note" class="source" role="note" hidden></p>
   <details id="quick-sources" class="quick-sources" hidden>
     <summary id="quick-sources-title"></summary>
     <ul id="quick-source-list"></ul>
@@ -28,6 +32,7 @@
   .quick-header select { grid-column: 2; grid-row: 2; width: 100%; min-width: 0; min-height: 44px; margin: 0; }
   .quick-header > p { grid-column: 1; grid-row: 1 / 3; }
   .quick-switching { opacity: .7; }
+  #quick-note { border-inline-start: .2rem solid var(--leaf); padding-inline-start: .7rem; white-space: pre-wrap; overflow-wrap: anywhere; }
   .quick-sources { border-top: 1px solid var(--rule); margin-top: .8rem; padding-top: .65rem; }
   .quick-sources summary { min-height: 44px; display: flex; align-items: center; color: var(--leaf); font-weight: 600; cursor: pointer; }
   .quick-sources ul { list-style: none; padding: 0; margin: .25rem 0; }
@@ -50,13 +55,13 @@
       guideOnly: "Community guide tip · reaction unlisted", loved: "Listed as loved",
       likedUnknown: "Listed as liked · basis not supplied", exactUnknown: "Exact item · reaction unavailable",
       categoryUnknown: "Category evidence · reaction unavailable", unknown: "Reaction evidence unavailable",
-      sale: (value, currency) => `Normal sale value: ${value} ${currency || "Dough"}.`, noSale: "Normal sale value is not listed.",
+      sale: (value, currency) => `Normal sale value: ${value} ${currency || "Dough"}.`, prep: "Prepare together",
       sources: "Sources", sourceUnavailable: "Source links are in the text answer.",
       overallSources: "Guide and catalogue",
       switching: name => `Checking gifts for ${name}…`, failed: (asked, shown) => `Couldn’t confirm ${asked}. Still showing gifts for ${shown}.`,
       showing: name => `Showing gifts for ${name}.`,
       noTool: name => `Ask your assistant for gifts for ${name}; this card can’t call another tool.`,
-      note: name => `Your last visit note for ${name}`, unknownName: (name, choices) =>
+      note: "Your note", unknownName: (name, choices) =>
         `I couldn’t match “${name}”. Choose a Neighbor from the guide: ${choices}.`,
       noMatch: "Ask your assistant to check that Neighbor’s name."
     },
@@ -66,13 +71,13 @@
       guideOnly: "Community-Guide-Tipp · Reaktion nicht gelistet", loved: "Als geliebt gelistet",
       likedUnknown: "Als beliebt gelistet · Grundlage fehlt", exactUnknown: "Exakter Gegenstand · Reaktion nicht verfügbar",
       categoryUnknown: "Kategorietipp · Reaktion nicht verfügbar", unknown: "Keine Reaktionsbelege verfügbar",
-      sale: (value, currency) => `Normaler Verkaufswert: ${value} ${currency || "Moneten"}.`, noSale: "Kein normaler Verkaufswert gelistet.",
+      sale: (value, currency) => `Normaler Verkaufswert: ${value} ${currency || "Moneten"}.`, prep: "Zusammen vorbereiten",
       sources: "Quellen", sourceUnavailable: "Quellenlinks stehen in der Textantwort.",
       overallSources: "Guide und Katalog",
       switching: name => `Geschenke für ${name} werden geladen…`, failed: (asked, shown) => `„${asked}“ konnte nicht bestätigt werden. Geschenke für ${shown} bleiben geöffnet.`,
       showing: name => `Geschenke für ${name} werden angezeigt.`,
       noTool: name => `Bitte deinen Assistenten um Geschenktipps für ${name}; diese Karte kann kein weiteres Tool aufrufen.`,
-      note: name => `Deine letzte Besuchsnotiz zu ${name}`, unknownName: (name, choices) =>
+      note: "Deine Notiz", unknownName: (name, choices) =>
         `„${name}“ wurde nicht gefunden. Wähle einen Nachbarn aus dem Guide: ${choices}.`,
       noMatch: "Bitte deinen Assistenten, den Namen des Nachbarn zu prüfen."
     }
@@ -185,7 +190,11 @@
       select.disabled = true;
       byId("card").classList.add("quick-switching");
       byId("quick-feedback").textContent = text.switching(selected);
-      const nextArgs = {...args, ...requested};
+      const nextArgs = {...requested};
+      if (args.selected_gifts == null && args.planet) {
+        nextArgs.planet = args.planet;
+        if (args.local_timezone) nextArgs.local_timezone = args.local_timezone;
+      }
       callCardTool("find_easy_neighbor_gifts", nextArgs, (data, result) => {
         if (request !== quickRequest) return;
         select.disabled = false;
@@ -201,6 +210,30 @@
     };
   }
 
+  function visitDay(note, language) {
+    const options = {dateStyle: "medium"};
+    // A calendar day supplied by the player’s planet already has its time zone applied.
+    if (note.local_date) options.timeZone = "UTC";
+    const day = new Date(note.local_date || note.visited_at);
+    return day.toLocaleDateString(language === "deu" ? "de-DE" : "en-US", options);
+  }
+
+  function renderBatches(batches, text) {
+    byId("quick-prep").hidden = !batches?.length;
+    byId("quick-prep-title").textContent = text.prep;
+    const list = byId("quick-batches");
+    list.replaceChildren();
+    for (const batch of batches || []) {
+      const row = element("li", "");
+      row.append(element("strong", `${batch.quantity} × ${batch.item}`));
+      if (batch.inputs.length) {
+        row.append(element("p", batch.inputs.map(input => `${input.quantity} × ${input.item}`).join(" + ")));
+      }
+      if (batch.unlock) row.append(element("p", batch.unlock, "source"));
+      list.append(row);
+    }
+  }
+
   function renderQuickGift(report, args, feedback = "") {
     const language = quickLanguage(args);
     const text = quickText[language];
@@ -212,8 +245,10 @@
     byId("quick-how").textContent = first.how;
     byId("quick-why").textContent = first.why;
     const currency = first.sale_currency || (language === "deu" ? "Moneten" : "Dough");
+    byId("quick-sale").hidden = !Number.isFinite(first.sale_value);
     byId("quick-sale").textContent = Number.isFinite(first.sale_value)
-      ? text.sale(first.sale_value, currency) : text.noSale;
+      ? text.sale(first.sale_value, currency) : "";
+    renderBatches(report.combined_preparation, text);
     byId("quick-guide-note").textContent = report.note || "";
 
     const list = byId("quick-list");
@@ -232,9 +267,10 @@
     }
     byId("quick-alternatives").hidden = !report.alternatives?.length;
 
-    const note = report.last_visit_note;
+    const note = args.selected_gifts == null && args.planet ? report.last_visit_note : null;
     byId("quick-note").hidden = !note?.note;
-    byId("quick-note").textContent = note?.note ? `${text.note(report.neighbor)} · ${seenAt(note.visited_at)}: ${note.note}` : "";
+    byId("quick-note").textContent = note?.note ? `${text.note} · ${visitDay(note, language)}\n${note.note}` : "";
+    byId("quick-alternatives-title").textContent = text.alternatives;
     byId("quick-feedback").textContent = feedback;
     configureNeighborPicker(report, args);
     drawSources(report, language);
@@ -243,6 +279,9 @@
   }
 
   function render(result) {
+    ++quickRequest;
+    byId("quick-neighbor-choice").disabled = false;
+    byId("card").classList.remove("quick-switching");
     const report = result?.structuredContent;
     if (result?.isError || !report || report.status !== "ok" || !report.first_pick || !report.neighbor) {
       const choices = report?.known_neighbors;

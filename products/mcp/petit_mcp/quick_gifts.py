@@ -115,13 +115,10 @@ def lookup(name: str, language: str = "eng", *,
         ],
         "sources": [GUIDE_SOURCE, CATALOGUE_SOURCE],
         "note": ({
-            "eng": ("Typical-visit guidance only. It does not check your bag, today's Neighbor availability, or gift eligibility. "
-                    "A sale value is the normal value of the finished item, not the value of its ingredients or a bag count. "
-                    "Check ingredients, unlocks, actual availability and what you want to keep in game."),
-            "deu": ("Empfehlungen für einen üblichen Besuch. Sie prüfen weder deinen Rucksack noch die heutige Verfügbarkeit "
-                    "des Nachbarn oder die Geschenkberechtigung. Ein Verkaufswert ist der normale Wert des fertigen Gegenstands, "
-                    "nicht der Zutatenwert oder ein Rucksackbestand. Prüfe Zutaten, Freischaltungen, Verfügbarkeit und was du "
-                    "im Spiel behalten möchtest."),
+            "eng": ("Check your bag and today’s gift status in game. Sale values are for the gift itself. "
+                    "Ingredient prices show what you’d give up to make it."),
+            "deu": ("Schau im Spiel in deinen Rucksack und prüfe, ob du heute noch etwas schenken kannst. "
+                    "Der Verkaufswert gilt fürs Geschenk. Die Zutatenpreise zeigen, was du fürs Kochen aufgibst."),
         }.get(language, "Typical-visit guidance only. Check availability, unlocks and gift eligibility in game.")),
     }
     if selected_gifts:

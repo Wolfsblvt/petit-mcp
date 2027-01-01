@@ -71,9 +71,9 @@ async def quick_gift_browser_specimen():
                     assert await card.locator("#quick-neighbor-choice").input_value() == "Manna"
                     assert await card.locator("#quick-neighbor-choice").evaluate(
                         "el => Boolean(el.compareDocumentPosition(document.querySelector('#quick-answer')) & Node.DOCUMENT_POSITION_FOLLOWING)")
-                    reaction = "Als beliebt gelistet · Grundlage fehlt" if language == "deu" else "Listed as liked · basis not supplied"
+                    reaction = "Beliebte Kategorie" if language == "deu" else "Liked category"
                     assert await card.locator("#quick-reaction").get_by_text(reaction, exact=True).is_visible()
-                    assert await card.get_by_text("your bag" if language == "eng" else "Tasche", exact=False).is_visible()
+                    assert await card.get_by_text("your bag" if language == "eng" else "Rucksack", exact=False).is_visible()
                     assert await iframe.evaluate("f => f.contentDocument.documentElement.scrollWidth <= f.clientWidth")
                     sources = card.locator("#quick-sources")
                     if not await sources.evaluate("el => el.open"):
@@ -96,7 +96,7 @@ async def quick_gift_browser_specimen():
                     await card.get_by_role("heading", name="Apple" if language == "eng" else "Apfel").wait_for()
                     await card.locator("#quick-feedback").get_by_text(
                         "Showing gifts for Yunguo." if language == "eng" else "Geschenke für Yunguo werden angezeigt.", exact=True).wait_for()
-                    reaction = "Listed as loved" if language == "eng" else "Als geliebt gelistet"
+                    reaction = "Exact favorite · loved" if language == "eng" else "Exakter Favorit · geliebt"
                     assert await card.locator("#quick-reaction").get_by_text(reaction, exact=True).is_visible()
                     assert await card.get_by_text("Normal sale value: 2 Dough." if language == "eng" else "Normaler Verkaufswert: 2 Moneten.", exact=True).is_visible()
                     assert await iframe.evaluate("f => f.contentDocument.documentElement.scrollWidth <= f.clientWidth")
@@ -104,6 +104,21 @@ async def quick_gift_browser_specimen():
                 await exercise("eng")
                 await exercise("deu")
                 await exercise_failed_switch(page, iframe, card, deliver_result)
+                prep = {"neighbor": "Msafiri", "language": "deu", "planet": {"uid": "42", "server": "garden"},
+                        "selected_gifts": [{"id": "recipe.2010311", "quantity": 3}]}
+                await page.evaluate("args => deliver({method:'ui/notifications/tool-input', params:{arguments:args}})", prep)
+                await deliver_result(await call_tool(tool.name, prep))
+                await card.locator("#quick-prep").get_by_text("3 × Saftige Fruchtspieße").wait_for()
+                assert await card.get_by_text("6 × Frucht").is_visible()
+                assert await card.locator("#quick-note").is_hidden()
+                await card.locator("#quick-neighbor-choice").select_option("Manna")
+                await page.wait_for_function("calls.length === 1")
+                request = await page.evaluate("calls.shift()")
+                assert request["params"]["arguments"] == {"neighbor": "Manna", "language": "deu"}
+                reply = await call_tool(tool.name, request["params"]["arguments"])
+                await page.evaluate("r => deliver({id:r.id, result:{structuredContent:r.report}})",
+                                    {"id": request["id"], "report": reply})
+                await card.locator("#quick-prep").wait_for(state="hidden")
                 await exercise_unknown_name(page, card)
                 await exercise_without_card_tools(page, iframe, card, resource.content, deliver_result)
                 assert not errors, errors
@@ -113,7 +128,7 @@ async def quick_gift_browser_specimen():
 
 async def exercise_failed_switch(page, iframe, card, deliver_result):
     args = {"neighbor": "Manna", "language": "eng", "planet": {"uid": "42", "server": "garden"},
-            "selected_gifts": [{"id": "recipe.1", "quantity": 1}]}
+            "local_timezone": "Europe/Berlin"}
     report = {"status": "ok", "neighbor": "Manna", "first_pick": {
         "item": "Honey Cake", "basis": "exact", "reaction": "loved", "how": "Cook one cake.",
         "why": "An exact favorite.", "sources": ["https://example.com/gift-guide"]},
@@ -123,7 +138,8 @@ async def exercise_failed_switch(page, iframe, card, deliver_result):
             {"item": "Sample dish", "basis": "guide_only", "reaction": "guide_only", "how": "Check first.",
              "why": "A community guide suggests it."}],
         "other_neighbors": [{"neighbor": "Yunguo", "first_pick": "Apple"}],
-        "last_visit_note": {"note": "Manna likes the cake warm.", "visited_at": "2026-03-01T10:00:00Z"}}
+        "last_visit_note": {"note": "Manna likes the cake warm.", "visited_at": "2026-02-28T23:05:00Z",
+                            "local_date": "2026-03-01", "local_timezone": "Europe/Berlin"}}
     await page.evaluate("args => deliver({method:'ui/notifications/tool-input', params:{arguments:args}})", args)
     await deliver_result(report)
     await card.get_by_role("heading", name="Honey Cake").wait_for()
@@ -131,6 +147,9 @@ async def exercise_failed_switch(page, iframe, card, deliver_result):
     assert await card.get_by_text("Liked category", exact=True).is_visible()
     assert await card.get_by_text("Community guide tip · reaction unlisted", exact=True).is_visible()
     note = card.locator("#quick-note")
+    assert "Mar 1, 2026" in await note.inner_text()
+    assert await note.evaluate(
+        "el => Boolean(el.compareDocumentPosition(document.querySelector('#quick-list')) & Node.DOCUMENT_POSITION_FOLLOWING)")
     assert await note.get_by_text("Manna likes the cake warm.", exact=False).is_visible()
 
     await card.locator("#quick-neighbor-choice").select_option("Yunguo")
