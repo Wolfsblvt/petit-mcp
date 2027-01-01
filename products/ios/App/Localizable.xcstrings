@@ -9400,6 +9400,28 @@
         }
       }
     },
+    "Community gift tips · separate from catalogue reactions": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geschenktipps aus der Community · getrennt von Katalogreaktionen"
+          }
+        }
+      }
+    },
+    "Community guide": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Community-Guide"
+          }
+        }
+      }
+    },
     "Community guides by Miracle Parade": {
       "extractionState": "manual",
       "localizations": {
@@ -9407,6 +9429,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Community-Guides von Miracle Parade"
+          }
+        }
+      }
+    },
+    "Community suggestion only": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur ein Community-Tipp"
           }
         }
       }
@@ -14900,6 +14933,17 @@
         }
       }
     },
+    "Exact catalogue item": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exakter Katalogeintrag"
+          }
+        }
+      }
+    },
     "Exact goal title": {
       "extractionState": "manual",
       "localizations": {
@@ -17207,6 +17251,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leitfaden"
+          }
+        }
+      }
+    },
+    "Guide reaction: liked": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laut Guide beliebt"
+          }
+        }
+      }
+    },
+    "Guide reaction: loved": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laut Guide sehr beliebt"
           }
         }
       }
@@ -45427,6 +45493,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Als beliebt gelistet"
+          }
+        }
+      }
+    },
+    "Listed category": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelistete Kategorie"
           }
         }
       }

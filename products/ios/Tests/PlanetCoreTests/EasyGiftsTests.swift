@@ -4,6 +4,25 @@ import PlanetTools
 import XCTest
 
 final class EasyGiftsTests: XCTestCase {
+    func testCategoryChoicesDecodeExactMatchingIDsAndOptionalSources() throws {
+        let category = Data("""
+            {"id":"flower.white","reaction":"liked","basis":"category",
+             "item":{"eng":"White flower"},"how":{"eng":"Pick one"},"why":{"eng":"A listed category"},
+             "matching_ids":["forage.50215"]}
+            """.utf8)
+        let choice = try JSONDecoder().decode(EasyGifts.Choice.self, from: category)
+        XCTAssertEqual(choice.matchingIDs, ["forage.50215"])
+        XCTAssertNil(choice.sources)
+
+        let legacy = Data("""
+            {"id":"recipe.2010027","reaction":"guide_only","basis":"guide",
+             "item":{"eng":"Catch of the Day Soup"},"how":{"eng":"Cook it"},"why":{"eng":"Community tip"}}
+            """.utf8)
+        let soup = try JSONDecoder().decode(EasyGifts.Choice.self, from: legacy)
+        XCTAssertNil(soup.matchingIDs)
+        XCTAssertNil(soup.sources)
+    }
+
     func testFreshLocalMCPGivesTheFirstPickInBothLanguages() async throws {
         let session = try await LocalPlanetSession.openGuides()
         do {

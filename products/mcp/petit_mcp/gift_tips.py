@@ -2,12 +2,8 @@
 
 from . import quick_gifts
 
-_CATEGORY_TAGS = {
-    "flower.white": ("forage", "color:white"),
-}
 
-
-def _matches(choice: dict, item_id: str, item: dict, tags: dict[str, str]) -> bool:
+def _matches(choice: dict, item_id: str, item: dict) -> bool:
     basis = choice.get("basis")
     choice_id = choice.get("id")
     if not isinstance(choice_id, str):
@@ -16,11 +12,11 @@ def _matches(choice: dict, item_id: str, item: dict, tags: dict[str, str]) -> bo
         return choice_id == item_id
     if basis != "category":
         return False
-    category = _CATEGORY_TAGS.get(choice_id)
-    return bool(category and item.get("kind") == category[0] and category[1] in tags)
+    matching_ids = choice.get("matching_ids")
+    return item.get("kind") == "forage" and isinstance(matching_ids, list) and item_id in matching_ids
 
 
-def for_item(item_id: str, item: dict, tags: dict[str, str], language: str,
+def for_item(item_id: str, item: dict, language: str,
              known_reactions: list[dict]) -> list[dict]:
     """Return one sourced guide tip per Neighbor, leaving catalogue reactions authoritative."""
     guide = quick_gifts.guide()
@@ -32,7 +28,7 @@ def for_item(item_id: str, item: dict, tags: dict[str, str], language: str,
             continue
         choices = [neighbor.get("first", {}), *neighbor.get("alternatives", [])]
         for choice in choices:
-            if not _matches(choice, item_id, item, tags):
+            if not _matches(choice, item_id, item):
                 continue
             local = lambda field: choice.get(field, {}).get(language) or choice.get(field, {}).get("eng", "")
             matches.append({

@@ -529,7 +529,7 @@ public enum GiftFinder {
             if !noReaction.isEmpty { lines.append(copy.core("No listed reaction · %@", copy.names(noReaction))) }
             if !noPreferences.isEmpty { lines.append(copy.core("No gift preferences published · %@", copy.names(noPreferences))) }
             if !sourcedTips.isEmpty {
-                lines.append(copy.core("Sourced gift tips · Community guidance, separate from the catalogue reactions"))
+                lines.append(copy.core("Community gift tips · separate from catalogue reactions"))
                 lines += sourcedTips.map { $0.text(copy: copy) }
             }
             if sample {
@@ -548,8 +548,19 @@ public enum GiftFinder {
         public let sources: [String]
 
         func text(copy: AdviceLanguage) -> String {
-            let evidence = basis == "exact" ? copy.core("exact item") : copy.core("%@ guide evidence", basis)
-            return ([copy.core("%@ · %@ · %@", neighbor, item, reaction), evidence, how, why] + sources)
+            let evidence: String
+            switch basis {
+            case "exact": evidence = copy.core("Exact catalogue item")
+            case "category": evidence = copy.core("Listed category")
+            default: evidence = copy.core("Community guide")
+            }
+            let reactionText: String
+            switch reaction {
+            case "loved": reactionText = copy.core("Guide reaction: loved")
+            case "liked": reactionText = copy.core("Guide reaction: liked")
+            default: reactionText = copy.core("Community guide suggestion only")
+            }
+            return ([copy.core("%@ · %@", neighbor, item), evidence, reactionText, how, why] + sources)
                 .filter { !$0.isEmpty }.joined(separator: "\n  ")
         }
     }
@@ -690,14 +701,14 @@ public enum GiftFinder {
         } else {
             notes.append(copy.core("Open a planet to put its Neighbors first with their Favor and today's reported gifts."))
         }
-        let tips = sourcedTips(itemID: id, kind: row["kind"]?.string, tags: tags, language: language, excluding: blockedTipSlugs)
+        let tips = sourcedTips(itemID: id, kind: row["kind"]?.string, language: language, excluding: blockedTipSlugs)
         return Matches(itemName: itemName, id: id, kind: row["kind"]?.string, traits: traits,
                        rosterHeading: rosterHeading, local: local, others: known, rosterNotes: notes,
                        needsClock: planet?.giftCutoff == nil && !local.isEmpty,
                        noReaction: noReaction.sorted(), noPreferences: noPreferences.sorted(), sourcedTips: tips, sample: sample)
     }
 
-    private static func sourcedTips(itemID: String, kind: String?, tags: [ItemTrait], language: String,
+    private static func sourcedTips(itemID: String, kind: String?, language: String,
                                     excluding blocked: Set<String>) -> [SourcedTip] {
         let guide = EasyGifts.guide
         var tips: [SourcedTip] = []
@@ -708,8 +719,8 @@ public enum GiftFinder {
                 let matches: Bool
                 if basis == "exact" || basis == "guide" {
                     matches = choice.id == itemID
-                } else if basis == "category", choice.id == "flower.white" {
-                    matches = kind == "forage" && tags.contains { $0.tag == "color:white" }
+                } else if basis == "category" {
+                    matches = kind == "forage" && (choice.matchingIDs?.contains(itemID) ?? false)
                 } else {
                     matches = false
                 }
@@ -717,7 +728,7 @@ public enum GiftFinder {
                 func localized(_ field: [String: String]) -> String { field[language] ?? field["eng"] ?? "" }
                 tips.append(SourcedTip(neighbor: row.names[language] ?? row.names["eng"] ?? slug, item: localized(choice.item),
                                        basis: basis, reaction: choice.reaction.rawValue, how: localized(choice.how),
-                                       why: localized(choice.why), sources: choice.sources))
+                                       why: localized(choice.why), sources: choice.sources ?? []))
                 break
             }
         }
