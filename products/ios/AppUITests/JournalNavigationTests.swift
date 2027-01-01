@@ -8457,7 +8457,7 @@ final class JournalNavigationTests: XCTestCase {
             draft.tap()
             draft.typeText(question)
             let send = app.buttons["Send"].firstMatch
-            XCTAssertTrue(send.waitForExistence(timeout: 5) && send.isEnabled, app.debugDescription)
+            XCTAssertTrue(send.waitForExistence(timeout: 5) && send.isEnabled && send.isHittable, app.debugDescription)
             send.tap()
             let answer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
             // A simulator's model can take a while before it gives up.
@@ -8477,6 +8477,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Quick gifts"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(app.staticTexts["First pick for Manna"].waitForExistence(timeout: 5), app.debugDescription)
         goBack(in: app)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), app.debugDescription)
         ask("Could you turn my lamp off?", expecting: "find one clear answer")
         photographGuidePage("Ask · no model · nothing recognized")
         let almanac = app.buttons["Almanac"].firstMatch

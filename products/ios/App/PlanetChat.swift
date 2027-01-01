@@ -1340,6 +1340,9 @@ private struct ApplePlanetChat: View {
             draftFocused = true
         }
         .onDisappear {
+            // A pushed guide can cover the composer while its keyboard stays up. Leave the
+            // conversation ready to resume with its visible controls when the player returns.
+            draftFocused = false
             stoppedModel = false
             fallbackLookup?.cancel()
             response?.cancel()
