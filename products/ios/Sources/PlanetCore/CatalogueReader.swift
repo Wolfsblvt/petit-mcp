@@ -157,8 +157,24 @@ public actor CatalogueReader {
         public let title, text: String
         fileprivate let path: String
         private let kind: String?
+        public struct Source: Decodable, Sendable {
+            public let title: String
+            public let url: URL
+        }
+
+        public private(set) var bundledSources: [Source] = []
+        private enum CodingKeys: String, CodingKey { case title, text, path, kind }
+
+        init(title: String, text: String, path: String, bundledSources: [Source]) {
+            self.title = title
+            self.text = text
+            self.path = path
+            self.kind = nil
+            self.bundledSources = bundledSources
+        }
 
         public var sourceURL: URL? {
+            if let source = bundledSources.first { return source.url }
             // A passage may point at a section of its page or a gallery filter.
             guard path.range(of: #"^/[a-zA-Z0-9_-][a-zA-Z0-9_/-]*(\?class=[a-z0-9-]+)?(#[a-zA-Z0-9_-]+)?$"#, options: .regularExpression) != nil else { return nil }
             return URL(string: "https://miracleparade.com" + path)
@@ -215,6 +231,10 @@ public actor CatalogueReader {
     /// Look up the fixed public topic selected by the native guide page.
     public func searchGuides(_ search: GameGuideSearch, limit: Int = 4) async throws -> GameGuideSearch.Result {
         guard (1...8).contains(limit) else { throw Failure.invalidQuery }
+        if let identifier = search.topic.localGuide,
+           let local = BundledGameGuide.passage(identifier, language: search.language) {
+            return .init(passages: [local], language: search.language)
+        }
         let chapter = search.topic.chapter == true
         if let query = search.topic.query {
             let passages = try await localizedGuideMatches(query, limit: limit, language: search.language, chapter: chapter)
@@ -344,9 +364,9 @@ public actor CatalogueReader {
         private let activityAction: LocalText?
         let activityEndExclusive: String?
         let activityStartsAt: String?
-        fileprivate init(id: String, start: String, end: String?, name: LocalText?, when: LocalText?, rewards: LocalText?,
-                         href: String?, untilClaimed: String?, parentEvent: String?, activityAction: LocalText?,
-                         activityEndExclusive: String? = nil, activityStartsAt: String? = nil) {
+        private init(id: String, start: String, end: String?, name: LocalText?, when: LocalText?, rewards: LocalText?,
+                     href: String?, untilClaimed: String?, parentEvent: String?, activityAction: LocalText?,
+                     activityEndExclusive: String? = nil, activityStartsAt: String? = nil) {
             self.id = id
             self.start = start
             self.end = end

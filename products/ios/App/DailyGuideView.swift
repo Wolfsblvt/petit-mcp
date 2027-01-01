@@ -107,9 +107,8 @@ struct DailyGuideView: View {
                         .disabled(saving)
                 }
             }
-            // The page reads the plan again once the form is gone. A change handed over while the form
-            // was closing reached the plan, but not always the page.
-            .sheet(isPresented: $adding, onDismiss: { Task { await readChecklist() } }) {
+            // A checklist save can finish while this page is covered by the form.
+            .sheet(isPresented: $adding) {
                 TaskByNameForm(journal: journal, scope: scope, checklist: checklist, observation: screenshot?.observation)
             }
         }
@@ -223,6 +222,10 @@ struct DailyGuideView: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .searchable(text: $query, prompt: Text("Task, objective or set"))
+        .onReceive(NotificationCenter.default.publisher(for: PlayGoalJournal.checklistSaved).receive(on: RunLoop.main)) { change in
+            guard change.object as? PlayGoalScope == scope else { return }
+            Task { await readChecklist() }
+        }
         .task(id: [String(attempt), gameNames.code]) {
             await readChecklist()
             // Task IDs come from the English board, including when names and rewards change language.
@@ -393,6 +396,7 @@ private struct TaskByNameForm: View {
     let scope: PlayGoalScope
     let checklist: DailyGuide.Checklist?
     let observation: DailyGuide.Checklist.Observation?
+    var didSave: (PlayGoals) -> Void = { _ in }
     @Environment(\.dismiss) private var dismiss
     @State private var board = DailyGuide.Board.footprints
     @State private var title = ""
@@ -441,7 +445,8 @@ private struct TaskByNameForm: View {
                 if !number.isEmpty && setNumber == nil { throw DailyGuide.Checklist.ReportError.invalid }
                 let next = try DailyGuide.Checklist(adding: title, on: board, setNumber: setNumber, to: checklist,
                                                     observation: observation)
-                _ = try await journal.saveChecklist(next, replacing: checklist, in: scope)
+                let plan = try await journal.saveChecklist(next, replacing: checklist, in: scope)
+                didSave(plan)
                 dismiss()
             } catch let error as DailyGuide.Checklist.ReportError {
                 failure = PlayerError.message(error, fallback: "Couldn’t complete this check. Try again.")
@@ -607,8 +612,8 @@ struct SavedChecklistView: View {
             Button("Add by name") { adding = true }
                 .disabled(saving)
         }
-        .sheet(isPresented: $adding, onDismiss: readAgain) {
-            TaskByNameForm(journal: journal, scope: scope, checklist: checklist, observation: nil)
+        .sheet(isPresented: $adding) {
+            TaskByNameForm(journal: journal, scope: scope, checklist: checklist, observation: nil, didSave: showSavedPlan)
         }
         .task(id: gameLanguage) {
             catalogue = try? await DailyGuide.displayCatalogue(gameLanguage: gameLanguage)
@@ -653,15 +658,9 @@ struct SavedChecklistView: View {
             .accessibilityLabel("\(title) \(entry.label(copy: .player, title: self.title(entry)))")
     }
 
-    /// A task added by name is in the plan once the form is gone.
-    private func readAgain() {
-        Task {
-            do {
-                let plan = try await journal.read(scope)
-                if let next = plan.checklist { checklist = next }
-                updated(plan)
-            } catch { failed = true }
-        }
+    private func showSavedPlan(_ plan: PlayGoals) {
+        if let next = plan.checklist { checklist = next } else { dismiss() }
+        updated(plan)
     }
 
     private func apply(_ next: DailyGuide.Checklist?) {
@@ -669,9 +668,7 @@ struct SavedChecklistView: View {
         Task {
             defer { saving = false }
             do {
-                let plan = try await journal.saveChecklist(next, replacing: checklist, in: scope)
-                if let next { checklist = next } else { dismiss() }
-                updated(plan)
+                showSavedPlan(try await journal.saveChecklist(next, replacing: checklist, in: scope))
             } catch { failed = true }
         }
     }

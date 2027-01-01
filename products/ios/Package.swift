@@ -14,7 +14,7 @@ let package = Package(
         .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", revision: "a0ae212ebf6eab5f754c3129608bc5557637e605")
     ],
     targets: [
-        .target(name: "PlanetCore", resources: [.copy("game-guide-topics.json"), .copy("gift-hints.json"), .copy("launch-rewards.json"), .copy("event-activities.json"), .process("Resources")]),
+        .target(name: "PlanetCore", resources: [.copy("game-guide-topics.json"), .copy("rebella-stones-guide.json"), .copy("mining-spots-guide.json"), .copy("neighbor-offers-guide.json"), .copy("gift-hints.json"), .copy("launch-rewards.json"), .copy("event-activities.json"), .process("Resources")]),
         .target(name: "PlanetTools", dependencies: ["PlanetCore", .product(name: "MCP", package: "swift-sdk")],
                 resources: [.process("Resources")]),
         .testTarget(name: "PlanetCoreTests", dependencies: ["PlanetCore", "PlanetTools"], resources: [.copy("Fixtures")])

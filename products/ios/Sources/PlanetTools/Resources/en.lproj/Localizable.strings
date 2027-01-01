@@ -118,7 +118,7 @@
 "Roster · %@ · %@" = "Roster · %@ · %@";
 "Using the names you confirmed in game." = "Using the names you confirmed in game.";
 "Give the Neighbor names you checked in game or import a card with a roster." = "Give the Neighbor names you checked in game or import a card with a roster.";
-"Check the current chat in game before counting Bond or task credit. Daily chat reference · %@" = "Check the current chat in game before counting Bond or task credit. Daily chat reference · %@";
+"Tap a Neighbor’s portrait on the in-game map to check today’s chat and gift. Check Bond and task credit separately. Daily chat reference · %@" = "Tap a Neighbor’s portrait on the in-game map to check today’s chat and gift. Check Bond and task credit separately. Daily chat reference · %@";
 
 "reported reset" = "reported reset";
 "Game day started %@ · %@.\n" = "Game day started %@ · %@.\n";
@@ -583,7 +583,7 @@
 "Place you named: %@" = "Place you named: %@";
 "Kept card: %@" = "Kept card: %@";
 "Your correction takes precedence: %@" = "Your correction takes precedence: %@";
-"Tap Open place through time to revisit pictures of this place." = "Tap Open place through time to revisit pictures of this place.";
+"Open the saved place to revisit its pictures and ideas." = "Open the saved place to revisit its pictures and ideas.";
 "A newer reading is saved. Check it before replacing it. Nothing changed." = "A newer reading is saved. Check it before replacing it. Nothing changed.";
 "Move-in progress saved on this device." = "Move-in progress saved on this device.";
 "Galaxy: %@ · %@" = "Galaxy: %@ · %@";

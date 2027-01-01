@@ -1725,8 +1725,17 @@
 "Star Code · Share yours, or open your planet for a set time in Multiplayer Settings. These visits don’t count toward the visiting limit." = "Star Code · Share yours, or open your planet for a set time in Multiplayer Settings. These visits don’t count toward the visiting limit.";
 "Trading Rack · Set your own price. Each visitor gets 3 purchases a day. A slot takes one kind of item a day." = "Trading Rack · Set your own price. Each visitor gets 3 purchases a day. A slot takes one kind of item a day.";
 "Welcome Gift Stand · Leave a gift and check who may claim it in Station Management. One claim a day per planet." = "Welcome Gift Stand · Leave a gift and check who may claim it in Station Management. One claim a day per planet.";
+"Gift Table · Your Planet Station’s table is where visitors leave Friendship Surprise Boxes for you. The box contents are random; the Welcome Gift Stand is where you leave chosen items for guests." = "Gift Table · Your Planet Station’s table is where visitors leave Friendship Surprise Boxes for you. The box contents are random; the Welcome Gift Stand is where you leave chosen items for guests.";
 "Your Glenn’s Goods · They can buy 5 limited items a day. It takes nothing from your stock." = "Your Glenn’s Goods · They can buy 5 limited items a day. It takes nothing from your stock.";
 "Tools · Give permission if they want to gather." = "Tools · Give permission if they want to gather.";
+"Flowers · Water your host’s flowers; this may help new colors grow." = "Flowers · Water your host’s flowers; this may help new colors grow.";
+"Flowers · Any flower you own can be a gift from your Backpack." = "Flowers · Any flower you own can be a gift from your Backpack.";
+"Specific gifts · A flower is a supported direct gift when you are together. Use another held item only if the game offers that item in the give interaction. Neighbor gift wrap is for in-game Neighbors, not a way to pack a chosen item into a Friendship Surprise Box. The box is random; you cannot choose its contents or pack your furniture or clothes into it." = "Specific gifts · A flower is a supported direct gift when you are together. Use another held item only if the game offers that item in the give interaction. Neighbor gift wrap is for in-game Neighbors, not a way to pack a chosen item into a Friendship Surprise Box. The box is random; you cannot choose its contents or pack your furniture or clothes into it.";
+"No Gift Table? · Ask the host to check Memo. Their Planet Station needs to be built through For a Brand-New Planet Station; the Gift Table appears after the station is rebuilt. Until then, you can still give a flower in person." = "No Gift Table? · Ask the host to check Memo. Their Planet Station needs to be built through For a Brand-New Planet Station; the Gift Table appears after the station is rebuilt. Until then, you can still give a flower in person.";
+"Welcome Gift Stand · This is on your planet for your own guests. It is separate from the Gift Table where a visitor leaves a Friendship Surprise Box for the host." = "Welcome Gift Stand · This is on your planet for your own guests. It is separate from the Gift Table where a visitor leaves a Friendship Surprise Box for the host.";
+"Flowers · A guest can water yours; this may help new colors grow." = "Flowers · A guest can water yours; this may help new colors grow.";
+"Tools · Agree what you may gather and where before using tools." = "Tools · Agree what you may gather and where before using tools.";
+"Tools · Agree what they may gather and where before giving permission." = "Tools · Agree what they may gather and where before giving permission.";
 "Ask which galaxy your friend is in before choosing where to catch creatures." = "Ask which galaxy your friend is in before choosing where to catch creatures.";
 "Try catching creatures together" = "Try catching creatures together";
 "These are game-clock hours. Check what your friend still needs." = "These are game-clock hours. Check what your friend still needs.";
@@ -2223,6 +2232,7 @@
 "Check Starcove for unlocks. No listed route to compare here." = "Check Starcove for unlocks. No listed route to compare here.";
 "Check in game for unlocks." = "Check in game for unlocks.";
 "Check the BFF gifts in game." = "Check the BFF gifts in game.";
+"At Bond 8, look for the Friendship Flower quest. Chat or give a gift to water the flower. Open its details to see watering and days in bloom." = "At Bond 8, look for the Friendship Flower quest. Chat or give a gift to water the flower. Open its details to see watering and days in bloom.";
 "Favor %@" = "Favor %@";
 "Highest displayed favor. " = "Highest displayed favor. ";
 "Last visit %@" = "Last visit %@";
