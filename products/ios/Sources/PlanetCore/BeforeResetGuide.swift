@@ -189,12 +189,21 @@ public struct BeforeResetGuide: Sendable {
         return Self.formatter("yyyy-MM-dd HH:mm:ss XXXXX", zone: localZone).string(from: instant)
     }
 
-    public func ordered(_ actions: [Action], minutes: Int?) -> [String] {
+    public func ordered(_ actions: [Action], minutes: Int?, returnAt: Date? = nil) -> [String] {
         let visitEnd = minutes.map { now.addingTimeInterval(Double($0) * 60) }
         return orderedActions(actions).map { action in
             guard let deadline = action.deadline else { return action.text }
             let within = visitEnd.map { deadline <= $0 } == true ? " · " + language.core("during this visit") : ""
+            let returnStatus: String
+            if let returnAt {
+                returnStatus = deadline <= returnAt
+                    ? language.core("Deadline at or before your return · %@", local(returnAt))
+                    : language.core("Deadline after your return · %@", local(returnAt))
+            } else {
+                returnStatus = ""
+            }
             return action.text + "\n" + language.core("Before %@", local(deadline)) + within
+                + (returnStatus.isEmpty ? "" : "\n" + returnStatus)
         }
     }
 
@@ -206,12 +215,19 @@ public struct BeforeResetGuide: Sendable {
     }
 
     /// Keep a price or seasonal deadline on its own step even if it falls before reset.
-    public func card(_ actions: [Action], minutes: Int?, sample: Bool = false, shopUnavailable: Bool = false) -> AnswerCard {
+    public func card(_ actions: [Action], minutes: Int?, returnAt: Date? = nil,
+                     sample: Bool = false, shopUnavailable: Bool = false) -> AnswerCard {
         let visitEnd = minutes.map { now.addingTimeInterval(Double($0) * 60) }
         let rows: [AnswerCard.Row] = orderedActions(actions).enumerated().map { index, action in
             var details: [AnswerCard.Detail] = []
             if let deadline = action.deadline, visitEnd.map({ deadline <= $0 }) == true {
                 details.append(.init(String(localized: "Deadline falls during this visit", bundle: .module)))
+            }
+            if let deadline = action.deadline, let returnAt {
+                let status = deadline <= returnAt
+                    ? String(localized: "Deadline at or before your return · \(local(returnAt))", bundle: .module)
+                    : String(localized: "Deadline after your return · \(local(returnAt))", bundle: .module)
+                details.append(.init(status))
             }
             if action.deadline == nil {
                 details.append(.init(String(localized: "Deadline unknown", bundle: .module)))

@@ -3725,13 +3725,15 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_SOURCE, meta={"ui": {"resourceUri": RESET_VIEW}})
     async def plan_before_reset(clock: before_reset.ClockReport | None = None, minutes: Minutes | None = None,
+                                return_at: AwareDatetime | None = None,
                                 snow: before_reset.SnowReport | None = None, checklist: daily_tasks.Checklist | None = None,
                                 harvest: Harvest | None = None, label: ShopLabel | None = None,
                                 home_only: bool = False, language: Language = "eng", *, planet: PlanetRole | None = None,
                                 use_saved_plan: bool = True, keep: BagCounts | None = None,
                                 gift_reserves: BagCounts | None = None) -> dict[str, Any]:
         """What will I miss at reset? Lead with seconds_until_reset, next_local and display_clock. Pass the player's
-        known IANA zone. minutes_available is the play budget. Give losses before later or unknown deadlines. Footprints
+        known IANA zone. minutes_available is the play budget. return_at is the player's next local return with an offset. Report deadlines that pass by then, including
+        equality. Give losses before later or unknown deadlines. Footprints
         marked needs_recheck are earlier reports. The sole saved planet supplies server, board, bag and ungifted Neighbor
         candidates. Override with planet, server, reported reset, checklist or harvest. Set use_saved_plan=false for this
         call's reports only. Set a shop label for prices. Protect recipe goals and confirmed gift_reserves by catalogue ID.
@@ -3787,7 +3789,8 @@ def application(settings: CommunitySettings, keys=None):
                        "cooking_reports": await journal.cooking_reports(player, **role),
                        "records": await journal.ingredient_counts(player, **role),
                        "gift_reports": await journal.gift_reports(player, **role)}
-        result = await before_reset.plan(clock, minutes, snow, checklist, comparison, language, now=now, recorded_harvest=bag,
+        result = await before_reset.plan(clock, minutes, snow, checklist, comparison, language, return_at=return_at,
+                                     now=now, recorded_harvest=bag,
                                          neighbor_route=route, kitchen=kitchen)
         if saved_board is not None:
             result["saved_board"] = saved_board.reference()

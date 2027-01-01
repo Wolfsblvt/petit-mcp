@@ -20967,6 +20967,50 @@
         }
       }
     },
+    "Compare deadlines with my return time": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fristen mit meiner Rückkehr vergleichen"
+          }
+        }
+      }
+    },
+    "Next return (local time)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nächste Rückkehr (Ortszeit)"
+          }
+        }
+      }
+    },
+    "A deadline shows when time runs out. Check in game whether the task, item, or reward is still available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Frist zeigt, wann die Zeit abläuft. Prüfe im Spiel, ob Aufgabe, Gegenstand oder Belohnung noch verfügbar ist."
+          }
+        }
+      }
+    },
+    "Choose a future return time or turn off this option.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle eine Rückkehrzeit in der Zukunft oder deaktiviere diese Option."
+          }
+        }
+      }
+    },
     "Minutes for this goal": {
       "extractionState": "manual",
       "localizations": {

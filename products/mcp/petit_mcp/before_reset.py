@@ -394,14 +394,19 @@ def neighbor_visits(route: dict, clock: VisitClock) -> tuple[dict, str | None]:
     return answer, None
 
 
-async def plan(clock_report: ClockReport, minutes: int | None, snow: SnowReport | None, checklist: daily_tasks.Checklist | None,
-               comparison: dict | None, language: str, *, now: datetime | None = None, recorded_harvest: dict | None = None,
+async def plan(clock_report: ClockReport, minutes: int | None, snow: SnowReport | None,
+               checklist: daily_tasks.Checklist | None, comparison: dict | None, language: str, *,
+               return_at: datetime | None = None, now: datetime | None = None, recorded_harvest: dict | None = None,
                neighbor_route: dict | None = None, kitchen: dict | None = None) -> dict:
     """Build one short action order and retain the evidence behind each kind of deadline.
 
     A kitchen (role, recipe states, cooking reports, records and gift reports) lets an open cooking Footprint
     name a learned dish from the stock left after the saved plan's reserves."""
     clock = VisitClock.from_report(clock_report, now or datetime.now(UTC))
+    if return_at is not None and return_at.tzinfo is None:
+        raise ValueError("Give the return time with a time zone offset.")
+    if return_at is not None and return_at <= clock.now:
+        raise ValueError("Choose a return time in the future.")
     if checklist is None:
         calendar, footprints = await rotation(clock, clock_report, language), None
     else:
@@ -412,6 +417,8 @@ async def plan(clock_report: ClockReport, minutes: int | None, snow: SnowReport 
               "minutes_available": minutes,
               "reset": clock.reset_evidence(clock_report),
               "featured_crop_rotation": calendar}
+    if return_at is not None:
+        answer["return_at_local"] = clock.local(return_at)
     if recorded_harvest is not None:
         answer["recorded_harvest"] = recorded_harvest
     if clock.server_zone:
@@ -476,7 +483,8 @@ async def plan(clock_report: ClockReport, minutes: int | None, snow: SnowReport 
              "board_observation": footprints["checklist_observation"]}
             if kind == "footprints" and at_stake else {}),
          "deadline_within_visit": (deadline <= clock.now + timedelta(minutes=minutes)
-                                   if deadline and minutes is not None else None)}
+                                   if deadline and minutes is not None else None),
+         **({"expires_before_return": clock.now < deadline <= return_at} if deadline and return_at else {})}
         for kind, action, deadline, _ in ordered
     ]
     answer["coverage"] = (f"Deadlines use {clock_report.display_clock}. Published rotation windows describe "
