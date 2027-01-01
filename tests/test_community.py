@@ -717,7 +717,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                                              "reaction": "guide_only", "how": {"eng": "Pick one.", "deu": "Pflück eine."},
                                              "why": {"eng": "Community suggestion.", "deu": "Community-Tipp."},
                                              "sources": ["https://example.test/gift-guide"]}, "alternatives": []}}
-                with patch.object(quick_gifts, "guide", return_value=guide, create=True):
+                with patch.object(quick_gifts, "guide", return_value=guide):
                     likes = await answer("player-one", "find_who_likes_item",
                                          {"item": "sample berries", "planet": planet, "clock": clock})
                 self.assertEqual([row["name"] for row in likes["on_your_planet"]], ["Cove", "Elm"])
@@ -725,7 +725,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(likes["on_your_planet"][0]["gift_today"]["status"], "reported")
                 self.assertEqual(likes["sourced_gift_tips"][0]["basis"], "guide")
                 self.assertEqual(likes["sourced_gift_tips"][0]["reaction"], "guide_only")
-                with patch.object(quick_gifts, "guide", return_value=guide, create=True):
+                with patch.object(quick_gifts, "guide", return_value=guide):
                     stranger = await answer("player-two", "find_who_likes_item", {"item": "Sample Berry", "planet": planet})
                 self.assertEqual(stranger["on_your_planet"], [])
                 self.assertEqual(stranger["roster"]["status"], "no_neighbor_observation")

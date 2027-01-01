@@ -24,6 +24,7 @@
       },
       {
         "id": "flower.red",
+        "matching_ids": ["forage.52001", "forage.52016", "forage.52022", "forage.52034", "forage.52067", "forage.52076"],
         "basis": "category",
         "reaction": "liked",
         "item": {"eng": "Red Flower", "deu": "Rote Blume"},
@@ -37,6 +38,7 @@
     "names": {"eng": "Isaki", "deu": "Isaki"}, "aliases": [],
     "first": {
       "id": "flower.yellow",
+      "matching_ids": ["forage.50197", "forage.50203", "forage.50207", "forage.52004", "forage.52031", "forage.52043", "forage.52061"],
       "basis": "category",
       "reaction": "liked",
       "item": {"eng": "Yellow Flower", "deu": "Gelbe Blume"},
@@ -87,6 +89,7 @@
     "names": {"eng": "Dorjelang", "deu": "Dorjelang"}, "aliases": [],
     "first": {
       "id": "flower.red",
+      "matching_ids": ["forage.52001", "forage.52016", "forage.52022", "forage.52034", "forage.52067", "forage.52076"],
       "basis": "category",
       "reaction": "liked",
       "item": {"eng": "Red Flower", "deu": "Rote Blume"},
@@ -97,6 +100,7 @@
     "alternatives": [
       {
         "id": "flower.orange",
+        "matching_ids": ["forage.50209", "forage.52019", "forage.52028", "forage.52064"],
         "basis": "category",
         "reaction": "liked",
         "item": {"eng": "Orange Flower", "deu": "Orangefarbene Blume"},
@@ -122,12 +126,13 @@
     "names": {"eng": "Manna", "deu": "Manna"}, "aliases": ["Mann"],
     "first": {
       "id": "flower.white",
+      "matching_ids": ["forage.50195", "forage.50199", "forage.50215", "forage.52013", "forage.52025", "forage.52037", "forage.52052", "forage.52070", "forage.52073"],
       "basis": "category",
       "reaction": "liked",
       "item": {"eng": "White Flower", "deu": "Weiße Blume"},
       "how": {"eng": "Pick one if it is already growing nearby.", "deu": "Pflück eine, wenn schon eine in der Nähe wächst."},
-      "why": {"eng": "A White Daisy sells for 2 Dough. Save the fruit for cooking.", "deu": "Ein Weißes Gänseblümchen bringt 2 Moneten. So bleibt das Obst zum Kochen."},
-      "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/", "https://api.miracleparade.com/v1/entities?ids=forage.50199&langs=eng,deu"]
+      "why": {"eng": "A White Daisy sells for 2 Dough. Keep your Frostwhite Winter Adonis. It sells for 240.", "deu": "Ein Weißes Gänseblümchen bringt 2 Moneten. Heb dein Frostweißes Winter-Adonisröschen auf. Es bringt 240."},
+      "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/", "https://api.miracleparade.com/v1/entities?ids=forage.50199,forage.56247&langs=eng,deu"]
     },
     "alternatives": [
       {
@@ -296,6 +301,7 @@
     "names": {"eng": "Rebella", "deu": "Rebella"}, "aliases": [],
     "first": {
       "id": "flower.teal",
+      "matching_ids": ["forage.50217", "forage.50304", "forage.50306", "forage.50308", "forage.52055", "forage.52058"],
       "basis": "category",
       "reaction": "liked",
       "item": {"eng": "Teal Flower", "deu": "Türkisfarbene Blume"},
@@ -343,12 +349,13 @@
     "alternatives": [
       {
         "id": "flower.white",
+        "matching_ids": ["forage.50195", "forage.50199", "forage.50215", "forage.52013", "forage.52025", "forage.52037", "forage.52052", "forage.52070", "forage.52073"],
         "basis": "category",
         "reaction": "liked",
         "item": {"eng": "White Flower", "deu": "Weiße Blume"},
         "how": {"eng": "Pick one if it is already growing nearby.", "deu": "Pflück eine, wenn schon eine in der Nähe wächst."},
-        "why": {"eng": "A White Daisy sells for 2 Dough. Save the fruit for cooking.", "deu": "Ein Weißes Gänseblümchen bringt 2 Moneten. So bleibt das Obst zum Kochen."},
-        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/", "https://api.miracleparade.com/v1/entities?ids=forage.50199&langs=eng,deu"]
+        "why": {"eng": "A White Daisy sells for 2 Dough. Keep your Frostwhite Winter Adonis. It sells for 240.", "deu": "Ein Weißes Gänseblümchen bringt 2 Moneten. Heb dein Frostweißes Winter-Adonisröschen auf. Es bringt 240."},
+        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/", "https://api.miracleparade.com/v1/entities?ids=forage.50199,forage.56247&langs=eng,deu"]
       }
     ]
   },
@@ -356,12 +363,13 @@
     "names": {"eng": "Heyu", "deu": "Heyu"}, "aliases": [],
     "first": {
       "id": "flower.white",
+      "matching_ids": ["forage.50195", "forage.50199", "forage.50215", "forage.52013", "forage.52025", "forage.52037", "forage.52052", "forage.52070", "forage.52073"],
       "basis": "category",
       "reaction": "liked",
       "item": {"eng": "White Flower", "deu": "Weiße Blume"},
       "how": {"eng": "Pick one if it is already growing nearby.", "deu": "Pflück eine, wenn schon eine in der Nähe wächst."},
-      "why": {"eng": "A White Daisy sells for 2 Dough. Save the fruit for cooking.", "deu": "Ein Weißes Gänseblümchen bringt 2 Moneten. So bleibt das Obst zum Kochen."},
-      "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/", "https://api.miracleparade.com/v1/entities?ids=forage.50199&langs=eng,deu"]
+      "why": {"eng": "A White Daisy sells for 2 Dough. Keep your Frostwhite Winter Adonis. It sells for 240.", "deu": "Ein Weißes Gänseblümchen bringt 2 Moneten. Heb dein Frostweißes Winter-Adonisröschen auf. Es bringt 240."},
+      "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/", "https://api.miracleparade.com/v1/entities?ids=forage.50199,forage.56247&langs=eng,deu"]
     },
     "alternatives": [
       {

@@ -62,18 +62,6 @@ INDEX = {"eng": [{"id": "crop.10", "kind": "crop", "slug": "sample-berry", "name
                  {"id": "crop.11", "kind": "crop", "slug": "sample-berry-seeds", "name": "Sample Berry Seeds"},
                  {"id": "critter.1", "kind": "critter", "slug": "frost-trout", "name": "Frost Trout"}],
          "deu": [{"id": "crop.10", "kind": "crop", "slug": "sample-berry", "name": "Probebeere"}]}
-PUBLIC_FLOWER_MATCHING_IDS = {
-    "flower.white": ("forage.50195", "forage.50199", "forage.50215", "forage.52013", "forage.52025",
-                     "forage.52037", "forage.52052", "forage.52070", "forage.52073", "forage.56247"),
-    "flower.teal": ("forage.50217", "forage.50304", "forage.50306", "forage.50308", "forage.52055",
-                    "forage.52058"),
-    "flower.orange": ("forage.50209", "forage.52019", "forage.52028", "forage.52064", "forage.56222",
-                      "forage.56240"),
-    "flower.red": ("forage.52001", "forage.52016", "forage.52022", "forage.52034", "forage.52067",
-                   "forage.52076"),
-    "flower.yellow": ("forage.50197", "forage.50203", "forage.50207", "forage.52004", "forage.52031",
-                      "forage.52043", "forage.52061", "forage.56200", "forage.56228", "forage.56235"),
-}
 
 
 def catch_gift_neighbors():
@@ -117,9 +105,6 @@ class FixtureJournal(unittest.IsolatedAsyncioTestCase):
         patcher = patch("petit_mcp.catalogue.fetch", side_effect=self.catalogue.fetch)
         patcher.start()
         self.addCleanup(patcher.stop)
-        guide_patch = patch.object(quick_gifts, "guide", return_value=quick_gifts._GUIDE, create=True)
-        guide_patch.start()
-        self.addCleanup(guide_patch.stop)
 
     async def call(self, name, arguments):
         result = await server.mcp.call_tool(name, arguments)
@@ -629,14 +614,14 @@ class CatchAndGive(FixtureJournal):
                                                          "name": "White Bellflower"}]})
 
         def choice(slug):
-            return {"id": "flower.white", "basis": "category", "matching_ids": list(PUBLIC_FLOWER_MATCHING_IDS["flower.white"]),
+            return {"id": "flower.white", "basis": "category", "matching_ids": ["forage.50215"],
                     "item": {"eng": "White Flower", "deu": "Weiße Blume"},
                     "reaction": "liked", "how": {"eng": "Pick it.", "deu": "Pflück sie."},
                     "why": {"eng": "Listed color category.", "deu": "Gelistete Farbkategorie."}, "sources": [f"guide:{slug}"]}
         guide = {slug: {"names": {"eng": name, "deu": name}, "first": choice(slug),
                         "alternatives": [choice(slug)] if slug == "manna" else []}
                  for slug, name in (("manna", "Manna"), ("heyu", "Heyu"), ("rebella", "Rebella"))}
-        with patch.object(quick_gifts, "guide", return_value=guide, create=True):
+        with patch.object(quick_gifts, "guide", return_value=guide):
             answer = await self.call("find_who_likes_item", {"item": "White Bellflower", "language": "deu"})
 
         self.assertIn("sourced_gift_tips", answer, repr(answer))
@@ -649,6 +634,8 @@ class CatchAndGive(FixtureJournal):
     async def test_category_matching_uses_only_resource_ids_and_never_a_seed(self):
         flowers = [
             {"id": "forage.50217", "slug": "teal-bellflower", "kind": "forage", "name": {"eng": "Teal Bellflower"}},
+            {"id": "forage.56247", "slug": "frostwhite-winter-adonis", "kind": "forage",
+             "name": {"eng": "Frostwhite Winter Adonis"}, "sellPrice": {"value": 240}},
             {"id": "forage.52019", "slug": "orange-amaryllis", "kind": "forage", "name": {"eng": "Orange Amaryllis"}},
             {"id": "forage.52022", "slug": "red-amaryllis", "kind": "forage", "name": {"eng": "Red Amaryllis"}},
             {"id": "forage.52061", "slug": "yellow-bellflower", "kind": "forage", "name": {"eng": "Yellow Bellflower"}},
@@ -659,56 +646,36 @@ class CatchAndGive(FixtureJournal):
         seed = {"id": "item.30240", "slug": "white-daisy-seeds", "kind": "item",
                 "name": {"eng": "White Daisy Seeds"}, "countsAs": []}
 
-        def category_choice(category, item):
-            return {"id": f"flower.{category}", "basis": "category",
-                    "matching_ids": list(PUBLIC_FLOWER_MATCHING_IDS[f"flower.{category}"]),
-                    "item": {"eng": item}, "reaction": "liked", "how": {"eng": "Pick it."},
-                    "why": {"eng": "Published category evidence."}, "sources": [f"guide:{category}"]}
-        guide = {
-            "heyu": {"names": {"eng": "Heyu"}, "first": category_choice("white", "White Flower"), "alternatives": []},
-            "isaki": {"names": {"eng": "Isaki"}, "first": category_choice("yellow", "Yellow Flower"), "alternatives": []},
-            "rebella": {"names": {"eng": "Rebella"}, "first": category_choice("teal", "Teal Flower"), "alternatives": []},
-            "dorjelang": {"names": {"eng": "Dorjelang"}, "first": category_choice("red", "Red Flower"), "alternatives": []},
-            "manna": {"names": {"eng": "Manna"}, "first": category_choice("orange", "Orange Flower"), "alternatives": []},
-        }
-
         search_index = [{"id": flower["id"], "kind": flower["kind"], "slug": flower["slug"], "name": flower["name"]["eng"]}
                         for flower in flowers]
         search_index.append({"id": seed["id"], "kind": seed["kind"], "slug": seed["slug"], "name": seed["name"]["eng"]})
         self.catalogue.tables.update({"/neighbor": NEIGHBOR_TABLE, "/forage": flowers, "/item": [seed],
                                       "/search-index": search_index})
-        with patch.object(quick_gifts, "guide", return_value=guide, create=True):
-            teal_answer = await self.call("find_who_likes_item", {"item": "Teal Bellflower"})
-            orange_answer = await self.call("find_who_likes_item", {"item": "Orange Amaryllis"})
-            red_answer = await self.call("find_who_likes_item", {"item": "Red Amaryllis"})
-            yellow_answer = await self.call("find_who_likes_item", {"item": "Yellow Bellflower"})
-            seed_answer = await self.call("find_who_likes_item", {"item": "White Daisy Seeds"})
-        self.assertEqual([tip["slug"] for tip in teal_answer["sourced_gift_tips"]], ["rebella"])
-        self.assertEqual([tip["slug"] for tip in orange_answer["sourced_gift_tips"]], ["manna"])
-        self.assertEqual([tip["slug"] for tip in red_answer["sourced_gift_tips"]], ["dorjelang"])
-        self.assertEqual([tip["slug"] for tip in yellow_answer["sourced_gift_tips"]], ["isaki"])
-        self.assertEqual(seed_answer["sourced_gift_tips"], [])
+        for item, recipients in [
+            ("Teal Bellflower", {"rebella"}), ("Orange Amaryllis", {"dorjelang"}),
+            ("Red Amaryllis", {"yunguo", "dorjelang"}), ("Yellow Bellflower", {"isaki"}),
+            ("White Daisy Seeds", set()), ("forage.50217", {"rebella"}), ("Frostwhite Winter Adonis", set()),
+        ]:
+            with self.subTest(item=item):
+                report = await self.call("find_who_likes_item", {"item": item})
+                self.assertEqual({tip["slug"] for tip in report["sourced_gift_tips"]}, recipients)
+                if item == "Frostwhite Winter Adonis":
+                    self.assertEqual(report["item"]["normal_sell_price"], 240)
 
-    async def test_reverse_lookup_keeps_guide_only_dish_evidence_separate(self):
-        soup = {"id": "recipe.2010027", "slug": "catch-of-the-day-soup", "kind": "recipe",
-                "name": {"eng": "Catch of the Day Soup", "deu": "Fang-des-Tages-Suppe"}, "extra": []}
-        self.catalogue.tables.update({"/neighbor": NEIGHBOR_TABLE, "/recipe": [soup],
-                                      "/search-index": [{"id": "recipe.2010027", "kind": "recipe", "slug": "catch-of-the-day-soup",
-                                                         "name": "Fang-des-Tages-Suppe"}]})
-        guide = {"rebella": {"names": {"eng": "Rebella", "deu": "Rebella"},
-                             "first": {"id": "recipe.2010027", "basis": "guide", "item": {"eng": "Catch of the Day Soup",
-                                                                                              "deu": "Fang-des-Tages-Suppe"},
-                                       "reaction": "guide_only", "how": {"eng": "Cook spare fish in a pot.",
-                                                                              "deu": "Koche übrige Fische im Topf."},
-                                       "why": {"eng": "Community suggestion; not a catalogue favorite.",
-                                               "deu": "Community-Tipp, kein Katalogfavorit."},
-                                       "sources": ["https://example.test/gift-guide"]}, "alternatives": []}}
-        with patch.object(quick_gifts, "guide", return_value=guide, create=True):
-            answer = await self.call("find_who_likes_item", {"item": "Fang-des-Tages-Suppe", "language": "deu"})
-        tip, = answer["sourced_gift_tips"]
+    async def test_recipe_id_matches_even_when_only_the_category_is_liked(self):
+        self.catalogue.tables["/recipe"] = [
+            {"id": "recipe.2010027", "kind": "recipe", "name": {"eng": "Catch of the Day Soup"}},
+            {"id": "recipe.2010311", "kind": "recipe", "name": {"eng": "Sizzling Mixed Fruit Skewers"}, "sellPrice": 10},
+        ]
+        soup = await self.call("find_who_likes_item", {"item": "recipe.2010027", "language": "deu"})
+        tip, = soup["sourced_gift_tips"]
         self.assertEqual((tip["slug"], tip["basis"], tip["reaction"], tip["item"]),
-                         ("rebella", "guide", "guide_only", "Fang-des-Tages-Suppe"))
-        self.assertEqual(tip["sources"], ["https://example.test/gift-guide"])
+                         ("rebella", "guide", "guide_only", "Suppe „Fang des Tages“"))
+        self.assertTrue(tip["sources"])
+        skewers = await self.call("find_who_likes_item", {"item": "recipe.2010311"})
+        self.assertNotIn("normal_sell_price", skewers["item"])
+        self.assertEqual({tip["slug"] for tip in skewers["sourced_gift_tips"]},
+                         {"manna", "dorjelang", "msafiri", "tika"})
 
     async def test_resident_preferences_rank_before_paging_and_count_todays_gifts(self):
         now = datetime.now(UTC)

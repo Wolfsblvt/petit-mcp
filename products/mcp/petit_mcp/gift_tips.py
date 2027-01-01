@@ -3,20 +3,7 @@
 from . import quick_gifts
 
 
-def _matches(choice: dict, item_id: str, item: dict) -> bool:
-    basis = choice.get("basis")
-    choice_id = choice.get("id")
-    if not isinstance(choice_id, str):
-        return False
-    if basis == "exact" or basis == "guide":
-        return choice_id == item_id
-    if basis != "category":
-        return False
-    matching_ids = choice.get("matching_ids")
-    return item.get("kind") == "forage" and isinstance(matching_ids, list) and item_id in matching_ids
-
-
-def for_item(item_id: str, item: dict, language: str,
+def for_item(item_id: str, language: str,
              known_reactions: list[dict]) -> list[dict]:
     """Return one sourced guide tip per Neighbor, leaving catalogue reactions authoritative."""
     guide = quick_gifts.guide()
@@ -28,9 +15,12 @@ def for_item(item_id: str, item: dict, language: str,
             continue
         choices = [neighbor.get("first", {}), *neighbor.get("alternatives", [])]
         for choice in choices:
-            if not _matches(choice, item_id, item):
+            # A specific dish can have a category-based reaction. The item ID still matches.
+            if choice.get("id") != item_id and item_id not in choice.get("matching_ids", []):
                 continue
-            local = lambda field: choice.get(field, {}).get(language) or choice.get(field, {}).get("eng", "")
+            def local(field):
+                return choice[field].get(language) or choice[field]["eng"]
+
             matches.append({
                 "slug": slug,
                 "neighbor": neighbor.get("names", {}).get(language) or neighbor.get("names", {}).get("eng", slug),
