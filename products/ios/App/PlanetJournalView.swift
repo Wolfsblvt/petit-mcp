@@ -2931,6 +2931,7 @@ private struct SamplePlanetView: View {
         .navigationTitle(String(localized: "Sample planet"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(OrbitPalette.night, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .environment(\.colorScheme, .dark)
     }
