@@ -402,6 +402,32 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
                     self.assertIn("petitplanetplanet.com/guides/track-mining-ore/", passage["url"])
                     self.assertIn("your position" if language == "eng" else "deine Position", passage["excerpt"])
 
+    async def test_human_friend_gift_questions_use_the_bundled_guide_in_english_and_german(self):
+        from petit_mcp.server import search_game_guides
+        questions = (
+            ("Could a Friendship Surprise Box hold one specific piece of furniture?", "eng", "cannot choose its contents"),
+            ("Why is my friend's Gift Table missing?", "eng", "For a Brand-New Planet Station"),
+            ("Kann eine Freundschafts-Überraschungsbox ein bestimmtes Möbelstück enthalten?", "deu", "zufällig"),
+            ("Warum fehlt der Geschenketisch meines Freundes?", "deu", "Für eine brandneue Planetenstation"),
+        )
+        with patch.object(catalogue, "fetch", side_effect=AssertionError("bundled answer should stay offline")):
+            for query, language, expected in questions:
+                with self.subTest(query=query):
+                    answer = await search_game_guides(query, language=language)
+                    passage, = answer["passages"]
+                    self.assertEqual(answer["source"], "Bundled community guide")
+                    self.assertEqual(passage["language"], language)
+                    self.assertIn(expected, passage["excerpt"])
+                    self.assertEqual(len(answer["sources"]), 3)
+
+    async def test_neighbor_gift_question_keeps_the_public_guide_route(self):
+        from petit_mcp.server import search_game_guides
+        row = {"title": "Neighbor gifts", "path": "/guides/neighbor-gifts", "text": "A Neighbor gift guide."}
+        with patch.object(catalogue, "fetch", return_value={"status": "ok", "data": {"chunks": [row]}}) as fetch:
+            answer = await search_game_guides("What gift should I give this Neighbor?")
+        fetch.assert_awaited_once_with("/retrieve", q="What gift should I give this Neighbor?", limit=4, lang="eng")
+        self.assertEqual(answer["passages"][0]["url"], catalogue.SOURCE + row["path"])
+
     async def test_neighbor_offer_questions_return_the_bundled_guide_in_english_and_german(self):
         from petit_mcp.server import search_game_guides
         for query, language, expected in [

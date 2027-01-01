@@ -72,6 +72,22 @@ with patch("petit_mcp.catalogue.fetch", fetch), patch("petit_mcp.catalogue.detai
 
 
 class PracticeServerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_fresh_mcp_client_gets_both_human_friend_gift_answers_offline(self):
+        with TemporaryDirectory() as state:
+            async with connect(state) as (client, _):
+                for query, language, expected in (
+                        ("Could a Friendship Surprise Box hold one specific piece of furniture?", "eng", "random"),
+                        ("Why is my friend's Gift Table missing?", "eng", "For a Brand-New Planet Station"),
+                        ("Kann eine Freundschafts-Überraschungsbox ein bestimmtes Möbelstück enthalten?", "deu", "zufällig"),
+                        ("Warum fehlt der Geschenketisch meines Freundes?", "deu", "brandneue Planetenstation")):
+                    with self.subTest(query=query):
+                        result = await client.call_tool("search_game_guides", {"query": query, "language": language})
+                        self.assertFalse(result.isError, result.content)
+                        guide = result.structuredContent
+                        self.assertEqual(guide["source"], "Bundled community guide")
+                        self.assertEqual(guide["passages"][0]["language"], language)
+                        self.assertIn(expected.casefold(), guide["passages"][0]["excerpt"].casefold())
+
     async def test_fresh_mcp_player_gets_specific_gift_and_missing_gift_table_guidance(self):
         with TemporaryDirectory() as state:
             async with connect(state, "--sample") as (client, _):
