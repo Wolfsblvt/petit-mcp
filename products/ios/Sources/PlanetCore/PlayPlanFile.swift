@@ -67,6 +67,7 @@ extension PlayGoalJournal {
 
     public func exportPlan(in scope: PlayGoalScope, at date: Date = .now) throws -> Data {
         var plan = try read(scope)
+        plan.quickGiftNotes = nil
         plan.bagChanges = nil
         plan.notifyingGrades = nil
         plan.notifiedPeriods = nil
@@ -98,6 +99,7 @@ extension PlayGoalJournal {
               file.plan.earlierDough == nil || version >= 11,
               file.plan.bondReports.isEmpty || version >= 10,
               !file.plan.hasMoveInRecords || version >= 9,
+              file.plan.quickGiftNotes == nil,
               file.plan.bagChanges == nil,
               file.plan.notifyingGrades == nil, file.plan.notifiedPeriods == nil,
               !file.plan.usesDatedReports || version >= 9,

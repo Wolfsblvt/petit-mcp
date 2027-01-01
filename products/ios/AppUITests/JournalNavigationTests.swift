@@ -1672,6 +1672,76 @@ final class JournalNavigationTests: XCTestCase {
         add(page)
     }
 
+    func testQuickGiftsFromAlmanacWithDatedNote() {
+        continueAfterFailure = false
+        executionTimeAllowance = 180
+        for german in [false, true] {
+            let app = isolatedPhoneApp()
+            app.launchArguments += ["-AppleLanguages", german ? "(de)" : "(en)",
+                                    "-AppleLocale", german ? "de_DE" : "en_US",
+                                    "-gameLanguage", german ? "deu" : "eng"]
+            app.launch()
+            openJournalRow(german ? "Almanach" : "Almanac", in: app)
+            openAlmanacGuide(german ? "Schnelle Geschenke" : "Quick gifts", in: app)
+
+            let manna = app.buttons["quick-gift-neighbor-manna"]
+            revealVisitRow(manna, in: app)
+            manna.tap()
+            let answer = app.descendants(matching: .any)["quick-gift-first-item"].firstMatch
+            XCTAssertTrue(answer.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertFalse(app.keyboards.firstMatch.exists)
+            let edit = app.buttons["quick-gift-edit-note"]
+            revealVisitRow(edit, in: app)
+            edit.tap()
+            let noteField = app.descendants(matching: .any)["quick-gift-note-field"].firstMatch
+            XCTAssertTrue(noteField.waitForExistence(timeout: 5))
+            noteField.tap()
+            let words = german ? "Manna erwähnte eine Lampe" : "Manna mentioned a lamp"
+            noteField.typeText(words)
+            app.buttons["quick-gift-save-note"].tap()
+            XCTAssertTrue(noteField.waitForNonExistence(timeout: 10))
+
+            let note = app.staticTexts["quick-gift-note"]
+            revealVisitRow(note, in: app)
+            XCTAssertEqual(note.label, words)
+            let date = app.staticTexts["quick-gift-note-date"]
+            revealVisitRow(date, in: app)
+            let originalDate = date.label
+            XCTAssertFalse(originalDate.isEmpty)
+
+            let switchNeighbor = app.buttons["quick-gift-switch-neighbor"]
+            switchNeighbor.tap()
+            app.buttons["Yunguo"].tap()
+            let apple = app.staticTexts[german ? "Apfel" : "Apple"]
+            revealVisitRow(apple, in: app, towardStart: true)
+            XCTAssertFalse(note.exists)
+            XCTAssertFalse(date.exists)
+            switchNeighbor.tap()
+            app.buttons["Manna"].tap()
+            revealVisitRow(note, in: app)
+            XCTAssertEqual(note.label, words)
+            revealVisitRow(date, in: app)
+            XCTAssertEqual(date.label, originalDate)
+            XCTAssertFalse(app.buttons["quick-gift-prep"].exists)
+            if !german {
+                let pick = app.buttons["quick-gift-pick-0"]
+                revealVisitRow(pick, in: app, towardStart: true)
+                pick.tap()
+                switchNeighbor.tap()
+                app.buttons["Yunguo"].tap()
+                revealVisitRow(pick, in: app)
+                pick.tap()
+                let review = app.buttons["quick-gift-prep"]
+                revealVisitRow(review, in: app)
+                review.tap()
+                XCTAssertTrue(app.navigationBars["Gift prep"].waitForExistence(timeout: 10), app.debugDescription)
+                XCTAssertTrue(app.staticTexts["1 × Apple"].exists, app.debugDescription)
+                XCTAssertFalse(app.staticTexts[words].exists)
+            }
+            app.terminate()
+        }
+    }
+
     func testRecipeSearchMatchesWholeNamesInBothLanguages() {
         continueAfterFailure = false
         executionTimeAllowance = 180

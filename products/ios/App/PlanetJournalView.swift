@@ -58,6 +58,7 @@ private struct AlmanacLinks: View {
             Button("Your planet", action: openOverview)
             // People come here with a question. The pages that answer most of them stand before the long list.
             RoomLink("Game guides") { GameGuidesView() }
+            RoomLink("Quick gifts") { EasyGiftGuideView() }
             RoomLink("What can I catch?") {
                 CatchGuideView(journal: .device, scope: .personal, sample: false)
             }
@@ -3137,6 +3138,9 @@ private struct PlanetCookingPages: View {
 
     var body: some View {
         GuideSection("Cook and give") {
+            if !sample {
+                NavigationLink("Quick gifts") { EasyGiftGuideView(journal: goals, scope: scope) }
+            }
             NavigationLink("Recipe guide for this planet") { RecipeGuideView(journal: goals, scope: scope, sample: sample) }
             NavigationLink("Neighbor gift guide") {
                 NeighborGuideView(journal: goals, scope: scope, sample: sample,
