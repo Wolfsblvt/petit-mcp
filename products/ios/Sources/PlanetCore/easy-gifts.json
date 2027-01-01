@@ -1,18 +1,21 @@
 {
   "yunguo": {
-    "names": {"eng": "Yunguo", "deu": "Yunguo"},
-    "aliases": ["Yunuo"],
+    "names": {"eng": "Yunguo", "deu": "Yunguo"}, "aliases": ["Yunuo"],
     "first": {
-      "id": "forage.30161", "basis": "exact", "reaction": "loved",
+      "id": "forage.30161",
+      "basis": "exact",
+      "reaction": "loved",
       "item": {"eng": "Apple", "deu": "Apfel"},
-      "how": {"eng": "Pick one from an apple tree.", "deu": "Pflück einen von einem Apfelbaum."},
-      "why": {"eng": "A listed favorite you can gather when an apple tree is nearby.", "deu": "Ein gelistetes Lieblingsgeschenk, das du pflücken kannst, wenn ein Apfelbaum in der Nähe ist."},
+      "how": {"eng": "Shake an apple tree if one is nearby.", "deu": "Schüttle einen Apfelbaum, wenn einer in der Nähe ist."},
+      "why": {"eng": "A favorite worth 2 Dough. Save the 5-Dough bamboo if you need it for crafting.", "deu": "Ein Lieblingsgeschenk im Wert von 2 Moneten. Den Bambus für 5 Moneten kannst du zum Bauen behalten."},
       "sale_value": 2,
       "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=forage.30161&langs=eng,deu"]
     },
     "alternatives": [
       {
-        "id": "forage.30109", "basis": "exact", "reaction": "loved",
+        "id": "forage.30109",
+        "basis": "exact",
+        "reaction": "loved",
         "item": {"eng": "Bamboo Log", "deu": "Bambus"},
         "how": {"eng": "Use one you already have or chop bamboo.", "deu": "Nimm einen aus deinem Vorrat oder fälle Bambus."},
         "why": {"eng": "Another listed favorite; keep it if you need bamboo for a build.", "deu": "Ein weiteres gelistetes Lieblingsgeschenk; behalte es, wenn du Bambus zum Bauen brauchst."},
@@ -20,145 +23,242 @@
         "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=forage.30109&langs=eng,deu"]
       },
       {
-        "id": "recipe.2010056", "basis": "exact", "reaction": "loved",
-        "item": {"eng": "Bamboo Apple Slushie", "deu": "Bambus-Apfel-Slushie"},
-        "how": {"eng": "Cook a rare fruit and bamboo shoot in a pot after learning Yunguo's secret recipe.", "deu": "Koche eine seltene Frucht und eine Bambussprosse im Kochtopf, nachdem du Yunguos Geheimrezept gelernt hast."},
-        "why": {"eng": "The catalogue lists this exact dish as a favorite; rare fruit and its secret recipe make it a later option.", "deu": "Der Katalog führt genau dieses Gericht als Lieblingsgeschenk; seltene Frucht und Geheimrezept machen es zu einer späteren Option."},
-        "station": "pot", "inputs": [
-          {"item": {"eng": "Bamboo Shoot", "deu": "Bambussprosse"}, "quantity": 1},
-          {"item": {"eng": "Fruit (Rare)", "deu": "Frucht (Selten)"}, "quantity": 1}
-        ],
-        "unlock": {"eng": "Secret recipe from Yunguo.", "deu": "Geheimrezept von Yunguo."},
-        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=recipe.2010056&langs=eng,deu"]
+        "id": "flower.red",
+        "basis": "category",
+        "reaction": "liked",
+        "item": {"eng": "Red Flower", "deu": "Rote Blume"},
+        "how": {"eng": "Pick one if it is already growing nearby.", "deu": "Pflück eine, wenn schon eine in der Nähe wächst."},
+        "why": {"eng": "Community guides suggest this color.", "deu": "Community-Guides empfehlen diese Farbe."},
+        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/"]
       }
     ]
   },
   "isaki": {
     "names": {"eng": "Isaki", "deu": "Isaki"}, "aliases": [],
     "first": {
-      "id": "critter.44052", "basis": "exact", "reaction": "loved",
-      "item": {"eng": "Kabuto Beetle", "deu": "Kabuto-Käfer"},
-      "how": {"eng": "Catch one on a tree trunk, or use one already in your bag.", "deu": "Fang einen an einem Baumstamm oder nimm einen aus deinem Rucksack."},
-      "why": {"eng": "An exact favorite. Its normal sale value starts at 36 Dough, so gifting it gives up that sale.", "deu": "Ein genau gelistetes Lieblingsgeschenk. Sein normaler Verkaufswert beginnt bei 36 Moneten; beim Verschenken verzichtest du auf diesen Verkauf."},
-      "sale_value": 36,
-      "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=critter.44052&langs=eng,deu"]
+      "id": "flower.yellow",
+      "basis": "category",
+      "reaction": "liked",
+      "item": {"eng": "Yellow Flower", "deu": "Gelbe Blume"},
+      "how": {"eng": "Pick one if it is already growing nearby.", "deu": "Pflück eine, wenn schon eine in der Nähe wächst."},
+      "why": {"eng": "Community guides suggest this color.", "deu": "Community-Guides empfehlen diese Farbe."},
+      "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/"]
     },
     "alternatives": [
       {
-        "id": "flower.yellow", "basis": "category", "reaction": "liked",
-        "item": {"eng": "Yellow flower", "deu": "Gelbe Blume"},
-        "how": {"eng": "Pick one already growing nearby.", "deu": "Pflück eine, die schon in der Nähe wächst."},
-        "why": {"eng": "The yellow color category is liked; this is not an exact item-level favorite.", "deu": "Die Farbkategorie Gelb ist beliebt; diese einzelne Blume ist kein exakt gelistetes Lieblingsgeschenk."},
-        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://gamewith.ai/petitplanet/en/articles/gift-guide"]
+        "id": "critter.44053",
+        "basis": "category",
+        "reaction": "liked",
+        "item": {"eng": "Ground Beetle", "deu": "Laufkäfer"},
+        "how": {"eng": "Use a spare one you’ve already caught.", "deu": "Nimm einen, den du schon gefangen hast."},
+        "why": {"eng": "An option from the beetle category. Check the Gallery if it’s your first.", "deu": "Eine Alternative aus der Käferkategorie. Schau im Museum nach, wenn es dein erster ist."},
+        "sale_value": 15,
+        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=critter.44053&langs=eng,deu", "https://gamewith.ai/petitplanet/en/articles/gift-guide"]
+      },
+      {
+        "id": "critter.44052",
+        "basis": "exact",
+        "reaction": "loved",
+        "item": {"eng": "Kabuto Beetle", "deu": "Kabuto-Käfer"},
+        "how": {"eng": "Catch one on a tree trunk, or use one already in your bag.", "deu": "Fang einen an einem Baumstamm oder nimm einen aus deinem Rucksack."},
+        "why": {"eng": "A favorite that sells for 36 Dough at base. If it’s your first, check the Gallery before giving it away.", "deu": "Ein Lieblingsgeschenk mit 36 Moneten Grundverkaufswert. Ist es dein erster, schau vor dem Verschenken im Museum nach."},
+        "sale_value": 36,
+        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=critter.44052&langs=eng,deu"]
+      },
+      {
+        "id": "furniture.2178",
+        "basis": "category",
+        "reaction": "liked",
+        "item": {"eng": "Bright Skies Tea Set", "deu": "Teeservice „Heller Himmel“"},
+        "how": {"eng": "After the Memo task, craft it with 5 Stone and 5 Broken Wood.", "deu": "Stelle es nach der Memo-Aufgabe aus 5 Steinen und 5 Holz her."},
+        "why": {"eng": "A community chart pick that uses more materials than the fence. Give a spare one if stone is tight.", "deu": "Eine Empfehlung aus der Community-Liste. Es braucht mehr Material als der Zaun. Wenn Stein knapp ist, verschenke lieber ein fertiges Set aus dem Vorrat."},
+        "sale_value": 30,
+        "station": "bench",
+        "inputs": [
+          {"item": {"eng": "Stone", "deu": "Stein"}, "quantity": 5},
+          {"item": {"eng": "Broken Wood", "deu": "Holz"}, "quantity": 5}
+        ],
+        "unlock": {"eng": "Inspo Card from a Memo task.", "deu": "Inspirationskarte aus einer Memo-Aufgabe."},
+        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=furniture.2178&langs=eng,deu", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/", "https://gamewith.ai/petitplanet/en/furniture/2178"]
       }
     ]
   },
   "dorjelang": {
     "names": {"eng": "Dorjelang", "deu": "Dorjelang"}, "aliases": [],
     "first": {
-      "id": "recipe.2010311", "basis": "category", "reaction": "liked",
-      "item": {"eng": "Sizzling Mixed Fruit Skewers", "deu": "Saftige Fruchtspieße"},
-      "how": {"eng": "Cook 2 fruit in an oven at Chef Level 4.", "deu": "Koche 2 Früchte bei Kochstufe 4 im Ofen."},
-      "why": {"eng": "A simple grilled dish that matches Dorjelang's listed grilled-food preference. It is not an exact favorite.", "deu": "Ein einfaches Grillgericht passend zu Dorjelangs gelisteter Vorliebe für Grillgerichte. Es ist kein exakt gelistetes Lieblingsgericht."},
-      "sale_value": 10, "station": "oven",
-      "inputs": [{"item": {"eng": "Fruit", "deu": "Frucht"}, "quantity": 2}],
-      "unlock": {"eng": "Oven: Chef Level 4.", "deu": "Ofen: Kochstufe 4."},
-      "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=recipe.2010311&langs=eng,deu", "https://askpetitplanet.com/wiki/cooking/sizzling-mixed-fruit-skewers"]
+      "id": "flower.red",
+      "basis": "category",
+      "reaction": "liked",
+      "item": {"eng": "Red Flower", "deu": "Rote Blume"},
+      "how": {"eng": "Pick one if it is already growing nearby.", "deu": "Pflück eine, wenn schon eine in der Nähe wächst."},
+      "why": {"eng": "Community guides suggest this color.", "deu": "Community-Guides empfehlen diese Farbe."},
+      "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/"]
     },
     "alternatives": [
       {
-        "id": "recipe.2010059", "basis": "exact", "reaction": "loved",
-        "item": {"eng": "Caterpillar Fungus Herbal Remedy", "deu": "Raupenpilz-Kräutermedizin"},
-        "how": {"eng": "Cook a mushroom, bamboo shoot and rare vegetable in a pot after learning Dorjelang's secret recipe.", "deu": "Koche einen Pilz, eine Bambussprosse und seltenes Gemüse im Kochtopf, nachdem du Dorjelangs Geheimrezept gelernt hast."},
-        "why": {"eng": "An exact favorite, but its rare ingredient and recipe requirements make it a later option.", "deu": "Ein exakt gelistetes Lieblingsgeschenk, dessen seltene Zutat und Rezeptvoraussetzung es zu einer späteren Option machen."},
-        "station": "pot", "inputs": [
-          {"item": {"eng": "Mushroom", "deu": "Pilz"}, "quantity": 1},
-          {"item": {"eng": "Bamboo Shoot", "deu": "Bambussprosse"}, "quantity": 1},
-          {"item": {"eng": "Vegetable (Rare)", "deu": "Gemüse (Selten)"}, "quantity": 1}
-        ],
-        "unlock": {"eng": "Secret recipe from Dorjelang.", "deu": "Geheimrezept von Dorjelang."},
-        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=recipe.2010059&langs=eng,deu"]
+        "id": "flower.orange",
+        "basis": "category",
+        "reaction": "liked",
+        "item": {"eng": "Orange Flower", "deu": "Orangefarbene Blume"},
+        "how": {"eng": "Pick one if it is already growing nearby.", "deu": "Pflück eine, wenn schon eine in der Nähe wächst."},
+        "why": {"eng": "Community guides suggest this color.", "deu": "Community-Guides empfehlen diese Farbe."},
+        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/"]
+      },
+      {
+        "id": "recipe.2010311",
+        "basis": "category",
+        "reaction": "liked",
+        "item": {"eng": "Sizzling Mixed Fruit Skewers", "deu": "Saftige Fruchtspieße"},
+        "how": {"eng": "Cook 2 fruit in an oven at Chef Level 4.", "deu": "Koche 2 Früchte bei Kochstufe 4 im Ofen."},
+        "why": {"eng": "An easy batch with spare fruit once the oven is unlocked. Base sale value: 10 Dough.", "deu": "Wenn der Ofen frei ist, reichen ein paar übrige Früchte für mehrere Portionen. Grundverkaufswert: 10 Moneten."},
+        "sale_value": 10,
+        "station": "oven",
+        "inputs": [{"item": {"eng": "Fruit", "deu": "Frucht"}, "quantity": 2}],
+        "unlock": {"eng": "Oven: Chef Level 4.", "deu": "Ofen: Kochstufe 4."},
+        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://gamewith.ai/petitplanet/en/articles/gift-guide", "https://api.miracleparade.com/v1/entities?ids=recipe.2010311&langs=eng,deu", "https://askpetitplanet.com/wiki/cooking/sizzling-mixed-fruit-skewers", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/"]
       }
     ]
   },
   "manna": {
     "names": {"eng": "Manna", "deu": "Manna"}, "aliases": ["Mann"],
     "first": {
-      "id": "recipe.2010026", "basis": "category", "reaction": "liked",
-      "item": {"eng": "Aromatic Fruit Tea", "deu": "Aromatische Fruchtmischung"},
-      "how": {"eng": "Cook 2 fruit in a pot at Chef Level 1.", "deu": "Koche 2 Früchte bei Kochstufe 1 im Kochtopf."},
-      "why": {"eng": "Manna likes fruit dishes. The base normal sale value is 10 Dough; actual ingredient value depends on the fruit used.", "deu": "Manna mag Fruchtgerichte. Der normale Grundverkaufswert beträgt 10 Moneten; der tatsächliche Zutatenwert hängt von den verwendeten Früchten ab."},
-      "sale_value": 10, "station": "pot",
-      "inputs": [{"item": {"eng": "Fruit", "deu": "Frucht"}, "quantity": 2}],
-      "unlock": {"eng": "Cooking Pot; Chef Level 1.", "deu": "Kochtopf; Kochstufe 1."},
-      "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=recipe.2010026&langs=eng,deu", "https://petitplanetdex.com/guides/recipes/aromatic-fruit-tea"]
+      "id": "flower.white",
+      "basis": "category",
+      "reaction": "liked",
+      "item": {"eng": "White Flower", "deu": "Weiße Blume"},
+      "how": {"eng": "Pick one if it is already growing nearby.", "deu": "Pflück eine, wenn schon eine in der Nähe wächst."},
+      "why": {"eng": "Community guides suggest this color.", "deu": "Community-Guides empfehlen diese Farbe."},
+      "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/"]
     },
     "alternatives": [
       {
-        "id": "flower.white", "basis": "category", "reaction": "liked",
-        "item": {"eng": "White flower", "deu": "Weiße Blume"},
-        "how": {"eng": "Pick one already growing nearby.", "deu": "Pflück eine, die schon in der Nähe wächst."},
-        "why": {"eng": "White is a listed liked color; the guide does not establish a specific flower favorite.", "deu": "Weiß ist eine gelistete beliebte Farbe; der Guide belegt keine bestimmte Lieblingsblume."},
-        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://gamewith.ai/petitplanet/en/articles/gift-guide"]
+        "id": "recipe.2010026",
+        "basis": "category",
+        "reaction": "liked",
+        "item": {"eng": "Aromatic Fruit Tea", "deu": "Aromatische Fruchtmischung"},
+        "how": {"eng": "Cook 2 fruit in a pot at Chef Level 1.", "deu": "Koche 2 Früchte bei Kochstufe 1 im Kochtopf."},
+        "why": {"eng": "Use two spare fruits. The community recipe guide lists a base sale value of 10 Dough.", "deu": "Nimm zwei übrige Früchte. Laut Community-Rezeptguide liegt der Grundverkaufswert bei 10 Moneten."},
+        "sale_value": 10,
+        "station": "pot",
+        "inputs": [{"item": {"eng": "Fruit", "deu": "Frucht"}, "quantity": 2}],
+        "unlock": {"eng": "Cooking Pot; Chef Level 1.", "deu": "Kochtopf; Kochstufe 1."},
+        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=recipe.2010026&langs=eng,deu", "https://petitplanetdex.com/guides/recipes/aromatic-fruit-tea"]
+      },
+      {
+        "id": "recipe.2010311",
+        "basis": "category",
+        "reaction": "liked",
+        "item": {"eng": "Sizzling Mixed Fruit Skewers", "deu": "Saftige Fruchtspieße"},
+        "how": {"eng": "Cook 2 fruit in an oven at Chef Level 4.", "deu": "Koche 2 Früchte bei Kochstufe 4 im Ofen."},
+        "why": {"eng": "Use spare fruit in the oven. If you only have a pot, make fruit tea. Base sale value: 10 Dough.", "deu": "Mit freigeschaltetem Ofen eine Option für übriges Obst. Hast du nur den Topf, nimm die Fruchtmischung. Grundverkaufswert: 10 Moneten."},
+        "sale_value": 10,
+        "station": "oven",
+        "inputs": [{"item": {"eng": "Fruit", "deu": "Frucht"}, "quantity": 2}],
+        "unlock": {"eng": "Oven: Chef Level 4.", "deu": "Ofen: Kochstufe 4."},
+        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://gamewith.ai/petitplanet/en/articles/gift-guide", "https://api.miracleparade.com/v1/entities?ids=recipe.2010311&langs=eng,deu", "https://askpetitplanet.com/wiki/cooking/sizzling-mixed-fruit-skewers", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/"]
       }
     ]
   },
   "msafiri": {
     "names": {"eng": "Msafiri", "deu": "Msafiri"}, "aliases": [],
     "first": {
-      "id": "recipe.2010311", "basis": "category", "reaction": "liked",
+      "id": "recipe.2010311",
+      "basis": "category",
+      "reaction": "liked",
       "item": {"eng": "Sizzling Mixed Fruit Skewers", "deu": "Saftige Fruchtspieße"},
       "how": {"eng": "Cook 2 fruit in an oven at Chef Level 4.", "deu": "Koche 2 Früchte bei Kochstufe 4 im Ofen."},
-      "why": {"eng": "A simple grilled dish matching Msafiri's listed grilled-food preference; it avoids drinks, which Msafiri dislikes.", "deu": "Ein einfaches Grillgericht passend zu Msafiris gelisteter Vorliebe; Getränke, die Msafiri nicht mag, werden vermieden."},
-      "sale_value": 10, "station": "oven",
+      "why": {"eng": "Use spare fruit once the oven is unlocked. Save the fruit tea for someone who likes drinks. Base sale value: 10 Dough.", "deu": "Nimm übrige Früchte, wenn der Ofen frei ist. Die Fruchtmischung kannst du jemandem schenken, der Getränke mag. Grundverkaufswert: 10 Moneten."},
+      "sale_value": 10,
+      "station": "oven",
       "inputs": [{"item": {"eng": "Fruit", "deu": "Frucht"}, "quantity": 2}],
       "unlock": {"eng": "Oven: Chef Level 4.", "deu": "Ofen: Kochstufe 4."},
-      "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=recipe.2010311&langs=eng,deu", "https://askpetitplanet.com/wiki/cooking/sizzling-mixed-fruit-skewers"]
+      "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=recipe.2010311&langs=eng,deu", "https://askpetitplanet.com/wiki/cooking/sizzling-mixed-fruit-skewers", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/"]
     },
     "alternatives": [
       {
-        "id": "furniture.1836", "basis": "category", "reaction": "liked",
+        "id": "furniture.1836",
+        "basis": "category",
+        "reaction": "liked",
         "item": {"eng": "Rustic Wooden Fence", "deu": "Zaun „Wilder Wald“"},
-        "how": {"eng": "Craft one from 3 Broken Wood after learning its Inspo Card.", "deu": "Stelle einen aus 3 Treibholz her, nachdem du die Inspirationskarte gelernt hast."},
-        "why": {"eng": "Its brown color is a listed liked category. Three Broken Wood have a 6-Dough normal sale value; the finished fence sells for 4 Dough.", "deu": "Seine braune Farbe ist eine gelistete beliebte Kategorie. Drei Treibholz haben zusammen einen normalen Verkaufswert von 6 Moneten; der fertige Zaun bringt beim Verkauf 4 Moneten."},
-        "sale_value": 4, "station": "bench",
-        "inputs": [{"item": {"eng": "Broken Wood", "deu": "Treibholz"}, "quantity": 3}],
+        "how": {"eng": "Craft with 3 Broken Wood once you have the Inspo Card.", "deu": "Stelle ihn aus 3 Holz her, sobald du die Inspirationskarte hast."},
+        "why": {"eng": "Brown fits Msafiri’s listed tastes. The wood sells for 6 Dough total, the finished fence for 4.", "deu": "Braun passt zu Msafiris Vorlieben. Das Holz bringt zusammen 6 Moneten, der fertige Zaun 4."},
+        "sale_value": 4,
+        "station": "bench",
+        "inputs": [{"item": {"eng": "Broken Wood", "deu": "Holz"}, "quantity": 3}],
         "unlock": {"eng": "Learn its Inspo Card.", "deu": "Lerne zuerst die Inspirationskarte."},
-        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://miracleparade.com/furniture/rustic-wooden-fence", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/"]
+        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://miracleparade.com/furniture/rustic-wooden-fence", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/", "https://api.miracleparade.com/v1/entities?ids=forage.30104&langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=furniture.1836&langs=eng,deu"]
+      },
+      {
+        "id": "furniture.2178",
+        "basis": "category",
+        "reaction": "liked",
+        "item": {"eng": "Bright Skies Tea Set", "deu": "Teeservice „Heller Himmel“"},
+        "how": {"eng": "After the Memo task, craft it with 5 Stone and 5 Broken Wood.", "deu": "Stelle es nach der Memo-Aufgabe aus 5 Steinen und 5 Holz her."},
+        "why": {"eng": "A community chart pick that uses more materials than the fence. Give a spare one if stone is tight.", "deu": "Eine Empfehlung aus der Community-Liste. Es braucht mehr Material als der Zaun. Wenn Stein knapp ist, verschenke lieber ein fertiges Set aus dem Vorrat."},
+        "sale_value": 30,
+        "station": "bench",
+        "inputs": [
+          {"item": {"eng": "Stone", "deu": "Stein"}, "quantity": 5},
+          {"item": {"eng": "Broken Wood", "deu": "Holz"}, "quantity": 5}
+        ],
+        "unlock": {"eng": "Inspo Card from a Memo task.", "deu": "Inspirationskarte aus einer Memo-Aufgabe."},
+        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=furniture.2178&langs=eng,deu", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/", "https://gamewith.ai/petitplanet/en/furniture/2178"]
       }
     ]
   },
   "harpeno": {
     "names": {"eng": "Harpeno", "deu": "Harpeno"}, "aliases": [],
     "first": {
-      "id": "furniture.1836", "basis": "category", "reaction": "liked",
+      "id": "furniture.1836",
+      "basis": "category",
+      "reaction": "liked",
       "item": {"eng": "Rustic Wooden Fence", "deu": "Zaun „Wilder Wald“"},
-      "how": {"eng": "Craft one from 3 Broken Wood after learning its Inspo Card.", "deu": "Stelle einen aus 3 Treibholz her, nachdem du die Inspirationskarte gelernt hast."},
-      "why": {"eng": "Wood is a listed liked category. The 3 Broken Wood normally sell for 6 Dough total, while the finished fence sells for 4 Dough.", "deu": "Holz ist eine gelistete beliebte Kategorie. Die 3 Treibholz bringen normalerweise zusammen 6 Moneten; der fertige Zaun bringt 4 Moneten."},
-      "sale_value": 4, "station": "bench",
-      "inputs": [{"item": {"eng": "Broken Wood", "deu": "Treibholz"}, "quantity": 3}],
+      "how": {"eng": "Craft with 3 Broken Wood once you have the Inspo Card.", "deu": "Stelle ihn aus 3 Holz her, sobald du die Inspirationskarte hast."},
+      "why": {"eng": "A wood gift that saves stone. The wood sells for 6 Dough total, a finished fence for 4. Buying a fence costs 20.", "deu": "Ein Holzgeschenk, das Stein spart. Das Holz bringt zusammen 6 Moneten, ein fertiger Zaun 4. Im Laden kostet er 20."},
+      "sale_value": 4,
+      "station": "bench",
+      "inputs": [{"item": {"eng": "Broken Wood", "deu": "Holz"}, "quantity": 3}],
       "unlock": {"eng": "Learn its Inspo Card.", "deu": "Lerne zuerst die Inspirationskarte."},
-      "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://miracleparade.com/furniture/rustic-wooden-fence", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/"]
+      "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://miracleparade.com/furniture/rustic-wooden-fence", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/", "https://api.miracleparade.com/v1/entities?ids=forage.30104&langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=furniture.1836&langs=eng,deu"]
     },
     "alternatives": [
       {
-        "id": "recipe.2010068", "basis": "exact", "reaction": "loved",
-        "item": {"eng": "Carapulcra Stew", "deu": "Carapulcra-Eintopf"},
-        "how": {"eng": "Cook 1 rare meat dish and 1 grain in a pot after learning Harpeno's secret recipe.", "deu": "Koche 1 seltenes Fleischgericht und 1 Getreide im Kochtopf, nachdem du Harpenos Geheimrezept gelernt hast."},
-        "station": "pot", "inputs": [
-          {"item": {"eng": "Meat Dish (Rare)", "deu": "Fleischgericht (Selten)"}, "quantity": 1},
-          {"item": {"eng": "Grains", "deu": "Getreide"}, "quantity": 1}
+        "id": "furniture.1516",
+        "basis": "category",
+        "reaction": "liked",
+        "item": {"eng": "Glowspire Round Side Table", "deu": "Runder Beistelltisch „Leuchtspitze“"},
+        "how": {"eng": "Craft it at the bench from 5 Broken Wood.", "deu": "Stelle ihn an der Werkbank aus 5 Holz her."},
+        "why": {"eng": "A wooden gift from the community chart that saves your stone. The finished table sells for 12 Dough.", "deu": "Ein Holzgeschenk aus der Community-Liste, für das du keinen Stein brauchst. Der fertige Tisch bringt 12 Moneten."},
+        "sale_value": 12,
+        "station": "bench",
+        "inputs": [{"item": {"eng": "Broken Wood", "deu": "Holz"}, "quantity": 5}],
+        "unlock": {"eng": "Check for the Inspo Card at the bench.", "deu": "Schau an der Werkbank nach der Inspirationskarte."},
+        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=furniture.1516&langs=eng,deu", "https://gamewith.ai/petitplanet/en/furniture/1516", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/"]
+      },
+      {
+        "id": "furniture.2178",
+        "basis": "category",
+        "reaction": "liked",
+        "item": {"eng": "Bright Skies Tea Set", "deu": "Teeservice „Heller Himmel“"},
+        "how": {"eng": "After the Memo task, craft it with 5 Stone and 5 Broken Wood.", "deu": "Stelle es nach der Memo-Aufgabe aus 5 Steinen und 5 Holz her."},
+        "why": {"eng": "A community chart pick that uses more materials than the fence. Give a spare one if stone is tight.", "deu": "Eine Empfehlung aus der Community-Liste. Es braucht mehr Material als der Zaun. Wenn Stein knapp ist, verschenke lieber ein fertiges Set aus dem Vorrat."},
+        "sale_value": 30,
+        "station": "bench",
+        "inputs": [
+          {"item": {"eng": "Stone", "deu": "Stein"}, "quantity": 5},
+          {"item": {"eng": "Broken Wood", "deu": "Holz"}, "quantity": 5}
         ],
-        "unlock": {"eng": "Secret recipe from Harpeno.", "deu": "Geheimrezept von Harpeno."},
-        "why": {"eng": "An exact favorite, though it needs a rare ingredient and the secret recipe.", "deu": "Ein exakt gelistetes Lieblingsgericht, für das aber eine seltene Zutat und das Geheimrezept nötig sind."},
-        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=recipe.2010068&langs=eng,deu", "https://petitplanettools.com/neighbor-gifts"]
+        "unlock": {"eng": "Inspo Card from a Memo task.", "deu": "Inspirationskarte aus einer Memo-Aufgabe."},
+        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=furniture.2178&langs=eng,deu", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/", "https://gamewith.ai/petitplanet/en/furniture/2178"]
       }
     ]
   },
   "tika": {
     "names": {"eng": "Tika", "deu": "Tika"}, "aliases": [],
     "first": {
-      "id": "forage.30265", "basis": "exact", "reaction": "loved",
+      "id": "forage.30265",
+      "basis": "exact",
+      "reaction": "loved",
       "item": {"eng": "Avocado", "deu": "Avocado"},
       "how": {"eng": "Pick one from an avocado tree, or use one already in your bag.", "deu": "Pflück eine von einem Avocadobaum oder nimm eine aus deinem Rucksack."},
       "why": {"eng": "An exact favorite and a tree fruit; its normal sale value is 2 Dough.", "deu": "Ein exakt gelistetes Lieblingsgeschenk und eine Baumfrucht; der normale Verkaufswert beträgt 2 Moneten."},
@@ -167,48 +267,78 @@
     },
     "alternatives": [
       {
-        "id": "recipe.2010323", "basis": "exact", "reaction": "loved",
-        "item": {"eng": "Fruit Fiesta Donut", "deu": "Frucht-Fiesta-Donut"},
-        "how": {"eng": "Cook wheat and rare fruit in an oven after learning Tika's secret recipe.", "deu": "Koche Weizen und seltene Frucht im Ofen, nachdem du Tikas Geheimrezept gelernt hast."},
-        "station": "oven", "inputs": [
-          {"item": {"eng": "Wheat", "deu": "Weizen"}, "quantity": 1},
-          {"item": {"eng": "Fruit (Rare)", "deu": "Frucht (Selten)"}, "quantity": 1}
+        "id": "recipe.2010311",
+        "basis": "category",
+        "reaction": "liked",
+        "item": {"eng": "Sizzling Mixed Fruit Skewers", "deu": "Saftige Fruchtspieße"},
+        "how": {"eng": "Cook 2 fruit in an oven at Chef Level 4.", "deu": "Koche 2 Früchte bei Kochstufe 4 im Ofen."},
+        "why": {"eng": "A fruit option if there’s no avocado tree nearby and you’ve unlocked the oven. Base sale value: 10 Dough.", "deu": "Eine Obst-Alternative, wenn kein Avocadobaum in der Nähe ist und du den Ofen schon hast. Grundverkaufswert: 10 Moneten."},
+        "sale_value": 10,
+        "station": "oven",
+        "inputs": [{"item": {"eng": "Fruit", "deu": "Frucht"}, "quantity": 2}],
+        "unlock": {"eng": "Oven: Chef Level 4.", "deu": "Ofen: Kochstufe 4."},
+        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://gamewith.ai/petitplanet/en/articles/gift-guide", "https://api.miracleparade.com/v1/entities?ids=recipe.2010311&langs=eng,deu", "https://askpetitplanet.com/wiki/cooking/sizzling-mixed-fruit-skewers", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/"]
+      },
+      {
+        "id": "furniture.2178",
+        "basis": "category",
+        "reaction": "liked",
+        "item": {"eng": "Bright Skies Tea Set", "deu": "Teeservice „Heller Himmel“"},
+        "how": {"eng": "After the Memo task, craft it with 5 Stone and 5 Broken Wood.", "deu": "Stelle es nach der Memo-Aufgabe aus 5 Steinen und 5 Holz her."},
+        "why": {"eng": "A community chart pick that uses more materials than the fence. Give a spare one if stone is tight.", "deu": "Eine Empfehlung aus der Community-Liste. Es braucht mehr Material als der Zaun. Wenn Stein knapp ist, verschenke lieber ein fertiges Set aus dem Vorrat."},
+        "sale_value": 30,
+        "station": "bench",
+        "inputs": [
+          {"item": {"eng": "Stone", "deu": "Stein"}, "quantity": 5},
+          {"item": {"eng": "Broken Wood", "deu": "Holz"}, "quantity": 5}
         ],
-        "unlock": {"eng": "Secret recipe from Tika.", "deu": "Geheimrezept von Tika."},
-        "why": {"eng": "An exact favorite, but the secret recipe and rare fruit make it less immediate.", "deu": "Ein exakt gelistetes Lieblingsgericht, aber Geheimrezept und seltene Frucht machen es weniger sofort verfügbar."},
-        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=recipe.2010323&langs=eng,deu"]
+        "unlock": {"eng": "Inspo Card from a Memo task.", "deu": "Inspirationskarte aus einer Memo-Aufgabe."},
+        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=furniture.2178&langs=eng,deu", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/", "https://gamewith.ai/petitplanet/en/furniture/2178"]
       }
     ]
   },
   "rebella": {
     "names": {"eng": "Rebella", "deu": "Rebella"}, "aliases": [],
     "first": {
-      "id": "forage.30131", "basis": "exact", "reaction": "loved",
-      "item": {"eng": "Goldflux Ore", "deu": "Goldfluss-Erz"},
-      "how": {"eng": "Use one already mined or mine a Goldflux deposit.", "deu": "Nimm eines aus deinem Vorrat oder baue ein Goldfluss-Vorkommen ab."},
-      "why": {"eng": "An exact favorite with a normal sale value of 150 Dough. Keep it if you need the ore.", "deu": "Ein exakt gelistetes Lieblingsgeschenk mit 150 Moneten normalem Verkaufswert. Behalte es, wenn du das Erz brauchst."},
-      "sale_value": 150,
-      "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=forage.30131&langs=eng,deu"]
+      "id": "flower.teal",
+      "basis": "category",
+      "reaction": "liked",
+      "item": {"eng": "Teal Flower", "deu": "Türkisfarbene Blume"},
+      "how": {"eng": "Pick one if it is already growing nearby.", "deu": "Pflück eine, wenn schon eine in der Nähe wächst."},
+      "why": {"eng": "A community tip for this color. A Teal Bellflower normally sells for 2 Dough.", "deu": "Ein Community-Tipp für diese Farbe. Eine Türkise Glockenblume bringt beim Verkauf normalerweise 2 Moneten."},
+      "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/", "https://api.miracleparade.com/v1/entities?ids=forage.50217&langs=eng,deu"]
     },
     "alternatives": [
       {
-        "id": "recipe.2010058", "basis": "exact", "reaction": "loved",
-        "item": {"eng": "BBQ Meatshrooms", "deu": "Gegrillte Fleischpilze"},
-        "how": {"eng": "Cook one mushroom and one rare seafood in a pot after learning Rebella's secret recipe.", "deu": "Koche einen Pilz und seltene Meeresfrüchte im Kochtopf, nachdem du Rebellas Geheimrezept gelernt hast."},
-        "why": {"eng": "An exact favorite, but its rare seafood and secret recipe make it a later option.", "deu": "Ein exakt gelistetes Lieblingsgericht, dessen seltene Meeresfrüchte und Geheimrezept es zu einer späteren Option machen."},
-        "station": "pot", "inputs": [
-          {"item": {"eng": "Mushroom", "deu": "Pilz"}, "quantity": 1},
-          {"item": {"eng": "Seafood (Rare)", "deu": "Meeresfrüchte (Selten)"}, "quantity": 1}
-        ],
-        "unlock": {"eng": "Secret recipe from Rebella.", "deu": "Geheimrezept von Rebella."},
-        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=recipe.2010058&langs=eng,deu"]
+        "id": "recipe.2010027",
+        "basis": "guide",
+        "reaction": "guide_only",
+        "item": {"eng": "Catch of the Day Soup", "deu": "Suppe „Fang des Tages“"},
+        "how": {"eng": "Cook 2 spare fish in a pot at Chef Level 1.", "deu": "Koche 2 übrige Fische bei Kochstufe 1 im Kochtopf."},
+        "why": {"eng": "The community chart and GameWith recommend it. The exact reaction is unconfirmed.", "deu": "Die Community-Liste und GameWith empfehlen die Suppe. Die genaue Reaktion ist unbestätigt."},
+        "station": "pot",
+        "inputs": [{"item": {"eng": "Fish", "deu": "Fisch"}, "quantity": 2}],
+        "unlock": {"eng": "Cooking Pot; Chef Level 1.", "deu": "Kochtopf; Kochstufe 1."},
+        "sources": ["https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/", "https://gamewith.ai/petitplanet/en/articles/gift-guide", "https://api.miracleparade.com/v1/entities?ids=recipe.2010027&langs=eng,deu"]
+      },
+      {
+        "id": "forage.30131",
+        "basis": "exact",
+        "reaction": "loved",
+        "item": {"eng": "Goldflux Ore", "deu": "Goldfluss-Erz"},
+        "how": {"eng": "Use one already mined or mine a Goldflux deposit.", "deu": "Nimm eines aus deinem Vorrat oder baue ein Goldfluss-Vorkommen ab."},
+        "why": {"eng": "An exact favorite with a normal sale value of 150 Dough. Keep it if you need the ore.", "deu": "Ein exakt gelistetes Lieblingsgeschenk mit 150 Moneten normalem Verkaufswert. Behalte es, wenn du das Erz brauchst."},
+        "sale_value": 150,
+        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=forage.30131&langs=eng,deu"]
       }
     ]
   },
   "medowlyn": {
     "names": {"eng": "Medowlyn", "deu": "Medowlyn"}, "aliases": [],
     "first": {
-      "id": "forage.50000", "basis": "exact", "reaction": "loved",
+      "id": "forage.50000",
+      "basis": "exact",
+      "reaction": "loved",
       "item": {"eng": "Wildgrass", "deu": "Unkraut"},
       "how": {"eng": "Pick one while tidying your grass.", "deu": "Pflück eins beim Aufräumen des Grases."},
       "why": {"eng": "An exact favorite gathered while tidying; its normal sale value is 1 Dough.", "deu": "Ein exakt gelistetes Lieblingsgeschenk, das du beim Aufräumen sammelst; der normale Verkaufswert beträgt 1 Monete."},
@@ -217,31 +347,48 @@
     },
     "alternatives": [
       {
-        "id": "flower.white", "basis": "category", "reaction": "liked",
-        "item": {"eng": "White flower", "deu": "Weiße Blume"},
-        "how": {"eng": "Pick one already growing nearby.", "deu": "Pflück eine, die schon in der Nähe wächst."},
-        "why": {"eng": "White is a listed liked color; this does not establish an exact flower preference.", "deu": "Weiß ist eine gelistete beliebte Farbe; das belegt keine Vorliebe für eine bestimmte Blume."},
-        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://gamewith.ai/petitplanet/en/articles/gift-guide"]
+        "id": "flower.white",
+        "basis": "category",
+        "reaction": "liked",
+        "item": {"eng": "White Flower", "deu": "Weiße Blume"},
+        "how": {"eng": "Pick one if it is already growing nearby.", "deu": "Pflück eine, wenn schon eine in der Nähe wächst."},
+        "why": {"eng": "Community guides suggest this color.", "deu": "Community-Guides empfehlen diese Farbe."},
+        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/"]
       }
     ]
   },
   "heyu": {
     "names": {"eng": "Heyu", "deu": "Heyu"}, "aliases": [],
     "first": {
-      "id": "recipe.2010315", "basis": "category", "reaction": "liked",
-      "item": {"eng": "Wheat Cake", "deu": "Weizenkuchen"},
-      "how": {"eng": "Cook 1 grain and 1 egg in an oven at Chef Level 4.", "deu": "Koche 1 Getreide und 1 Ei bei Kochstufe 4 im Ofen."},
-      "why": {"eng": "Desserts are a listed liked category. The oven and ingredients make this less immediate than a gathered gift.", "deu": "Desserts sind eine gelistete beliebte Kategorie. Ofen und Zutaten machen dieses Geschenk weniger sofort verfügbar als ein gesammeltes."},
-      "station": "oven", "inputs": [
-        {"item": {"eng": "Grains", "deu": "Getreide"}, "quantity": 1},
-        {"item": {"eng": "Egg", "deu": "Ei"}, "quantity": 1}
-      ],
-      "unlock": {"eng": "Oven: Chef Level 4.", "deu": "Ofen: Kochstufe 4."},
-      "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=recipe.2010315&langs=eng,deu", "https://gamewith.ai/petitplanet/en/articles/gift-guide"]
+      "id": "flower.white",
+      "basis": "category",
+      "reaction": "liked",
+      "item": {"eng": "White Flower", "deu": "Weiße Blume"},
+      "how": {"eng": "Pick one if it is already growing nearby.", "deu": "Pflück eine, wenn schon eine in der Nähe wächst."},
+      "why": {"eng": "Community guides suggest this color.", "deu": "Community-Guides empfehlen diese Farbe."},
+      "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://www.reddit.com/r/PetitPlanet/comments/1yw91oq/loweffort_gifts_for_each_neighbor/"]
     },
     "alternatives": [
       {
-        "id": "forage.50367", "basis": "exact", "reaction": "loved",
+        "id": "recipe.2010315",
+        "basis": "category",
+        "reaction": "liked",
+        "item": {"eng": "Wheat Cake", "deu": "Weizenkuchen"},
+        "how": {"eng": "Cook 1 grain and 1 egg in an oven at Chef Level 4.", "deu": "Koche 1 Getreide und 1 Ei bei Kochstufe 4 im Ofen."},
+        "why": {"eng": "A dessert option if you have grain, an egg and an oven. Base sale value: 10 Dough.", "deu": "Eine Nachspeise, wenn du Getreide, ein Ei und einen Ofen hast. Grundverkaufswert: 10 Moneten."},
+        "station": "oven",
+        "inputs": [
+          {"item": {"eng": "Grains", "deu": "Getreide"}, "quantity": 1},
+          {"item": {"eng": "Egg", "deu": "Ei"}, "quantity": 1}
+        ],
+        "unlock": {"eng": "Oven: Chef Level 4.", "deu": "Ofen: Kochstufe 4."},
+        "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=recipe.2010315&langs=eng,deu", "https://gamewith.ai/petitplanet/en/articles/gift-guide", "https://tooltip.gg/petit-planet/food/dishes/"],
+        "sale_value": 10
+      },
+      {
+        "id": "forage.50367",
+        "basis": "exact",
+        "reaction": "loved",
         "item": {"eng": "Welcoming Pine Seed", "deu": "Willkommenskiefer-Samen"},
         "how": {"eng": "Find one in a Season of Snowfall voyage surprise chest.", "deu": "Finde einen in einer Überraschungsbox auf einer Sternenreise der Schneefall-Saison."},
         "why": {"eng": "An exact favorite, but the source lists a chance drop from seasonal voyage chests.", "deu": "Ein exakt gelistetes Lieblingsgeschenk; laut Quelle kann es zufällig aus saisonalen Sternenreise-Überraschungsboxen kommen."},

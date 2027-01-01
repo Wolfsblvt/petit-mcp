@@ -187,9 +187,9 @@ main([])
         manna, yunguo = await self.easy_gift_answers([("Mann", "deu"), ("Yunuo", "eng")])
 
         self.assertEqual((manna["status"], manna["neighbor"], manna["first_pick"]["item"],
-                          manna["first_pick"]["reaction"]), ("ok", "Manna", "Aromatische Fruchtmischung", "liked"))
+                          manna["first_pick"]["reaction"]), ("ok", "Manna", "Weiße Blume", "liked"))
         heyu = next(row for row in manna["other_neighbors"] if row["neighbor"] == "Heyu")
-        self.assertEqual(heyu["first_pick"], "Weizenkuchen")
+        self.assertEqual(heyu["first_pick"], "Weiße Blume")
         self.assertEqual((yunguo["neighbor"], yunguo["first_pick"]["item"],
                           yunguo["first_pick"]["reaction"], yunguo["first_pick"]["sale_value"]),
                          ("Yunguo", "Apple", "loved", 2))
@@ -201,19 +201,42 @@ main([])
         self.assertEqual(answer["matches"], [])
         self.assertIn("Manna", answer["known_neighbors"])
 
-    async def test_all_ten_neighbors_have_german_first_picks_and_alternatives(self):
-        names = ["Yunguo", "Isaki", "Dorjelang", "Manna", "Msafiri", "Harpeno", "Tika",
-                 "Rebella", "Medowlyn", "Heyu"]
-        answers = await self.easy_gift_answers([(name, "deu") for name in names])
+    async def test_all_ten_neighbors_have_practical_first_picks_in_both_languages(self):
+        picks = [
+            ("Yunguo", "forage.30161", "Apple", "Apfel"),
+            ("Isaki", "flower.yellow", "Yellow Flower", "Gelbe Blume"),
+            ("Dorjelang", "flower.red", "Red Flower", "Rote Blume"),
+            ("Manna", "flower.white", "White Flower", "Weiße Blume"),
+            ("Msafiri", "recipe.2010311", "Sizzling Mixed Fruit Skewers", "Saftige Fruchtspieße"),
+            ("Harpeno", "furniture.1836", "Rustic Wooden Fence", "Zaun „Wilder Wald“"),
+            ("Tika", "forage.30265", "Avocado", "Avocado"),
+            ("Rebella", "flower.teal", "Teal Flower", "Türkisfarbene Blume"),
+            ("Medowlyn", "forage.50000", "Wildgrass", "Unkraut"),
+            ("Heyu", "flower.white", "White Flower", "Weiße Blume"),
+        ]
+        requests = [(name, lang) for name, *_ in picks for lang in ("eng", "deu")]
+        answers = await self.easy_gift_answers(requests)
+        for (name, gift_id, eng, deu), english, german in zip(picks, answers[::2], answers[1::2], strict=True):
+            for answer, item in ((english, eng), (german, deu)):
+                self.assertEqual(answer["neighbor"], name)
+                self.assertEqual((answer["first_pick"]["id"], answer["first_pick"]["item"]), (gift_id, item))
+                self.assertTrue(answer["alternatives"])
 
-        self.assertEqual([row["neighbor"] for row in answers], names)
-        for answer in answers:
-            self.assertTrue(answer["first_pick"]["item"])
-            self.assertTrue(answer["alternatives"], answer["neighbor"])
-            self.assertTrue(all(choice["item"] and choice["why"] for choice in
-                                [answer["first_pick"], *answer["alternatives"]]))
-            self.assertTrue(all(choice["reaction"] in {"loved", "liked", "guide_only"}
-                                for choice in [answer["first_pick"], *answer["alternatives"]]))
-        rebella = next(row for row in answers if row["slug"] == "rebella")
-        self.assertEqual((rebella["first_pick"]["id"], rebella["first_pick"]["reaction"],
-                          rebella["first_pick"]["sale_value"]), ("forage.30131", "loved", 150))
+        english = {answer["neighbor"]: answer for answer in answers[::2]}
+        german = {answer["neighbor"]: answer for answer in answers[1::2]}
+        soup, ore = german["Rebella"]["alternatives"]
+        self.assertEqual((soup["id"], soup["basis"], soup["reaction"], soup["station"]),
+                         ("recipe.2010027", "guide", "guide_only", "pot"))
+        self.assertEqual(soup["inputs"], [{"item": "Fisch", "quantity": 2}])
+        self.assertNotIn("sale_value", soup)
+        self.assertEqual((ore["id"], ore["reaction"], ore["sale_value"]), ("forage.30131", "loved", 150))
+        kabuto = next(pick for pick in english["Isaki"]["alternatives"] if pick["id"] == "critter.44052")
+        self.assertEqual(kabuto["sale_value"], 36)
+        self.assertIn("Gallery", kabuto["why"])
+        table = next(pick for pick in german["Harpeno"]["alternatives"] if pick["id"] == "furniture.1516")
+        self.assertEqual((table["station"], table["inputs"], table["sale_value"]),
+                         ("bench", [{"item": "Holz", "quantity": 5}], 12))
+        for name in ("Dorjelang", "Manna", "Msafiri", "Tika"):
+            choices = [english[name]["first_pick"], *english[name]["alternatives"]]
+            skewers = next(pick for pick in choices if pick["id"] == "recipe.2010311")
+            self.assertEqual((skewers["basis"], skewers["station"]), ("category", "oven"))
