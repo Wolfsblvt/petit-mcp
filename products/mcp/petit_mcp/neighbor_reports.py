@@ -254,5 +254,6 @@ def chats_for_round(entries: Iterable[dict], roster: dict, candidates: list[str]
             "reset_basis": clock.reset_basis, "reset_reference": RESET_GUIDE,
             "roster_observed_at": roster.get("observed_at") if candidates is None else None,
             "unnamed_rows": unnamed if candidates is None else 0,
-            "action": "Check the conversation and any Bond or task credit in game." if selected else
+            "action": ("Tap a Neighbor’s portrait on the in-game map to check today’s chat and gift. "
+                       "Check Bond and task credit separately.") if selected else
                       "Give the names you confirmed or use a saved roster."}

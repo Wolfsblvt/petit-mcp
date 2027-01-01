@@ -203,7 +203,11 @@ struct GameGuidesView: View {
                         GuidePaper {
                             Text(passage.title).font(.headline)
                             Text(passage.sentences).textSelection(.enabled)
-                            if let source = passage.sourceURL {
+                            if !passage.bundledSources.isEmpty {
+                                ForEach(passage.bundledSources, id: \.url) { source in
+                                    Link(destination: source.url) { GuidePaperRow(source.title, symbol: "arrow.up.right") }
+                                }
+                            } else if let source = passage.sourceURL {
                                 Link(destination: source) { GuidePaperRow(passage.isGuide ? String(localized: "Read the full guide") : String(localized: "Open this page"), symbol: "arrow.up.right") }
                             }
                         }

@@ -165,6 +165,12 @@ struct MemoryBookView: View {
     @MainActor private func seedPlaceStory(in scope: PlayGoalScope) async throws {
         let book = MemoryBook.device
         guard try await book.pages(in: scope).isEmpty else { return }
+        if ProcessInfo.processInfo.arguments.contains("-JournalIdeaOnlyPlace") {
+            _ = try await book.save(id: UUID(), in: scope, title: "Lanterns at Old bridge",
+                                   playerText: "Try a warm lantern path beside the river.",
+                                   place: "Old bridge", idea: .open)
+            return
+        }
         let place = "River bench"
         let entries: [(String, String, String?, UIColor, UIColor)] = [
             ("The cold bank", "I could see the whole bend through the bare branches.", "2025-01-19T12:00:00Z",
@@ -388,11 +394,15 @@ struct DatedPages: View {
                 }
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("journal-place-filter")
-                if let place, memories.contains(where: { matchesPlace($0) && !$0.pictures.isEmpty }) {
-                    NavigationLink("See this place over time") {
-                        OpenPlaceStory(scope: scope, source: .journal(place))
+                if let place {
+                    let hasPictures = memories.contains { matchesPlace($0) && !$0.pictures.isEmpty }
+                    let hasIdeas = ideas.contains { matchesPlace($0) }
+                    if hasPictures || hasIdeas {
+                        NavigationLink(hasPictures ? "See this place over time" : "See ideas for this place") {
+                            OpenPlaceStory(scope: scope, source: .journal(place))
+                        }
+                        .accessibilityIdentifier("journal-place-story")
                     }
-                    .accessibilityIdentifier("journal-place-story")
                 }
                 if allowsPlaceRename {
                     NavigationLink("My little planet") {
@@ -1021,7 +1031,10 @@ private struct PageContent: View {
             if let label = page.ideaLabel { Text(label).font(.headline) }
             Text(page.isIdea ? String(localized: "Saved \(page.recordedAt.formatted(Date.FormatStyle(date: .long, time: .shortened).locale(PlayerLanguage.locale)))")
                              : page.date.formatted(Date.FormatStyle(date: .long, time: .shortened).locale(PlayerLanguage.locale)))
-                .font(.subheadline).foregroundStyle(.secondary)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("journal-page-date")
             if !page.title.isEmpty { Text(page.playerTitle).font(.title2.bold()) }
             if let place = page.place, removals == nil { Text(place).font(.subheadline.weight(.semibold)) }
             ForEach(page.pictures.indices, id: \.self) { index in
@@ -2177,6 +2190,7 @@ private struct JournalPicturePicker: View {
 struct WriteMemoryPage: View {
     let scope: PlayGoalScope
     let name: String
+    var writingPrompt: String?
     var startingPlace: String?
     var recordingOutcome = false
     var startingPrivate = false
@@ -2248,6 +2262,9 @@ struct WriteMemoryPage: View {
                     Section(name) {
                         if let goalMoment {
                             Text("For “\(goalMoment.title)”").foregroundStyle(.secondary)
+                        }
+                        if let writingPrompt {
+                            Text(writingPrompt).foregroundStyle(.secondary)
                         }
                         if !recordingOutcome {
                             Picker("Page kind", selection: $idea) {
@@ -3403,8 +3420,20 @@ struct OpenPlaceStory: View {
         Group {
             switch state {
             case .ready(let story):
-                PictureReunion(scope: scope, story: story, recallOnly: source.isRecall) { openingIdea = $0 }
-                    .id(story.pictures.map(\.id))
+                if story.pictures.isEmpty {
+                    GuideRoom {
+                        GuideSection("Ideas for this place") {
+                            ForEach(story.ideas) { idea in
+                                Button { openingIdea = idea } label: { IdeaPageLabel(page: idea).guideRoomInk() }
+                                    .accessibilityIdentifier("place-idea-row")
+                            }
+                        }
+                    }
+                    .navigationTitle(story.name)
+                } else {
+                    PictureReunion(scope: scope, story: story, recallOnly: source.isRecall) { openingIdea = $0 }
+                        .id(story.pictures.map(\.id))
+                }
             case .unavailable:
                 Text("There are no pictures from this place available here.")
                     .foregroundStyle(.secondary).padding()
@@ -3423,8 +3452,22 @@ struct OpenPlaceStory: View {
         }
         .task(id: refresh) {
             do {
-                let pages = source.isRecall ? try await MemoryBook.device.recall("", in: scope)
-                                            : try await MemoryBook.device.pages(in: scope)
+                let book = MemoryBook.device
+                let pages: [MemoryPage]
+                switch source {
+                case .journal:
+                    pages = try await book.pages(in: scope)
+                case .recall:
+                    let revision = await book.revision(in: scope)
+                    let memories = try await book.recall("", in: scope)
+                    let ideas = try await book.recall("", in: scope, ideasOnly: true)
+                    let currentRevision = await book.revision(in: scope)
+                    guard revision == currentRevision else {
+                        reload()
+                        return
+                    }
+                    pages = memories + ideas
+                }
                 guard !Task.isCancelled else { return }
                 let name: String?
                 switch source {
@@ -3442,7 +3485,7 @@ struct OpenPlaceStory: View {
             reload()
         }
         .onReceive(NotificationCenter.default.publisher(for: MemoryBook.savedPagesDidChange).receive(on: RunLoop.main)) { change in
-            guard !source.isRecall, change.object as? PlayGoalScope == scope else { return }
+            guard change.object as? PlayGoalScope == scope else { return }
             reload()
         }
     }
@@ -4041,6 +4084,9 @@ private struct JournalPostcard: View {
         .frame(width: 520, alignment: .leading)
         .background(Color(red: 0.98, green: 0.96, blue: 0.91))
         let renderer = ImageRenderer(content: postcard)
+        // A saved image can leave the resizable SwiftUI image without a height proposal here.
+        // Give ImageRenderer the card's actual width so its aspect-fit content gets a finite layout.
+        renderer.proposedSize = ProposedViewSize(width: 520, height: nil)
         renderer.scale = 2
         guard let png = renderer.uiImage?.pngData() else {
             preview = nil
