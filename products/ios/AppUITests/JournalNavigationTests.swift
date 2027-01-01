@@ -9928,6 +9928,11 @@ final class JournalNavigationTests: XCTestCase {
         let privacy = app.switches["Just for you"].firstMatch
         revealAuditControl(privacy, in: app)
         found += try auditFindings("Saved journal page · privacy and correction", in: app)
+        goBack(in: app)
+        XCTAssertTrue(app.navigationBars["My journal"].waitForExistence(timeout: 10), app.debugDescription)
+        let date = app.staticTexts["journal-page-date"].firstMatch
+        XCTAssertTrue(date.waitForExistence(timeout: 10), app.debugDescription)
+        found += try auditFindings("My journal · full date and time", in: app)
         XCTAssertTrue(found.isEmpty, "\n" + found.joined(separator: "\n"))
     }
 

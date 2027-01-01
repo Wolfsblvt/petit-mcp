@@ -1031,7 +1031,10 @@ private struct PageContent: View {
             if let label = page.ideaLabel { Text(label).font(.headline) }
             Text(page.isIdea ? String(localized: "Saved \(page.recordedAt.formatted(Date.FormatStyle(date: .long, time: .shortened).locale(PlayerLanguage.locale)))")
                              : page.date.formatted(Date.FormatStyle(date: .long, time: .shortened).locale(PlayerLanguage.locale)))
-                .font(.subheadline).foregroundStyle(.secondary)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("journal-page-date")
             if !page.title.isEmpty { Text(page.playerTitle).font(.title2.bold()) }
             if let place = page.place, removals == nil { Text(place).font(.subheadline.weight(.semibold)) }
             ForEach(page.pictures.indices, id: \.self) { index in
