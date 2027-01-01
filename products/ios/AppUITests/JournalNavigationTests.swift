@@ -3582,7 +3582,8 @@ final class JournalNavigationTests: XCTestCase {
     func testLinkAndKeepALaterPageFromASavedGoal() {
         executionTimeAllowance = 420
         continueAfterFailure = false
-        let app = quietApp()
+        let app = isolatedPlayPlanApp()
+        app.launchEnvironment["JOURNAL_TEST_CHAT_PAGE"] = UUID().uuidString
         app.launch()
         openJournalRow("Open my journal", in: app)
         let suffix = String(UUID().uuidString.prefix(6))
@@ -4326,6 +4327,7 @@ final class JournalNavigationTests: XCTestCase {
     func testCloseTheKeyboardToAddPictures() {
         continueAfterFailure = false
         let app = isolatedPlayPlanApp()
+        app.launchEnvironment["JOURNAL_TEST_CHAT_PAGE"] = UUID().uuidString
         app.launch()
         openJournalRow("Open my journal", in: app)
         app.collectionViews.buttons["Write a page"].firstMatch.tap()
@@ -8449,11 +8451,17 @@ final class JournalNavigationTests: XCTestCase {
         different.tap()
         let dialog = app.alerts["Time for this visit"]
         guard dialog.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
-        dialog.textFields.firstMatch.tap()
-        dialog.textFields.firstMatch.typeText("8")
+        let temporaryEstimate = dialog.textFields.firstMatch
+        temporaryEstimate.tap()
+        temporaryEstimate.typeText("8")
+        XCTAssertEqual(temporaryEstimate.value as? String, "8", app.debugDescription)
         dialog.buttons["Try estimate"].tap()
+        XCTAssertTrue(dialog.waitForNonExistence(timeout: 5), app.debugDescription)
+        let visitList = app.collectionViews["visit-plan"].firstMatch
+        guard visitList.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         let applied = app.buttons["This visit only · 8 min"]
-        guard arrives(applied, timeout: 10, in: app) else { return XCTFail(app.debugDescription) }
+        for _ in 0..<8 where !canTap(applied, in: app) { stepBack(in: visitList) }
+        guard canTap(applied, in: app) else { return XCTFail(app.debugDescription) }
         let estimatedFinish = app.buttons["finish-first-goal"]
         XCTAssertTrue(estimatedFinish.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertEqual(estimatedFinish.label, "Finish and plan for 7 min", app.debugDescription)
