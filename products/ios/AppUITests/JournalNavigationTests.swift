@@ -7566,14 +7566,14 @@ final class JournalNavigationTests: XCTestCase {
         for _ in 0..<3 where !shop.isHittable { app.swipeUp() }
         shop.tap()
         XCTAssertTrue(app.navigationBars["Seed shopping"].waitForExistence(timeout: 10), app.debugDescription)
-        let seeds = app.textFields["Seeds for Sunbean"]
-        XCTAssertTrue(seeds.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(seeds.isHittable, app.debugDescription)
-        XCTAssertEqual(seeds.value as? String, "1")
-        seeds.tap()
-        seeds.typeText("1")
+        let shoppingSeeds = app.textFields["Seeds for Sunbean"]
+        XCTAssertTrue(shoppingSeeds.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(shoppingSeeds.isHittable, app.debugDescription)
+        XCTAssertEqual(shoppingSeeds.value as? String, "1")
+        shoppingSeeds.tap()
+        shoppingSeeds.typeText("1")
         app.buttons["Done"].firstMatch.tap()
-        XCTAssertEqual(seeds.value as? String, "11")
+        XCTAssertEqual(shoppingSeeds.value as? String, "11")
     }
 
     private static let flowerShoppingTables = #"""

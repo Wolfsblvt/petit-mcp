@@ -166,15 +166,27 @@ struct SeedShoppingView: View {
     let sample: Bool
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
-    var suggestedSeedNames: [String: String] = [:]
+    let suggestedSeedNames: [String: String]
+    private let prefilledSeedNames: Set<String>
     @State private var plan: PlayGoals?
     @State private var balanceUnavailable = false
     @State private var seedOffers: [CropTable.SeedOffer] = []
     @State private var seedOffersFailure: String?
     @State private var seedOfferAttempt = 0
-    @State var counts: [String: String]
+    @State private var counts: [String: String]
     @State private var budget = ""
     @FocusState private var typing: Bool
+
+    init(table: CropTable, sample: Bool, journal: PlayGoalJournal, scope: PlayGoalScope,
+         suggestedSeedNames: [String: String] = [:], counts: [String: String]) {
+        self.table = table
+        self.sample = sample
+        self.journal = journal
+        self.scope = scope
+        self.suggestedSeedNames = suggestedSeedNames
+        prefilledSeedNames = Set(counts.filter { !$0.value.isEmpty }.keys)
+        _counts = State(initialValue: counts)
+    }
 
     private var estimate: SeedEstimate {
         let funds = Int(budget)
@@ -196,10 +208,11 @@ struct SeedShoppingView: View {
     }
 
     private var shoppingNames: [String] {
-        let selected = Set(counts.filter { !$0.value.isEmpty }.map(\.key))
-        return Set(table.namesAsShown + seedOffers.map(\.englishName) + Array(suggestedSeedNames.keys))
+        Set(table.namesAsShown + seedOffers.map(\.englishName) + Array(suggestedSeedNames.keys))
             .sorted {
-                if selected.contains($0) != selected.contains($1) { return selected.contains($0) }
+                let firstIsPrefilled = prefilledSeedNames.contains($0)
+                let secondIsPrefilled = prefilledSeedNames.contains($1)
+                if firstIsPrefilled != secondIsPrefilled { return firstIsPrefilled }
                 return displayName($0).localizedStandardCompare(displayName($1)) == .orderedAscending
             }
     }
