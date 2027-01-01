@@ -218,6 +218,9 @@ public enum NeighborBonds {
                 text.append(copy.core("No rows listed for this person in the Bond table.") + (next.isEmpty ? " " + copy.core("Check in game for unlocks.") : ""))
             } else {
                 text.append(requirements(memos, level: level, language: language, later: later, copy: copy))
+                if level == bff {
+                    text.append(copy.core("Friendship Flower: chat or give a gift to tend it. Check its current stage in game; this companion does not track flower progress or set reminders. If you like, ask me to save a journal memory about the bloom."))
+                }
                 let giftRow = rewards.count == 1 ? rewards.first : nil
                 for (kind, title) in [("outfit", "BFF outfit"), ("recipe", "Secret Recipe")] {
                     guard let gift = gift(giftRow, kind: kind, language: language, target: target, plan: plan, now: now) else {

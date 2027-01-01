@@ -13,7 +13,9 @@ from .ingredients import ItemCount
 DESCRIPTION = ("Which of my neighbors should I raise friendship with first and what do I unlock? "
                "What do I get from Glenn next? Compare all residents or name one. "
                "Use progress for reported Bond levels, reward for a named outfit or recipe, "
-               "or aim=neglected for visits. Show only the next Memo unless asked for later ones.")
+               "or aim=neglected for visits. At a reported Bond 8, explain the Friendship Flower as an optional next "
+               "step and offer to save a journal memory; never claim or save flower progress without the player's "
+               "report and explicit request. Show only the next Memo unless asked for later ones.")
 Aim = Literal["quickest", "neglected"]
 BFF = 8  # Miracle Parade's Bond Levels introduction sets the BFF threshold for both gifts.
 LANGS = ",".join(catalogue.LANGUAGES)
@@ -91,6 +93,20 @@ def requirements(rows: list[dict], level: int | None, language: str, later: bool
     if later:
         result["later_requirements"] = [step for step in steps if step["bond_level"] > level + 1]
     return result
+
+
+def bond_8_follow_up(language: str) -> dict[str, str]:
+    """Keep the next useful step clear without pretending the journal tracks flower state."""
+    guidance = {
+        "eng": "Friendship Flower: chat or give a gift to tend it. Check its current stage in game; this companion "
+               "does not track flower progress or set reminders. If you like, ask me to save a journal memory about the bloom.",
+        "deu": "Freundschaftsblume: Pflege sie, indem du mit dem Nachbarn sprichst oder ihm ein Geschenk gibst. "
+               "Prüfe ihre aktuelle Stufe im Spiel; dieser Begleiter verfolgt den Blütenfortschritt nicht und setzt "
+               "keine Erinnerungen. Wenn du möchtest, "
+               "kannst du mich bitten, eine Erinnerung an die Blüte im Tagebuch festzuhalten.",
+    }
+    return {"name": "Friendship Flower" if language != "deu" else "Freundschaftsblume",
+            "guidance": guidance.get(language, guidance["eng"])}
 
 
 def next_favor(level: int | None, ladder: dict[int, dict], perks: list[dict], staff: bool, language: str) -> dict:
@@ -221,6 +237,8 @@ async def plan(roster: dict, language: str, neighbor: str | None, aim: Aim, rewa
         else:
             row["listed"] = True
             row.update(requirements(memos[key], row["bond_level"], language, later_memos))
+            if row["bond_level"] == BFF:
+                row["bond_8_follow_up"] = bond_8_follow_up(language)
             items = gifts[key][0] if len(gifts[key]) == 1 else {}
             row["rewards"] = {kind: gift(items, kind, language, owned, row["bond_level"], target)
                               for kind in ("outfit", "recipe")}

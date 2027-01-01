@@ -4,7 +4,7 @@ import PlanetCore
 
 enum NeighborBondLookup {
     static let tool = Tool(name: "plan_neighbor_bonds", title: "Whose friendship should I raise first?",
-        description: "What do I unlock next from Glenn or each Neighbor? Compare BFF outfits and Secret Recipes. Use reward for a named gift, aim=neglected for visits, and progress for reported Bond levels. Show only the next Memo unless asked for later ones.",
+        description: "What do I unlock next from Glenn or each Neighbor? Compare BFF outfits and Secret Recipes. Use reward for a named gift, aim=neglected for visits, and progress for reported Bond levels. At a reported Bond 8, explain the optional Friendship Flower and offer a journal memory; never claim or save flower progress without the player's report and explicit request. Show only the next Memo unless asked for later ones.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "neighbor": MoveInLookup.name, "reward": MoveInLookup.name, "language": CatalogueLanguage.schema,
             "aim": ["type": "string", "enum": ["quickest", "neglected"]], "later_memos": ["type": "boolean"],

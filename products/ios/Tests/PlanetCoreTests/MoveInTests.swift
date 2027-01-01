@@ -166,6 +166,25 @@ final class MoveInTests: XCTestCase {
         await session.close()
     }
 
+    func testBondEightOffersAnOptionalFlowerMemoryWithoutClaimingFlowerState() async throws {
+        let role = PlanetReading.Role(uid: "42", server: "fixture")
+        let card = PlanetReading(role: role, source: "Fixture", observedAt: Date(timeIntervalSince1970: 1_700_000_000),
+                                 counters: [:], roster: .init(names: ["Vale"], unnamedCount: 0, favorLevels: [:]))
+        let english = try await NeighborBonds.compare(neighbor: "Vale", progress: [.init(neighbor: "Vale", bond: 8)],
+            language: "eng", readings: [card], plan: nil, reader: reader()).text
+        XCTAssertTrue(english.contains("Friendship Flower"), english)
+        XCTAssertTrue(english.contains("does not track flower progress"), english)
+        XCTAssertTrue(english.contains("set reminders"), english)
+        XCTAssertTrue(english.contains("journal memory"), english)
+        XCTAssertFalse(english.contains("days in a row"), english)
+
+        let german = try await NeighborBonds.compare(neighbor: "Vale", progress: [.init(neighbor: "Vale", bond: 8)],
+            language: "deu", readings: [card], plan: nil, reader: reader()).text
+        XCTAssertTrue(german.contains("Freundschaftsblume"), german)
+        XCTAssertTrue(german.contains("Tagebuch"), german)
+        XCTAssertFalse(german.contains("days in a row"), german)
+    }
+
     func testFreshPhoneAndWholePublicTables() async throws {
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(),
             gradeReader: reader(), displayAdviceCards: true)
