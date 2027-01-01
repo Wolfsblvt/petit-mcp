@@ -44,18 +44,49 @@ HOSTING = [
      "why": "A visitor can claim once a day per planet."},
     {"do": "Let them shop at your Glenn's Goods.",
      "why": "They can buy 5 limited items a day on friends' planets. It takes nothing from your own stock."},
-    {"do": "Give permission if they want to gather with their tools."},
+    {"do": "Let your guest water your flowers; this may help new colors grow."},
+    {"do": "Agree what they may gather and where before giving permission to use tools."},
 ]
 VISITING = [
     {"do": "Enter their Star Code in Multiplayer Settings.", "why": "Star Code visits do not count toward the visiting limit."},
     {"do": "Put a Friendship Surprise Box on the Gift Table at their Planet Station, or give it in person.",
      "why": "There is a daily limit. The number is not known.", "uses": "gift"},
-    {"do": "Take a flower to hand over.", "why": "No limit is known.", "uses": "flowers"},
+    {"do": "Water your host’s flowers; this may help new colors grow."},
+    {"do": "Any flower you own can be a gift from your Backpack.", "why": "No limit is known.", "uses": "flowers"},
     {"do": "Look at their Trading Rack.", "why": "3 purchases a day. Several of one item count as one, so buy them together."},
     {"do": "Look at their Glenn's Goods.", "why": "Their picks differ from yours. 5 limited items a day on friends' planets."},
     {"do": "Sell crops at their Greenmarket if they have one.",
      "why": "Prices and demand differ. There is a daily limit. The number is not known.", "uses": "offer"},
-    {"do": "Ask before gathering with your tools."},
+    {"do": "Agree what you may gather and where before using tools."},
+]
+
+HOSTING_DE = [
+    {"do": "Baue zuerst fertig.", "why": "Wenn du den Planetengestalter öffnest, endet die Mehrspieler-Sitzung."},
+    {"do": "Teile deinen Sternencode oder öffne deinen Planeten für eine bestimmte Zeit in den Mehrspieler-Einstellungen.",
+     "why": "Besuche mit Sternencode zählen nicht zum Besuchslimit."},
+    {"do": "Biete übrige Dinge am Handelsregal zu deinem Preis an.",
+     "why": "Jeder Besuch kann täglich dreimal kaufen. Ein Fach nimmt pro Tag eine Art von Gegenstand auf.", "uses": "offer"},
+    {"do": "Lege ein Geschenk auf den Willkommensgeschenk-Ständer und prüfe in der Stationsverwaltung, wer es nehmen darf.",
+     "why": "Pro Planet ist täglich eine Abholung möglich."},
+    {"do": "Lass den Besuch in deinem Glenn’s Goods einkaufen.",
+     "why": "Auf fremden Planeten sind täglich fünf limitierte Käufe möglich. Dein eigener Vorrat bleibt unberührt."},
+    {"do": "Dein Besuch kann deine Blumen gießen; das kann neue Farben begünstigen."},
+    {"do": "Vereinbart vor der Werkzeugfreigabe, was und wo gesammelt werden darf."},
+]
+VISITING_DE = [
+    {"do": "Gib den Sternencode in den Mehrspieler-Einstellungen ein.",
+     "why": "Besuche mit Sternencode zählen nicht zum Besuchslimit."},
+    {"do": "Lege eine Freundschafts-Überraschungsbox auf den Geschenktisch an der Planetenstation oder überreiche sie persönlich.",
+     "why": "Es gibt ein Tageslimit, dessen Höhe unbekannt ist.", "uses": "gift"},
+    {"do": "Gieße die Blumen deines Gastgebers; das kann neue Farben begünstigen."},
+    {"do": "Jede eigene Blume aus deinem Rucksack kann ein Geschenk sein.", "why": "Das Limit ist unbekannt.", "uses": "flowers"},
+    {"do": "Sieh dir das Handelsregal an.",
+     "why": "Drei Käufe pro Tag. Mehrere Exemplare derselben Sache zählen als ein Kauf; nimm sie zusammen."},
+    {"do": "Sieh dir Glenn’s Goods dort an.",
+     "why": "Die Auswahl ist anders. Auf fremden Planeten sind täglich fünf limitierte Käufe möglich."},
+    {"do": "Verkaufe Ernte auf dem Obst- und Gemüsemarkt, falls dein Gastgeber einen hat.",
+     "why": "Preise und Nachfrage unterscheiden sich. Es gibt ein Tageslimit, dessen Höhe unbekannt ist.", "uses": "offer"},
+    {"do": "Vereinbart vor dem Einsatz von Werkzeugen, was und wo gesammelt werden darf."},
 ]
 
 
@@ -132,8 +163,13 @@ async def plan(part: Part, planet: PlanetRole | None, records: list, goals: list
     kinds = ("furniture", "clothing", "recipe", "forage", "item", "crop", "critter") if records else ("critter", "forage")
     items, sources = await neighbors.public_gift_corpus(language, kinds=kinds)
     hosting = part == "hosting"
+    steps = HOSTING if hosting else VISITING
+    same_server = SAME_SERVER
+    if language.startswith("de"):
+        steps = HOSTING_DE if hosting else VISITING_DE
+        same_server = "Beide brauchen denselben Server, zum Beispiel America oder Europe. Laut Spielerberichten entscheidet er, mit wem du spielen kannst, und lässt sich später nicht ändern."
     answer = {"status": "ok", "part": part, "role": planet.model_dump() if planet else None, "season_basis": basis,
-              "same_server": SAME_SERVER, "steps": HOSTING if hosting else VISITING, "sources": GUIDES,
+              "same_server": same_server, "steps": steps, "sources": GUIDES,
               "limits": "Reported by Miracle Parade's community guides. Check them in game."}
     if unavailable := [source["kind"] for source in sources if source["status"] != "ok"]:
         answer["incomplete"] = f"These public tables did not load: {', '.join(unavailable)}. Missing is not zero. Try again in a moment."

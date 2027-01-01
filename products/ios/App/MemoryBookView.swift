@@ -4041,6 +4041,9 @@ private struct JournalPostcard: View {
         .frame(width: 520, alignment: .leading)
         .background(Color(red: 0.98, green: 0.96, blue: 0.91))
         let renderer = ImageRenderer(content: postcard)
+        // A saved image can leave the resizable SwiftUI image without a height proposal here.
+        // Give ImageRenderer the card's actual width so its aspect-fit content gets a finite layout.
+        renderer.proposedSize = ProposedViewSize(width: 520, height: nil)
         renderer.scale = 2
         guard let png = renderer.uiImage?.pngData() else {
             preview = nil
