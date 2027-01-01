@@ -486,7 +486,10 @@ async def plan(clock_report: ClockReport, minutes: int | None, snow: SnowReport 
         actions.append(("market", step, expires, expires is None))
     if clock.reset is None:
         actions.append(("reset", "Check your game server or give the next reset time shown in game.", None, True))
-    elif all(deadline is None for _, _, deadline, _ in actions):
+    elif (all(deadline is None for _, _, deadline, _ in actions)
+          or (return_at is not None and clock.reset <= return_at
+              and not any(kind in {"footprints", "snowmen"} and deadline == clock.reset and not needs_check
+                          for kind, _, deadline, needs_check in actions))):
         # An undated check never replaces the reminder that the day itself ends.
         actions.append(("reset", "Check unfinished Daily Footprints and unclaimed daily rewards before reset.", clock.reset, True))
     ordered = sorted(actions, key=lambda row: (row[2] is None, row[2] or clock.now, row[3]))

@@ -61,6 +61,19 @@ final class BeforeResetJournalTests: XCTestCase {
         XCTAssertFalse(details.contains { $0.localizedCaseInsensitiveContains("available") })
     }
 
+    func testConfirmedDailyActionExplainsResetButTimedEventDoesNot() throws {
+        let now = try XCTUnwrap(PlanetReading.instant("2026-12-27T04:50:00Z"))
+        let reset = try XCTUnwrap(PlanetReading.instant("2026-12-27T05:00:00Z"))
+        let guide = BeforeResetGuide(now: now, server: .europe, localZone: .gmt,
+                                     reportedReset: nil, language: .player)
+        let event = BeforeResetGuide.Action("Check the event in game.", by: reset)
+        let confirmedFootprint = BeforeResetGuide.Action("Water the orchard.", by: reset, explainsDailyReset: true)
+
+        XCTAssertFalse(guide.hasConfirmedDailyAction(atResetAmong: [event]))
+        XCTAssertTrue(guide.hasConfirmedDailyAction(atResetAmong: [confirmedFootprint]))
+        XCTAssertTrue(guide.hasConfirmedDailyAction(atResetAmong: [event, confirmedFootprint]))
+    }
+
     private let role = PlanetReading.Role(uid: "7", server: "fixture")
 
     func testSnowDistinguishesUnreportedCountsFromAnExplicitZero() throws {

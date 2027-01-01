@@ -32,6 +32,36 @@ def public_reference(path, **_):
 
 
 class BeforeReset(unittest.IsolatedAsyncioTestCase):
+    async def test_daily_reset_is_visible_when_a_timed_event_expires_later(self):
+        reset = NOW + timedelta(minutes=10)
+        event_close = reset + timedelta(minutes=30)
+        activities = {"status": "time_checked", "activities": [{
+            "status": "open", "name": "Sample event", "published_time": "Server Time",
+            "action": "Check the event in game.", "ends_at_exclusive": event_close.isoformat(),
+        }]}
+        with patch("petit_mcp.catalogue.fetch", side_effect=public_reference), \
+                patch("petit_mcp.catalogue.event_activity_opportunities", return_value=activities):
+            answer = await before_reset.plan(ClockReport(game_server="europe", local_timezone="UTC"),
+                                             None, None, None, None, "eng", return_at=reset, now=NOW)
+
+        reset_action = next(action for action in answer["actions"] if action["kind"] == "reset")
+        event_action = next(action for action in answer["actions"] if action["kind"] == "event_activity")
+        self.assertEqual(reset_action["deadline_local"], reset.isoformat())
+        self.assertTrue(reset_action["expires_before_return"])
+        self.assertEqual(event_action["deadline_local"], event_close.isoformat())
+        self.assertFalse(event_action["expires_before_return"])
+
+    async def test_confirmed_daily_action_already_at_reset_avoids_a_duplicate_reminder(self):
+        checklist = daily_tasks.Checklist(source="screenshot", observed_at=NOW - timedelta(minutes=5),
+                                          tasks=[{"board": "footprints", "title": "Open catch", "done": False}])
+        with patch("petit_mcp.catalogue.fetch", side_effect=public_reference):
+            answer = await before_reset.plan(ClockReport(game_server="europe"), None, None, checklist, None,
+                                             "eng", return_at=NOW + timedelta(minutes=10), now=NOW)
+
+        self.assertEqual(answer["actions"][0]["kind"], "footprints")
+        self.assertEqual(answer["actions"][0]["deadline_local"], answer["reset"]["next_local"])
+        self.assertNotIn("reset", [action["kind"] for action in answer["actions"]])
+
     async def test_return_time_is_separate_from_play_budget_and_includes_exact_expiry(self):
         reset = NOW + timedelta(minutes=10)
         with patch("petit_mcp.catalogue.fetch", side_effect=public_reference):

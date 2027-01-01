@@ -179,7 +179,9 @@ enum BeforeResetLookup {
         }
         details += try await cropWindows
         // An undated count or price check leaves the daily reminder in place.
-        if actions.isEmpty || (plan.reset != nil && actions.allSatisfy { $0.deadline == nil }) {
+        let resetPassesBeforeReturn = plan.reset.map { reset in returnAt.map { reset <= $0 } ?? false } ?? false
+        if actions.isEmpty || (plan.reset != nil && actions.allSatisfy { $0.deadline == nil })
+            || (resetPassesBeforeReturn && !plan.hasConfirmedDailyAction(atResetAmong: actions)) {
             actions.append(.init(language.tools("Check unfinished Footprints and unclaimed daily rewards."), by: plan.reset, needsCheck: true,
                 cardTitle: String(localized: "Check unfinished Footprints and unclaimed daily rewards", bundle: .module)))
         }
@@ -411,11 +413,13 @@ enum BeforeResetLookup {
            seasonal != nil {
             let action = rewarded.tasks.first.map(shownAction) ?? rewarded.action
             return (details, .init(language.tools("Do a confirmed open Snowfall Footprint · %@", step(rewarded)), by: seasonDeadline,
+                explainsDailyReset: true,
                 cardTitle: String(localized: "Open Snowfall Footprint · \(action)", bundle: .module)))
         }
         if let first = activities.first {
             let action = first.tasks.first.map(shownAction) ?? first.action
             return (details, .init(language.tools("Do this confirmed open Footprint · %@", step(first)), by: plan.reset,
+                explainsDailyReset: true,
                 cardTitle: String(localized: "Open Footprint · \(action)", bundle: .module)))
         }
         if needsRecheck {

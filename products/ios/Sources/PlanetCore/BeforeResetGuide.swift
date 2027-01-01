@@ -82,12 +82,15 @@ public struct BeforeResetGuide: Sendable {
         public let text: String
         public let deadline: Date?
         fileprivate let needsCheck: Bool
+        fileprivate let explainsDailyReset: Bool
         fileprivate let cardTitle: String?
 
-        public init(_ text: String, by deadline: Date?, needsCheck: Bool = false, cardTitle: String? = nil) {
+        public init(_ text: String, by deadline: Date?, needsCheck: Bool = false, explainsDailyReset: Bool = false,
+                    cardTitle: String? = nil) {
             self.text = text
             self.deadline = deadline
             self.needsCheck = needsCheck
+            self.explainsDailyReset = explainsDailyReset
             self.cardTitle = cardTitle
         }
     }
@@ -205,6 +208,12 @@ public struct BeforeResetGuide: Sendable {
             return action.text + "\n" + language.core("Before %@", local(deadline)) + within
                 + (returnStatus.isEmpty ? "" : "\n" + returnStatus)
         }
+    }
+
+    /// A known reset still needs its own row when a timed non-daily activity would otherwise hide it.
+    public func hasConfirmedDailyAction(atResetAmong actions: [Action]) -> Bool {
+        guard let reset else { return false }
+        return actions.contains { $0.deadline == reset && $0.explainsDailyReset && !$0.needsCheck }
     }
 
     private func orderedActions(_ actions: [Action]) -> [Action] {
@@ -379,7 +388,7 @@ public struct BeforeResetGuide: Sendable {
         let possible = min(remaining, free)
         let count = possible.formatted(.number.locale(PlayerLanguage.locale))
         let step = language.coreCount("Try building up to %1$lld small snowmen for Pure Snowflakes if the open ground is snowy.", possible, one: "Try building up to %1$lld small snowman for Pure Snowflakes if the open ground is snowy.")
-        return (detail, .init(step, by: reset,
+        return (detail, .init(step, by: reset, explainsDailyReset: true,
             cardTitle: String(localized: "Build on open snowy ground · Up to \(count)", bundle: .module)))
     }
 }
