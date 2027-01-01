@@ -503,6 +503,14 @@ def recallable(book: Journal, planet: PlanetRole | None) -> list[dict]:
             FROM journal_pages WHERE scope=? AND recall=1 AND page_kind IS NULL""", (scope(planet),))]
 
 
+def recallable_ideas(book: Journal, planet: PlanetRole | None) -> list[dict]:
+    """Saved ideas available to the assistant, separate from memory timelines and counts."""
+    with book.open() as db:
+        return [dict(row) for row in db.execute("""
+            SELECT id AS entry_id,title,place,page_kind,recorded_at,player_text,agent_note,correction,image_format,recall
+            FROM journal_pages WHERE scope=? AND recall=1 AND page_kind IS NOT NULL""", (scope(planet),))]
+
+
 def naming(rows, planet: PlanetRole, name: str) -> dict:
     """The newest recallable pages that mention a Neighbor, from this planet's journal and the personal one."""
     said = re.escape(name.strip().casefold())

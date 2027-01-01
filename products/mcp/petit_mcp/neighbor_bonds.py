@@ -13,7 +13,9 @@ from .ingredients import ItemCount
 DESCRIPTION = ("Which of my neighbors should I raise friendship with first and what do I unlock? "
                "What do I get from Glenn next? Compare all residents or name one. "
                "Use progress for reported Bond levels, reward for a named outfit or recipe, "
-               "or aim=neglected for visits. Show only the next Memo unless asked for later ones.")
+               "or aim=neglected for visits. At a reported Bond 8, explain the Friendship Flower as an optional next "
+               "step. When journal writing is available, offer to remember a bloom only in the player's words "
+               "and save only on explicit request. Show only the next Memo unless asked for later ones.")
 Aim = Literal["quickest", "neglected"]
 BFF = 8  # Miracle Parade's Bond Levels introduction sets the BFF threshold for both gifts.
 LANGS = ",".join(catalogue.LANGUAGES)
@@ -21,6 +23,7 @@ SCALE = ("The Planet Card shows favor. We cannot confirm it uses the same scale 
          "next_favor reads the published favor ladder from the level on the card.")
 GROWS = "Bond grows from chats, one gift a day and requests"
 REFERENCE = "https://miracleparade.com/data/bond-levels"
+FLOWER_GUIDE = "https://tooltip.gg/petit-planet/tutorials/neighbor-interactions/"
 
 
 class Report(BaseModel):
@@ -91,6 +94,19 @@ def requirements(rows: list[dict], level: int | None, language: str, later: bool
     if later:
         result["later_requirements"] = [step for step in steps if step["bond_level"] > level + 1]
     return result
+
+
+def bond_8_follow_up(language: str) -> dict[str, str]:
+    """Keep the next useful step clear without pretending the journal tracks flower state."""
+    guidance = {
+        "eng": "At Bond 8, look for the Friendship Flower quest. "
+               "Chat or give a gift to water the flower. Open its details to see watering and days in bloom.",
+        "deu": "Suche auf Vertrautheitsstufe 8 die Aufgabe zur Freundschaftsblume. "
+               "Ein Gespräch oder ein Geschenk gießt sie. In den Details "
+               "siehst du die Bewässerung und die bisherigen Blütentage.",
+    }
+    return {"name": "Friendship Flower" if language != "deu" else "Freundschaftsblume",
+            "guidance": guidance.get(language, guidance["eng"]), "guide_url": FLOWER_GUIDE}
 
 
 def next_favor(level: int | None, ladder: dict[int, dict], perks: list[dict], staff: bool, language: str) -> dict:
@@ -221,6 +237,8 @@ async def plan(roster: dict, language: str, neighbor: str | None, aim: Aim, rewa
         else:
             row["listed"] = True
             row.update(requirements(memos[key], row["bond_level"], language, later_memos))
+            if row["bond_level"] == BFF:
+                row["bond_8_follow_up"] = bond_8_follow_up(language)
             items = gifts[key][0] if len(gifts[key]) == 1 else {}
             row["rewards"] = {kind: gift(items, kind, language, owned, row["bond_level"], target)
                               for kind in ("outfit", "recipe")}

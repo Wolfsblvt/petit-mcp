@@ -168,11 +168,15 @@ class FriendVisits(JournalFixture):
         self.assertIn("friend's galaxy is unknown", answer["catch_together"]["galaxy_basis"])
         self.assertIn("Höhe unbekannt", str(answer["steps"]))
         visiting = str(answer["steps"])
-        for fact in ("Gieße die Blumen", "Rucksack", "Vereinbart", "Handelsregal", "Glenn’s Goods"):
+        for fact in ("Gieße die Blumen", "Rucksack", "Vereinbart", "Handelsregal", "Glenn’s Goods",
+                     "Freundschafts-Überraschungspaket", "zufällig", "Geschenketisch", "Willkommensgeschenk-Ständer",
+                     "Geschenkpapier für Nachbarn"):
             self.assertIn(fact, visiting)
         hosting = str((await call(VISIT, {"language": "de", "season": "winter"}))["steps"])
-        for fact in ("deine Blumen gießen", "Werkzeugfreigabe", "Handelsregal"):
+        for fact in ("deine Blumen gießen", "Werkzeugfreigabe", "Handelsregal", "Geschenketisch", "zufällig"):
             self.assertIn(fact, hosting)
+        self.assertIn("https://gamenavi.net/petit-planet/guides/friendship-surprise-box/", answer["sources"])
+        self.assertIn("https://petitplanet-guide.com/friend-gifts/", answer["sources"])
         self.assertFalse(answer["said_counts"]["saved"])
         saved = {row["item_id"]: row["quantity"] for row in self.book.ingredient_counts(**ROLE)}
         self.assertEqual(saved, {"forage.3": 8, "forage.5": 4, "forage.50000": 2})
