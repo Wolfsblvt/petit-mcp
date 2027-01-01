@@ -268,6 +268,16 @@
     },
     "alternatives": [
       {
+        "id": "forage.30161",
+        "basis": "category",
+        "reaction": "liked",
+        "item": {"eng": "Apple", "deu": "Apfel"},
+        "how": {"eng": "Shake an apple tree if one is nearby.", "deu": "Schüttle einen Apfelbaum, wenn einer in der Nähe ist."},
+        "why": {"eng": "Tika likes tree fruit. A spare apple sells for 2 Dough.", "deu": "Tika mag Baumobst. Ein Apfel bringt 2 Moneten."},
+        "sale_value": 2,
+        "sources": ["https://miracleparade.com/neighbors/tika", "https://api.miracleparade.com/v1/entities?ids=forage.30161&langs=eng,deu"]
+      },
+      {
         "id": "recipe.2010311",
         "basis": "category",
         "reaction": "liked",

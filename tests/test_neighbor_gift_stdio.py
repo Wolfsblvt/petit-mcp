@@ -277,6 +277,11 @@ main([])
 
         english = {answer["neighbor"]: answer for answer in answers[::2]}
         german = {answer["neighbor"]: answer for answer in answers[1::2]}
+        for answer, name in ((english, "Apple"), (german, "Apfel")):
+            apple = answer["Tika"]["alternatives"][0]
+            self.assertEqual((apple["id"], apple["item"], apple["reaction"], apple["sale_value"]),
+                             ("forage.30161", name, "liked", 2))
+            self.assertNotIn("station", apple)
         soup, ore = german["Rebella"]["alternatives"]
         self.assertEqual((soup["id"], soup["basis"], soup["reaction"], soup["station"]),
                          ("recipe.2010027", "guide", "guide_only", "pot"))
