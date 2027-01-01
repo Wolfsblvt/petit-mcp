@@ -7891,8 +7891,13 @@ final class JournalNavigationTests: XCTestCase {
             self.revealVisitRow(row, in: app, towardStart: towardStart)
         }
 
-        app.buttons["Today"].tap()
-        let budget = app.textFields["Minutes for this visit"]
+        openJournalRow("Today", in: app)
+        let plan = app.collectionViews["visit-plan"]
+        XCTAssertTrue(plan.waitForExistence(timeout: 10), app.debugDescription)
+        let budget = plan.textFields["Minutes for this visit"]
+        XCTAssertTrue(budget.waitForExistence(timeout: 10), app.debugDescription)
+        revealVisitRow(budget, towardStart: true)
+        waitUntilStill(budget)
         enterVisitMinutes("15", in: budget, app: app)
         let addGoal = app.buttons["first-move-add-goal"]
         revealVisitRow(addGoal, towardStart: true)
