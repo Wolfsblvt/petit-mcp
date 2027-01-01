@@ -6,6 +6,20 @@ public enum EasyGifts {
     public struct Note: Codable, Equatable, Sendable {
         public let text: String
         public let date: NeighborReportTime
+
+        /// Display the recorded calendar day without converting it to the receiving phone’s time zone.
+        public var displayDate: String {
+            switch date {
+            case .day(let day, _): PlayerLanguage.publishedTime(day)
+            case .instant(let instant): AdviceLanguage.player.stamp(instant)
+            }
+        }
+
+        var valid: Bool {
+            (1...ReportedVisit.noteLimit).contains(text.count)
+                && text == text.trimmingCharacters(in: .whitespacesAndNewlines)
+                && date.dayBounds != nil
+        }
     }
 
     public struct Row: Decodable, Sendable {

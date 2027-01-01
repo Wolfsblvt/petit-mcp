@@ -36853,17 +36853,6 @@
         }
       }
     },
-    "The file contains this plan’s goals, personal steps, checklist, recipes, gifts, bag counts, visits and preferences. Device plans include price watches. Planet plans include the planet ID, server, Neighbor reports, Snowfall progress and saved Crown beds. Choose a private location in Files.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Datei enthält Ziele, eigene Schritte, Aufgabenliste, Rezepte, Geschenke, Rucksackbestand, Besuche und Einstellungen dieses Plans. Gerätepläne enthalten Preisalarme. Planetenpläne enthalten Planeten-ID, Server, Berichte zu Nachbarn, den Fortschritt in der Schneefall-Saison und gespeicherte Beete für Königsfrüchte. Wähle einen privaten Ort in „Dateien“."
-          }
-        }
-      }
-    },
     "The file is older than your saved reading.": {
       "extractionState": "manual",
       "localizations": {
@@ -45622,16 +45611,6 @@
         }
       }
     },
-    "This note stays on this device in the journal you opened.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diese Notiz bleibt auf diesem Gerät im geöffneten Tagebuch."
-          }
-        }
-      }
-    },
     "Remove note": {
       "localizations": {
         "de": {
@@ -45658,6 +45637,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Notiz ließ sich nicht speichern. Schließ sie und öffne sie erneut."
+          }
+        }
+      }
+    },
+    "Saved to this plan. A private play plan backup includes this note.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In diesem Plan gespeichert. Eine private Sicherung des Spielplans enthält diese Notiz."
+          }
+        }
+      }
+    },
+    "The file contains this plan’s goals, personal steps, checklist, recipes, gifts, dated Neighbor notes, bag counts, visits and preferences. Device plans include price watches. Planet plans include the planet ID, server, Neighbor reports, Snowfall progress and saved Crown beds. Choose a private location in Files.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei enthält die Ziele, persönlichen Schritte, Checkliste, Rezepte, Geschenke, datierten Nachbarnotizen, Rucksackbestände, Besuche und Einstellungen dieses Plans. Gerätepläne enthalten Preisbeobachtungen. Planetenpläne enthalten die Planeten-ID, den Server, Nachbarberichte, den Fortschritt in der Schneefall-Saison und gespeicherte Beete für Königsfrüchte. Wähle einen privaten Speicherort in „Dateien“."
+          }
+        }
+      }
+    },
+    "Dated Neighbor notes in this file (%lld)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datierte Nachbarnotizen in dieser Datei (%lld)"
+          }
+        }
+      }
+    },
+    "Dated Neighbor notes to replace or remove (%lld)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datierte Nachbarnotizen, die ersetzt oder entfernt werden (%lld)"
+          }
+        }
+      }
+    },
+    "Save a private backup of this plan first if you want to keep those notes.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erstelle zuerst eine private Sicherung dieses Plans, wenn du diese Notizen behalten möchtest."
+          }
+        }
+      }
+    },
+    "This backup has no dated Neighbor notes.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Sicherung enthält keine datierten Nachbarnotizen."
+          }
+        }
+      }
+    },
+    "Your current dated Neighbor notes stay with this plan.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine vorhandenen datierten Nachbarnotizen bleiben in diesem Plan."
           }
         }
       }

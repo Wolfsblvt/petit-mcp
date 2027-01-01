@@ -79,13 +79,106 @@ final class EasyGiftsTests: XCTestCase {
         let other = try await reopened.read(otherScope)
         XCTAssertNil(other.quickGiftNote(for: "manna"))
 
-        let share = try await reopened.exportPlan(in: .personal)
-        XCTAssertFalse(String(decoding: share, as: UTF8.self).contains("mentioned a lamp"))
         let revised = try await reopened.setQuickGiftNote("A small lamp", on: oldDay, zone: zone,
                                                          for: "manna", replacing: first, in: .personal)
         XCTAssertEqual(revised?.date, first?.date)
         _ = try await reopened.setQuickGiftNote(nil, on: oldDay, zone: zone, for: "manna", replacing: revised, in: .personal)
         let result = try await reopened.read(.personal)
         XCTAssertNil(result.quickGiftNote(for: "manna"))
+    }
+
+    func testNativePlanFileRestoresTheRecordedDayAndOnlyTheChosenJournal() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let role = PlanetReading.Role(uid: "100000918", server: "test_region")
+        let sourceScope = PlayGoalScope(journalID: UUID(), role: role)
+        let destinationScope = PlayGoalScope(journalID: UUID(), role: role)
+        let zone = try XCTUnwrap(TimeZone(identifier: "Pacific/Kiritimati"))
+        let heardAt = try XCTUnwrap(PlanetReading.instant("2026-01-01T10:01:00Z"))
+        let source = PlayGoalJournal()
+        let oldBytes = try await source.exportPlan(in: sourceScope)
+        let note = try await source.setQuickGiftNote("Manna mentioned a lamp", on: heardAt, zone: zone,
+                                                    for: "manna", replacing: nil, in: sourceScope)
+        let bytes = try await source.exportPlan(in: sourceScope)
+        XCTAssertTrue(String(decoding: bytes, as: UTF8.self).contains("petit-play-plan-v12"))
+        let planFile = folder.appendingPathComponent("my-planet.petitplan")
+        try bytes.write(to: planFile)
+        let (kind, routedBytes) = try SharedFileFormat.readJSON(at: planFile, hintedBy: "petitplan")
+        XCTAssertEqual(kind, .plan)
+        XCTAssertEqual(routedBytes, bytes)
+
+        let receiverFile = folder.appendingPathComponent("receiver.json")
+        let receiver = PlayGoalJournal(file: receiverFile)
+        do {
+            _ = try await receiver.previewPlan(from: planFile, in: .personal)
+            XCTFail("A planet backup must not open in the device plan")
+        } catch PlayPlanFileError.wrongPlan(_) {}
+        let review = try await receiver.previewPlan(from: planFile, in: destinationScope)
+        XCTAssertEqual(review.quickGiftNotesInFile?["manna"], note)
+        XCTAssertTrue(review.quickGiftNotesBeingReplaced.isEmpty)
+        let restored = try await receiver.restore(review)
+        XCTAssertEqual(restored.quickGiftNote(for: "manna")?.date, .day(date: "2026-01-02", timeZone: zone.identifier))
+        XCTAssertTrue(restored.visits.isEmpty && restored.goals.isEmpty && restored.giftReports.isEmpty)
+
+        let reopened = PlayGoalJournal(file: receiverFile)
+        let otherCopy = try await reopened.read(sourceScope)
+        let reopenedPlan = try await reopened.read(destinationScope)
+        XCTAssertNil(otherCopy.quickGiftNote(for: "manna"))
+        XCTAssertEqual(reopenedPlan.quickGiftNote(for: "manna"), note)
+
+        let oldReview = try await reopened.previewPlan(oldBytes, in: destinationScope)
+        XCTAssertNil(oldReview.quickGiftNotesInFile)
+        XCTAssertTrue(oldReview.keepsCurrentQuickGiftNotes)
+        let oldRestored = try await reopened.restore(oldReview)
+        XCTAssertEqual(oldRestored.quickGiftNote(for: "manna"), note)
+        let portable = try await reopened.exportPortablePlayer(in: destinationScope,
+                                                               memories: MemoryBook(directory: folder.appendingPathComponent("memories")))
+        XCTAssertFalse(String(decoding: portable.data, as: UTF8.self).contains("mentioned a lamp"))
+    }
+
+    func testNewBackupReviewsConflictingAndMissingNotesBeforeReplacement() async throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let day = Date(timeIntervalSince1970: 1_767_225_600)
+        let source = PlayGoalJournal()
+        let incoming = try await source.setQuickGiftNote("A floor lamp", on: day, zone: zone,
+                for: "manna", replacing: nil, in: .personal)
+        let bytes = try await source.exportPlan(in: .personal)
+        let target = PlayGoalJournal()
+        let manna = try await target.setQuickGiftNote("A table lamp", on: day, zone: zone,
+                for: "manna", replacing: nil, in: .personal)
+        let yunguo = try await target.setQuickGiftNote("A bench", on: day, zone: zone,
+                for: "yunguo", replacing: nil, in: .personal)
+
+        var oldHeader = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        oldHeader["format"] = "petit-play-plan-v11"
+        do {
+            _ = try await target.previewPlan(JSONSerialization.data(withJSONObject: oldHeader), in: .personal)
+            XCTFail("An older format must not silently import a note set")
+        } catch PlayPlanFileError.unreadable {}
+
+        let review = try await target.previewPlan(bytes, in: .personal)
+        XCTAssertEqual(review.quickGiftNotesInFile?["manna"], incoming)
+        XCTAssertEqual(review.quickGiftNotesBeingReplaced["manna"], manna)
+        XCTAssertEqual(review.quickGiftNotesBeingReplaced["yunguo"], yunguo)
+        let edited = try await target.setQuickGiftNote("A new local note", on: day, zone: zone,
+                for: "manna", replacing: manna, in: .personal)
+        do {
+            _ = try await target.restore(review)
+            XCTFail("Restore must ask for a new review after a local note changed")
+        } catch PlayPlanFileError.planChanged {}
+        let refreshedReview = try await target.previewPlan(bytes, in: .personal)
+        XCTAssertEqual(refreshedReview.quickGiftNotesBeingReplaced["manna"], edited)
+        let result = try await target.restore(refreshedReview)
+        XCTAssertEqual(result.quickGiftNote(for: "manna"), incoming)
+        XCTAssertNil(result.quickGiftNote(for: "yunguo"))
+
+        _ = try await source.setQuickGiftNote(nil, on: day, zone: zone, for: "manna", replacing: incoming, in: .personal)
+        let emptyBytes = try await source.exportPlan(in: .personal)
+        let emptyReview = try await target.previewPlan(emptyBytes, in: .personal)
+        XCTAssertEqual(emptyReview.quickGiftNotesInFile, [:])
+        XCTAssertEqual(emptyReview.quickGiftNotesBeingReplaced["manna"], incoming)
+        let emptied = try await target.restore(emptyReview)
+        XCTAssertNil(emptied.quickGiftNote(for: "manna"))
     }
 }

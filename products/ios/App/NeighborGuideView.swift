@@ -1576,6 +1576,10 @@ struct EasyGiftGuideView: View {
             }
         }
         .task(id: selected) { await loadNote() }
+        .onReceive(NotificationCenter.default.publisher(for: PlayGoalJournal.planRestored)) { notice in
+            guard notice.object as? PlayGoalScope == scope else { return }
+            Task { await loadNote() }
+        }
         .sheet(isPresented: $showsPrep) { prep }
         .sheet(isPresented: Binding(get: { noteEditor != nil }, set: { if !$0 { noteEditor = nil } })) {
             if let slug = noteEditor, let row = EasyGifts.guide[slug] {
@@ -1666,6 +1670,10 @@ struct EasyGiftGuideView: View {
 
     private func personalNote(for slug: String) -> some View {
         GuideSection("My note") {
+            Text(scope.role.map { String(localized: "Planet \($0.uid) · \($0.serverTitle)") }
+                 ?? String(localized: "My device plan"))
+                .font(.footnote).foregroundStyle(.secondary)
+                .accessibilityIdentifier("quick-gift-note-scope")
             if loadedNoteFor == slug {
                 if noteError {
                     Text("Couldn’t open this note.")
@@ -1674,11 +1682,9 @@ struct EasyGiftGuideView: View {
                     if let note {
                         Text(note.text)
                             .accessibilityIdentifier("quick-gift-note")
-                        if case .day(let date, _) = note.date {
-                            Text(PlayerLanguage.publishedTime(date))
-                                .font(.footnote).foregroundStyle(.secondary)
-                                .accessibilityIdentifier("quick-gift-note-date")
-                        }
+                        Text(note.displayDate)
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .accessibilityIdentifier("quick-gift-note-date")
                     }
                     Button(note == nil ? String(localized: "Add a dated note") : String(localized: "Edit note")) {
                         noteEditor = slug
@@ -1844,7 +1850,7 @@ private struct QuickGiftNoteEditor: View {
                     DatePicker("Note date", selection: $date, in: ...Date.now, displayedComponents: .date)
                         .environment(\.timeZone, zone)
                 } footer: {
-                    Text("This note stays on this device in the journal you opened.")
+                    Text("Saved to this plan. A private play plan backup includes this note.")
                 }
                 if previous != nil {
                     Button("Remove note", role: .destructive) { confirmsRemoval = true }

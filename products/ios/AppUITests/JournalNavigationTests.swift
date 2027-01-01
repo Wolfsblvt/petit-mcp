@@ -129,6 +129,51 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     @MainActor
+    func testOpenPrivatePlanWithDatedNeighborNoteOnFreshPhone() throws {
+        guard #available(iOS 26, *) else { throw XCTSkip("Opening document URLs requires the iOS 26 test runtime") }
+        continueAfterFailure = false
+        let app = isolatedPhoneApp()
+        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-gameLanguage", "eng"]
+        let backup = try sharedFile("private-device-plan.petitplan", Data(#"""
+        {"format":"petit-play-plan-v12","exportedAt":0,"plan":{"goals":[],"quickGiftNotes":{
+          "manna":{"text":"Manna mentioned a lamp","date":{"day":{"date":"2026-01-02","timeZone":"Pacific/Kiritimati"}}}
+        }}}
+        """#.utf8))
+        app.open(backup)
+        let personal = app.buttons["shared-file-personal"]
+        XCTAssertTrue(personal.waitForExistence(timeout: 12), app.debugDescription)
+        personal.tap()
+
+        let notesInFile = app.buttons["plan-file-neighbor-notes"]
+        XCTAssertTrue(notesInFile.waitForExistence(timeout: 12), app.debugDescription)
+        notesInFile.tap()
+        let words = app.staticTexts["Manna mentioned a lamp"]
+        XCTAssertTrue(words.waitForExistence(timeout: 5), app.debugDescription)
+        let originalDay = app.staticTexts["Jan 2, 2026"]
+        XCTAssertTrue(originalDay.exists, app.debugDescription)
+        let restore = app.buttons["Restore this plan"]
+        revealVisitRow(restore, in: app)
+        restore.tap()
+        let feedback = app.staticTexts["plan-file-feedback"]
+        XCTAssertTrue(feedback.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(feedback.label, "Play plan restored.")
+        app.buttons["close-shared-file"].tap()
+
+        openJournalRow("Almanac", in: app)
+        openAlmanacGuide("Quick gifts", in: app)
+        let manna = app.buttons["quick-gift-neighbor-manna"]
+        revealVisitRow(manna, in: app)
+        manna.tap()
+        let note = app.staticTexts["quick-gift-note"]
+        revealVisitRow(note, in: app)
+        XCTAssertEqual(note.label, "Manna mentioned a lamp")
+        let day = app.staticTexts["quick-gift-note-date"]
+        revealVisitRow(day, in: app)
+        XCTAssertEqual(day.label, "Jan 2, 2026")
+        XCTAssertEqual(app.staticTexts["quick-gift-note-scope"].label, "My device plan")
+    }
+
+    @MainActor
     func testOpenSharedFileExplainsDamagedForeignAndNewerFiles() throws {
         guard #available(iOS 26, *) else { throw XCTSkip("Opening document URLs requires the iOS 26 test runtime") }
         continueAfterFailure = false

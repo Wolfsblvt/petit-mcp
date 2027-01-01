@@ -512,7 +512,7 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     fileprivate var museum_donations: [MuseumDonation]?
     public var museumDonations: [MuseumDonation] { museum_donations ?? [] }
     public fileprivate(set) var checklist: DailyGuide.Checklist?
-    // These local notes are separate from visits and excluded from portable plans.
+    // These notes travel only with the matching private native backup, separately from visit reports.
     var quickGiftNotes: [String: EasyGifts.Note]?
     public func quickGiftNote(for slug: String) -> EasyGifts.Note? { quickGiftNotes?[slug] }
 
@@ -1095,7 +1095,7 @@ public actor PlayGoalJournal {
         defer { NotificationCenter.default.post(name: Self.planRestored, object: preview.scope) }
         return try update(preview.scope) { plan in
             var restored = preview.incoming
-            restored.quickGiftNotes = current.quickGiftNotes
+            if !preview.restoresQuickGiftNotes { restored.quickGiftNotes = current.quickGiftNotes }
             // A portable merge starts from this plan. A replacement has no local receipts.
             if restored.bagChanges == nil {
                 restored.bagChanges = plan.bagChanges?.mapValues { $0.afterRestore() }
@@ -1327,7 +1327,8 @@ public actor PlayGoalJournal {
             var notes = plan.quickGiftNotes ?? [:]
             guard notes[slug] == previous else { throw InputError.changedPlan }
             notes[slug] = note
-            plan.quickGiftNotes = notes.isEmpty ? nil : notes
+            // An emptied set records a deliberate removal for the next private backup.
+            plan.quickGiftNotes = notes
         }
         return note
     }
