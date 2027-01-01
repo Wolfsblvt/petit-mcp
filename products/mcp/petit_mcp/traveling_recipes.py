@@ -103,5 +103,6 @@ def opened(versions: list[dict], ingredient_number: int | None = None, new_ingre
             raise InvitationProblem("Choose the number of the one ingredient the player changes.")
         return answer
     passed_on = swap(versions, ingredient_number, new_ingredient, title or versions[-1]["title"], note)
-    return {**answer, "with_earlier_versions": shareable(passed_on),
-            "this_version_only": shareable(passed_on[-1:])}
+    latest_only = shareable(passed_on[-1:])
+    latest_only["file_history"] = "this version only"
+    return {**answer, "with_earlier_versions": shareable(passed_on), "this_version_only": latest_only}

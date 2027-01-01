@@ -28,6 +28,7 @@ class PassTheBowl(unittest.TestCase):
         reopened = server.pass_traveling_recipe(mine["file_json"])
         self.assertEqual(reopened["from_sender"], mine)
         alone = passed["this_version_only"]
+        self.assertEqual(alone["file_history"], "this version only")
         self.assertNotIn("Keep it tart.", alone["readable_card"] + alone["file_json"])
         self.assertEqual(alone["readable_card"],
                          "Berry evening\n• 1 apple\n• 2 berries\nFor Lena.\n\nChange one ingredient and pass it on.")
@@ -73,7 +74,9 @@ class PassTheBowl(unittest.TestCase):
         self.assertNotIn("file_json", offered)
         full_history = traveling_recipes.swap(history, 1, "ingredient 130", "Variation 130")
         self.assertEqual(offered["readable_card"], traveling_recipes.readable(full_history))
-        compact_file = passed["this_version_only"]["file_json"].encode("utf-8")
+        latest_only = passed["this_version_only"]
+        self.assertEqual(latest_only["file_history"], "this version only")
+        compact_file = latest_only["file_json"].encode("utf-8")
         self.assertLessEqual(len(compact_file), invitations.MAX_CARD_BYTES)
         reopened = server.pass_traveling_recipe(compact_file)
         self.assertEqual(reopened["from_sender"]["recipe"]["title"], "Variation 130")
