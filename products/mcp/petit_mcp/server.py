@@ -2227,7 +2227,8 @@ async def review_bag_space(planet: PlanetRole | None = None, said_counts: bag_na
                               book.recipe_planning_evidence(**role) if planet else {},
                               _planning_roster(book, **role) if planet else {},
                               book.gift_reports(**role) if planet else visits.GiftReports({}),
-                              language, said_counts, keep_in_bag)
+                              language, said_counts, keep_in_bag,
+                              donations=book.list_museum_donations(**role)["entries"] if planet else [])
 
 
 @mcp.tool(annotations=READ_SOURCE)

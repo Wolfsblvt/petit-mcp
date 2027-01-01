@@ -2458,6 +2458,12 @@
 "No matching flower in Miracle Parade. Try the in-game name or a color." = "No matching flower in Miracle Parade. Try the in-game name or a color.";
 "No normal price is listed for an item with a usable count." = "No normal price is listed for an item with a usable count.";
 "No rarity listed" = "No rarity listed";
+"Omni-Gallery · no saved mark. Donation status is unknown." = "Omni-Gallery · no saved mark. Donation status is unknown.";
+"Check the exhibit before cooking or selling. You can ask Sprout to set one aside for this plan." = "Check the exhibit before cooking or selling. You can ask Sprout to set one aside for this plan.";
+"Omni-Gallery · conflicting marks from %@. Check in game before deciding what to keep." = "Omni-Gallery · conflicting marks from %@. Check in game before deciding what to keep.";
+"Omni-Gallery · marked not donated · %@." = "Omni-Gallery · marked not donated · %@.";
+"If you want to donate a first catch, ask Sprout to set one aside for this plan." = "If you want to donate a first catch, ask Sprout to set one aside for this plan.";
+"Omni-Gallery · marked donated · %@. Before selling or cooking this catch, compare its stars or Radiant quality with the exhibit in game." = "Omni-Gallery · marked donated · %@. Before selling or cooking this catch, compare its stars or Radiant quality with the exhibit in game.";
 "Only creatures are rated for rarity here. Unlisted prices, unrecorded items and counts that need checking can change the answer." = "Only creatures are rated for rarity here. Unlisted prices, unrecorded items and counts that need checking can change the answer.";
 "Pairs from your counted flowers · check whether you already have uncounted colors." = "Pairs from your counted flowers · check whether you already have uncounted colors.";
 "Placement rules" = "Placement rules";

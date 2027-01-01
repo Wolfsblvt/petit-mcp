@@ -371,6 +371,47 @@ struct BagReview {
         return CatchGuide.rarity(of: item)
     }
 
+    /// Add the player's dated gallery evidence without turning it into an automatic bag hold.
+    private func galleryAdvice(for id: String, canReserve: Bool, keep: [String: Int], copy: AdviceLanguage) -> String? {
+        guard id.hasPrefix("critter.") else { return nil }
+        let marks = plan.museumDonations.filter { $0.creatureID == id && $0.instant != nil }
+        guard let latestDate = marks.compactMap(\.instant).max() else {
+            let status = copy.core("Omni-Gallery · no saved mark. Donation status is unknown.")
+            guard canReserve else { return status }
+            let choice = copy.isTool ? toolGalleryReserve(id, keep: keep) :
+                copy.core("Check the exhibit before cooking or selling. You can ask Sprout to set one aside for this plan.")
+            return status + " " + choice
+        }
+        let latest = marks.filter { $0.instant == latestDate }
+        let states = Set(latest.map(\.mark))
+        if states.count > 1 {
+            return copy.core("Omni-Gallery · conflicting marks from %@. Check in game before deciding what to keep.", copy.stamp(latestDate))
+        }
+        guard let mark = latest.first?.mark else { return nil }
+        switch mark {
+        case .notDonated:
+            let status = copy.core("Omni-Gallery · marked not donated · %@.", copy.stamp(latestDate))
+            guard canReserve else { return status }
+            let choice = copy.isTool ? toolGalleryReserve(id, keep: keep) :
+                copy.core("If you want to donate a first catch, ask Sprout to set one aside for this plan.")
+            return status + " " + choice
+        case .donated:
+            return copy.core("Omni-Gallery · marked donated · %@. Before selling or cooking this catch, compare its stars or Radiant quality with the exhibit in game.",
+                             copy.stamp(latestDate))
+        }
+    }
+
+    private func toolGalleryReserve(_ id: String, keep: [String: Int]) -> String {
+        var proposed = keep
+        proposed[id] = 1
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let data = try? encoder.encode(proposed) else {
+            return "To save a gallery catch, add \(id) to keep_in_bag alongside your current reserves."
+        }
+        return "If you want to keep one for the gallery, use keep_in_bag \(String(decoding: data, as: UTF8.self))."
+    }
+
     /// Compare the whole current bag before paging, using units counted before reservations.
     private func valuables(in held: [BagCrop], copy: AdviceLanguage) -> [String] {
         let priced = held.compactMap { row -> (name: String, price: Int)? in
@@ -637,6 +678,10 @@ struct BagReview {
                 parts.append(copy.core("Listed normal price · %@ %@ each", copy.number(value), unit))
             }
             if id.hasPrefix("critter.") {
+                let canReserve = (spare[id] ?? 0) > 0 && (keep[id] ?? 0) == 0
+                if let advice = galleryAdvice(for: id, canReserve: canReserve, keep: keep, copy: copy) {
+                    parts.append(advice)
+                }
                 switch listedRarity(id) {
                 case "rare": parts.append(copy.core("Listed rarity · rare"))
                 case "uncommon": parts.append(copy.core("Listed rarity · uncommon"))

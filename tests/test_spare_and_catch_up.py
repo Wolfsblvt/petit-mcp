@@ -19,6 +19,14 @@ BRIEF = "get_returning_player_brief"
 BAG = "review_bag_space"
 STAMP = "2025-01-02T10:00:00+00:00"
 ROSTER = {"status": "observed", "observed_at": STAMP, "entries": [{"name": "Vale"}], "unnamed_rows": 0}
+KOI = "critter.10"
+KOI_NAME = {"eng": "Calico Koi", "deu": "Kalikokoi"}
+KOI_TABLES = {
+    "/critter": [{"id": KOI, "kind": "critter", "category": "fish", "name": KOI_NAME,
+                  "sellPrice": {"game": 35}, "rarity": {"value": 3}, "cooksInto": [{"id": "recipe.10"}]}],
+    "/recipe": [{"id": "recipe.10", "kind": "recipe", "slug": "fixture-koi-dish", "name": "Fixture Koi Dish"}],
+    "/search-index": [{"id": KOI, "kind": "critter", "name": KOI_NAME["deu"]}],
+}
 COUNTS = {"crop.1": 8, "forage.2": 1, "forage.3": 3, "item.4": 0, "local.5": 1}
 GOAL = {"id": "lunch", "title": "Secret picnic", "crafts": {"berry-pie": 2}, "done": False}
 TABLES = {
@@ -131,6 +139,77 @@ class PlayerQuestions(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((moonfish["normal_unit_price"], moonfish["rarity"]), (90, "rare"))
         self.assertEqual(minnow["rarity"], "none listed")
 
+    async def test_two_koi_keep_their_spare_uses_as_gallery_marks_change(self):
+        unknown = {"status": "unknown", "optional_reserve": {"keep_in_bag": {KOI: 1}}}
+        with patch.dict(TABLES, KOI_TABLES):
+            spoken = await call(BAG, {"language": "de", "said_counts": [{"name": KOI_NAME["deu"], "quantity": 2}]})
+            self.assertIsNone(spoken["role"])
+            self.assertEqual(spoken["stacks"][0]["gallery"], unknown)
+            book = server.journal()
+            book.record_bag_counts(**ROLE, counts={KOI: 2}, observed_at=datetime.fromisoformat(STAMP))
+            args = {"planet": ROLE, "language": "de"}
+            first = (await call(BAG, args))["stacks"][0]
+            self.assertEqual(first["gallery"], unknown)
+            for day, state in ((3, "not_donated"), (4, "donated")):
+                date = STAMP.replace("-02T", f"-0{day}T")
+                await call("record_museum_donations", {"entries": [
+                    {**ROLE, "creature_id": KOI, "name": KOI_NAME["eng"], "mark": state,
+                     "observed_at": date, "source": "player_report"}]})
+                current = (await call(BAG, args))["stacks"][0]
+                advice = current.pop("gallery")
+                self.assertEqual(current, {key: value for key, value in first.items() if key != "gallery"})
+                self.assertEqual((advice["status"], datetime.fromisoformat(advice["observed_at"])),
+                                 (state, datetime.fromisoformat(date)))
+                if state == "not_donated":
+                    self.assertEqual(advice["optional_reserve"], unknown["optional_reserve"])
+                    protected = (await call(BAG, {**args, **advice["optional_reserve"]}))["stacks"][0]
+                    self.assertEqual((protected["spare"], protected["dough_for_spare"]), (1, 35))
+                    self.assertNotIn("optional_reserve", protected["gallery"])
+                else:
+                    self.assertEqual(advice["compare_exhibit_in_game"], ["stars", "radiant"])
+            self.assertEqual((first["name"], first["spare"], first["dough_for_spare"]), (KOI_NAME["deu"], 2, 70))
+            self.assertIn("recipe.10", first["dish_options"])
+            reserved = (await call(BAG, {**args, "keep_in_bag": {KOI: 1}}))["stacks"][0]
+            self.assertEqual((reserved["spare"], reserved["dough_for_spare"]), (1, 35))
+
+    async def test_hosted_koi_advice_uses_only_the_callers_selected_planet(self):
+        hosted = test_community.HostedPlayerJourney()
+        hosted.setUp()
+        self.addCleanup(hosted.doCleanups)
+        reader, other = hosted.token("reader", READ), hosted.token("other", READ)
+        saved = []
+
+        async def marks(journal, player, uid, server):
+            return {"entries": saved if (player, uid, server) == ("reader", ROLE["uid"], ROLE["server"]) else []}
+
+        with (patch.dict(TABLES, KOI_TABLES),
+              patch.object(CommunityJournal, "list_museum_donations", marks),
+              patch.object(CommunityJournal, "ingredient_counts", return_value=[
+                  {"item_id": KOI, "quantity": 2, "observed_at": STAMP}]),
+              patch.object(CommunityJournal, "list", return_value=[]),
+              patch.object(CommunityJournal, "recipe_planning_evidence", return_value={}),
+              patch.object(CommunityJournal, "roster", return_value={}),
+              patch.object(CommunityJournal, "gift_reports", return_value=GiftReports({}))):
+            async with hosted.running():
+                async def koi(token, planet):
+                    result = await hosted.call(token, BAG, {"planet": planet, "language": "de"})
+                    stack = result["structuredContent"]["stacks"][0]
+                    self.assertEqual((stack["name"], stack["spare"], stack["dough_for_spare"]),
+                                     (KOI_NAME["deu"], 2, 70))
+                    return stack["gallery"]
+
+                self.assertEqual((await koi(reader, ROLE))["status"], "unknown")
+                for state, day in (("not_donated", 3), ("donated", 4)):
+                    date = STAMP.replace("-02T", f"-0{day}T")
+                    saved[:] = [{"creature_id": KOI, "mark": state, "observed_at": date, "source": "screenshot"}]
+                    advice = await koi(reader, ROLE)
+                    self.assertEqual((advice["status"], advice["observed_at"]), (state, date))
+                self.assertEqual(advice["compare_exhibit_in_game"], ["stars", "radiant"])
+                for token, planet in ((reader, {**ROLE, "uid": "43"}), (other, ROLE)):
+                    scoped = await koi(token, planet)
+                    self.assertEqual(scoped["status"], "unknown")
+                    self.assertNotIn("observed_at", scoped)
+
     async def test_a_full_bag_with_many_recipes_fits_in_one_reply(self):
         def named(kind, number, **more):
             return {"id": f"{kind}.{number}", "kind": kind, "name": f"Synthetic {kind} number {number}", **more}
@@ -227,6 +306,7 @@ class PlayerQuestions(unittest.IsolatedAsyncioTestCase):
                     {"item_id": "forage.2", "quantity": 9, "observed_at": "2099-01-01T10:00:00Z"}]
 
         with patch.object(CommunityJournal, "ingredient_counts", counts), \
+                patch.object(CommunityJournal, "list_museum_donations", return_value={"entries": []}), \
                 patch.object(CommunityJournal, "gift_reports", return_value=GiftReports({"Berry": datetime.now(UTC)})), \
                 patch.object(CommunityJournal, "list", return_value=[]), \
                 patch.object(CommunityJournal, "recipe_planning_evidence", return_value={}), \

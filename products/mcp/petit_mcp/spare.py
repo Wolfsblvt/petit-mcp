@@ -2,6 +2,7 @@
 
 import asyncio
 from collections import Counter, defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -21,6 +22,10 @@ DESCRIPTION = (
     "Never recommend throwing anything away. Nothing is saved or spent. "
     "Also for the rarest or most valuable thing they have: compare normal_unit_price. Only creatures have a listed rarity, "
     "so call anything else valuable instead of rare. "
+    "Before suggesting cooking or selling a catch, explain its dated gallery mark in the player's language. "
+    "Unknown is not a missing donation. If the player wants to keep one, offer the optional keep_in_bag example. "
+    "For an existing exhibit, suggest comparing the catch's stars or Radiant quality with it in game. "
+    "Species rarity does not tell you this catch's quality. Leave the choice to the player. "
     "For more room, more_room lists what each larger house adds to Storage. "
     "Examples: Mein Beutel ist voll, was kann ich verkaufen? ¿Qué me sobra en la mochila?"
 )
@@ -289,7 +294,8 @@ async def larger_storage(language: str) -> dict:
 
 
 async def review(planet: PlanetRole | None, records: list, goals: list, states: dict, roster: dict,
-                 reports: GiftReports, language: str, said_counts, keep: dict | None) -> dict:
+                 reports: GiftReports, language: str, said_counts, keep: dict | None, *,
+                 donations: Sequence[dict] = ()) -> dict:
     """Join private evidence only after reading public lists with language as the sole input."""
     now = datetime.now(UTC)
     answer = {"role": planet.model_dump() if planet else None, "language": language,
@@ -326,6 +332,7 @@ async def review(planet: PlanetRole | None, records: list, goals: list, states: 
     dates = Counter((row["observed_at"], row.get("source")) for row in records)
     usual = dates.most_common(1)[0][0]
     stacks = []
+    gallery = {row["creature_id"]: row for row in donations}
     for row in records:
         key = row["item_id"]
         item = items.get(key, {})
@@ -337,6 +344,15 @@ async def review(planet: PlanetRole | None, records: list, goals: list, states: 
             stack["normal_unit_price"] = price
         if key.startswith("critter."):
             stack["rarity"] = ingredient_groups.creature_rarity(item)
+            if mark := gallery.get(key):
+                advice = {"status": mark["mark"], "observed_at": mark["observed_at"], "source": mark["source"]}
+            else:
+                advice = {"status": "unknown"}
+            if advice["status"] == "donated":
+                advice["compare_exhibit_in_game"] = ["stars", "radiant"]
+            elif spare.get(key) and not (keep or {}).get(key):
+                advice["optional_reserve"] = {"keep_in_bag": {**(keep or {}), key: 1}}
+            stack["gallery"] = advice
         if reasons[key]:
             stack["keep_for"] = reasons[key]
         if key in uncertain:

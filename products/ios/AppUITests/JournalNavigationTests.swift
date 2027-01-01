@@ -7401,13 +7401,21 @@ final class JournalNavigationTests: XCTestCase {
         // A goal can be both the next step and a row in the plan below it.
         revealVisitRow(app.staticTexts["Visit Moonberry Hill"].firstMatch, in: app)
 
-        func chooseLanguage(_ label: String) {
+        func openOptions() {
             let menu = app.buttons["Options"].firstMatch
+            let overview = app.buttons["open-planet-overview"].firstMatch
+            XCTAssertTrue(menu.waitForExistence(timeout: 10), app.debugDescription)
+            waitUntilStill(menu)
+            menu.tap()
+            // A tap can end the list's scrolling before the menu opens.
+            if !overview.waitForExistence(timeout: 5) { menu.tap() }
+            XCTAssertTrue(overview.waitForExistence(timeout: 5), app.debugDescription)
+        }
+
+        func chooseLanguage(_ label: String) {
             let picker = app.descendants(matching: .any).matching(
                 NSPredicate(format: "identifier == %@ OR label BEGINSWITH %@", "game-language", "Game language")).firstMatch
-            menu.tap()
-            // A tap that ends the list's scrolling doesn't open the menu.
-            if !app.buttons["open-planet-overview"].waitForExistence(timeout: 5) { menu.tap() }
+            openOptions()
             XCTAssertTrue(picker.waitForExistence(timeout: 5), app.debugDescription)
             let choices = XCTAttachment(screenshot: app.screenshot())
             choices.name = "Planet menu before choosing \(label)"
@@ -7441,7 +7449,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Craft Mondkuchen"].firstMatch.waitForExistence(timeout: 15), app.debugDescription)
         XCTAssertTrue(app.staticTexts["Moon Garden"].exists, app.debugDescription)
         goBack(in: app)
-        app.buttons["Options"].firstMatch.tap()
+        openOptions()
         chooseMenuRow("open-planet-overview", in: app)
         openJournalSheetRow("planet-overview-home-screen", in: app)
         // The planet behind this sheet names the same goal, so ask for the widget's whole sentence.
