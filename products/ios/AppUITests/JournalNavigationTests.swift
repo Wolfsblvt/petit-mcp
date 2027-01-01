@@ -1906,6 +1906,14 @@ final class JournalNavigationTests: XCTestCase {
         }
     }
 
+    /// Let the page load first. A short screen can leave the row outside the list's loaded range.
+    private func tapListRow(_ row: XCUIElement, timeout: TimeInterval, in app: XCUIApplication) {
+        if !row.waitForExistence(timeout: timeout) || !canTap(row, in: app) {
+            scrollIntoView(row, of: app.collectionViews.firstMatch, in: app)
+        }
+        row.tap()
+    }
+
     private func scrollIntoView(_ row: XCUIElement, of list: XCUIElement, in app: XCUIApplication) {
         // Stop at the first match. Every look at the screen takes about half a second.
         for step in 0..<24 {
@@ -4566,6 +4574,50 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Reopen Footprints · Garden day · Set 1"].exists)
     }
 
+    func testAddingTaskByNameUpdatesTheCurrentDailyGuideAndSavedChecklist() {
+        continueAfterFailure = false
+        let app = isolatedPlayPlanApp()
+        openSampleGuide("Daily tasks", in: app)
+
+        let addByName = app.buttons["Add by name"]
+        XCTAssertTrue(addByName.waitForExistence(timeout: 5), app.debugDescription)
+        addByName.tap()
+        let title = app.textFields["Task title in game"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5), app.debugDescription)
+        title.tap()
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 5) { title.tap() }
+        title.typeText("Orchard")
+        app.buttons["Add task"].tap()
+
+        let saved = app.buttons["Saved checklist"]
+        XCTAssertTrue(saved.waitForExistence(timeout: 5), app.debugDescription)
+        saved.tap()
+        let markOrchard = app.buttons["Mark done Footprints · Orchard"]
+        XCTAssertTrue(markOrchard.waitForExistence(timeout: 5), app.debugDescription)
+        markOrchard.tap()
+        let reopenOrchard = app.buttons["Reopen Footprints · Orchard"]
+        XCTAssertTrue(reopenOrchard.waitForExistence(timeout: 5), app.debugDescription)
+
+        XCTAssertTrue(addByName.waitForExistence(timeout: 5), app.debugDescription)
+        addByName.tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 5), app.debugDescription)
+        title.tap()
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 5) { title.tap() }
+        title.typeText("Water the garden")
+        app.buttons["Add task"].tap()
+
+        let markGarden = app.buttons["Mark done Footprints · Water the garden"]
+        XCTAssertTrue(markGarden.waitForExistence(timeout: 5), app.debugDescription)
+        let list = app.collectionViews.firstMatch
+        scrollIntoView(reopenOrchard, of: list, in: app)
+
+        goBack(in: app)
+        XCTAssertTrue(saved.waitForExistence(timeout: 5), app.debugDescription)
+        saved.tap()
+        XCTAssertTrue(markGarden.waitForExistence(timeout: 5), app.debugDescription)
+        scrollIntoView(reopenOrchard, of: list, in: app)
+    }
+
     func testCheckOneBoardAndUndoOnThePlanet() {
         continueAfterFailure = false
         let app = isolatedPlayPlanApp()
@@ -7212,9 +7264,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(shortcut.waitForExistence(timeout: 10))
         shortcut.tap()
         let wheat = app.buttons["ingredient-crop.1"]
-        XCTAssertTrue(wheat.waitForExistence(timeout: 10))
-        if !wheat.isHittable { app.swipeUp() }
-        wheat.tap()
+        tapListRow(wheat, timeout: 10, in: app)
         let units = app.textFields["Units counted"]
         XCTAssertTrue(units.waitForExistence(timeout: 10))
         units.tap()
@@ -8276,8 +8326,7 @@ final class JournalNavigationTests: XCTestCase {
         let mixed = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "These sources may count differently")).firstMatch
         guard mixed.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         let comparison = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Open this comparison")).firstMatch
-        guard comparison.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
-        comparison.tap()
+        tapListRow(comparison, timeout: 5, in: app)
         let changes = app.navigationBars["Reading changes"]
         guard changes.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         changes.buttons.firstMatch.tap()
@@ -8874,9 +8923,7 @@ final class JournalNavigationTests: XCTestCase {
         }
         app.navigationBars["Collection notes"].buttons.firstMatch.tap()
         let next = app.buttons["Next reports"]
-        guard next.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
-        if !next.isHittable { app.swipeUp() }
-        next.tap()
+        tapListRow(next, timeout: 8, in: app)
         let last = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Gold fish ·")).firstMatch
         XCTAssertTrue(last.waitForExistence(timeout: 5), app.debugDescription)
         if !search.isHittable { app.swipeDown() }
@@ -9712,7 +9759,8 @@ final class JournalNavigationTests: XCTestCase {
     private func startLargeTextAudit(_ app: XCUIApplication) throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
         continueAfterFailure = false
-        executionTimeAllowance = 420
+        // The longest passes in about 400 seconds. A busy runner needs more.
+        executionTimeAllowance = 600
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
         XCTAssertTrue(app.buttons["Today"].firstMatch.waitForExistence(timeout: 20), app.debugDescription)
