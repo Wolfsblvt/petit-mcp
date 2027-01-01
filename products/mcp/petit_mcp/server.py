@@ -993,7 +993,7 @@ async def search_catalogue(query: Annotated[str, Field(min_length=1, max_length=
 async def search_game_guides(query: Annotated[str, Field(min_length=1, max_length=200)],
                              limit: Annotated[int, Field(ge=1, le=8)] = 4,
                              language: Language = "eng") -> dict[str, Any]:
-    """Find relevant Miracle Parade community guide passages for a public game mechanic or progression question.
+    """Find offline tree Inspo Card leads or relevant Miracle Parade community guide passages for a public game mechanic or progression question.
     For boat range, boosts or Wandering Stars, return the Starboat upgrade table and how to earn stars.
     For more visitors or Popularity, answer from vibe_beacon.
     Send only public gameplay search terms, without player names, IDs, journal text or personal details.
@@ -1001,7 +1001,10 @@ async def search_game_guides(query: Annotated[str, Field(min_length=1, max_lengt
     if starboat.asked_about(query):
         upgrade = await starboat.guide(language)
         return {"status": upgrade["status"], "source": catalogue.SOURCE, "passages": [], "starboat_upgrades": upgrade}
-    return {**await catalogue.search_guides(query, limit, language), **await recipes.cookware_asked_about(query, language),
+    guides = await catalogue.search_guides(query, limit, language)
+    if guides.get("offline"):
+        return guides
+    return {**guides, **await recipes.cookware_asked_about(query, language),
             **await dyeing.asked_about(query, language), **await popularity.asked_about(query, language),
             **await shopping.spending_asked_about(query, language),
             **friend_visit.server_asked_about(query)}

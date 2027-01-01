@@ -14,8 +14,14 @@ public struct GameGuideSearch: Equatable, Sendable {
         let rules: [[[String]]]?
         let action: SproutSignpost.Action?
         let toolLookup: Bool?
+        let offline: Offline?
         /// The chapter that continues this one, such as reeling in after fishing.
         let then: Chapter?
+    }
+
+    struct Offline: Decodable, Equatable, Sendable {
+        let source: String
+        let content: [String]
     }
 
     struct Chapter: Decodable, Equatable, Sendable {
@@ -43,6 +49,23 @@ public struct GameGuideSearch: Equatable, Sendable {
     /// Examples double as search inputs. Languages without a vocabulary use the existing English search.
     public static func examples(for language: GameLanguage) -> [String]? {
         vocabularies[language.rawValue]?.examples
+    }
+
+    public struct OfflineAnswer: Equatable, Sendable {
+        public let title, source, text: String
+    }
+
+    /// Return a bundled answer in the player's language, before any public guide request is made.
+    public static func offlineAnswer(for question: String, language: GameLanguage) -> OfflineAnswer? {
+        for code in [language, .eng] {
+            guard let vocabulary = vocabularies[code.rawValue],
+                  let topic = browse(question, topics: vocabulary.topics.filter { $0.offline != nil },
+                                     unsegmented: vocabulary.unsegmented == true),
+                  let offline = topic.offline else { continue }
+            return OfflineAnswer(title: topic.title ?? topic.english, source: offline.source,
+                                 text: offline.content.joined(separator: "\n"))
+        }
+        return nil
     }
 
     public init?(_ question: String, language: GameLanguage) {

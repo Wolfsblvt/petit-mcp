@@ -14,6 +14,14 @@ from petit_mcp import catalogue, server
 
 
 class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
+    async def test_mcp_guide_tool_returns_bundled_tree_card_answer_without_public_requests(self):
+        with patch.object(catalogue, "fetch", side_effect=AssertionError("offline guide requested network")):
+            found = await server.search_game_guides("Which tree for Art Studio cards?", language="eng")
+        self.assertTrue(found["offline"])
+        self.assertEqual(found["status"], "ok")
+        self.assertIn("Mango or Avocado", found["passages"][0]["excerpt"])
+        self.assertIn("Taffeh", found["passages"][0]["excerpt"])
+
     async def test_voyage_keeps_player_chart_and_crew_separate_from_published_leads(self):
         from petit_mcp.snowfall import END
         from petit_mcp.voyage import Report, plan
@@ -410,6 +418,24 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             with self.subTest(question), patch.object(catalogue, "fetch", side_effect=fetch):
                 found = await catalogue.search_guides(question, 4, language)
                 self.assertEqual([passage["title"] for passage in found["passages"]], [chapters[language], other["title"]])
+
+    async def test_tree_inspo_card_guide_is_bilingual_and_does_not_need_the_network(self):
+        cases = (
+            ("eng", "Which tree should I try for the Reading Room Flooring today?", "Ginkgo:", "Hexia", "Plum or Apple"),
+            ("deu", "Wo finde ich Ideenkarten fürs Lesezimmer?", "Ginkgo:", "Hexia", "Pflaumen- oder Apfelbaum"),
+        )
+        for language, query, tree, region, fruit_trees in cases:
+            with self.subTest(language=language), patch.object(catalogue, "fetch", side_effect=AssertionError("offline guide requested network")):
+                found = await catalogue.search_guides(query, 4, language)
+            self.assertEqual(found["status"], "ok")
+            passage, = found["passages"]
+            self.assertEqual(passage["language"], language)
+            self.assertEqual(passage["url"], "https://petitcatalog.com/crafting-recipes")
+            self.assertIn(tree, passage["excerpt"])
+            self.assertIn(region, passage["excerpt"])
+            self.assertIn(fruit_trees, passage["excerpt"])
+            uncertainty = "not confirmed drop rules" if language == "eng" else "keine bestätigten Drop-Regeln"
+            self.assertIn(uncertainty.lower(), passage["excerpt"].lower())
 
     async def test_a_fishing_question_also_brings_the_chapter_on_reeling_in(self):
         titles = {"eng": ("How do I fish?", "Life Guide: How do I fish?", "Life Guide: How do I reel in the line?"),

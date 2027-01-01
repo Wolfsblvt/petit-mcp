@@ -227,7 +227,7 @@ async def how_to_chapters(query: str, limit: int) -> list[dict]:
             and names_the_same(asked, row["title"] if row["url"] == LIFE_GUIDE else row["title"].partition(":")[0])][:limit]
 
 
-def guide_topic(question: str, language: str) -> dict | None:
+def guide_topic(question: str, language: str, *, offline_only: bool = False) -> dict | None:
     """Pick the listed topic a question names in the player's own words. The phone uses the same list."""
     vocabulary = shared_files.read("game-guide-topics.json").get(language)
     if vocabulary is None:
@@ -241,7 +241,8 @@ def guide_topic(question: str, language: str) -> dict | None:
 
     asked = key(question)
     # English also lists topics for the phone's own answers. The ordinary search already finds those here.
-    topics = [topic for topic in vocabulary["topics"] if language != "eng" or topic.get("toolLookup")]
+    topics = [topic for topic in vocabulary["topics"]
+              if (language != "eng" or topic.get("toolLookup")) and (not offline_only or topic.get("offline"))]
     return next((topic for topic in topics if any(key(alias) in asked for alias in topic["aliases"])), None)
 
 
@@ -272,6 +273,14 @@ async def chapter_on(topic: dict | None, language: str, limit: int) -> list[dict
 
 async def search_guides(query: str, limit: int, language: str) -> dict:
     """Retrieve public guide passages with their original page references."""
+    topic = guide_topic(query, language, offline_only=True)
+    offline = topic.get("offline") if topic else None
+    if isinstance(offline, dict) and isinstance(offline.get("source"), str) and isinstance(offline.get("content"), list):
+        return {"status": "ok", "offline": True, "source": offline["source"],
+                "passages": [{"title": topic.get("title") or topic["english"], "url": offline["source"],
+                              "excerpt": "\n".join(row for row in offline["content"] if isinstance(row, str)),
+                              "language": language}],
+                "coverage": "Bundled offline guide. The source link identifies the current public reference; personal progress is unknown."}
     result = await fetch("/retrieve", q=query, limit=limit, lang=language)
     if result["status"] != "ok":
         return result

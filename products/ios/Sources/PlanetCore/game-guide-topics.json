@@ -192,6 +192,28 @@
         "title": "Craft furniture"
       },
       {
+        "aliases": ["tree inspo cards", "reading room flooring", "reading room cards", "art studio cards",
+                    "which tree for the reading room", "where to find art studio cards"],
+        "english": "Tree Inspo Cards: Reading Room and Art Studio",
+        "toolLookup": true,
+        "rules": [
+          [["reading room", "art studio"], ["card", "cards", "inspo"]],
+          [["tree", "trees"], ["card", "cards", "inspo"]]
+        ],
+        "title": "Find tree Inspo Cards",
+        "offline": {
+          "source": "https://petitcatalog.com/crafting-recipes",
+          "content": [
+            "To look for one of these designs, start with the listed region and tree type. Petit Catalog currently maps the cards like this:",
+            "Hexia · Reading Room — Plum or Apple: Small Bookcase, Large Bookcase, Desk. Fir: Book Stack, Notebook, Desk Clock, Bookends. Ginkgo: Lounge Chair, Locker Unit, Wall, Flooring.",
+            "Taffeh · Art Studio — Mango or Avocado: Desk, Landscape Easel, Storage Cart, Fabric Chair. Dragon Blood: Ceiling Light, Greenery Wall Decor, Wall Organizer, Palette. Baobab: Doodle Board, Paint Jar Set, Focus Wallpaper, Focus Flooring.",
+            "Open the card collection from a Workbench or your phone. Switch from All to By Series, choose Reading Room or Art Studio, then open a missing card to see its acquisition method. GameWith says some cards come from shaking or chopping trees. Try a listed tree type in its region; choose how much time you want to spend.",
+            "Evidence boundary: the catalogue lists these card-to-tree and region matches. Players have reported up to two logging cards per day and separate fruit-tree and wood-tree pools, but those are player observations, not confirmed drop rules. These sources do not establish per-tree odds, visitor drops for these cards, or a guaranteed time to complete a set.",
+            "Sources: https://petitcatalog.com/crafting-recipes · https://gamewith.jp/petitplanet/588177 · https://www.reddit.com/r/PetitPlanet/comments/1ytmiz7/psa_the_inspo_card_drop_pools_for_the_fruit_trees/"
+          ]
+        }
+      },
+      {
         "aliases": ["kitchen", "how do i cook", "how to cook", "cooking station"],
         "english": "Life Guide: How do I cook?",
         "chapter": true,
@@ -1458,6 +1480,29 @@
           ]
         ],
         "title": "Möbel selbst bauen"
+      },
+      {
+        "aliases": ["ideenkarte vom baum", "lesezimmer ideenkarten", "ideenkarten fürs lesezimmer", "kunststudio ideenkarten",
+                    "welcher baum fürs lesezimmer", "wo finde ich ideenkarten vom kunststudio"],
+        "query": "Baum-Ideenkarten: Lesezimmer und Kunststudio",
+        "english": "Tree Inspo Cards: Reading Room and Art Studio",
+        "toolLookup": true,
+        "rules": [
+          [["lesezimmer", "kunststudio"], ["karte", "karten", "ideenkarte", "ideenkarten"]],
+          [["baum", "bäume"], ["karte", "karten", "ideenkarte", "ideenkarten"]]
+        ],
+        "title": "Baum-Ideenkarten finden",
+        "offline": {
+          "source": "https://petitcatalog.com/crafting-recipes",
+          "content": [
+            "Suchst du eines dieser Designs? Richte dich nach der angegebenen Region und Baumart. Die Kartennamen stehen auf Englisch wie im verlinkten Katalog. Petit Catalog ordnet sie derzeit so zu:",
+            "Hexia · Reading Room — Pflaumen- oder Apfelbaum: Small Bookcase, Large Bookcase, Desk. Tanne: Book Stack, Notebook, Desk Clock, Bookends. Ginkgo: Lounge Chair, Locker Unit, Wall, Flooring.",
+            "Taffeh · Art Studio — Mango- oder Avocadobaum: Desk, Landscape Easel, Storage Cart, Fabric Chair. Dragon-Blood-Baum: Ceiling Light, Greenery Wall Decor, Wall Organizer, Palette. Baobab: Doodle Board, Paint Jar Set, Focus Wallpaper, Focus Flooring.",
+            "Öffne die Kartensammlung über die Werkbank oder dein Smartphone. Wechsle von „Alle“ zu „Nach Serie“, wähle Reading Room oder Art Studio und öffne die fehlende Karte, um ihre Fundquelle zu sehen. GameWith nennt Schütteln oder Fällen als mögliche Quelle für Karten. Probiere eine der aufgeführten Baumarten in der passenden Region aus und entscheide selbst, wie lange du suchen möchtest.",
+            "Grenze der Belege: Der Katalog ordnet diese Karten bestimmten Bäumen und Regionen zu. Spielende berichten von bis zu zwei Karten pro Tag und getrennten Pools für Obst- und Holzarten. Das sind Spielerbeobachtungen, keine bestätigten Drop-Regeln. Die Quellen belegen weder Chancen pro Baum noch Besuchergeschenke für diese Karten oder eine sichere Dauer bis zur vollständigen Sammlung.",
+            "Quellen: https://petitcatalog.com/crafting-recipes · https://gamewith.jp/petitplanet/588177 · https://www.reddit.com/r/PetitPlanet/comments/1ytmiz7/psa_the_inspo_card_drop_pools_for_the_fruit_trees/"
+          ]
+        }
       },
       {
         "aliases": ["möbel", "einrichten", "dekoration", "dekorieren", "hauswertung", "dekoriere", "einrichtung"],

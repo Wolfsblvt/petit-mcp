@@ -78,7 +78,7 @@ enum CatalogueLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let guides = Tool(name: "search_game_guides", title: "Find a gameplay guide",
-        description: "Find Miracle Parade guides for Bond, progression, events or Dough tips. For spending, include the currency name to get its shop prices. For someone who just started, search “Choices you cannot undo”, then “first week daily habits beginner”. For boat range, boosts or Wandering Stars, use the Starboat upgrade facts from the same tool. General guide search uses plain English game words. Summarize and link the original pages.",
+        description: "Find offline English or German tree Inspo Card leads as well as community guides for Bond, progression, events or Dough tips. For spending, include the currency name to get its shop prices. For someone who just started, search “Choices you cannot undo”, then “first week daily habits beginner”. For boat range, boosts or Wandering Stars, use the Starboat upgrade facts from the same tool. General guide search uses plain English game words. Summarize and link the original pages.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["query"],
                       "properties": ["query": ["type": "string", "minLength": 1, "maxLength": 200],
                                      "limit": ["type": "integer", "minimum": 1, "maximum": 8]]],
@@ -566,6 +566,10 @@ enum CatalogueLookup {
             throw MCPError.invalidParams("Enter a public gameplay question of up to 200 characters and an optional result limit from 1 to 8.")
         }
         let language = GameLanguage.selected.rawValue
+        if let offline = GameGuideSearch.offlineAnswer(for: query, language: GameLanguage(rawValue: language) ?? .eng) {
+            let text = "\(offline.title)\n\(offline.source)\n\(offline.text)"
+            return (text, showTranslation ? text : nil)
+        }
         if let upgrade = try await VoyageGuide.upgradeReport(query, reader: reader, language: language) {
             return (upgrade, nil)
         }
