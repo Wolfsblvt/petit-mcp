@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from . import catalogue, neighbors, sample, visits
+from . import catalogue, gift_tips, neighbors, sample, visits
 from .catalogue import singular_forms
 
 PUBLIC_ITEM = catalogue.PUBLIC_ITEM
@@ -358,6 +358,7 @@ async def who_likes(text: str, language: str, roster: dict | None = None, gifted
               "neighbors": known,
               "no_listed_reaction": sorted(n for n in unmatched_prefs if n),
               "no_preferences_published": sorted(n for n in no_prefs if n)}
+    result["sourced_gift_tips"] = gift_tips.for_item(item["id"], item, tags, language, known + local)
     if roster is None and not practice:
         result["next"] = "Give planet, when one is known, to put its Neighbors first with their Favor and today's reported gifts."
     if roster is not None:

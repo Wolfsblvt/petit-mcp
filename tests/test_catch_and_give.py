@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from petit_mcp import catching, gift_finder, hunting, server, starting
+from petit_mcp import catching, gift_finder, hunting, quick_gifts, server, starting
 from petit_mcp.ingredients import PlanetRole
 from petit_mcp.journal import Journal
 
@@ -105,6 +105,9 @@ class FixtureJournal(unittest.IsolatedAsyncioTestCase):
         patcher = patch("petit_mcp.catalogue.fetch", side_effect=self.catalogue.fetch)
         patcher.start()
         self.addCleanup(patcher.stop)
+        guide_patch = patch.object(quick_gifts, "guide", return_value=quick_gifts._GUIDE, create=True)
+        guide_patch.start()
+        self.addCleanup(guide_patch.stop)
 
     async def call(self, name, arguments):
         result = await server.mcp.call_tool(name, arguments)
@@ -596,6 +599,72 @@ class CatchAndGive(FixtureJournal):
     def setUp(self):
         super().setUp()
         self.catalogue.tables["/neighbor"] = catch_gift_neighbors()
+
+    async def test_reverse_gift_tips_use_exact_categories_and_keep_known_dislikes(self):
+        flower = {"id": "forage.7", "slug": "white-bellflower", "kind": "forage",
+                  "name": {"eng": "White Bellflower", "deu": "Weiße Glockenblume"},
+                  "colors": {"value": ["color:white"]}}
+        neighbors = [
+            {"id": "neighbor.11", "slug": "manna", "kind": "neighbor", "name": {"eng": "Manna", "deu": "Manna"},
+             "lovedGifts": [], "likedGifts": [], "dislikedGifts": [], "likedTags": {"value": ["color:white"]}},
+            {"id": "neighbor.12", "slug": "heyu", "kind": "neighbor", "name": {"eng": "Heyu", "deu": "Heyu"},
+             "lovedGifts": [], "likedGifts": [], "dislikedGifts": [], "likedTags": {"value": None}},
+            {"id": "neighbor.13", "slug": "rebella", "kind": "neighbor", "name": {"eng": "Rebella", "deu": "Rebella"},
+             "lovedGifts": [], "likedGifts": [], "dislikedGifts": [{"id": "forage.7"}], "likedTags": {"value": None}},
+        ]
+        self.catalogue.tables.update({"/neighbor": neighbors, "/forage": [flower],
+                                      "/search-index": [{"id": "forage.7", "kind": "forage", "slug": "white-bellflower",
+                                                         "name": "White Bellflower"}]})
+        def choice(slug):
+            return {"id": "flower.white", "basis": "category", "item": {"eng": "White Flower", "deu": "Weiße Blume"},
+                    "reaction": "liked", "how": {"eng": "Pick it.", "deu": "Pflück sie."},
+                    "why": {"eng": "Listed color category.", "deu": "Gelistete Farbkategorie."}, "sources": [f"guide:{slug}"]}
+        guide = {slug: {"names": {"eng": name, "deu": name}, "first": choice(slug), "alternatives": []}
+                 for slug, name in (("manna", "Manna"), ("heyu", "Heyu"), ("rebella", "Rebella"))}
+        with patch.object(quick_gifts, "guide", return_value=guide, create=True):
+            answer = await self.call("find_who_likes_item", {"item": "White Bellflower", "language": "deu"})
+
+        self.assertIn("sourced_gift_tips", answer, repr(answer))
+        tips = answer["sourced_gift_tips"]
+        self.assertEqual([tip["slug"] for tip in tips], ["manna", "heyu"])
+        self.assertTrue(all(tip["basis"] == "category" and tip["item"] == "Weiße Blume" for tip in tips))
+        self.assertEqual({row["slug"]: row["reaction"] for row in answer["neighbors"]},
+                         {"manna": "liked", "rebella": "disliked"})
+
+    async def test_reverse_lookup_does_not_guess_a_flower_variant(self):
+        flower = {"id": "forage.8", "slug": "teal-bellflower", "kind": "forage",
+                  "name": {"eng": "Teal Bellflower"}, "colors": {"value": ["color:teal"]}}
+        self.catalogue.tables.update({"/neighbor": NEIGHBOR_TABLE, "/forage": [flower],
+                                      "/search-index": [{"id": "forage.8", "kind": "forage", "slug": "teal-bellflower",
+                                                         "name": "Teal Bellflower"}]})
+        guide = {"heyu": {"names": {"eng": "Heyu"},
+                          "first": {"id": "flower.white", "basis": "category", "item": {"eng": "White Flower"},
+                                    "reaction": "liked", "how": {"eng": "Pick it."}, "why": {"eng": "White only."},
+                                    "sources": ["guide:heyu"]}, "alternatives": []}}
+        with patch.object(quick_gifts, "guide", return_value=guide, create=True):
+            answer = await self.call("find_who_likes_item", {"item": "Teal Bellflower"})
+        self.assertEqual(answer["sourced_gift_tips"], [])
+
+    async def test_reverse_lookup_keeps_guide_only_dish_evidence_separate(self):
+        soup = {"id": "recipe.200146", "slug": "catch-of-the-day-soup", "kind": "recipe",
+                "name": {"eng": "Catch of the Day Soup", "deu": "Fang-des-Tages-Suppe"}, "extra": []}
+        self.catalogue.tables.update({"/neighbor": NEIGHBOR_TABLE, "/recipe": [soup],
+                                      "/search-index": [{"id": "recipe.200146", "kind": "recipe", "slug": "catch-of-the-day-soup",
+                                                         "name": "Fang-des-Tages-Suppe"}]})
+        guide = {"rebella": {"names": {"eng": "Rebella", "deu": "Rebella"},
+                             "first": {"id": "recipe.200146", "basis": "guide", "item": {"eng": "Catch of the Day Soup",
+                                                                                              "deu": "Fang-des-Tages-Suppe"},
+                                       "reaction": "guide_only", "how": {"eng": "Cook spare fish in a pot.",
+                                                                              "deu": "Koche übrige Fische im Topf."},
+                                       "why": {"eng": "Community suggestion; not a catalogue favorite.",
+                                               "deu": "Community-Tipp, kein Katalogfavorit."},
+                                       "sources": ["https://example.test/gift-guide"]}, "alternatives": []}}
+        with patch.object(quick_gifts, "guide", return_value=guide, create=True):
+            answer = await self.call("find_who_likes_item", {"item": "Fang-des-Tages-Suppe", "language": "deu"})
+        tip, = answer["sourced_gift_tips"]
+        self.assertEqual((tip["slug"], tip["basis"], tip["reaction"], tip["item"]),
+                         ("rebella", "guide", "guide_only", "Fang-des-Tages-Suppe"))
+        self.assertEqual(tip["sources"], ["https://example.test/gift-guide"])
 
     async def test_resident_preferences_rank_before_paging_and_count_todays_gifts(self):
         now = datetime.now(UTC)

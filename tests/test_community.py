@@ -24,7 +24,7 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from starlette.applications import Starlette
 
-from petit_mcp import galaxy, neighbor_reports, planet_deletion, snowfall, wallet
+from petit_mcp import galaxy, neighbor_reports, planet_deletion, quick_gifts, snowfall, wallet
 from petit_mcp.ingredients import PlanetRole
 from petit_mcp.community import CommunityJournal, CommunitySettings, PRIVATE_JOURNAL, READ, WRITE, application, workspace_id
 from petit_mcp.owner_journal import OwnerJournal, OwnerOAuth
@@ -712,12 +712,21 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual([row["name"] for row in bare["creatures"]], ["Snow Beetle"])
 
                 clock = {"next_reset_at": reset.isoformat()}
-                likes = await answer("player-one", "find_who_likes_item",
-                                     {"item": "sample berries", "planet": planet, "clock": clock})
+                guide = {"manna": {"names": {"eng": "Manna", "deu": "Manna"},
+                                   "first": {"id": "crop.10", "basis": "guide", "item": {"eng": "Sample Berry", "deu": "Probebeere"},
+                                             "reaction": "guide_only", "how": {"eng": "Pick one.", "deu": "Pflück eine."},
+                                             "why": {"eng": "Community suggestion.", "deu": "Community-Tipp."},
+                                             "sources": ["https://example.test/gift-guide"]}, "alternatives": []}}
+                with patch.object(quick_gifts, "guide", return_value=guide, create=True):
+                    likes = await answer("player-one", "find_who_likes_item",
+                                         {"item": "sample berries", "planet": planet, "clock": clock})
                 self.assertEqual([row["name"] for row in likes["on_your_planet"]], ["Cove", "Elm"])
                 self.assertEqual(likes["on_your_planet"][0]["favor_level"], 6)
                 self.assertEqual(likes["on_your_planet"][0]["gift_today"]["status"], "reported")
-                stranger = await answer("player-two", "find_who_likes_item", {"item": "Sample Berry", "planet": planet})
+                self.assertEqual(likes["sourced_gift_tips"][0]["basis"], "guide")
+                self.assertEqual(likes["sourced_gift_tips"][0]["reaction"], "guide_only")
+                with patch.object(quick_gifts, "guide", return_value=guide, create=True):
+                    stranger = await answer("player-two", "find_who_likes_item", {"item": "Sample Berry", "planet": planet})
                 self.assertEqual(stranger["on_your_planet"], [])
                 self.assertEqual(stranger["roster"]["status"], "no_neighbor_observation")
                 self.assertTrue({"player-one", "player-two"} >= {row[1] for row in seen})
