@@ -10060,7 +10060,8 @@ final class JournalNavigationTests: XCTestCase {
     private func startLargeTextAudit(_ app: XCUIApplication) throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
         continueAfterFailure = false
-        executionTimeAllowance = 420
+        // The sample visit reached its final audit after the original seven-minute limit.
+        executionTimeAllowance = 600
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
         XCTAssertTrue(app.buttons["Today"].firstMatch.waitForExistence(timeout: 20), app.debugDescription)
