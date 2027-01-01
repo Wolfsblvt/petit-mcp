@@ -108,7 +108,7 @@ Each entry says whether its date is **when it happened** (the player said so) or
 
 `make_traveling_invitation` and `open_traveling_invitation` use the phone’s invitation file format, so a card made on either side opens on the other. A ChatGPT attachment opens through `open_traveling_invitation_attachment`. It accepts the `.json` file from the same file service as pictures, bounded to 256 KiB, and keeps neither the link nor the file. The assistant presents received text as the sender’s words. None of these tools reads or changes the journal.
 
-`make_traveling_recipe` starts a **Pass the Bowl** card, and `pass_traveling_recipe` opens one a friend sent and can change a single ingredient. Both use the phone’s recipe file, so either side can continue the chain. Every version must differ from the one before it by exactly one ingredient. `open_traveling_recipe_attachment` opens the file from ChatGPT under the same limits as an invitation. The cards hold only the words chosen for the exchange. They never touch the saved bag, recipe book or journal.
+`make_traveling_recipe` starts a **Pass the Bowl** card, and `pass_traveling_recipe` opens one a friend sent and can change a single ingredient. Both use the phone's recipe file, so either side can continue the chain. Every version must differ from the one before it by exactly one ingredient. `open_traveling_recipe_attachment` opens the file from ChatGPT under the same 256 KiB attachment limit as an invitation. That limit belongs to the chat attachment route; the phone can share larger full-history recipe files directly to another phone. The cards hold only the words chosen for the exchange. They never touch the saved bag, recipe book or journal.
 
 ## A little book to keep
 
