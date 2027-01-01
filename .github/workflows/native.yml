@@ -53,11 +53,13 @@ permissions:
 jobs:
   native:
     name: ${{ matrix.part == 'all' && 'native' || format('native ({0})', matrix.part) }}
-    # A complete run shares the iPhone journeys between simulators. Drafts and requested checks stay in one job.
+    # Draft PRs stay off Mac runners until the author asks for evidence or marks the PR ready.
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    # A complete run shares the iPhone journeys between simulators. Requested checks stay in one job.
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON((github.event_name == 'push' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)) && '["core","phone-1","phone-2","phone-3"]' || '["all"]') }}
+        part: ${{ fromJSON((github.event_name == 'push' || github.event_name == 'pull_request') && '["core","phone-1","phone-2","phone-3"]' || '["all"]') }}
     runs-on: xcode-27
     defaults:
       run:
