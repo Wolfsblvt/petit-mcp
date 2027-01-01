@@ -142,7 +142,7 @@ enum NeighborChatLookup {
             let previous = stop.latest.map { " · \($0.timing.label(copy: copy)) · \($0.sourceLabel(copy: copy))" } ?? ""
             return "\(stop.name) · \(stop.status.label(copy: copy))" + previous
         }
-        lines.append(copy.tools("Check the current chat in game before counting Bond or task credit. Daily chat reference · %@", NeighborChatRound.guide.absoluteString))
+        lines.append(copy.tools("Tap a Neighbor’s portrait on the in-game map to check today’s chat and gift. Check Bond and task credit separately. Daily chat reference · %@", NeighborChatRound.guide.absoluteString))
         return lines.joined(separator: "\n")
     }
 

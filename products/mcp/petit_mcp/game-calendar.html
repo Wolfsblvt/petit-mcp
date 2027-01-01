@@ -116,6 +116,7 @@
         const upcoming = !ended && (event.window === "upcoming" || starts > Date.now());
         entry.dataset.overlap = String(!upcoming && !ended && (thisWeek || event.window === "listed_current"));
         const label = ended ? "Published deadline passed" : upcoming ? "Not started"
+          : event.window === "time_not_checked" ? "Time not checked"
           : thisWeek || event.ends ? "Published deadline"
           : event.window === "end_unknown" ? "End date unknown" : "Until claimed";
         entry.append(element("p", label, "label"), element("h3", event.name));
@@ -126,6 +127,7 @@
         if (!upcoming && event.starts) entry.append(element("p", "Listed start " + dateLabel(event.starts), "source"));
         const plainDateRange = event.starts && event.ends && event.when === `From ${event.starts.slice(0, 10)} to ${event.ends.slice(0, 10)}`;
         if (event.when && !plainDateRange) entry.append(element("p", event.when));
+        if (event.action) entry.append(element("p", event.action));
         if (event.rewards) entry.append(element("p", event.rewards));
         if (event.announcement_url && hostCapabilities.openLinks) {
           const link = element("button", "Read announcement", "goal-choice");

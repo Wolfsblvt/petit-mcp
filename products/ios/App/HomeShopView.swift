@@ -219,6 +219,7 @@ struct HomeShopView: View {
     private let screenshots: ScreenshotButton?
     private let priceBags: NormalSellPriceBags?
     private let receivesReminders: Bool
+    private let title: String
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(HomeShopJournal.deviceRefreshGrantKey) private var automaticGrant: String?
     @ObservedObject private var foregroundMarket = ForegroundMarket.shared
@@ -239,8 +240,9 @@ struct HomeShopView: View {
     @State private var loadingDisplay = true
 
     init(reminderEnd: Date? = nil, screenshots: ScreenshotButton? = ScreenshotButton(), receivesReminders: Bool = true,
-         priceBags: NormalSellPriceBags? = nil) {
+         priceBags: NormalSellPriceBags? = nil, title: String = String(localized: "Home crop bids")) {
         _reminderEnd = State(initialValue: reminderEnd)
+        self.title = title
         self.screenshots = screenshots
         self.receivesReminders = receivesReminders
         if let priceBags {
@@ -425,7 +427,8 @@ struct HomeShopView: View {
         }
         // The sample replaces the empty shop. Start at its heading instead of retaining the opener's scroll position.
         .id(sample != nil)
-        .navigationTitle("Home crop bids")
+        .navigationTitle(title)
+        .barStays()
         .accessibilityIdentifier("home-crop-bids")
         .toolbar { if sample == nil, let screenshots { screenshots } }
         .toolbar {
@@ -927,6 +930,7 @@ private struct HarvestView: View {
         .tint(HarvestSlipPalette.honey)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .navigationTitle("Compare my harvest")
+        .barStays()
         .sheet(isPresented: $readingShop) {
             StarmigoShopSheet(previous: reading) { display in
                 let saved = try await HomeShopJournal.appDisplay.save(display)

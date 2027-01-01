@@ -927,7 +927,7 @@ struct NeighborGiftView: View {
                 ProgressView("Reading gift preferences…")
             }
             if scope.role != nil, !sample {
-                NeighborBondSection(name: neighbor.title, names: neighbor.bondNames, journal: journal, scope: scope)
+                NeighborBondSection(name: neighbor.title, names: neighbor.bondNames, journal: journal, scope: scope, displayName: title)
             }
             if scope.role != nil {
                 Button("Record a gift I gave") { reporting = true }
@@ -1118,8 +1118,10 @@ private struct NeighborBondSection: View {
     let names: Set<String>
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
+    var displayName: String? = nil
     @State private var plan: PlayGoals?
     @State private var editor: Editor?
+    @State private var composingFlowerMemory = false
     @State private var message: String?
 
     private struct Editor: Identifiable {
@@ -1141,6 +1143,16 @@ private struct NeighborBondSection: View {
                     Text(reading.observedAt.map { reading.source + " · " + $0.formatted() }
                          ?? String(localized: "\(reading.source) · Observation time unknown"))
                         .foregroundStyle(.secondary)
+                    if let advice = NeighborBonds.friendshipFlowerAdvice(bond: level, copy: .player) {
+                        Text(advice)
+                        Link("Friendship Flower guide", destination: NeighborBonds.friendshipFlowerGuide)
+                        Button("Write about the bloom") { composingFlowerMemory = true }
+                            .sheet(isPresented: $composingFlowerMemory) {
+                                let neighbor = displayName ?? name
+                                WriteMemoryPage(scope: scope, name: String(localized: "This planet’s journal"),
+                                    writingPrompt: String(localized: "What would you like to remember about the Friendship Flower with \(neighbor)?")) { _ in }
+                            }
+                    }
                 } else {
                     Text(reading.source)
                 }
@@ -1233,6 +1245,7 @@ private struct NeighborBondEditor: View {
                 if let message { Text(message).foregroundStyle(.secondary) }
             }
             .navigationTitle(previous == nil ? String(localized: "Record Bond") : String(localized: "Edit Bond reading"))
+            .barStays()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(busy) } }
             .confirmationDialog("Forget this Bond reading?", isPresented: $confirmForget, titleVisibility: .visible) {
                 Button("Forget reading", role: .destructive) { change(forget: true) }

@@ -261,6 +261,76 @@ final class OfflineGuideTests: XCTestCase {
         }
     }
 
+    func testRebellaStoneGuideAnswersInEnglishAndGermanWithoutAServiceRead() async throws {
+        let reader = CatalogueReader(session: URLSession(configuration: .ephemeral))
+        let english = try XCTUnwrap(GameGuideSearch("Which stones can Rebella open today?", language: .eng))
+        let englishResult = try await reader.searchGuides(english)
+        XCTAssertEqual(englishResult.language, .eng)
+        XCTAssertEqual(englishResult.passages.map(\.title), ["Which stones can Rebella open today?"])
+        XCTAssertTrue(englishResult.passages[0].text.contains("choose three guessed stones"))
+        XCTAssertTrue(englishResult.passages[0].text.contains("chance, not a daily guarantee"))
+        XCTAssertNotNil(englishResult.passages[0].sourceURL)
+
+        let german = try XCTUnwrap(GameGuideSearch("Welche Steine kann Rebella heute öffnen?", language: .deu))
+        let germanResult = try await reader.searchGuides(german)
+        XCTAssertEqual(germanResult.language, .deu)
+        XCTAssertEqual(germanResult.passages.map(\.title), ["Welche Steine kann Rebella heute öffnen?"])
+        XCTAssertTrue(germanResult.passages[0].text.contains("wähle anschließend drei davon"))
+        XCTAssertTrue(germanResult.passages[0].text.contains("keine Garantie"))
+    }
+
+    func testMiningSpotGuideAnswersTheEnglishAndGermanPlayerQuestionsOffline() async throws {
+        let reader = CatalogueReader(session: URLSession(configuration: .ephemeral))
+        for (question, language, expected, title) in [
+            ("Where can I track mining spots?", GameLanguage.eng, "Miscellaneous", "How do I find mining spots?"),
+            ("Wie finde ich Erzvorkommen?", GameLanguage.deu, "Reißzwecke", "Wie finde ich Erz- und Steinvorkommen?")
+        ] {
+            let search = try XCTUnwrap(GameGuideSearch(question, language: language), question)
+            let result = try await reader.searchGuides(search)
+            XCTAssertEqual(result.language, language)
+            XCTAssertEqual(result.passages.map(\.title), [title])
+            XCTAssertTrue(result.passages[0].text.contains(expected), result.passages[0].text)
+            XCTAssertEqual(result.passages[0].sourceURL?.absoluteString,
+                           "https://petitplanetplanet.com/guides/track-mining-ore/")
+        }
+
+        guard case .guide(let answer) = try XCTUnwrap(SproutSignpost("Wie finde ich Erzvorkommen?", language: .deu)) else {
+            return XCTFail("Ask should route the mining question to its guide")
+        }
+        XCTAssertEqual(answer.title, "Erz- und Steinvorkommen finden")
+    }
+
+    func testNeighborOfferGuideAnswersBothDirectionsAndTheWalkAwayQuestionOffline() async throws {
+        let reader = CatalogueReader(session: URLSession(configuration: .ephemeral))
+        for (question, language, expected, title) in [
+            ("A Neighbor wants to buy my fish. Can I ask for more?", GameLanguage.eng, "usual sale value", "Is a Neighbor’s offer worth taking?"),
+            ("Can I haggle with a Neighbor who is selling furniture?", .eng, "shop price", "Is a Neighbor’s offer worth taking?"),
+            ("Kann ich ein Angebot vom Nachbarn ablehnen?", .deu, "das Angebot ablehnen", "Lohnt sich ein Angebot von Nachbarn?")
+        ] {
+            let search = try XCTUnwrap(GameGuideSearch(question, language: language), question)
+            let result = try await reader.searchGuides(search)
+            let passage = try XCTUnwrap(result.passages.first, question)
+            XCTAssertEqual(result.language, language)
+            XCTAssertEqual(passage.title, title)
+            XCTAssertTrue(passage.text.contains(expected), passage.text)
+            XCTAssertEqual(passage.sourceURL?.absoluteString, "https://miracleparade.com/data/neighbor-services")
+        }
+        guard case .guide(let answer) = try XCTUnwrap(SproutSignpost("Kann ich ein Angebot vom Nachbarn ablehnen?", language: .deu)) else {
+            return XCTFail("Ask should route a Neighbor offer question to its guide")
+        }
+        XCTAssertEqual(answer.title, "Ein Angebot von Nachbarn einschätzen")
+    }
+
+    func testPublicPassageCannotChooseBundledSourceLinks() throws {
+        let data = Data(#"{"title":"Sample","text":"Guide text","path":"/guides/sample","linkedSource":"https://example.org","bundledSources":[{"title":"Other","url":"https://example.org"}]}"#.utf8)
+        let passage = try JSONDecoder().decode(CatalogueReader.GuidePassage.self, from: data)
+        XCTAssertTrue(passage.bundledSources.isEmpty)
+        XCTAssertEqual(passage.sourceURL?.absoluteString, "https://miracleparade.com/guides/sample")
+        XCTAssertNil(GameGuideSearch.bundledGuide("What does Rebella love?"))
+        XCTAssertNotNil(GameGuideSearch.bundledGuide("I have four unidentified stones. How many can I crack?"))
+        XCTAssertNotNil(GameGuideSearch.bundledGuide("Where can I track mining spots?"))
+    }
+
     func testGermanGuideSearchIdentifiesEnglishFallbackAndAllowsAnEmptyResponse() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [LocalizedGuideCatalogue.self]

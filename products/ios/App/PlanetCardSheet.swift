@@ -959,6 +959,7 @@ struct PlanetCardSheet: View {
             .background { midnight.ignoresSafeArea(edges: inBook ? [] : .all) }
             .environment(\.colorScheme, .dark)
             .navigationTitle("HoYoLAB Planet Card").navigationBarTitleDisplayMode(.inline)
+            .barStays()
             .toolbarBackground(midnight, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", action: close) } }

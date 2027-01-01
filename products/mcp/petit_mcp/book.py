@@ -66,8 +66,13 @@ BOOK_COPIES_NOTE = ("This book holds print copies without the photos’ original
                     "The originals are still in your journal.")
 BOOK_ORIGINALS_NOTE = "The book keeps your originals, which can carry where and when they were taken."
 PICTURE_UNAVAILABLE = "A print copy couldn’t be made for this picture. Check the original in your journal."
-LEFT_OUT_NOTE = ("Books collect memories. Ideas and pages kept just for you stay out. A skipped ID can also mean "
-                 "a page was unavailable, left out or had nothing in the chosen voices.")
+LEFT_OUT_NOTES = {
+    "en": ("Books collect memories. Ideas stay out unless you select their exact page IDs. Pages kept just for you "
+           "always stay out. A skipped ID can also mean a page was unavailable, left out or had nothing in the chosen voices."),
+    "de": ("Bücher sammeln Erinnerungen. Ideen bleiben draußen, wenn du nicht ihre genauen Seiten-IDs auswählst. "
+           "Seiten, die nur für dich sind, bleiben immer draußen. Eine ausgelassene ID kann auch bedeuten, dass eine "
+           "Seite nicht verfügbar war, ausgeschlossen wurde oder keine Wörter in den ausgewählten Stimmen enthält."),
+}
 
 
 class BookProblem(ValueError):
@@ -113,6 +118,11 @@ def validate_scope(all_journals: bool, planet, opening_words: str, assistant_wor
         raise BookProblem("Choose all journals or one planet.")
     if all_journals and opening_words.strip() and assistant_words.strip():
         raise BookProblem("Give the combined book one opening note, from the player or the assistant.")
+
+
+def left_out_note(language: BookLanguage) -> str:
+    """Explain explicit idea selection without implying that all ideas are excluded."""
+    return LEFT_OUT_NOTES[language]
 
 
 def picture_note(copies: bool, language: BookLanguage) -> str:
@@ -166,7 +176,7 @@ def choose(rows: Iterable[dict], voice: Voice, *, since: datetime | None = None,
         return matches[0] if matches else key
 
     skipped = []
-    if order:
+    if order is not None:
         chosen = []
         for entry in dict.fromkeys(resolve(entry_id) for entry_id in order):
             page = available.get(entry)
@@ -475,6 +485,10 @@ def book_html(title: str, pages: list[dict], voice: Voice, *, opening_words: str
             yield f'<p class="place">{text(page["place"])}</p>'
         if page["title"].strip():
             yield f"<h2>{text(page['title'].strip())}</h2>"
+        if page.get("page_kind"):
+            idea = ("Idee" if german else "Idea")
+            status = " · abgeschlossen" if german else " · finished"
+            yield f'<p class="when">{idea}{status if page["page_kind"] == "idea_done" else ""}</p>'
         if not page["recall"]:
             yield '<span class="just-for-me">Nur für mich</span>' if german else '<span class="just-for-me">Just for me</span>'
         yield "</header>"
@@ -564,13 +578,14 @@ def summary(kind: str, title: str, html: str | bytes, pages: list[dict], skipped
               "picture_count": sum(1 for page in pages for _ in book_pictures(page)),
               "pages": [{"entry_id": page["entry_id"], "title": page["title"], "place": page.get("place"),
                          "date": moment(page).isoformat(), "picture": bool(page.get("image_size")),
+                         **({"idea": page["page_kind"]} if page.get("page_kind") else {}),
                          **({"scope": page["scope"], "reference": page_reference(page), "journal": page["journal_label"]}
                              if "book_reference" in page else {})} for page in pages],
               "not_included": skipped}
     if voice:
         result["voice"] = voice
         result["dates"] = span(pages, zone, language)
-        result["left_out_note"] = LEFT_OUT_NOTE
+        result["left_out_note"] = left_out_note(language)
         if language != "en":
             result["language"] = language
     return result
@@ -650,7 +665,7 @@ class BookDraft:
              "first_page": page_reference(volume[0]), "last_page": page_reference(volume[-1]),
              **({"pages_in_order": [page_reference(page) for page in volume]} if combined else {})}
             for number, volume in enumerate(volumes, 1)], **self.also_in,
-            "handover": handover, "language": language, "left_out_note": LEFT_OUT_NOTE,
+            "handover": handover, "language": language, "left_out_note": left_out_note(language),
             "not_included": self.selection.skipped}
         return CallToolResult(content=[TextContent(type="text", text=json.dumps(result, ensure_ascii=False))],
                               structuredContent=result)
@@ -1019,12 +1034,17 @@ title and opening_words are the player's own words, exactly. If they gave no tit
 and say they can change it. For a combined book use one opening note: opening_words or assistant_words.
 Put anything you wrote yourself in assistant_words, which
 the book marks as an assistant's, with assistant_name if you have one. Saved pages stay unchanged.
-Books collect memories. Ideas stay in the journal. Pages kept just for the player are never included or described.
+An empty pages_in_order selects nothing. Pages kept just for the player are never included or described.
 Check not_included before saying every requested page made it. An ID alone does not say why it was skipped.
 Follow handover and tell the player whether the pictures are originals or print copies. For needs_volumes, offer the
 returned dates and page counts, explain the pages are spread over those files, then use the exact returned
 pages_in_order for a combined volume (or first_page and last_page for a single-journal volume).
 Repeat the other choices. Never paste the file or invent a link."""
+LOCAL_BOOK_DESCRIPTION = BOOK_DESCRIPTION + """
+Include an idea only when the player chooses it. Find a sketch by description with search_journal_pages and
+ideas_only=true. Put its exact page ID in pages_in_order at the chosen position. For all journals use the
+scope-qualified reference. Automatic books omit ideas. A finished idea label records the player's choice,
+not evidence of what they built."""
 POSTCARD_DESCRIPTION = """On request, make a postcard or greeting card a friend can open without the app: the
 player's own words as caption, with up to two pictures from journal pages. Pass entry_id and picture_number for each
 chosen picture (a bare page ID selects its first picture) and the same planet. Omit picture_pages for words alone. When the player asks you to write the
@@ -1065,7 +1085,7 @@ def main(argv: list[str] | None = None) -> None:
     try:
         role = PlanetRole(uid=args.uid, server=args.server) if args.uid is not None else None
         journal = Journal(args.state_dir / "companion.sqlite3")
-        rows = book_rows(journal, role, include_private=args.include_private)
+        rows = book_rows(journal, role, include_private=args.include_private, include_ideas=args.page is not None)
         selection = select_book(rows, args.voice, since=args.since, before=args.before, order=args.page,
                                 leave_out=args.leave_out)
         plan = BookDraft(selection, args.title, args.voice, args.opening, "", "")
