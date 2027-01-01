@@ -686,6 +686,57 @@ final class NativeToolParityTests: XCTestCase {
         await session.close()
     }
 
+    func testBagAdviceUsesDatedGalleryMarksWithoutChangingSpare() async throws {
+        let journal = PlayGoalJournal()
+        let role = PlanetReading.Role(uid: "42", server: "one")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        _ = try await journal.recordCrop(itemID: "critter.2", name: "Summer bug", quantity: 2,
+                                         in: scope, now: Date(timeIntervalSince1970: 1))
+        let creature = try JSONDecoder().decode(CreatureGuide.Creature.self,
+            from: Data(#"{"id":"critter.2","name":{"eng":"Summer bug"}}"#.utf8))
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: reader())
+        let tools = try await session.catalogue()
+
+        let unknown = try await tools.perform("review_bag_space", argumentsJSON: "{}")
+        XCTAssertTrue(unknown.contains("Omni-Gallery · no saved mark; status unknown"), unknown)
+        XCTAssertTrue(unknown.contains("keep_in_bag {\"critter.2\":1}"), unknown)
+
+        _ = try await journal.recordMuseumDonations([
+            MuseumDonation(role: role, creature: creature, mark: .notDonated, source: .playerReport,
+                           at: Date(timeIntervalSince1970: 2))
+        ], in: scope)
+        let missing = try await tools.perform("review_bag_space", argumentsJSON: "{}")
+        XCTAssertTrue(missing.contains("Omni-Gallery · marked not donated"), missing)
+        XCTAssertTrue(missing.contains("If you want to keep a first copy, use keep_in_bag {\"critter.2\":1}"), missing)
+        XCTAssertTrue(missing.contains("2 spare"), missing)
+
+        _ = try await journal.recordMuseumDonations([
+            MuseumDonation(role: role, creature: creature, mark: .donated, source: .screenshot,
+                           at: Date(timeIntervalSince1970: 3))
+        ], in: scope)
+        let donated = try await tools.perform("review_bag_space", argumentsJSON: "{}")
+        XCTAssertTrue(donated.contains("Omni-Gallery · marked donated"), donated)
+        XCTAssertTrue(donated.contains("compare its stars or Radiant quality with the exhibit in game"), donated)
+        XCTAssertTrue(donated.contains("2 spare"), donated)
+        await session.close()
+
+        let otherScope = PlayGoalScope(journalID: UUID(), role: .init(uid: "43", server: "one"))
+        _ = try await journal.recordCrop(itemID: "critter.2", name: "Summer bug", quantity: 1,
+                                         in: otherScope, now: Date(timeIntervalSince1970: 4))
+        let otherPlanet = try await LocalPlanetSession.open(in: otherScope, readings: [], goals: journal, gradeReader: reader())
+        let otherTools = try await otherPlanet.catalogue()
+        let otherAnswer = try await otherTools.perform("review_bag_space", argumentsJSON: "{}")
+        XCTAssertTrue(otherAnswer.contains("Omni-Gallery · no saved mark; status unknown"), otherAnswer)
+        await otherPlanet.close()
+
+        let noPlanet = try await LocalPlanetSession.openGuides(gradeReader: reader())
+        let noPlanetTools = try await noPlanet.catalogue()
+        let noPlanetAnswer = try await noPlanetTools.perform("review_bag_space", argumentsJSON:
+            #"{"said_counts":[{"name":"Summer bug","quantity":1}]}"#)
+        XCTAssertTrue(noPlanetAnswer.contains("Omni-Gallery · no saved mark; status unknown"), noPlanetAnswer)
+        await noPlanet.close()
+    }
+
     func testWhatToPlantUsesTheGameLanguageAndKeepsReportsOnThePhone() async throws {
         let session = try await LocalPlanetSession.openGuides(gradeReader: reader())
         let tools = try await session.catalogue()

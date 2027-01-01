@@ -371,6 +371,29 @@ struct BagReview {
         return CatchGuide.rarity(of: item)
     }
 
+    /// Add the player's dated gallery evidence without turning it into an automatic bag hold.
+    private func galleryAdvice(for id: String, copy: AdviceLanguage) -> String? {
+        guard id.hasPrefix("critter.") else { return nil }
+        let marks = plan.museumDonations.filter { $0.creatureID == id && $0.instant != nil }
+        guard let latestDate = marks.compactMap(\.instant).max() else {
+            return copy.core("Omni-Gallery · no saved mark; status unknown. If you want to keep one, use keep_in_bag {\"%@\":1}.", id)
+        }
+        let latest = marks.filter { $0.instant == latestDate }
+        let states = Set(latest.map(\.mark))
+        if states.count > 1 {
+            return copy.core("Omni-Gallery · conflicting marks from %@; check in game before deciding what to keep.", copy.stamp(latestDate))
+        }
+        guard let mark = latest.first?.mark else { return nil }
+        switch mark {
+        case .notDonated:
+            return copy.core("Omni-Gallery · marked not donated · %@. If you want to keep a first copy, use keep_in_bag {\"%@\":1}.",
+                             copy.stamp(latestDate), id)
+        case .donated:
+            return copy.core("Omni-Gallery · marked donated · %@. Before selling or cooking this catch, compare its stars or Radiant quality with the exhibit in game.",
+                             copy.stamp(latestDate))
+        }
+    }
+
     /// Compare the whole current bag before paging, using units counted before reservations.
     private func valuables(in held: [BagCrop], copy: AdviceLanguage) -> [String] {
         let priced = held.compactMap { row -> (name: String, price: Int)? in
@@ -637,6 +660,7 @@ struct BagReview {
                 parts.append(copy.core("Listed normal price · %@ %@ each", copy.number(value), unit))
             }
             if id.hasPrefix("critter.") {
+                if let advice = galleryAdvice(for: id, copy: copy) { parts.append(advice) }
                 switch listedRarity(id) {
                 case "rare": parts.append(copy.core("Listed rarity · rare"))
                 case "uncommon": parts.append(copy.core("Listed rarity · uncommon"))
