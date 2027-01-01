@@ -283,6 +283,8 @@ final class OfflineGuideTests: XCTestCase {
         let reader = CatalogueReader(session: URLSession(configuration: .ephemeral))
         for (question, language, expected, title) in [
             ("Where can I track mining spots?", GameLanguage.eng, "Miscellaneous", "How do I find mining spots?"),
+            ("How do I pin mining spots?", GameLanguage.eng, "Miscellaneous", "How do I find mining spots?"),
+            ("Wie markiere ich Erzvorkommen?", GameLanguage.deu, "Reißzwecke", "Wie finde ich Erz- und Steinvorkommen?"),
             ("Wie finde ich Erzvorkommen?", GameLanguage.deu, "Reißzwecke", "Wie finde ich Erz- und Steinvorkommen?")
         ] {
             let search = try XCTUnwrap(GameGuideSearch(question, language: language), question)

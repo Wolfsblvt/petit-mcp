@@ -22,7 +22,7 @@
         "rules": [
           [
             ["stone", "stones", "rock", "rocks", "ore", "ores", "mining spot", "mining spots", "deposit", "deposits", "vein", "veins"],
-            ["where", "find", "track", "locate", "mark", "show"]
+            ["where", "find", "track", "locate", "mark", "pin", "show"]
           ]
         ],
         "title": "Track mining spots"
@@ -1127,7 +1127,7 @@
         "rules": [
           [
             ["stein", "steine", "erz", "erze", "erzvorkommen", "bergbaustelle", "bergbaustellen", "abbaugebiet"],
-            ["wo", "finden", "finde", "suchen", "suche", "verfolgen", "markieren", "anzeigen"]
+            ["wo", "finden", "finde", "suchen", "suche", "verfolgen", "markieren", "markiere", "anzeigen"]
           ]
         ],
         "title": "Erz- und Steinvorkommen finden"
