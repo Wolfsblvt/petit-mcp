@@ -98,6 +98,8 @@ Use **My note** to remember something Manna mentioned and the day you heard it. 
 
 Preparing a round? Choose the skewers for Manna, Dorjelang and Msafiri. **Review gift prep** shows three servings, six fruit and the oven you unlock at Chef Level 4. It keeps pot recipes separate and leaves your bag and notes alone.
 
+One Wildgrass is already a favorite for Medowlyn. [Wishing Star Wrap](https://petitplanetdex.com/guides/idea-cards/cards/wishing-star-wrap) costs ten Wildgrass and one Broken Wood to craft. You can wrap a gift from your bag for [extra Bond](https://tooltip.gg/petit-planet/tutorials/neighbor-interactions/) if you have the supplies.
+
 Turn on **Lowest favor first** on the first-move screen to suggest an extra visit using the levels on the last card with a roster. Ties follow visit history. Unknown levels come last. Your scheduled goals keep their order. The choice carries into a question about this visit and into **Plan Neighbor visits**. In the full round, the order also decides which planned gift gets a scarce item first. You can ask Sprout for the same order in chat. Your saved goals and counts stay unchanged.
 
 Try it offline on a fresh sample planet. Cove Friend comes first by name. Orchard Friend has a recorded zero and Cove Friend has no reported level. Turn on the switch and Orchard Friend moves to the top. Mark that visit and Cove Friend comes next. Undo it to restore the round.

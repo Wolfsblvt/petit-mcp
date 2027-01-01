@@ -342,9 +342,9 @@
       "reaction": "loved",
       "item": {"eng": "Wildgrass", "deu": "Unkraut"},
       "how": {"eng": "Pick one while tidying your grass.", "deu": "Pflück eins beim Aufräumen des Grases."},
-      "why": {"eng": "Keep a little if you plan to make gift wrap.", "deu": "Heb etwas auf, wenn du Geschenkpapier herstellen möchtest."},
+      "why": {"eng": "One Wildgrass is a favorite on its own. If you plan to make Wishing Star Wrap, set aside 10 Wildgrass and 1 Broken Wood per craft.", "deu": "Schon ein Unkraut ist ein Lieblingsgeschenk. Wenn du Geschenkpapier herstellen willst, heb pro Herstellung 10 Unkraut und 1 Holz auf."},
       "sale_value": 1,
-      "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=forage.50000&langs=eng,deu", "https://gamewith.ai/petitplanet/en/articles/gift-guide", "https://allthings.how/petit-planet-inspo-cards/"]
+      "sources": ["https://api.miracleparade.com/v1/neighbor?langs=eng,deu", "https://api.miracleparade.com/v1/entities?ids=forage.50000&langs=eng,deu", "https://gamewith.ai/petitplanet/en/articles/gift-guide", "https://petitplanetdex.com/guides/idea-cards/cards/wishing-star-wrap"]
     },
     "alternatives": [
       {
