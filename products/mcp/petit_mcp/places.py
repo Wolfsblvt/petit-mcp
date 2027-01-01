@@ -7,8 +7,8 @@ from .planning import find_goals, goals_for_planet
 PLACES_SHOWN = 50
 PAGES_SHOWN = 20
 WORDS_SHOWN = 600
-COVERAGE = ("Uses recallable pages in this journal that carry a place name. Pages kept private stay out and are not counted. "
-            "A page shows how the player saw the place then, not how it looks in game now.")
+COVERAGE = ("Returns recallable memory pages, saved ideas, and open goals as separate evidence. Pages kept private stay out. "
+            "Memory counts and picture comparisons include memories only; neither memories nor plans verify current game state.")
 
 
 def _key(name: str) -> str:
@@ -16,12 +16,21 @@ def _key(name: str) -> str:
 
 
 def _by_place(rows: list[dict]) -> dict[str, list[dict]]:
-    """Group pages by place, oldest first, however the name was capitalized."""
+    """Group recallable memory pages by place, oldest first."""
     places: dict[str, list[dict]] = {}
     for page in sorted(rows, key=lambda page: (_moment(page), page["recorded_at"])):
-        if page.get("recall") and page.get("place"):
+        if page.get("recall") and page.get("place") and not page.get("page_kind"):
             places.setdefault(_key(page["place"]), []).append(page)
     return places
+
+
+def _ideas_by_place(rows: list[dict]) -> dict[str, list[dict]]:
+    """Group recallable saved ideas without treating their dates as events."""
+    ideas: dict[str, list[dict]] = {}
+    for page in sorted(rows, key=lambda page: (page["recorded_at"], page["entry_id"])):
+        if page.get("recall") and page.get("place") and page.get("page_kind"):
+            ideas.setdefault(_key(page["place"]), []).append(page)
+    return ideas
 
 
 def _dated(page: dict) -> dict:
@@ -48,33 +57,73 @@ def _memory(page: dict) -> dict:
     return memory
 
 
+def _idea(page: dict, *, include_words: bool = True) -> dict:
+    words = page.get("correction") if page.get("correction") is not None else page["player_text"]
+    idea = {"entry_id": page["entry_id"], "title": page["title"], "saved_at": page["recorded_at"],
+            "kind": page["page_kind"], "has_picture": bool(page["image_format"])}
+    if include_words and words:
+        idea["player_words"] = words[:WORDS_SHOWN]
+    if include_words and page.get("correction") is not None:
+        idea["corrected"] = True
+    if include_words and page["agent_note"]:
+        idea["agent_note"] = page["agent_note"][:WORDS_SHOWN]
+    return idea
+
+
 def revisit(rows: list[dict], goals: list[dict], place: str | None, *, planet: PlanetRole | None, journal_scope: str,
-            offset: int = 0) -> dict:
-    """Without a place, list the named corners. With one, tell its story and pair its first and latest pictures."""
+            offset: int = 0, ideas: list[dict] | None = None) -> dict:
+    """Revisit a place with memories, saved ideas, and open goals kept distinct."""
     places = _by_place(rows)
+    ideas_by_place = _ideas_by_place(ideas or [])
+    mine = goals_for_planet(goals, planet and planet.uid, planet and planet.server, [])
     answer = {"scope": journal_scope, "coverage": COVERAGE}
     if place is None or not place.strip():
-        listed = [_summary(pages) for pages in sorted(places.values(), key=lambda pages: _moment(pages[-1]), reverse=True)]
+        names = set(places) | set(ideas_by_place)
+        listed = []
+        for name in names:
+            memories = places.get(name, [])
+            saved_ideas = ideas_by_place.get(name, [])
+            item = _summary(memories) if memories else {"place": saved_ideas[-1]["place"]}
+            if saved_ideas:
+                item["ideas"] = [_idea(idea, include_words=False) for idea in saved_ideas]
+            listed.append(item)
+        listed.sort(key=lambda item: (
+            _moment(places[_key(item["place"])] [-1]).isoformat() if places.get(_key(item["place"]))
+            else str(ideas_by_place[_key(item["place"])][-1]["recorded_at"])), reverse=True)
         return {**answer, "status": "places" if listed else "no_named_places", "places": listed[offset:offset + PLACES_SHOWN],
                 "has_more": len(listed) > offset + PLACES_SHOWN}
     name = _key(place)
-    if name not in places:
-        close = [pages[-1]["place"] for key, pages in places.items() if name in key or key in name]
-        if len(close) != 1:
-            return {**answer, "status": "choose_place" if close else "place_not_found",
-                    "places": close or [pages[-1]["place"] for pages in places.values()][:PLACES_SHOWN]}
-        name = _key(close[0])
-    pages = places[name]
+    known = set(places) | set(ideas_by_place)
+    if name not in known:
+        all_places = {**places, **ideas_by_place}
+        close = [entries[-1]["place"] for key, entries in all_places.items() if name in key or key in name]
+        if len(close) > 1:
+            return {**answer, "status": "choose_place", "places": close}
+        if len(close) == 1:
+            name = _key(close[0])
+        elif not find_goals(mine, place):
+            return {**answer, "status": "place_not_found",
+                    "places": [entries[-1]["place"] for entries in all_places.values()][:PLACES_SHOWN]}
+    pages = places.get(name, [])
+    saved_ideas = ideas_by_place.get(name, [])
+    if not pages and not saved_ideas and not find_goals(mine, place):
+        return {**answer, "status": "place_not_found", "places": []}
+    result = {**answer, "status": "remembered" if pages else "ideas", "place": pages[-1]["place"] if pages else
+              saved_ideas[-1]["place"] if saved_ideas else place}
+    if pages:
+        result.update(_summary(pages))
+        result.update({"memories": [_memory(page) for page in pages[offset:offset + PAGES_SHOWN]],
+                       "evidence": PLAYER_WORDS})
+    if saved_ideas:
+        result["ideas"] = [_idea(idea) for idea in saved_ideas[offset:offset + PAGES_SHOWN]]
+        result["ideas_have_more"] = len(saved_ideas) > offset + PAGES_SHOWN
+    result["has_more"] = len(pages) > offset + PAGES_SHOWN or len(saved_ideas) > offset + PAGES_SHOWN
     pictured = [page for page in pages if page["image_format"]]
-    result = {**answer, "status": "remembered", **_summary(pages),
-              "memories": [_memory(page) for page in pages[offset:offset + PAGES_SHOWN]],
-              "has_more": len(pages) > offset + PAGES_SHOWN, "evidence": PLAYER_WORDS}
     if len(pictured) > 1:
         result["then_and_now"] = {
             "then": {"entry_id": pictured[0]["entry_id"], **_dated(pictured[0])},
             "now": {"entry_id": pictured[-1]["entry_id"], **_dated(pictured[-1])},
             "action": "Open both with open_journal_picture and show them together. Describe only differences you can see."}
-    mine = goals_for_planet(goals, planet and planet.uid, planet and planet.server, [])
-    if ideas := find_goals(mine, pages[-1]["place"]):
-        result["open_goals_here"] = [{"goal_id": goal["id"], "title": goal["title"]} for goal in ideas]
+    if open_goals := find_goals(mine, result["place"]):
+        result["open_goals_here"] = [{"goal_id": goal["id"], "title": goal["title"]} for goal in open_goals]
     return result
