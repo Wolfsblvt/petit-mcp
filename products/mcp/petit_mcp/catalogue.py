@@ -297,14 +297,6 @@ async def chapter_on(topic: dict | None, language: str, limit: int) -> list[dict
 
 async def search_guides(query: str, limit: int, language: str) -> dict:
     """Retrieve public guide passages with their original page references."""
-    topic = guide_topic(query, language, offline_only=True)
-    offline = topic.get("offline") if topic else None
-    if isinstance(offline, dict) and isinstance(offline.get("source"), str) and isinstance(offline.get("content"), list):
-        return {"status": "ok", "offline": True, "source": offline["source"],
-                "passages": [{"title": topic.get("title") or topic["english"], "url": offline["source"],
-                              "excerpt": "\n".join(row for row in offline["content"] if isinstance(row, str)),
-                              "language": language}],
-                "coverage": "Bundled offline guide. The source link identifies the current public reference; personal progress is unknown."}
     result = await fetch("/retrieve", q=query, limit=limit, lang=language)
     if result["status"] != "ok":
         return result
