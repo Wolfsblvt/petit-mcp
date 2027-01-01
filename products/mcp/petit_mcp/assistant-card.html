@@ -523,9 +523,9 @@
         byId("status").parentElement.style.removeProperty("min-height");
       }
       pending = request;
-      const controls = ".goal-choice, .comparison fieldset, .comparison button, #estimates fieldset, #checklist button, #checklist input, #task-search fieldset, #plot fieldset, #plot-result button, #outing fieldset, #round fieldset, #birthdays fieldset, #progress fieldset, #smaller button, #footprints button, #reward, #neighbor-picker, #price-history fieldset, #bag fieldset";
+      const controls = ".goal-choice, .comparison fieldset, .comparison button, #estimates fieldset, #checklist button, #checklist input, #task-search fieldset, #plot fieldset, #plot-result button, #outing fieldset, #round fieldset, #birthdays fieldset, #progress fieldset, #smaller button, #footprints button, #reward, #neighbor-picker, #price-history fieldset, #bag fieldset, "
+        + ".seed-fields button, #quick-neighbor-choice, #quick-sources button";
       for (const control of document.querySelectorAll(controls)) control.disabled = Boolean(request);
-      for (const button of document.querySelectorAll(".seed-fields button")) button.disabled = Boolean(request);
       if (byId("visit-preview")) {
         for (const picker of document.querySelectorAll("#planet-picker, #source-picker, #shop-picker")) picker.disabled = Boolean(request);
       }

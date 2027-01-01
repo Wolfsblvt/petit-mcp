@@ -115,12 +115,10 @@
     return host;
   }
 
-  function openGiftSource(url, button, language) {
+  function openGiftSource(url, language) {
     const text = quickText[language];
     const id = nextId++;
-    button.disabled = true;
     setPending({id, onMessage(accepted) {
-      button.disabled = false;
       if (!accepted) byId("quick-feedback").textContent = text.sourceUnavailable;
     }});
     send({id, method: "ui/open-link", params: {url}});
@@ -147,7 +145,7 @@
           const button = element("button", sourceName(url));
           button.type = "button";
           button.setAttribute("aria-label", `Open ${sourceName(url)} for ${group.label}`);
-          button.onclick = () => openGiftSource(url, button, language);
+          button.onclick = () => openGiftSource(url, language);
           row.append(button);
         }
         list.append(row);
@@ -187,7 +185,6 @@
         return;
       }
       const request = ++quickRequest;
-      select.disabled = true;
       byId("card").classList.add("quick-switching");
       byId("quick-feedback").textContent = text.switching(selected);
       const nextArgs = {...requested};
@@ -197,7 +194,6 @@
       }
       callCardTool("find_easy_neighbor_gifts", nextArgs, (data, result) => {
         if (request !== quickRequest) return;
-        select.disabled = false;
         byId("card").classList.remove("quick-switching");
         if (!data || result?.isError || data.status !== "ok" || data.neighbor !== selected || !data.first_pick) {
           select.value = prior.report.neighbor;
@@ -290,7 +286,6 @@
 
   function render(result) {
     ++quickRequest;
-    byId("quick-neighbor-choice").disabled = false;
     byId("card").classList.remove("quick-switching");
     const report = result?.structuredContent;
     if (result?.isError || !report || report.status !== "ok" || !report.first_pick || !report.neighbor) {

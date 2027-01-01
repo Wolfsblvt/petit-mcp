@@ -86,17 +86,23 @@ async def quick_gift_browser_specimen():
                     await page.wait_for_function("opened.length === 1")
                     link = await page.evaluate("opened.shift()")
                     assert link["method"] == "ui/open-link" and link["params"]["url"].startswith("https://")
+                    assert await card.locator("#quick-neighbor-choice").is_disabled()
                     await page.evaluate("id => deliver({id, result:{}})", link["id"])
 
                     await card.locator("#quick-neighbor-choice").select_option("Yunguo")
                     await page.wait_for_function("calls.length === 1")
                     request = await page.evaluate("calls.shift()")
+                    assert await source.is_disabled()
+                    await source.evaluate("button => button.click()")
                     expected = {"neighbor": "Yunguo", "language": language}
                     assert request["params"] == {"name": "find_easy_neighbor_gifts", "arguments": expected}
                     switched = await call_tool("find_easy_neighbor_gifts", expected)
                     await page.evaluate("reply => deliver({id:reply.id, result:{structuredContent:reply.report}})",
                                         {"id": request["id"], "report": switched})
                     await card.get_by_role("heading", name="Apple" if language == "eng" else "Apfel").wait_for()
+                    assert await card.locator("#quick-neighbor-choice").is_enabled()
+                    assert await card.locator("#quick-sources button").first.is_enabled()
+                    assert await page.evaluate("opened.length === 0")
                     await card.locator("#quick-feedback").get_by_text(
                         "Showing gifts for Yunguo." if language == "eng" else "Geschenke für Yunguo werden angezeigt.", exact=True).wait_for()
                     reaction = "Exact favorite · loved" if language == "eng" else "Exakter Favorit · geliebt"
@@ -208,6 +214,7 @@ async def exercise_failed_switch(page, iframe, card, deliver_result):
     await card.locator("#quick-feedback").get_by_text("Couldn’t confirm Yunguo. Still showing gifts for Manna.", exact=True).wait_for()
     assert await card.locator("#quick-neighbor").get_by_text("Gifts for Manna", exact=True).is_visible()
     assert await card.locator("#quick-neighbor-choice").input_value() == "Manna"
+    assert await card.locator("#quick-sources button").first.is_enabled()
     assert await note.get_by_text("Manna likes the cake warm.", exact=False).is_visible()
 
     await card.locator("#quick-neighbor-choice").select_option("Yunguo")
