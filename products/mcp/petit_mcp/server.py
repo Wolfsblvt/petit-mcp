@@ -1202,13 +1202,20 @@ async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None,
 
 @mcp.tool(title="Find an easy gift for one Neighbor", annotations=READ_LOCAL,
           meta={"ui": {"resourceUri": QUICK_GIFT_VIEW}})
-def find_easy_neighbor_gifts(neighbor: str, language: Language = "eng") -> dict[str, Any]:
+def find_easy_neighbor_gifts(neighbor: str, language: Language = "eng", planet: PlanetRole | None = None,
+                             selected_gifts: list[quick_gifts.SelectedGift] | None = None) -> dict[str, Any]:
     """For a quick, typical visit, give one Neighbor's easiest practical gift first and useful alternatives after it.
     Explain whether each is loved, liked by category, or only suggested by a community guide. Name ingredients,
-    cookware, recipe and gathering conditions and normal sale value when known. This offline guide does not check
-    your bag, today's Neighbor availability or gift eligibility; check those and current unlocks in game.
-    Enter one Neighbor name. If it does not match exactly, show the available names and ask which one they mean."""
-    return quick_gifts.lookup(neighbor, language)
+    cookware, recipe and gathering conditions and normal sale value when known. Optional selected_gifts combines
+    preparation only for the exact item IDs you choose. An optional planet reads only this Neighbor's dated notes from
+    that planet's existing visit journal. The offline guide does not check your bag, today's Neighbor availability or
+    gift eligibility; check those and current unlocks in game. Enter one Neighbor name. If it does not match exactly,
+    show the available names and ask which one they mean."""
+    result = quick_gifts.lookup(neighbor, language, selected_gifts=selected_gifts)
+    if planet is not None and result["status"] == "ok":
+        history = journal().visits(planet.uid, planet.server, result["neighbor"], limit=20)
+        result = quick_gifts.lookup(neighbor, language, visits=history, selected_gifts=selected_gifts)
+    return result
 
 
 async def _neighbor_visit(slug, candidates, language, bond_level, saved=(), *, bag=(), gift_reports=None) -> dict:

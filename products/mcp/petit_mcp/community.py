@@ -26,7 +26,7 @@ from starlette.middleware import Middleware
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
-from . import achievements, arbor, bag_changes, bag_names, catching, checkin, crop_prices, daily_tasks, decorating, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, outfits, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet, week
+from . import achievements, arbor, bag_changes, bag_names, catching, checkin, crop_prices, daily_tasks, decorating, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, outfits, price_history, quick_gifts, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet, week
 from . import galaxy as galaxies
 from . import planet_deletion
 from . import creature_homes
@@ -2057,6 +2057,20 @@ def application(settings: CommunitySettings, keys=None):
                                               gift_names=neighbors.visit_names(slug, visit)) if role else {}
         visit = neighbors.visit_journal(visit, role, choice, bag, history, gift_given)
         return {**visit, "saved_bond": choice} if choice and bond_level is None else visit
+
+    @app.tool(title="Find an easy gift for one Neighbor", annotations=READ_LOCAL)
+    async def find_easy_neighbor_gifts(neighbor: str, language: Language = "eng", planet: PlanetRole | None = None,
+                                       selected_gifts: list[quick_gifts.SelectedGift] | None = None) -> dict[str, Any]:
+        """Give one Neighbor's practical gift choices from the bundled offline guide.
+        Optional selected_gifts combines preparation only for the exact item IDs you choose. An optional planet reads
+        only this Neighbor's dated notes from that player's existing visit journal. This does not read their bag, query
+        current availability or decide gift eligibility. Check ingredients and unlocks in game."""
+        result = quick_gifts.lookup(neighbor, language, selected_gifts=selected_gifts)
+        if planet is None or result["status"] != "ok":
+            return result
+        player = player_subject()
+        history = await journal.visit_history(player, planet.uid, planet.server, result["neighbor"], 20, 0)
+        return quick_gifts.lookup(neighbor, language, visits=history, selected_gifts=selected_gifts)
 
     @app.tool(annotations=READ_SOURCE, description=voyage.DESCRIPTION)
     async def plan_starsea_voyage(report: voyage.Report | None = None, planet: PlanetRole | None = None,

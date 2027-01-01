@@ -27,12 +27,64 @@ main([])
             async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
                 await client.initialize()
                 answers = []
-                for neighbor, language in requests:
-                    result = await client.call_tool("find_easy_neighbor_gifts", {"neighbor": neighbor, "language": language})
+                for request in requests:
+                    neighbor, language = request[:2]
+                    arguments = {"neighbor": neighbor, "language": language}
+                    if len(request) > 2:
+                        arguments.update(request[2])
+                    result = await client.call_tool("find_easy_neighbor_gifts", arguments)
                     self.assertFalse(result.isError, result.content)
                     self.assertEqual(result.structuredContent, json.loads(result.content[0].text))
                     answers.append(result.structuredContent)
                 return answers
+
+    async def test_quick_guide_keeps_neighbor_note_scoped_to_the_selected_planet(self):
+        child = r'''
+from petit_mcp.stdio import main
+main([])
+'''
+        with TemporaryDirectory() as state:
+            params = StdioServerParameters(command=sys.executable, args=["-c", child], env={"PETIT_STATE_DIR": state})
+            async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+                await client.initialize()
+                recorded = await client.call_tool("record_neighbor_visit", {
+                    "uid": "42", "server": "garden", "name": "Manna",
+                    "visited_at": "2026-03-01T10:00:00Z", "note": "Brought the tea recipe note.",
+                })
+                self.assertFalse(recorded.isError, recorded.content)
+
+                def guide(neighbor):
+                    return client.call_tool("find_easy_neighbor_gifts", {
+                        "neighbor": neighbor, "language": "deu", "planet": {"uid": "42", "server": "garden"},
+                    })
+
+                manna = await guide("Manna")
+                yunguo = await guide("Yunguo")
+                manna_again = await guide("Manna")
+
+        for result in (manna, yunguo, manna_again):
+            self.assertFalse(result.isError, result.content)
+        note = manna.structuredContent["last_visit_note"]
+        self.assertEqual(note["note"], "Brought the tea recipe note.")
+        self.assertTrue(note["visited_at"].startswith("2026-03-01T10:00:00"))
+        self.assertEqual(note["source"], "player-reported visit")
+        self.assertNotIn("last_visit_note", yunguo.structuredContent)
+        self.assertEqual(manna_again.structuredContent["last_visit_note"], manna.structuredContent["last_visit_note"])
+        self.assertNotIn("gift", manna_again.structuredContent)
+        self.assertNotIn("quest", manna_again.structuredContent)
+
+    async def test_combined_preparation_totals_only_identical_selected_gifts(self):
+        (answer,) = await self.easy_gift_answers([("Manna", "eng", {"selected_gifts": [
+            {"id": "recipe.2010311", "quantity": 3}, {"id": "recipe.2010026", "quantity": 1},
+        ]})])
+        self.assertEqual(answer["combined_preparation"], [
+            {"id": "recipe.2010311", "item": "Sizzling Mixed Fruit Skewers", "quantity": 3,
+             "station": "oven", "inputs": [{"item": "Fruit", "quantity": 6}],
+             "unlock": "Oven: Chef Level 4."},
+            {"id": "recipe.2010026", "item": "Aromatic Fruit Tea", "quantity": 1,
+             "station": "pot", "inputs": [{"item": "Fruit", "quantity": 2}],
+             "unlock": "Cooking Pot; Chef Level 1."},
+        ])
 
     async def answer(self, price_status="ok", keep_in_bag=None):
         child = r'''
@@ -125,9 +177,9 @@ main([])
         manna, yunguo = await self.easy_gift_answers([("Mann", "deu"), ("Yunuo", "eng")])
 
         self.assertEqual((manna["status"], manna["neighbor"], manna["first_pick"]["item"],
-                          manna["first_pick"]["reaction"]), ("ok", "Manna", "Weiße Blume", "liked"))
-        self.assertTrue(any(row["neighbor"] == "Heyu" and row["first_pick"] == "Weiße Blume"
-                            for row in manna["other_neighbors"]))
+                          manna["first_pick"]["reaction"]), ("ok", "Manna", "Aromatische Fruchtmischung", "liked"))
+        heyu = next(row for row in manna["other_neighbors"] if row["neighbor"] == "Heyu")
+        self.assertEqual(heyu["first_pick"], "Weizenkuchen")
         self.assertEqual((yunguo["neighbor"], yunguo["first_pick"]["item"],
                           yunguo["first_pick"]["reaction"], yunguo["first_pick"]["sale_value"]),
                          ("Yunguo", "Apple", "loved", 2))
@@ -138,3 +190,20 @@ main([])
         self.assertEqual(answer["status"], "not_found")
         self.assertEqual(answer["matches"], [])
         self.assertIn("Manna", answer["known_neighbors"])
+
+    async def test_all_ten_neighbors_have_german_first_picks_and_alternatives(self):
+        names = ["Yunguo", "Isaki", "Dorjelang", "Manna", "Msafiri", "Harpeno", "Tika",
+                 "Rebella", "Medowlyn", "Heyu"]
+        answers = await self.easy_gift_answers([(name, "deu") for name in names])
+
+        self.assertEqual([row["neighbor"] for row in answers], names)
+        for answer in answers:
+            self.assertTrue(answer["first_pick"]["item"])
+            self.assertTrue(answer["alternatives"], answer["neighbor"])
+            self.assertTrue(all(choice["item"] and choice["why"] for choice in
+                                [answer["first_pick"], *answer["alternatives"]]))
+            self.assertTrue(all(choice["reaction"] in {"loved", "liked", "guide_only"}
+                                for choice in [answer["first_pick"], *answer["alternatives"]]))
+        rebella = next(row for row in answers if row["slug"] == "rebella")
+        self.assertEqual((rebella["first_pick"]["id"], rebella["first_pick"]["reaction"],
+                          rebella["first_pick"]["sale_value"]), ("forage.30131", "loved", 150))

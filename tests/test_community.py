@@ -529,6 +529,34 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("Silver Bun", str(fixture.calls))
                 self.assertNotIn("Cloud Tart", str(fixture.calls))
 
+    async def test_hosted_easy_gift_note_follows_exact_neighbor_and_planet(self):
+        calls = []
+
+        async def history(_journal, player, uid, server, name, limit, offset, **kwargs):
+            calls.append((player, uid, server, name, limit, offset))
+            if player == "reader" and uid == "42" and server == "garden" and name == "Manna":
+                return {"visits": [{"name": "Manna", "visited_at": "2026-03-01T10:00:00Z",
+                                    "note": "Brought the tea recipe note."}]}
+            return {"visits": []}
+
+        with patch.object(CommunityJournal, "visit_history", history):
+            async with self.running():
+                token = self.token("reader", READ)
+                def args(name):
+                    return {"neighbor": name, "language": "deu", "planet": PLANET}
+                manna = await self.call(token, "find_easy_neighbor_gifts", args("Manna"))
+                yunguo = await self.call(token, "find_easy_neighbor_gifts", args("Yunguo"))
+                manna_again = await self.call(token, "find_easy_neighbor_gifts", args("Manna"))
+
+        self.assertFalse(manna["isError"], manna)
+        self.assertFalse(yunguo["isError"], yunguo)
+        self.assertFalse(manna_again["isError"], manna_again)
+        self.assertEqual([row[3] for row in calls], ["Manna", "Yunguo", "Manna"])
+        self.assertEqual(manna["structuredContent"]["last_visit_note"]["note"], "Brought the tea recipe note.")
+        self.assertNotIn("last_visit_note", yunguo["structuredContent"])
+        self.assertEqual(manna_again["structuredContent"]["last_visit_note"],
+                         manna["structuredContent"]["last_visit_note"])
+
     async def test_hosted_bonds_use_only_the_callers_roster_and_discoveries(self):
         from test_neighbor_bonds import ROSTER, references
 
