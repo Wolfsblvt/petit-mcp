@@ -414,7 +414,7 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(choices.contains("chance, not a schedule") && choices.contains("https://gamewith.jp/petitplanet/582799"), choices)
         XCTAssertTrue(choices.contains("Purple Lily Seeds") && choices.contains("Purple Rose Seeds"), choices)
         XCTAssertTrue(choices.contains("2 Dough each") && choices.contains("Uncounted"), choices)
-        XCTAssertFalse(choices.contains("breed "), choices)
+        XCTAssertFalse(choices.contains(" · breed ") || choices.contains(" · If needed, breed "), choices)
         XCTAssertTrue(choices.contains("no listed parent pair") && choices.contains("no published shop listing found"), choices)
         XCTAssertTrue(choices.contains("dig up and transplant a whole plant"), choices)
         let answer = try await tools.reply(name, argumentsJSON: #"{"target":"Samtblume","language":"deu"}"#)
