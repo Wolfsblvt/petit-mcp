@@ -11,11 +11,11 @@ final class FixtureGuides: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         let fixtures = [OmnidexRewards.source: "sample-omnidex",
                         FarmingGuide.source: "sample-farming", CropTable.source: "sample-seeds",
-                        URL(string: "https://api.miracleparade.com/v1/datasets/farming?langs=deu,eng")!: "sample-farming",
                         URL(string: "https://api.miracleparade.com/v1/datasets/crop-grades?langs=deu,eng")!: "sample-seeds",
                         URL(string: "https://api.miracleparade.com/v1/critter?langs=eng")!: "sample-outing",
                         URL(string: "https://api.miracleparade.com/v1/islet?langs=eng")!: "sample-outing",
                         URL(string: "https://api.miracleparade.com/v1/datasets/vignettes?langs=eng")!: "sample-vignette-leads",
+                        URL(string: "https://api.miracleparade.com/v1/datasets/farming?langs=deu,eng")!: "sample-farming",
                         MemoGuide.source: "sample-memos", DailyGuide.source: "sample-daily",
                         URL(string: "https://api.miracleparade.com/v1/datasets/calendar?langs=eng")!: "sample-reset-calendar",
                         SnowfallGuide.source: "sample-snowfall", RedeemCodes.source: "sample-redeem-codes",
