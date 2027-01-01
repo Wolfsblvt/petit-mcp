@@ -1242,7 +1242,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                   "record_cooking_report", "record_named_bag_counts", "record_neighbor_visit", "remember_journal_page",
                   "suggest_journal_outing", "plan_crafting_session", "plan_decorating", "browse_shops", "plan_outfit",
                   "plan_starsea_voyage", "plan_friend_visit", "find_what_is_special", "plan_bigger_project",
-                  "identify_what_i_found", "correct_journal_page"}
+                  "identify_what_i_found", "correct_journal_page", "find_easy_neighbor_gifts"}
         async with self.running():
             self.http.headers["Authorization"] = "Bearer " + self.token(str(uuid4()), f"{READ} {WRITE}")
             async with streamable_http_client("https://community.example.test/mcp", http_client=self.http) as (read, write, _):
