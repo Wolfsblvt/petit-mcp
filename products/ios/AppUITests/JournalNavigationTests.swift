@@ -8251,7 +8251,9 @@ final class JournalNavigationTests: XCTestCase {
         estimateField.typeText("10")
         XCTAssertEqual(estimateField.value as? String, "10", app.debugDescription)
         app.buttons["Save"].tap()
-        XCTAssertTrue(app.staticTexts["5 min left after planned goals."].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(estimateField.waitForNonExistence(timeout: 10), app.debugDescription)
+        // The narrow Today pane can keep its lower scroll position after the editor closes.
+        revealVisitRow(app.staticTexts["5 min left after planned goals."], towardStart: true)
         XCTAssertFalse(estimate.exists)
         let editPlan = app.buttons["Edit this plan"]
         revealVisitRow(editPlan)
