@@ -733,7 +733,7 @@ final class NeighborGiftRoundTests: XCTestCase {
         {"format":"petit-player-v3","exported_at":"2026-03-08T10:00:00Z","goals":[],"observations":[],"markets":{},"crop_watches":[],
           "ingredient_counts":[
             {"uid":"7","server":"fixture","item_id":"material.1","quantity":2,"observed_at":"2026-03-08T10:00:00Z"},
-            {"uid":"7","server":"fixture","item_id":"material.2","quantity":1,"observed_at":"2026-03-08T10:00:00Z"},
+            {"uid":"7","server":"fixture","item_id":"material.2","quantity":3,"observed_at":"2026-03-08T10:00:00Z"},
             {"uid":"7","server":"fixture","item_id":"material.9","quantity":4,"observed_at":"2026-03-08T10:00:00Z"}
           ]}
         """#
@@ -741,8 +741,9 @@ final class NeighborGiftRoundTests: XCTestCase {
         _ = try await journal.restore(preview.plan)
         try await journal.recordGift(.init(name: "Apiary", gift: "Dried Pear", timing: .instant(
             try XCTUnwrap(PlanetReading.instant("2026-03-07T09:00:00Z")))), in: scope)
+        let neighbors = NeighborGuide(session: transport)
         let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal,
-                                                      recipes: RecipeGuide(session: transport), neighbors: NeighborGuide(session: transport))
+                                                      recipes: RecipeGuide(session: transport), neighbors: neighbors)
         let tools = try await local.catalogue()
         let answer = try await tools.perform("plan_neighbor_gift_round", argumentsJSON:
             #"{"candidates":["Apiary"],"gifted_since":"2026-03-08T00:00:00Z"}"#)
@@ -750,8 +751,13 @@ final class NeighborGiftRoundTests: XCTestCase {
         XCTAssertTrue(answer.contains("Surplus-first swap: Dried Pear · 4 usable here · possible repeat"), answer)
         XCTAssertTrue(answer.contains("Affordable spare favorite: Shared Button · listed loved · normal sale value forgone 1 Dough · 1 left after this swap."), answer)
         XCTAssertFalse(answer.contains("Recount before using"), answer)
-        let german = try await tools.perform("plan_neighbor_gift_round", argumentsJSON:
-            #"{"candidates":["Apiary"],"language":"deu","gifted_since":"2026-03-08T00:00:00Z"}"#)
+        // Language is the app preference, not an argument to this round tool.
+        let saved = try await journal.read(scope)
+        let translatedRound = try await neighbors.planGiftRound(
+            card: nil, in: saved, recipes: RecipeGuide(session: transport),
+            since: PlanetReading.instant("2026-03-08T00:00:00Z"), candidates: ["Apiary"],
+            language: "deu", copy: .player)
+        let german = translatedRound.text
         XCTAssertTrue(german.contains("Günstiger Vorratsfavorit: Shared Button · laut Katalog: liebt es · entgangener normaler Verkaufserlös: 1 Moneten · danach noch 1 übrig."), german)
         let now = Date.now
         try await journal.recordGift(.init(name: "Apiary", gift: "Pocket Bell", timing: .instant(
