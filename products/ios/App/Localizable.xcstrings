@@ -44858,6 +44858,28 @@
         }
       }
     },
+    "GameNavi · Gifts between players": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GameNavi · Geschenke zwischen Spielern"
+          }
+        }
+      }
+    },
+    "Illustrated guide · Gifts between players": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bebilderter Guide · Geschenke zwischen Spielern"
+          }
+        }
+      }
+    },
     "Couldn’t check what to bring. Try again.": {
       "extractionState": "manual",
       "localizations": {

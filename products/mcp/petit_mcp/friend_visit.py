@@ -12,6 +12,7 @@ from .visits import GiftReports
 TITLE = "Get ready for a friend's visit"
 DESCRIPTION = (
     "My friend is coming over to my planet, can you help me get it ready? I'm visiting a friend, what should I bring? "
+    "Can I give my friend this specific item, is the Friendship Surprise Box random, or what if their Gift Table is missing? "
     "Can we visit each other from different servers? Answer from same_server. "
     "Use hosting when they come here and visiting when the player goes there. Call it right away, without asking who the "
     "friend is. Pass language, counts said in chat, and conditions the player knows. planet_hour=now is the current hour on the planet's game server, "
@@ -20,8 +21,11 @@ DESCRIPTION = (
     "For hosting, show has the player's own places and memories. Give a short plan and do not repeat every step. "
     "Limits are community reports, and unknown ones say so. Nothing about the friend is saved or sent."
 )
+SERVER_GUIDE = "https://miracleparade.com/guides/things-you-cannot-undo"
 GUIDES = ["https://miracleparade.com/guides/trading-and-gifting", "https://miracleparade.com/guides/best-friends",
-          "https://miracleparade.com/guides/things-you-cannot-undo"]
+          SERVER_GUIDE,
+          "https://gamenavi.net/petit-planet/guides/friendship-surprise-box/",
+          "https://petitplanet-guide.com/friend-gifts/", "https://gamewith.jp/petitplanet/588147"]
 SAME_SERVER = ("Both players need the same server, such as America or Europe. Player reports say it decides who you can play with, "
                "and it cannot be changed later.")
 # A question about playing together from two servers. "Server" is the same word in most of the catalogue's languages.
@@ -42,6 +46,8 @@ HOSTING = [
      "why": "Each visitor gets 3 purchases a day. A slot takes one kind of item a day.", "uses": "offer"},
     {"do": "Leave a gift on the Welcome Gift Stand and check who may claim it in Station Management.",
      "why": "A visitor can claim once a day per planet."},
+    {"do": "The Gift Table at your Planet Station is where visitors leave Friendship Surprise Boxes for you.",
+     "why": "The box contents are random. The Welcome Gift Stand is where you leave chosen items for guests."},
     {"do": "Let them shop at your Glenn's Goods.",
      "why": "They can buy 5 limited items a day on friends' planets. It takes nothing from your own stock."},
     {"do": "Let your guest water your flowers; this may help new colors grow."},
@@ -51,6 +57,11 @@ VISITING = [
     {"do": "Enter their Star Code in Multiplayer Settings.", "why": "Star Code visits do not count toward the visiting limit."},
     {"do": "Put a Friendship Surprise Box on the Gift Table at their Planet Station, or give it in person.",
      "why": "There is a daily limit. The number is not known.", "uses": "gift"},
+    {"do": "For a specific gift, a flower is a supported direct gift when you are together. Use another held item only if the game offers that item in the give interaction.",
+     "why": "Neighbor gift wrap is for in-game Neighbors, not a way to pack a chosen item into a Friendship Surprise Box. The box has random contents; you cannot choose them or pack your furniture or clothes into it."},
+    {"do": "If their Gift Table is missing, ask the host to check Memo. Their Planet Station needs to be built through For a Brand-New Planet Station; the Gift Table appears after the station is rebuilt.",
+     "why": "Until the table is available, you can still give a flower in person."},
+    {"do": "The Welcome Gift Stand is on your planet for your own guests. It is separate from the Gift Table where a visitor leaves a Friendship Surprise Box for the host."},
     {"do": "Water your host’s flowers; this may help new colors grow."},
     {"do": "Any flower you own can be a gift from your Backpack.", "why": "No limit is known.", "uses": "flowers"},
     {"do": "Look at their Trading Rack.", "why": "3 purchases a day. Several of one item count as one, so buy them together."},
@@ -68,6 +79,8 @@ HOSTING_DE = [
      "why": "Jeder Besuch kann täglich dreimal kaufen. Ein Fach nimmt pro Tag eine Art von Gegenstand auf.", "uses": "offer"},
     {"do": "Lege ein Geschenk auf den Willkommensgeschenk-Ständer und prüfe in der Stationsverwaltung, wer es nehmen darf.",
      "why": "Pro Planet ist täglich eine Abholung möglich."},
+    {"do": "Am Geschenketisch deiner Planetenstation legen Besucher Freundschafts-Überraschungspakete für dich ab.",
+     "why": "Der Inhalt ist zufällig. Auf den Willkommensgeschenk-Ständer legst du ausgewählte Dinge für deine Gäste."},
     {"do": "Lass den Besuch in deinem Glenn’s Goods einkaufen.",
      "why": "Auf fremden Planeten sind täglich fünf limitierte Käufe möglich. Dein eigener Vorrat bleibt unberührt."},
     {"do": "Dein Besuch kann deine Blumen gießen; das kann neue Farben begünstigen."},
@@ -78,6 +91,11 @@ VISITING_DE = [
      "why": "Besuche mit Sternencode zählen nicht zum Besuchslimit."},
     {"do": "Lege eine Freundschafts-Überraschungsbox auf den Geschenktisch an der Planetenstation oder überreiche sie persönlich.",
      "why": "Es gibt ein Tageslimit, dessen Höhe unbekannt ist.", "uses": "gift"},
+    {"do": "Ein bestimmtes Geschenk kannst du direkt überreichen, wenn das Spiel diese Blume oder diesen Gegenstand in der Übergabe-Interaktion anbietet.",
+     "why": "Geschenkpapier für Nachbarn im Spiel ist keine Möglichkeit, einen ausgewählten Gegenstand in ein Freundschafts-Überraschungspaket zu packen. Dessen Inhalt ist zufällig; eigene Möbel oder Kleidung kannst du nicht hineinpacken."},
+    {"do": "Fehlt der Geschenketisch, bitte den Gastgeber, im Memo nachzusehen. Die Planetenstation muss über „Für eine brandneue Planetenstation“ gebaut werden; der Tisch erscheint nach dem Wiederaufbau.",
+     "why": "Bis dahin kannst du eine Blume persönlich überreichen."},
+    {"do": "Der Willkommensgeschenk-Ständer steht auf deinem Planeten für deine Gäste. Er ist getrennt vom Geschenketisch, an dem Besucher ein Freundschafts-Überraschungspaket für den Gastgeber ablegen."},
     {"do": "Gieße die Blumen deines Gastgebers; das kann neue Farben begünstigen."},
     {"do": "Jede eigene Blume aus deinem Rucksack kann ein Geschenk sein.", "why": "Das Limit ist unbekannt.", "uses": "flowers"},
     {"do": "Sieh dir das Handelsregal an.",
@@ -93,7 +111,7 @@ VISITING_DE = [
 def server_asked_about(query: str) -> dict:
     """The passage search misses the page that answers this, so a question about two servers also gets the fact."""
     said = query.casefold()
-    return {"same_server": {"answer": SAME_SERVER, "url": GUIDES[-1]}} if ACROSS_SERVERS.search(said) and TOGETHER.search(said) else {}
+    return {"same_server": {"answer": SAME_SERVER, "url": SERVER_GUIDE}} if ACROSS_SERVERS.search(said) and TOGETHER.search(said) else {}
 
 
 def gift_box(items: dict, bag: spare.Allocation | None, language: str) -> dict:
