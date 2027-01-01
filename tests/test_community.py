@@ -1892,6 +1892,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 "player_text": "Their own spot.", "place": "Neighbor's garden"})
             await answer(player, "save_goal", {"id": "blue-fin", "title": "Blue fin at the river",
                                                "bookmark": "hint river small rain 22"})
+            await answer(player, "save_goal", {"id": "winter-lanterns", "title": "Try winter lanterns at Old bridge"})
 
             hint = await answer(player, "suggest_journal_outing", {"mood": "unwind", "minutes": 5, "planet": planet})
             self.assertNotIn("outing", hint)
@@ -1914,6 +1915,11 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([row["place"] for row in corners["places"]], ["River bench"])
             corner = await answer(player, "revisit_journal_place", {"place": "river bench", "planet": planet})
             self.assertEqual(corner["memories"][0]["player_words"], "I moved the bench for the view.")
+            idea_only = await answer(player, "revisit_journal_place", {"place": "Old bridge", "planet": planet})
+            self.assertEqual(idea_only["status"], "ideas")
+            self.assertNotIn("memories", idea_only)
+            self.assertEqual(idea_only["open_goals_here"], [{"goal_id": "winter-lanterns",
+                                                              "title": "Try winter lanterns at Old bridge"}])
             self.assertEqual((await answer(newcomer, "revisit_journal_place", {"place": "River bench", "planet": planet}))["places"], [])
             reader = self.token(str(uuid4()), READ)
             self.assertTrue((await answer(reader, "suggest_journal_outing", {}))["hint"])

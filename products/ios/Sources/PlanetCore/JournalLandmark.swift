@@ -22,12 +22,13 @@ public struct JournalPlaceStory: Sendable {
         let pages = journal.filter {
             !$0.isIdea && !$0.pictures.isEmpty && $0.place?.localizedCaseInsensitiveCompare(currentName) == .orderedSame
         }.sorted { ($0.date, $0.recordedAt, $0.id.uuidString) < ($1.date, $1.recordedAt, $1.id.uuidString) }
-        guard !pages.isEmpty else { return nil }
-        self.name = currentName
-        self.pages = pages
-        ideas = journal.filter {
+        let ideas = journal.filter {
             $0.isIdea && $0.place?.localizedCaseInsensitiveCompare(currentName) == .orderedSame
         }
+        guard !pages.isEmpty || !ideas.isEmpty else { return nil }
+        self.name = currentName
+        self.pages = pages
+        self.ideas = ideas
         let pictures = pages.flatMap { page in page.pictures.indices.map { Picture(page: page, index: $0) } }
         self.pictures = pictures
         pinnedIndex = pictures.lastIndex { $0.page.referencePictureIndex == $0.index }
