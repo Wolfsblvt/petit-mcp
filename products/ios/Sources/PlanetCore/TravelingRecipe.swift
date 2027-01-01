@@ -50,11 +50,6 @@ public struct TravelingRecipe: Codable, Equatable, Identifiable, Sendable {
         try JSONEncoder().encode(self)
     }
 
-    /// Native file sharing preserves the selected history; chat attachment limits belong to the receiving service.
-    public func fileForSharing() throws -> Data {
-        try file()
-    }
-
     public init(file: Data) throws {
         self = try JSONDecoder().decode(Self.self, from: file)
     }

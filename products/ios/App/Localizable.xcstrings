@@ -18981,17 +18981,6 @@
         }
       }
     },
-    "Keep full history in this journal": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vollständige Rezeptgeschichte in diesem Tagebuch speichern"
-          }
-        }
-      }
-    },
     "Keep ingredients or gifts for later": {
       "extractionState": "manual",
       "localizations": {
@@ -32779,17 +32768,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Als private Tagebuchseite gespeichert."
-          }
-        }
-      }
-    },
-    "Saved the full history as a private journal page.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die vollständige Rezeptgeschichte wurde als private Tagebuchseite gespeichert."
           }
         }
       }

@@ -781,11 +781,6 @@ struct TravelingRecipeView: View {
 }
 
 private struct TravelingRecipeShare: View {
-    private enum FileState {
-        case ready(Data)
-        case unavailable
-    }
-
     let scope: PlayGoalScope?
     let card: TravelingRecipe
     @Environment(\.dismiss) private var dismiss
@@ -795,19 +790,11 @@ private struct TravelingRecipeShare: View {
     @State private var feedback: String?
     @State private var picture: JournalShareImage?
     @State private var pageID = UUID()
-    @State private var fullHistoryPageID = UUID()
     @State private var savingPage = false
     @State private var kept = false
-    @State private var keptFullHistory = false
-
-    private var selection: TravelingRecipe { card.shared(includeEarlierVersions: earlier) }
-
-    private var fileState: FileState {
-        do { return .ready(try selection.fileForSharing()) }
-        catch { return .unavailable }
-    }
 
     var body: some View {
+        let selection = card.shared(includeEarlierVersions: earlier)
         NavigationStack {
             Form {
                 if card.versions.count > 1 {
@@ -819,37 +806,17 @@ private struct TravelingRecipeShare: View {
                 }
                 if let scope {
                     Section {
-                        Button("Keep in this journal") { keep(selection, in: scope, pageID: pageID) { kept = true } }
+                        Button("Keep in this journal") { keep(selection, in: scope) }
                             .disabled(savingPage || kept)
                         if kept { Text("Saved as a private journal page.").font(.footnote) }
-                        if card.versions.count > 1 && !earlier {
-                            Button("Keep full history in this journal") {
-                                keep(card, in: scope, pageID: fullHistoryPageID) { keptFullHistory = true }
-                            }
-                            .disabled(savingPage || keptFullHistory)
-                            if keptFullHistory { Text("Saved the full history as a private journal page.").font(.footnote) }
-                        }
                     } footer: {
                         Text("Keeps the versions shown above so you can open this card again from the page.")
                     }
                 }
                 Section {
                     ShareLink(item: selection.readableCard) { Label("Share as text", systemImage: "square.and.arrow.up") }
-                    switch fileState {
-                    case .ready(let shareFile):
-                        ShareLink(item: TravelingRecipeAttachment(data: shareFile), preview: SharePreview(selection.current.title)) {
-                            Label("Share recipe file", systemImage: "square.and.arrow.up")
-                        }
-                        Button("Save card to Files") {
-                            document = try? JournalExportDocument(data: shareFile)
-                            guard document != nil else {
-                                feedback = String(localized: "Couldn’t prepare this card.")
-                                return
-                            }
-                            exporting = true
-                        }
-                    case .unavailable:
-                        Text("Couldn’t prepare this card.").font(.footnote)
+                    ShareLink(item: TravelingRecipeAttachment(card: selection), preview: SharePreview(selection.current.title)) {
+                        Label("Share recipe file", systemImage: "square.and.arrow.up")
                     }
                     if let picture, let image = UIImage(data: picture.png) {
                         DisclosureGroup("Picture of the latest version") {
@@ -859,6 +826,12 @@ private struct TravelingRecipeShare: View {
                                 Label("Share recipe picture", systemImage: "square.and.arrow.up")
                             }
                         }
+                    }
+                    Button("Save card to Files") {
+                        do {
+                            document = try JournalExportDocument(data: selection.file())
+                            exporting = true
+                        } catch { feedback = String(localized: "Couldn’t prepare this card.") }
                     }
                     if let feedback { Text(feedback).font(.footnote) }
                 } footer: {
@@ -883,14 +856,14 @@ private struct TravelingRecipeShare: View {
         }
     }
 
-    private func keep(_ selection: TravelingRecipe, in scope: PlayGoalScope, pageID: UUID, onSaved: @escaping () -> Void) {
+    private func keep(_ selection: TravelingRecipe, in scope: PlayGoalScope) {
         savingPage = true
         Task {
             defer { savingPage = false }
             do {
                 _ = try await MemoryBook.device.save(id: pageID, in: scope, title: String(localized: "Traveling recipe"),
                     allowsRecall: false, travelingRecipe: selection)
-                onSaved()
+                kept = true
             } catch { feedback = String(localized: "Couldn’t keep this recipe. Try saving again.") }
         }
     }
@@ -924,12 +897,12 @@ private struct TravelingRecipeShare: View {
 }
 
 private struct TravelingRecipeAttachment: Transferable {
-    let data: Data
+    let card: TravelingRecipe
 
     static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(exportedContentType: SharedFileFormat.recipe.contentType) { $0.data }
+        DataRepresentation(exportedContentType: SharedFileFormat.recipe.contentType) { try $0.card.file() }
             .suggestedFileName(SharedFileFormat.recipe.filename(String(localized: "Traveling recipe")))
-        DataRepresentation(exportedContentType: .json) { $0.data }
+        DataRepresentation(exportedContentType: .json) { try $0.card.file() }
             .suggestedFileName(String(localized: "Traveling recipe") + ".json")
     }
 }

@@ -64,12 +64,12 @@ class PassTheBowl(unittest.TestCase):
         full = received["from_sender"]
         self.assertEqual(full["file_history"], "all versions")
         self.assertNotIn("file_json", full)
-        self.assertEqual(full["file_status"], "too large for chat attachment; share from the phone")
+        self.assertEqual(full["file_status"], "too large for chat attachment")
 
         passed = traveling_recipes.opened(history, 1, "ingredient 130", "Variation 130")
         offered = passed["with_earlier_versions"]
         self.assertEqual(offered["file_history"], "all versions")
-        self.assertEqual(offered["file_status"], "too large for chat attachment; share from the phone")
+        self.assertEqual(offered["file_status"], "too large for chat attachment")
         self.assertNotIn("file_json", offered)
         full_history = traveling_recipes.swap(history, 1, "ingredient 130", "Variation 130")
         self.assertEqual(offered["readable_card"], traveling_recipes.readable(full_history))

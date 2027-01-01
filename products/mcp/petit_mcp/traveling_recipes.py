@@ -89,7 +89,7 @@ def shareable(versions: list[dict]) -> dict:
         result.update(file_name=FILE_NAME, file_json=card_file, file_status="ready")
     else:
         # Never put a smaller, history-losing file at the full-history choice's familiar key.
-        result["file_status"] = "too large for chat attachment; share from the phone"
+        result["file_status"] = "too large for chat attachment"
     return result
 
 

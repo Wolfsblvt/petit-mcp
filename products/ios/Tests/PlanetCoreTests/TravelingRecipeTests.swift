@@ -97,7 +97,6 @@ final class TravelingRecipeTests: XCTestCase {
         let completeFile = try history.file()
         XCTAssertGreaterThan(completeFile.count, 256 * 1024)
         XCTAssertEqual(try TravelingRecipe(file: completeFile), history)
-        XCTAssertEqual(try history.fileForSharing(), completeFile)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".petitrecipe")
         try completeFile.write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
