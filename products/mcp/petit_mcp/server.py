@@ -193,6 +193,7 @@ DISH_VIEW = "ui://petit-planet/dishes-v1.html"
 SETUP_VIEW = "ui://petit-planet/setup-v1.html"
 VIGNETTE_VIEW = "ui://petit-planet/vignette-v1.html"
 GIFT_VIEW = "ui://petit-planet/neighbor-gifts-v1.html"
+QUICK_GIFT_VIEW = "ui://petit-planet/quick-gifts-v1.html"
 CALENDAR_VIEW = "ui://petit-planet/game-calendar-v1.html"
 CONNECTION_VIEW = "ui://petit-planet/connection-status-v1.html"
 CARD_META = {"ui": {"csp": {"connectDomains": [], "resourceDomains": []}}}
@@ -1199,7 +1200,8 @@ async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None,
     return {**visit, "saved_bond": choice} if choice and bond_level is None else visit
 
 
-@mcp.tool(title="Find an easy gift for one Neighbor", annotations=READ_LOCAL)
+@mcp.tool(title="Find an easy gift for one Neighbor", annotations=READ_LOCAL,
+          meta={"ui": {"resourceUri": QUICK_GIFT_VIEW}})
 def find_easy_neighbor_gifts(neighbor: str, language: Language = "eng") -> dict[str, Any]:
     """For a quick, typical visit, give one Neighbor's easiest practical gift first and useful alternatives after it.
     Explain whether each is loved, liked by category, or only suggested by a community guide. Name ingredients,
@@ -3515,6 +3517,11 @@ def register_cards(app: FastMCP, *, check_in_tool: Literal["get_web_check_in", "
     def gift_view() -> str:
         """Compare published reactions and item traits alongside dated category guidance."""
         return _assistant_card("neighbor-gifts.html")
+
+    @app.resource(QUICK_GIFT_VIEW, title="Quick Neighbor gift", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    def quick_gift_view() -> str:
+        """Show a practical first pick and let the player choose another Neighbor in the same card."""
+        return _assistant_card("quick-gifts.html")
 
     @app.resource(SETUP_VIEW, title="Setup checklist", mime_type="text/html;profile=mcp-app", meta=CARD_META)
     def setup_view() -> str:
