@@ -566,7 +566,7 @@ enum CatalogueLookup {
             throw MCPError.invalidParams("Enter a public gameplay question of up to 200 characters and an optional result limit from 1 to 8.")
         }
         let language = GameLanguage.selected.rawValue
-        if let guide = GameGuideSearch.bundledStoneGuide(query, language: GameLanguage.selected) {
+        if let guide = GameGuideSearch.bundledGuide(query, language: GameLanguage.selected) {
             let links = guide.bundledSources.map { "[\($0.title)](\($0.url.absoluteString))" }
             let answer = ([guide.title, guide.text] + links).joined(separator: "\n\n")
             return (answer, showTranslation ? answer : nil)

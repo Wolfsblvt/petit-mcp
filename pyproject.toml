@@ -41,7 +41,8 @@ allow-direct-references = true
 packages = ["products/mcp/petit_mcp"]
 
 [tool.hatch.build.targets.wheel.force-include]
-"products/ios/Sources/PlanetCore/rebella-stone-guide.json" = "petit_mcp/rebella-stone-guide.json"
+"products/ios/Sources/PlanetCore/rebella-stones-guide.json" = "petit_mcp/rebella-stones-guide.json"
+"products/ios/Sources/PlanetCore/mining-spots-guide.json" = "petit_mcp/mining-spots-guide.json"
 "products/ios/Sources/PlanetCore/game-guide-topics.json" = "petit_mcp/game-guide-topics.json"
 "products/ios/Sources/PlanetCore/gift-hints.json" = "petit_mcp/gift-hints.json"
 "products/ios/Sources/PlanetCore/launch-rewards.json" = "petit_mcp/launch-rewards.json"

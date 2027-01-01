@@ -232,22 +232,26 @@ def _guide_key(text: str, gap: str = " ") -> str:
     return gap + gap.join(re.findall(r"[^\W\d_]+", plain)) + gap
 
 
-def rebella_stone_guide(question: str, language: str) -> dict | None:
-    """Answer the bundled stone topic without calling the public guide index."""
+def bundled_game_guide(question: str, language: str) -> dict | None:
+    """Answer a matched bundled game guide without calling the public guide index."""
     asked = _guide_key(question)
     vocabulary = shared_files.read("game-guide-topics.json")
     for spoken in ("eng", "deu"):
-        topic = next(topic for topic in vocabulary[spoken]["topics"] if topic.get("localGuide") == "rebella-stones")
-        if not (any(_guide_key(alias) in asked for alias in topic["aliases"]) or
-                any(all(any(_guide_key(term) in asked for term in group) for group in rule) for rule in topic["rules"])):
-            continue
-        guide = shared_files.read("rebella-stone-guide.json")
-        answer_language = "deu" if language == "deu" else spoken
-        answer = guide["answers"][answer_language]
-        return {"status": "ok", "source": "Bundled community guide", "passages": [{
-            "title": answer["title"], "excerpt": answer["text"], "url": guide["sources"][0]["url"],
-            "language": answer_language,
-        }], "sources": guide["sources"]}
+        for topic in vocabulary[spoken]["topics"]:
+            guide_id = topic.get("localGuide")
+            if not guide_id:
+                continue
+            if not (any(_guide_key(alias) in asked for alias in topic["aliases"]) or
+                    any(all(any(_guide_key(term) in asked for term in group) for group in rule)
+                        for rule in topic.get("rules", []))):
+                continue
+            guide = shared_files.read(f"{guide_id}-guide.json")
+            answer_language = "deu" if language == "deu" else spoken
+            answer = guide["answers"][answer_language]
+            return {"status": "ok", "source": "Bundled community guide", "passages": [{
+                "title": answer["title"], "excerpt": answer["text"], "url": guide["sources"][0]["url"],
+                "language": answer_language,
+            }], "sources": guide["sources"]}
     return None
 
 

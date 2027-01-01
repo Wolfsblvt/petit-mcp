@@ -343,6 +343,20 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
                         self.assertNotIn("https://", passage["excerpt"])
                         self.assertEqual(len(guide["sources"]), 2)
 
+    async def test_mining_spot_questions_return_the_bundled_guide_in_english_and_german(self):
+        from petit_mcp.server import search_game_guides
+        with patch.object(catalogue, "fetch", side_effect=AssertionError("bundled answer should stay offline")):
+            for query, language, expected in (
+                    ("Where can I track mining spots?", "eng", "Miscellaneous"),
+                    ("Wie finde ich Erzvorkommen?", "deu", "Reißzwecke")):
+                with self.subTest(query=query):
+                    answer = await search_game_guides(query, language=language)
+                    passage, = answer["passages"]
+                    self.assertEqual(passage["language"], language)
+                    self.assertIn(expected, passage["excerpt"])
+                    self.assertIn("petitplanetplanet.com/guides/track-mining-ore/", passage["url"])
+                    self.assertIn("your position" if language == "eng" else "deine Position", passage["excerpt"])
+
     async def test_rebella_gifts_still_use_the_public_guide_search(self):
         query = "What does Rebella love?"
         row = {"title": "Rebella’s gifts", "path": "/guides/gifts", "text": "Sample gift guide"}

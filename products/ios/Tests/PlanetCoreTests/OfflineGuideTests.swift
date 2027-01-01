@@ -279,13 +279,35 @@ final class OfflineGuideTests: XCTestCase {
         XCTAssertTrue(germanResult.passages[0].text.contains("keine Garantie"))
     }
 
+    func testMiningSpotGuideAnswersTheEnglishAndGermanPlayerQuestionsOffline() async throws {
+        let reader = CatalogueReader(session: URLSession(configuration: .ephemeral))
+        for (question, language, expected, title) in [
+            ("Where can I track mining spots?", GameLanguage.eng, "Miscellaneous", "How do I find mining spots?"),
+            ("Wie finde ich Erzvorkommen?", GameLanguage.deu, "Reißzwecke", "Wie finde ich Erz- und Steinvorkommen?")
+        ] {
+            let search = try XCTUnwrap(GameGuideSearch(question, language: language), question)
+            let result = try await reader.searchGuides(search)
+            XCTAssertEqual(result.language, language)
+            XCTAssertEqual(result.passages.map(\.title), [title])
+            XCTAssertTrue(result.passages[0].text.contains(expected), result.passages[0].text)
+            XCTAssertEqual(result.passages[0].sourceURL?.absoluteString,
+                           "https://petitplanetplanet.com/guides/track-mining-ore/")
+        }
+
+        guard case .guide(let answer) = try XCTUnwrap(SproutSignpost("Wie finde ich Erzvorkommen?", language: .deu)) else {
+            return XCTFail("Ask should route the mining question to its guide")
+        }
+        XCTAssertEqual(answer.title, "Erz- und Steinvorkommen finden")
+    }
+
     func testPublicPassageCannotChooseBundledSourceLinks() throws {
         let data = Data(#"{"title":"Sample","text":"Guide text","path":"/guides/sample","linkedSource":"https://example.org","bundledSources":[{"title":"Other","url":"https://example.org"}]}"#.utf8)
         let passage = try JSONDecoder().decode(CatalogueReader.GuidePassage.self, from: data)
         XCTAssertTrue(passage.bundledSources.isEmpty)
         XCTAssertEqual(passage.sourceURL?.absoluteString, "https://miracleparade.com/guides/sample")
-        XCTAssertNil(GameGuideSearch.bundledStoneGuide("What does Rebella love?"))
-        XCTAssertNotNil(GameGuideSearch.bundledStoneGuide("I have four unidentified stones. How many can I crack?"))
+        XCTAssertNil(GameGuideSearch.bundledGuide("What does Rebella love?"))
+        XCTAssertNotNil(GameGuideSearch.bundledGuide("I have four unidentified stones. How many can I crack?"))
+        XCTAssertNotNil(GameGuideSearch.bundledGuide("Where can I track mining spots?"))
     }
 
     func testGermanGuideSearchIdentifiesEnglishFallbackAndAllowsAnEmptyResponse() async throws {

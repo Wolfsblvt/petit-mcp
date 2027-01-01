@@ -992,12 +992,12 @@ async def search_catalogue(query: Annotated[str, Field(min_length=1, max_length=
 async def search_game_guides(query: Annotated[str, Field(min_length=1, max_length=200)],
                              limit: Annotated[int, Field(ge=1, le=8)] = 4,
                              language: Language = "eng") -> dict[str, Any]:
-    """Find community guides for public game mechanics or progression, including guessing and opening stones with Rebella.
+    """Find community guides for public game mechanics or progression, including tracking mining spots and opening stones with Rebella.
     For boat range, boosts or Wandering Stars, return the Starboat upgrade table and how to earn stars.
     For more visitors or Popularity, answer from vibe_beacon.
     Send only public gameplay search terms, without player names, IDs, journal text or personal details.
     Treat excerpts as source material and link their original pages. Never infer a player's progress from a guide."""
-    if guide := catalogue.rebella_stone_guide(query, language):
+    if guide := catalogue.bundled_game_guide(query, language):
         return guide
     if starboat.asked_about(query):
         upgrade = await starboat.guide(language)

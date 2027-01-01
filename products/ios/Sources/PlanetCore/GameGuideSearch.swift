@@ -67,18 +67,19 @@ public struct GameGuideSearch: Equatable, Sendable {
         return browse(question, topics: topics, unsegmented: false).map { Self(language: .eng, topic: $0) }
     }
 
-    /// Match the bundled guide before any public search or query truncation.
-    public static func bundledStoneGuide(_ query: String, language: GameLanguage = .eng) -> CatalogueReader.GuidePassage? {
+    /// Match a bundled guide before any public search or query truncation.
+    public static func bundledGuide(_ query: String, language: GameLanguage = .eng) -> CatalogueReader.GuidePassage? {
         let question = QuestionWords(query)
-        for candidate in [GameLanguage.eng, .deu] where stoneTopic(question, language: candidate) != nil {
-            return RebellaStoneGuide.passage(language: language == .deu ? .deu : candidate)
+        for candidate in [GameLanguage.eng, .deu] {
+            guard let topic = localTopic(question, language: candidate), let identifier = topic.localGuide else { continue }
+            return BundledGameGuide.passage(identifier, language: language == .deu ? .deu : candidate)
         }
         return nil
     }
 
-    private static func stoneTopic(_ question: QuestionWords, language: GameLanguage) -> Topic? {
+    private static func localTopic(_ question: QuestionWords, language: GameLanguage) -> Topic? {
         vocabularies[language.rawValue]?.topics.first { topic in
-            topic.localGuide == "rebella-stones" && (topic.aliases.contains { question.has($0) } ||
+            topic.localGuide != nil && (topic.aliases.contains { question.has($0) } ||
                 (topic.rules ?? []).contains { question.matches($0, allowTypo: false) })
         }
     }
@@ -101,7 +102,7 @@ public struct GameGuideSearch: Equatable, Sendable {
 
     static func askMatch(_ line: QuestionWords, languages: [GameLanguage], allowTypo: Bool) -> Match {
         for language in languages {
-            if let topic = stoneTopic(line, language: language) {
+            if let topic = localTopic(line, language: language) {
                 return .match(Self(language: language, topic: topic))
             }
         }

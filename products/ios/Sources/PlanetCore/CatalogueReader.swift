@@ -165,10 +165,10 @@ public actor CatalogueReader {
         public private(set) var bundledSources: [Source] = []
         private enum CodingKeys: String, CodingKey { case title, text, path, kind }
 
-        init(title: String, text: String, bundledSources: [Source]) {
+        init(title: String, text: String, path: String, bundledSources: [Source]) {
             self.title = title
             self.text = text
-            self.path = "/guides/rebella-stone-guessing"
+            self.path = path
             self.kind = nil
             self.bundledSources = bundledSources
         }
@@ -231,7 +231,8 @@ public actor CatalogueReader {
     /// Look up the fixed public topic selected by the native guide page.
     public func searchGuides(_ search: GameGuideSearch, limit: Int = 4) async throws -> GameGuideSearch.Result {
         guard (1...8).contains(limit) else { throw Failure.invalidQuery }
-        if search.topic.localGuide == "rebella-stones", let local = RebellaStoneGuide.passage(language: search.language) {
+        if let identifier = search.topic.localGuide,
+           let local = BundledGameGuide.passage(identifier, language: search.language) {
             return .init(passages: [local], language: search.language)
         }
         let chapter = search.topic.chapter == true
