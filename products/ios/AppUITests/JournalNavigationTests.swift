@@ -2924,14 +2924,18 @@ final class JournalNavigationTests: XCTestCase {
             XCTAssertTrue(canTap(idea, in: app), app.debugDescription)
         }
 
+        // SwiftUI exposes the labeled row and the switch inside it as separate elements.
+        let ideaSwitch = idea.children(matching: .switch).firstMatch
         checkCount("Pages in order · 4 · 4 pictures")
         XCTAssertEqual(idea.value as? String, "0", app.debugDescription)
-        idea.tap()
-        checkCount("Pages in order · 5 · 5 pictures")
+        XCTAssertTrue(ideaSwitch.isHittable, app.debugDescription)
+        ideaSwitch.tap()
         XCTAssertEqual(idea.value as? String, "1", app.debugDescription)
-        idea.tap()
-        checkCount("Pages in order · 4 · 4 pictures")
+        checkCount("Pages in order · 5 · 5 pictures")
+        XCTAssertTrue(ideaSwitch.isHittable, app.debugDescription)
+        ideaSwitch.tap()
         XCTAssertEqual(idea.value as? String, "0", app.debugDescription)
+        checkCount("Pages in order · 4 · 4 pictures")
     }
 
     func testRotateJournalPlanetAndOpenALandmark() {
