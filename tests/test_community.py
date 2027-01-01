@@ -723,7 +723,16 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     result = await self.call(self.token(player, READ), TOOL, {"planet": PLANET, "target": "Coral Lily"})
                     self.assertFalse(result["isError"], result["content"])
                     parent = result["structuredContent"]["plans"][0]["steps"][0]
-                    self.assertEqual((parent["quantity"], parent["short_by"]), (quantity, 2 - quantity))
+                    self.assertEqual(parent["picked_in_bag"]["quantity"], quantity)
+                    self.assertNotIn("plants_in_bed", parent)
+                    self.assertNotIn("short_by", parent)
+
+                    planted = await self.call(self.token(player, READ), TOOL, {
+                        "planet": PLANET, "target": "Coral Lily", "plants_in_bed": {"forage.1": 1},
+                    })
+                    self.assertFalse(planted["isError"], planted["content"])
+                    step = planted["structuredContent"]["plans"][0]["steps"][0]
+                    self.assertEqual((step["picked_in_bag"]["quantity"], step["short_by"]), (quantity, 1))
                 self.assertTrue(all(call.kwargs == {"langs": "eng"} for call in source.await_args_list))
 
     async def test_hosted_hair_dye_uses_only_the_callers_bag_or_this_questions_counts(self):
