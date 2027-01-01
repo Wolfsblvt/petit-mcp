@@ -377,6 +377,8 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
         with patch.object(catalogue, "fetch", side_effect=AssertionError("bundled answer should stay offline")):
             for query, language, expected in (
                     ("Where can I track mining spots?", "eng", "Miscellaneous"),
+                    ("How do I pin mining spots?", "eng", "Miscellaneous"),
+                    ("Wie markiere ich Erzvorkommen?", "deu", "Reißzwecke"),
                     ("Wie finde ich Erzvorkommen?", "deu", "Reißzwecke")):
                 with self.subTest(query=query):
                     answer = await search_game_guides(query, language=language)
