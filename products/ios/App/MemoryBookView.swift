@@ -165,6 +165,12 @@ struct MemoryBookView: View {
     @MainActor private func seedPlaceStory(in scope: PlayGoalScope) async throws {
         let book = MemoryBook.device
         guard try await book.pages(in: scope).isEmpty else { return }
+        if ProcessInfo.processInfo.arguments.contains("-JournalIdeaOnlyPlace") {
+            _ = try await book.save(id: UUID(), in: scope, title: "Lanterns at Old bridge",
+                                   playerText: "Try a warm lantern path beside the river.",
+                                   place: "Old bridge", idea: .open)
+            return
+        }
         let place = "River bench"
         let entries: [(String, String, String?, UIColor, UIColor)] = [
             ("The cold bank", "I could see the whole bend through the bare branches.", "2025-01-19T12:00:00Z",
@@ -388,11 +394,15 @@ struct DatedPages: View {
                 }
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("journal-place-filter")
-                if let place, memories.contains(where: { matchesPlace($0) && !$0.pictures.isEmpty }) {
-                    NavigationLink("See this place over time") {
-                        OpenPlaceStory(scope: scope, source: .journal(place))
+                if let place {
+                    let hasPictures = memories.contains { matchesPlace($0) && !$0.pictures.isEmpty }
+                    let hasIdeas = ideas.contains { matchesPlace($0) }
+                    if hasPictures || hasIdeas {
+                        NavigationLink(hasPictures ? "See this place over time" : "See ideas for this place") {
+                            OpenPlaceStory(scope: scope, source: .journal(place))
+                        }
+                        .accessibilityIdentifier("journal-place-story")
                     }
-                    .accessibilityIdentifier("journal-place-story")
                 }
                 if allowsPlaceRename {
                     NavigationLink("My little planet") {
@@ -3403,8 +3413,20 @@ struct OpenPlaceStory: View {
         Group {
             switch state {
             case .ready(let story):
-                PictureReunion(scope: scope, story: story, recallOnly: source.isRecall) { openingIdea = $0 }
-                    .id(story.pictures.map(\.id))
+                if story.pictures.isEmpty {
+                    GuideRoom {
+                        GuideSection("Ideas for this place") {
+                            ForEach(story.ideas) { idea in
+                                Button { openingIdea = idea } label: { IdeaPageLabel(page: idea).guideRoomInk() }
+                                    .accessibilityIdentifier("place-idea-row")
+                            }
+                        }
+                    }
+                    .navigationTitle(story.name)
+                } else {
+                    PictureReunion(scope: scope, story: story, recallOnly: source.isRecall) { openingIdea = $0 }
+                        .id(story.pictures.map(\.id))
+                }
             case .unavailable:
                 Text("There are no pictures from this place available here.")
                     .foregroundStyle(.secondary).padding()

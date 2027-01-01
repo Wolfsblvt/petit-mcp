@@ -3863,6 +3863,30 @@ final class JournalNavigationTests: XCTestCase {
         keepIdeaBesideRiverBench(textSize: "UICTContentSizeCategoryL")
     }
 
+    func testIdeaOnlyPlaceCanBeReopenedFromPlaceFilter() {
+        continueAfterFailure = false
+        let app = quietApp()
+        app.launchArguments += ["-JournalPlaceStory", "-JournalIdeaOnlyPlace"]
+        app.launchEnvironment["PLANET_JOURNAL_SAMPLE_ID"] = UUID().uuidString
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+
+        let filter = app.descendants(matching: .any)["journal-place-filter"].firstMatch
+        revealAuditControl(filter, in: app.collectionViews.firstMatch, towardStart: true)
+        filter.tap()
+        let place = app.buttons["Old bridge"].firstMatch
+        XCTAssertTrue(place.waitForExistence(timeout: 8), app.debugDescription)
+        place.tap()
+        openJournalSheetRow("See ideas for this place", in: app)
+
+        XCTAssertTrue(app.navigationBars["Old bridge"].waitForExistence(timeout: 8), app.debugDescription)
+        let idea = app.buttons["place-idea-row"].firstMatch
+        XCTAssertTrue(idea.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(idea.label.contains("Lanterns at Old bridge"), idea.label)
+        idea.tap()
+        XCTAssertTrue(app.navigationBars["Journal idea"].waitForExistence(timeout: 8), app.debugDescription)
+    }
+
     private func keepIdeaBesideRiverBench(textSize: String) {
         continueAfterFailure = false
         let app = quietApp()

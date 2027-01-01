@@ -111,6 +111,23 @@ class RememberedPlaces(unittest.TestCase):
         self.assertNotIn("memories", found)
         self.assertEqual(found["open_goals_here"], [{"goal_id": "lanterns", "title": goal["title"]}])
 
+    def test_long_idea_lists_keep_the_existing_page_limit_and_offset(self):
+        idea_ids = []
+        for index in range(places.PAGES_SHOWN + 1):
+            idea_ids.append(self.keep_idea(f"Idea {index}", "A saved plan.", place="Old bridge"))
+
+        listed = server.revisit_journal_place(planet=self.planet)
+        first = server.revisit_journal_place("Old bridge", self.planet)
+        second = server.revisit_journal_place("Old bridge", self.planet, offset=places.PAGES_SHOWN)
+
+        bridge, = [item for item in listed["places"] if item["place"] == "Old bridge"]
+        self.assertEqual(len(bridge["ideas"]), places.PAGES_SHOWN)
+        self.assertTrue(bridge["ideas_have_more"])
+        self.assertEqual(len(first["ideas"]), places.PAGES_SHOWN)
+        self.assertTrue(first["ideas_have_more"])
+        self.assertEqual([idea["entry_id"] for idea in second["ideas"]], [idea_ids[-1]])
+        self.assertFalse(second["has_more"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -33619,6 +33619,17 @@
         }
       }
     },
+    "See ideas for this place": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ideen für diesen Ort ansehen"
+          }
+        }
+      }
+    },
     "See this place over time": {
       "extractionState": "manual",
       "localizations": {

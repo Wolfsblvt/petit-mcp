@@ -85,10 +85,11 @@ def revisit(rows: list[dict], goals: list[dict], place: str | None, *, planet: P
             saved_ideas = ideas_by_place.get(name, [])
             item = _summary(memories) if memories else {"place": saved_ideas[-1]["place"]}
             if saved_ideas:
-                item["ideas"] = [_idea(idea, include_words=False) for idea in saved_ideas]
+                item["ideas"] = [_idea(idea, include_words=False) for idea in saved_ideas[:PAGES_SHOWN]]
+                item["ideas_have_more"] = len(saved_ideas) > PAGES_SHOWN
             listed.append(item)
         listed.sort(key=lambda item: (
-            _moment(places[_key(item["place"])] [-1]).isoformat() if places.get(_key(item["place"]))
+            _moment(places[_key(item["place"])][-1]).isoformat() if places.get(_key(item["place"]))
             else str(ideas_by_place[_key(item["place"])][-1]["recorded_at"])), reverse=True)
         return {**answer, "status": "places" if listed else "no_named_places", "places": listed[offset:offset + PLACES_SHOWN],
                 "has_more": len(listed) > offset + PLACES_SHOWN}

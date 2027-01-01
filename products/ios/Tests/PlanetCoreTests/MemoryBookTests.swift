@@ -52,6 +52,11 @@ final class MemoryBookTests: XCTestCase {
         let idea = try await book.finishDraft(draft, in: scope)
         let personalIdea = try await book.save(id: UUID(), in: scope, playerText: "My private sketch.",
                                                allowsRecall: false, idea: .open)
+        let ideaOnly = try await book.save(id: UUID(), in: scope, title: "Lanterns at Old bridge",
+                                           playerText: "Try a warm lantern path.", place: "Old bridge", idea: .open)
+        let privateIdeaOnly = try await book.save(id: UUID(), in: scope, title: "A private bridge sketch",
+                                                  playerText: "Keep the surprise to myself.", allowsRecall: false,
+                                                  place: "Old bridge", idea: .open)
         let plan = idea.goalDraft()
         XCTAssertEqual(plan.journalPageID, idea.id)
         XCTAssertFalse(plan.completed)
@@ -60,6 +65,10 @@ final class MemoryBookTests: XCTestCase {
         let story = try XCTUnwrap(JournalPlaceStory(named: "River bench", in: saved))
         XCTAssertEqual(story.pictures.map(\.page.id), [memory.id])
         XCTAssertEqual(story.ideas.map(\.id), [idea.id])
+        let ideaOnlyStory = try XCTUnwrap(JournalPlaceStory(named: "Old bridge", in: saved))
+        XCTAssertTrue(ideaOnlyStory.pages.isEmpty)
+        XCTAssertTrue(ideaOnlyStory.pictures.isEmpty)
+        XCTAssertEqual(Set(ideaOnlyStory.ideas.map(\.id)), Set([ideaOnly.id, privateIdeaOnly.id]))
         let landmarks = try await book.landmarks(in: scope)
         XCTAssertEqual(landmarks.first?.featuredPage.id, memory.id)
         XCTAssertEqual(MemoryBook.albumPages(from: saved, includePrivate: true, within: nil), [memory])
@@ -78,7 +87,8 @@ final class MemoryBookTests: XCTestCase {
         let quiet = try await tools.reply("search_journal_pages", argumentsJSON: #"{"query":"private sketch"}"#)
         XCTAssertFalse(quiet.text.contains("ideas_only"), quiet.text)
         let allIdeas = try await book.recall("", in: scope, ideasOnly: true)
-        XCTAssertEqual(allIdeas, [done])
+        XCTAssertEqual(Set(allIdeas.map(\.id)), Set([done.id, ideaOnly.id]))
+        XCTAssertFalse(allIdeas.contains { $0.id == privateIdeaOnly.id })
         let recalledMemories = try await book.recall("", in: scope)
         XCTAssertEqual(recalledMemories, [memory])
         await session.close()
