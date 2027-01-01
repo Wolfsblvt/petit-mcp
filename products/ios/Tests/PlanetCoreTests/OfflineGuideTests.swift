@@ -136,6 +136,31 @@ private final class BriefCatalogueFailure: URLProtocol, @unchecked Sendable {
 }
 
 final class OfflineGuideTests: XCTestCase {
+    func testCookingPotQuestionsLeadToTheFirstDayDinnerInEnglishAndGermanOffline() throws {
+        let english = try XCTUnwrap(GameGuideSearch.bundledGuide(
+            "How do I get a cooking pot?", language: .eng))
+        XCTAssertEqual(english.title, "Unlock the Cooking Pot")
+        XCTAssertTrue(english.text.contains("First-Day Dinner"))
+        XCTAssertTrue(english.text.contains("two mushrooms"))
+        XCTAssertTrue(english.text.contains("Talk to Mobai"))
+        XCTAssertTrue(english.text.contains("do not need to buy the pot"))
+
+        let german = try XCTUnwrap(GameGuideSearch.bundledGuide(
+            "Wie bekomme ich einen Kochtopf?", language: .deu))
+        XCTAssertEqual(german.title, "Kochtopf freischalten")
+        XCTAssertTrue(german.text.contains("Gemeinsames Essen am ersten Tag"))
+        XCTAssertTrue(german.text.contains("zwei Pilze"))
+        XCTAssertTrue(german.text.contains("Sprich danach mit Mobai"))
+        XCTAssertTrue(german.text.contains("nicht kaufen"))
+        XCTAssertEqual(english.sourceURL?.absoluteString, german.sourceURL?.absoluteString)
+    }
+
+    func testRecipeQuestionDoesNotBecomeACookingPotUnlockQuestion() {
+        XCTAssertNil(GameGuideSearch.bundledGuide("What recipe can I make with mushrooms?", language: .eng))
+        XCTAssertNil(GameGuideSearch.bundledGuide("How do I unlock the Blender?", language: .eng))
+        XCTAssertNil(GameGuideSearch.bundledGuide("Wie schalte ich den Ofen frei?", language: .deu))
+    }
+
     func testMsafiriGuideAnswersPackingAndRewardCollectionQuestionsOffline() async throws {
         let german = try XCTUnwrap(GameGuideSearch.bundledGuide(
             "Wo hole ich die Belohnungen von Msafiris Expedition ab?", language: .deu))

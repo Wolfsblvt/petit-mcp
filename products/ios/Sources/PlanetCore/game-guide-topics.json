@@ -251,6 +251,16 @@
         "localGuide": "tree-inspo"
       },
       {
+        "aliases": ["how do i get a cooking pot", "how do i unlock the cooking pot", "where do i get the cooking pot"],
+        "english": "How do I get the Cooking Pot?",
+        "rules": [
+          [["cooking pot"], ["get", "unlock", "obtain"]],
+          [["first-day dinner", "first day dinner"], ["how", "where", "what"]]
+        ],
+        "title": "Unlock the Cooking Pot",
+        "localGuide": "first-day-cooking"
+      },
+      {
         "aliases": ["kitchen", "how do i cook", "how to cook", "cooking station"],
         "english": "Life Guide: How do I cook?",
         "chapter": true,
@@ -1577,6 +1587,17 @@
         ],
         "title": "Baum-Ideenkarten finden",
         "localGuide": "tree-inspo"
+      },
+      {
+        "aliases": ["wie bekomme ich einen kochtopf", "wie bekomme ich den kochtopf", "wie schalte ich den kochtopf frei",
+                    "kochtopf freischalten", "kochtopf bekommen"],
+        "english": "How do I get the Cooking Pot?",
+        "rules": [
+          [["kochtopf"], ["bekomme", "erhalte", "freischalte", "freischalten"]],
+          [["gemeinsames essen am ersten tag"], ["wie", "wo", "was"]]
+        ],
+        "title": "Kochtopf freischalten",
+        "localGuide": "first-day-cooking"
       },
       {
         "aliases": ["möbel", "einrichten", "dekoration", "dekorieren", "hauswertung", "dekoriere", "einrichtung"],

@@ -46,6 +46,29 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Mango or Avocado", found["passages"][0]["excerpt"])
         self.assertIn("Taffeh", found["passages"][0]["excerpt"])
 
+    async def test_cooking_pot_questions_return_the_first_day_dinner_guide_offline(self):
+        with patch.object(catalogue, "fetch", side_effect=AssertionError("offline guide requested network")):
+            answers = [
+                await server.search_game_guides("How do I get a cooking pot?", language="eng"),
+                await server.search_game_guides("Wie bekomme ich einen Kochtopf?", language="deu"),
+            ]
+
+        english, german = (answer["passages"][0] for answer in answers)
+        self.assertEqual([answer["language"] for answer in (english, german)], ["eng", "deu"])
+        self.assertEqual(answers[0]["source"], "Bundled community guide")
+        self.assertIn("First-Day Dinner", english["excerpt"])
+        self.assertIn("two mushrooms", english["excerpt"])
+        self.assertIn("Talk to Mobai", english["excerpt"])
+        self.assertIn("Gemeinsames Essen am ersten Tag", german["excerpt"])
+        self.assertIn("zwei Pilze", german["excerpt"])
+        self.assertIn("Sprich danach mit Mobai", german["excerpt"])
+        self.assertEqual(english["url"], german["url"])
+
+    async def test_ordinary_recipe_request_stays_outside_cooking_pot_unlock_guide(self):
+        with patch.object(catalogue, "fetch", return_value={"status": "ok", "data": {"chunks": []}}):
+            answer = await server.search_game_guides("What recipe can I make with mushrooms?", language="eng")
+        self.assertEqual(answer["passages"], [])
+
     async def test_voyage_keeps_player_chart_and_crew_separate_from_published_leads(self):
         from petit_mcp.snowfall import END
         from petit_mcp.voyage import Report, plan
