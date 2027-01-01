@@ -156,6 +156,10 @@ struct NeighborGuideView: View {
             Section {
                 TextField("Neighbor name", text: $draft).focused($typing).submitLabel(.search).onSubmit(search)
                 Button("Find Neighbor", action: search).disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                if !sample {
+                    let matches = EasyGifts.matches(draft)
+                    QuickGiftLink(journal: journal, scope: scope, slug: matches.count == 1 ? matches.first : nil)
+                }
             } footer: {
                 Text("Find listed gifts by game name. Your search stays on this device.")
             }
@@ -917,6 +921,9 @@ struct NeighborGiftView: View {
         let title = sample ? SampleNames.display(name, language: GameLanguage(rawValue: gameNames.code) ?? .eng) : name
         // Beside the list of Neighbors on iPad, the sky card carries the name and that list keeps the title bar.
         GuidePage(.neighbors, title: title, besideIndex: inline) {
+            if !sample, EasyGifts.guide[neighbor.slug] != nil {
+                QuickGiftLink(journal: journal, scope: scope, slug: neighbor.slug)
+            }
             if let visit, !visit.lovedGifts.isEmpty {
                 giftSection(.loved, visit: visit)
             } else if let visit, !visit.hasGiftTastes {
@@ -1526,6 +1533,27 @@ extension NeighborGuide.Reaction {
     }
 }
 
+/// Keep the first suggestion visible even while the full catalogue is loading.
+private struct QuickGiftLink: View {
+    @Environment(\.gameNames) private var gameNames
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let slug: String?
+
+    var body: some View {
+        NavigationLink {
+            EasyGiftGuideView(journal: journal, scope: scope, initialNeighbor: slug)
+        } label: {
+            if let slug, let row = EasyGifts.guide[slug] {
+                LabeledContent("First pick for \(EasyGifts.localized(row.names, language: gameNames.code))",
+                               value: EasyGifts.localized(row.first.item, language: gameNames.code))
+            } else {
+                Text("Quick gifts")
+            }
+        }
+    }
+}
+
 /// A pocket lookup for a Neighbor the player has just spotted.
 struct EasyGiftGuideView: View {
     @Environment(\.gameNames) private var gameNames
@@ -1541,9 +1569,10 @@ struct EasyGiftGuideView: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
 
-    init(journal: PlayGoalJournal = .device, scope: PlayGoalScope = .personal) {
+    init(journal: PlayGoalJournal = .device, scope: PlayGoalScope = .personal, initialNeighbor: String? = nil) {
         self.journal = journal
         self.scope = scope
+        _selected = State(initialValue: initialNeighbor)
     }
 
     private var rows: [(key: String, value: EasyGifts.Row)] {
