@@ -751,6 +751,14 @@ final class MemoryBookTests: XCTestCase {
         let reviewed = try await book.pages(in: .personal)
         XCTAssertTrue(MemoryBook.albumPages(from: reviewed, includePrivate: true, within: nil).isEmpty)
         let selected = KeepsakePage.ID(scope: .personal, pageID: idea.id)
+        let journals: [PlayGoalScope: [MemoryPage]] = [.personal: reviewed]
+        XCTAssertEqual(KeepsakePage.eligible(in: journals, includePrivate: true,
+            within: idea.date..<idea.date.addingTimeInterval(1), voice: .player).map(\.id), [selected])
+        XCTAssertTrue(KeepsakePage.eligible(in: journals, includePrivate: true,
+            within: idea.date.addingTimeInterval(-1)..<idea.date, voice: .player).isEmpty)
+        XCTAssertTrue(KeepsakePage.eligible(in: journals, includePrivate: true, within: nil, voice: .agent).isEmpty)
+        XCTAssertTrue(KeepsakePage.eligible(in: journals, includePrivate: false, within: nil, voice: .player).isEmpty)
+
         let refused = directory.appendingPathComponent("Refused.html")
         do {
             try await book.writeKeepsake(to: refused, in: .personal, name: "", openingWords: "",
@@ -773,6 +781,19 @@ final class MemoryBookTests: XCTestCase {
             voice: .player, recallOnly: false, locale: Locale(identifier: "en"), selectedIdeas: [selected])
         XCTAssertTrue(try String(contentsOf: allowed, encoding: .utf8).contains("Just for me"))
         XCTAssertTrue(try String(contentsOf: allowed, encoding: .utf8).contains("A private sketch"))
+
+        try await book.forget(idea, in: .personal)
+        let refreshed = try await book.pages(in: .personal)
+        draft.reconcile(with: refreshed, includeNew: false)
+        XCTAssertTrue(draft.order.isEmpty)
+        XCTAssertEqual(draft.includedIdeas, [])
+        do {
+            try await book.writeKeepsake(to: refused, in: .personal, name: "", openingWords: "",
+                matching: journals, order: [selected], sourceLabels: [:], includePrivate: true,
+                voice: .player, recallOnly: false, locale: Locale(identifier: "en"), selectedIdeas: [selected])
+            XCTFail("An export reviewed before deletion must be refused")
+        } catch MemoryBook.Problem.changed {}
+        XCTAssertFalse(FileManager.default.fileExists(atPath: refused.path))
     }
 
     func testKeepsakeDraftRecoversItsOrderWithinOneJournalAndRejectsAnOlderEditor() async throws {

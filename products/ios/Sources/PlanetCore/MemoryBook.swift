@@ -185,6 +185,17 @@ public struct KeepsakePage: Identifiable, Sendable {
             }
     }
 
+    /// Pages that can appear in the book review or export before the player chooses which ideas to include.
+    public static func eligible(in journals: [PlayGoalScope: [MemoryPage]], includePrivate: Bool,
+                                within dates: Range<Date>?, voice: MemoryPage.Voice) -> [KeepsakePage] {
+        chronological(journals.mapValues { pages in
+            pages.filter { page in
+                (includePrivate || page.allowsRecall) && (dates?.contains(page.date) ?? true)
+                    && page.hasBookContent(voice, includingIdea: page.isIdea)
+            }
+        })
+    }
+
     private var sourceOrder: String {
         "\(scope.role?.server ?? "")/\(scope.role?.uid ?? "")/\(scope.journalID?.uuidString ?? "")"
     }
@@ -1371,12 +1382,14 @@ extension MemoryBook {
                               matching reviewed: [PlayGoalScope: [MemoryPage]], order: [KeepsakePage.ID],
                               sourceLabels: [PlayGoalScope: String], includePrivate: Bool,
                               voice: MemoryPage.Voice, recallOnly: Bool, locale: Locale,
-                              selectedIdeas: Set<KeepsakePage.ID> = [],
+                              selectedIdeas: Set<KeepsakePage.ID> = [], within dates: Range<Date>? = nil,
                               limitPreviewSize: Bool = false) throws {
         guard !recallOnly || !includePrivate,
               try keepsakePages(in: scope, recallOnly: recallOnly) == reviewed else { throw Problem.changed }
-        let available = Dictionary(uniqueKeysWithValues: Self.keepsakeSelection(from: reviewed,
-            includePrivate: includePrivate, selectedIdeas: selectedIdeas).map { ($0.id, $0) })
+        let eligible = KeepsakePage.eligible(in: reviewed, includePrivate: includePrivate, within: dates, voice: voice)
+        let available = Dictionary(uniqueKeysWithValues: eligible.lazy
+            .filter { !$0.page.isIdea || (!recallOnly && selectedIdeas.contains($0.id)) }
+            .map { ($0.id, $0) })
         let included = order.compactMap { available[$0] }
         guard !included.isEmpty, included.count == order.count, Set(order).count == order.count else {
             throw Problem.changed
@@ -1388,17 +1401,6 @@ extension MemoryBook {
                                     sourceLabels: included.map { sourceLabels[$0.scope] },
                                     picture: { index, key in try original(key, in: included[index].scope) }, write: write)
         }
-    }
-
-    private static func keepsakeSelection(from journals: [PlayGoalScope: [MemoryPage]],
-                                          includePrivate: Bool,
-                                          selectedIdeas: Set<KeepsakePage.ID>) -> [KeepsakePage] {
-        KeepsakePage.chronological(journals.map { scope, pages in
-            let ideas = Set(pages.filter { selectedIdeas.contains(KeepsakePage.ID(scope: scope, pageID: $0.id)) }
-                .map(\.id))
-            return (scope, albumPages(from: pages, includePrivate: includePrivate, within: nil,
-                                      includingIdeas: ideas))
-        })
     }
 
     private func writeStagedAlbum(to destination: URL, byteLimit: Int? = nil,
@@ -1453,10 +1455,8 @@ extension MemoryBook {
     }
 
     /// The date and privacy selection used by both preview and export.
-    public static func albumPages(from pages: [MemoryPage], includePrivate: Bool, within dates: Range<Date>?,
-                                  includingIdeas: Set<UUID> = []) -> [MemoryPage] {
-        pages.filter { (!$0.isIdea || includingIdeas.contains($0.id))
-            && (includePrivate || $0.allowsRecall) && (dates?.contains($0.date) ?? true) }
+    public static func albumPages(from pages: [MemoryPage], includePrivate: Bool, within dates: Range<Date>?) -> [MemoryPage] {
+        pages.filter { !$0.isIdea && (includePrivate || $0.allowsRecall) && (dates?.contains($0.date) ?? true) }
     }
 
     public func preview(from url: URL, in scope: PlayGoalScope, progress: TransferProgress? = nil) throws -> RestorePreview {

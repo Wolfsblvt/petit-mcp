@@ -1446,18 +1446,12 @@ private struct KeepsakeEditor: View {
         GuideRoom {
             if let reviewed {
                 let selectedIDs = Set(order)
-                let eligible = KeepsakePage.chronological(reviewed.map { source, pages in
-                    let ideas = Set(pages.filter {
-                        selectedIdeas.contains(KeepsakePage.ID(scope: source, pageID: $0.id))
-                    }.map(\.id))
-                    return (source, MemoryBook.albumPages(from: pages, includePrivate: draft.includePrivate,
-                                                          within: dates, includingIdeas: ideas))
-                }).filter { $0.page.hasBookContent(draft.voice, includingIdea: $0.page.isIdea) }
-                let availableIdeas = KeepsakePage.chronological(reviewed.mapValues { pages in
-                    MemoryBook.albumPages(from: pages, includePrivate: draft.includePrivate, within: dates,
-                                          includingIdeas: Set(pages.filter(\.isIdea).map(\.id)))
-                }).filter { $0.page.hasBookContent(draft.voice, includingIdea: true) }
-                let byID = Dictionary(uniqueKeysWithValues: eligible.map { ($0.id, $0) })
+                let eligible = KeepsakePage.eligible(in: reviewed, includePrivate: draft.includePrivate,
+                                                    within: dates, voice: draft.voice)
+                let chosenIdeas = selectedIdeas
+                let availableIdeas = usesSavedDraft ? eligible.filter { $0.page.isIdea } : []
+                let bookPages = eligible.filter { !$0.page.isIdea || chosenIdeas.contains($0.id) }
+                let byID = Dictionary(uniqueKeysWithValues: bookPages.map { ($0.id, $0) })
                 let included = order.filter { !omitted.contains($0) }.compactMap { byID[$0] }
                 let excluded = order.filter { omitted.contains($0) }.compactMap { byID[$0] }
                 let journalIsEmpty = reviewed.values.allSatisfy(\.isEmpty)
@@ -1529,7 +1523,13 @@ private struct KeepsakeEditor: View {
                 Section {
                     ForEach(included) { item in pageRow(item.page, scope: item.scope, source: labels[item.scope]) }
                         .onMove { from, to in reorder(included, from: from, to: to) }
-                        .onDelete { rows in omitted.formUnion(rows.map { included[$0].id }) }
+                        .onDelete { rows in
+                            for row in rows {
+                                let item = included[row]
+                                if item.page.isIdea { setIdea(item.id, included: false) }
+                                else { omitted.insert(item.id) }
+                            }
+                        }
                     if included.isEmpty {
                         Text(emptySelectionMessage(journalIsEmpty: journalIsEmpty)).foregroundStyle(.secondary)
                     }
@@ -1730,7 +1730,10 @@ private struct KeepsakeEditor: View {
         var moved = pages.map(\.id)
         moved.move(fromOffsets: from, toOffset: to)
         let movedIDs = Set(moved)
-        order = moved + order.filter { !movedIDs.contains($0) }
+        var visibleOrder = moved.makeIterator()
+        order = order.map { id in
+            movedIDs.contains(id) ? (visibleOrder.next() ?? id) : id
+        }
     }
 
     private func setIdea(_ id: KeepsakePage.ID, included: Bool) {
@@ -1884,6 +1887,7 @@ private struct KeepsakeEditor: View {
         let name = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let selection = pages.map(\.id)
         let chosenIdeas = selectedIdeas
+        let selectedDates = dates
         let edits = draft
         let part = !wholeBook && volumes.indices.contains(selectedVolume) ? volumes[selectedVolume].number : nil
         busy = true
@@ -1899,7 +1903,7 @@ private struct KeepsakeEditor: View {
                 try await MemoryBook.device.writeKeepsake(to: file.url, in: selectedScope, name: heading,
                     openingWords: edits.openingWords ?? "", matching: reviewed, order: selection, sourceLabels: labels,
                     includePrivate: request == nil && edits.includePrivate, voice: edits.voice, recallOnly: request != nil,
-                    locale: PlayerLanguage.locale, selectedIdeas: chosenIdeas,
+                    locale: PlayerLanguage.locale, selectedIdeas: chosenIdeas, within: selectedDates,
                     limitPreviewSize: action == .preview)
                 let edition = KeepsakeEdition(title: heading, file: file, scope: selectedScope, reviewed: reviewed,
                                               recallOnly: request != nil)

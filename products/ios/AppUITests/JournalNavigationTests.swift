@@ -2903,17 +2903,32 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Open my journal", in: app)
         openJournalRow("Make a keepsake", in: app)
 
-        let initialPages = app.staticTexts["Pages in order · 4 · 4 pictures"]
-        XCTAssertTrue(initialPages.waitForExistence(timeout: 10), app.debugDescription)
-        let idea = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Lanterns under the willow")).firstMatch
-        XCTAssertTrue(idea.waitForExistence(timeout: 8), app.debugDescription)
-        XCTAssertEqual(idea.value as? String, "0", app.debugDescription)
+        let list = app.collectionViews.firstMatch
+        let ideas = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Lanterns under the willow"))
+        let idea = ideas.firstMatch
+        XCTAssertTrue(list.waitForExistence(timeout: 8), app.debugDescription)
+        for _ in 0..<3 where !canTap(idea, in: app) { list.swipeUp() }
+        XCTAssertTrue(canTap(idea, in: app), app.debugDescription)
+        XCTAssertEqual(ideas.count, 1)
+        for title in ["The cold bank", "The long evening", "Leaves on the water", "One more visit"] {
+            XCTAssertFalse(app.switches.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch.exists)
+        }
 
+        func checkCount(_ label: String) {
+            let count = app.staticTexts[label].firstMatch
+            for _ in 0..<3 where !count.exists { list.swipeUp() }
+            XCTAssertTrue(count.waitForExistence(timeout: 8), app.debugDescription)
+            for _ in 0..<3 where !canTap(idea, in: app) { list.swipeDown() }
+            XCTAssertTrue(canTap(idea, in: app), app.debugDescription)
+        }
+
+        checkCount("Pages in order · 4 · 4 pictures")
+        XCTAssertEqual(idea.value as? String, "0", app.debugDescription)
         idea.tap()
-        XCTAssertTrue(app.staticTexts["Pages in order · 5 · 5 pictures"].waitForExistence(timeout: 8), app.debugDescription)
+        checkCount("Pages in order · 5 · 5 pictures")
         XCTAssertEqual(idea.value as? String, "1", app.debugDescription)
         idea.tap()
-        XCTAssertTrue(initialPages.waitForExistence(timeout: 8), app.debugDescription)
+        checkCount("Pages in order · 4 · 4 pictures")
         XCTAssertEqual(idea.value as? String, "0", app.debugDescription)
     }
 
