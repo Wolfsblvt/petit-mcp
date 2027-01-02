@@ -237,6 +237,71 @@ private struct PlanetPan: UIGestureRecognizerRepresentable {
     }
 }
 
+/// The night behind the planet, with its stars.
+struct OrbitCoverSky: View {
+    let firstEvening: Bool
+    var starsOnly = false
+
+    var body: some View {
+        TimelineView(.everyMinute) { clock in
+            let late = OrbitPalette.usesLateSky(at: clock.date, firstEvening: firstEvening)
+            let atmosphere = late ? Color(red: 0.47, green: 0.59, blue: 1).opacity(0.2)
+                : Color(red: 0.50, green: 0.36, blue: 0.57).opacity(0.6)
+            if starsOnly {
+                Color.clear
+            } else {
+                (late ? OrbitPalette.lateSky : OrbitPalette.sky)
+                    .overlay {
+                        RadialGradient(colors: [atmosphere, .clear], center: late ? .topTrailing : .topLeading,
+                                       startRadius: 0, endRadius: 240)
+                    }
+            }
+        }
+        .overlay {
+            Canvas { context, size in
+                for index in 0..<23 {
+                    let x = size.width * (0.05 + Double((index * 37) % 91) / 100)
+                    let y = size.height * (0.03 + Double((index * 23) % 53) / 100)
+                    let radius = index.isMultiple(of: 7) ? 1.7 : 0.8
+                    context.fill(Path(ellipseIn: CGRect(x: x, y: y, width: radius * 2, height: radius * 2)),
+                                 with: .color(.white.opacity(index.isMultiple(of: 7) ? 0.65 : 0.26)))
+                }
+            }.allowsHitTesting(false).accessibilityHidden(true)
+        }
+    }
+}
+
+/// Cuts a page off above the room buttons. Its other sides reach the edges of the screen.
+struct ClippedBelow: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path(CGRect(x: rect.minX - 1000, y: rect.minY - 1000, width: rect.width + 2000, height: rect.height + 1000))
+    }
+}
+
+/// Offers its content the height of the opening page. A list row alone would let the content take any height.
+private struct OpeningFit: Layout {
+    let height: CGFloat?
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let content = subviews.first else { return .zero }
+        guard let height else { return content.sizeThatFits(proposal) }
+        let size = content.sizeThatFits(ProposedViewSize(width: proposal.width, height: max(0, height)))
+        return CGSize(width: size.width, height: max(height, size.height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
+    }
+}
+
+/// How the first visit fits a short cover, as on an open iPhone Duo, with every button in view.
+enum OrbitFirstVisitShape {
+    /// The greeting and planet stand beside the card.
+    case besideCard
+    /// The greeting shares a row with the planet above the card.
+    case aboveCard
+}
+
 /// An illustrated opening to the real journal. Its places are remembered names, not game-map coordinates.
 struct OrbitHomeCover<Status: View, Actions: View>: View {
     let initial: FirstMoveView.Planet?
@@ -248,6 +313,7 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
     var firstEvening = false
     var landscapeHeight: CGFloat = 246
     var landscapeBesideActions = false
+    var compactFirstVisit: OrbitFirstVisitShape?
     var openingHeight: CGFloat?
     var planetCoordinateSpace: Namespace.ID?
     var hidesPlanetArtwork = false
@@ -309,7 +375,25 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
 
     var body: some View {
         Group {
-            if landscapeBesideActions {
+            if compactFirstVisit == .besideCard {
+                HStack(alignment: .top, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        greeting
+                        planet
+                    }
+                    .frame(maxWidth: .infinity)
+                    actions().frame(maxWidth: .infinity)
+                }
+            } else if compactFirstVisit == .aboveCard {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        greetingWords
+                        planet
+                    }
+                    sourceStatus()
+                    actions()
+                }
+            } else if landscapeBesideActions {
                 HStack(spacing: 20) {
                     landscape.frame(maxWidth: .infinity)
                     VStack(spacing: 16) {
@@ -320,12 +404,14 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
                     .frame(maxWidth: .infinity)
                 }
             } else {
-                VStack(spacing: 12) {
-                    greeting
-                    landscape
-                    if openingHeight != nil { Spacer(minLength: 0) }
-                    visitCue
-                    actions()
+                OpeningFit(height: openingHeight.map { $0 - 40 }) {
+                    VStack(spacing: 12) {
+                        greeting.fixedSize(horizontal: false, vertical: true)
+                        landscape.layoutPriority(1)
+                        if openingHeight != nil { Spacer(minLength: 0) }
+                        visitCue.fixedSize(horizontal: false, vertical: true)
+                        actions().fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
         }
@@ -333,31 +419,8 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
         .frame(minHeight: openingHeight, alignment: .top)
         .foregroundStyle(.white)
         .background {
-            TimelineView(.everyMinute) { clock in
-                let late = OrbitPalette.usesLateSky(at: clock.date, firstEvening: firstEvening)
-                let atmosphere = late ? Color(red: 0.47, green: 0.59, blue: 1).opacity(0.2)
-                    : Color(red: 0.50, green: 0.36, blue: 0.57).opacity(0.6)
-                if integratedSky {
-                    Color.clear
-                } else {
-                    (late ? OrbitPalette.lateSky : OrbitPalette.sky)
-                        .overlay {
-                            RadialGradient(colors: [atmosphere, .clear], center: late ? .topTrailing : .topLeading,
-                                           startRadius: 0, endRadius: 240)
-                        }
-                }
-            }
-            .overlay {
-                Canvas { context, size in
-                    for index in 0..<23 {
-                        let x = size.width * (0.05 + Double((index * 37) % 91) / 100)
-                        let y = size.height * (0.03 + Double((index * 23) % 53) / 100)
-                        let radius = index.isMultiple(of: 7) ? 1.7 : 0.8
-                        context.fill(Path(ellipseIn: CGRect(x: x, y: y, width: radius * 2, height: radius * 2)),
-                                     with: .color(.white.opacity(index.isMultiple(of: 7) ? 0.65 : 0.26)))
-                    }
-                }.allowsHitTesting(false).accessibilityHidden(true)
-            }
+            // The opening page draws its sky across the whole screen.
+            if openingHeight == nil { OrbitCoverSky(firstEvening: firstEvening, starsOnly: integratedSky) }
         }
         .clipShape(RoundedRectangle(cornerRadius: integratedSky || openingHeight != nil ? 0 : 32, style: .continuous))
         .environment(\.colorScheme, .dark)
@@ -396,6 +459,14 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
 
     private var greeting: some View {
         VStack(alignment: integratedSky ? .leading : .center, spacing: 4) {
+            greetingWords
+            sourceStatus()
+        }
+        .frame(maxWidth: .infinity, alignment: integratedSky ? .leading : .center)
+    }
+
+    private var greetingWords: some View {
+        VStack(alignment: integratedSky ? .leading : .center, spacing: 4) {
             Text(firstEvening ? String(localized: "Dear little planet,") :
                  currentReading?.planetName.map { String(localized: "Dear \($0),") } ?? name)
                 .font(.system(.largeTitle, design: .serif, weight: .semibold))
@@ -414,7 +485,6 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
                 Text(initial == nil ? String(localized: "Personal journal") : String(localized: "No saved reading available"))
                     .font(.subheadline).foregroundStyle(.white.opacity(0.85))
             }
-            sourceStatus()
         }
         .frame(maxWidth: .infinity, alignment: integratedSky ? .leading : .center)
     }
@@ -432,11 +502,19 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
             }
             if !landmarks.isEmpty {
                 HStack(spacing: 16) {
-                    Button { turn(1) } label: { Image(systemName: "arrow.counterclockwise") }
-                        .accessibilityLabel("Turn journal places left")
+                    Button { turn(1) } label: {
+                        Image(systemName: "arrow.counterclockwise")
+                            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Turn journal places left")
                     Text("Places from your journal").font(.caption)
-                    Button { turn(-1) } label: { Image(systemName: "arrow.clockwise") }
-                        .accessibilityLabel("Turn journal places right")
+                        // The planet makes room, not these words.
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button { turn(-1) } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Turn journal places right")
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.white.opacity(0.9))
@@ -502,7 +580,8 @@ struct OrbitHomeCover<Status: View, Actions: View>: View {
                 }
             }
         }
-        .frame(height: landscapeHeight)
+        // On a short screen the planet makes room for the buttons below it.
+        .frame(minHeight: openingHeight == nil ? landscapeHeight : 100, idealHeight: landscapeHeight, maxHeight: landscapeHeight)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Planet illustration")
         .accessibilityIdentifier("orbit-planet-illustration")

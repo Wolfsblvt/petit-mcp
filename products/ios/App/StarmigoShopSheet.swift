@@ -523,27 +523,48 @@ struct ReadStarmigoButton: View {
     var title = String(localized: "Read current Starmigo prices")
     var beforeOpening: () -> Void = {}
     var saved: () -> Void = {}
-    @State private var presenting = false
     @State private var opening = false
-    @State private var previous: HomeShopReading?
 
     var body: some View {
         Button(title) {
             beforeOpening()
             opening = true
-            Task { @MainActor in
-                defer { opening = false }
-                previous = try? await HomeShopJournal.appDisplay.read()
-                presenting = true
-            }
         }
         .disabled(opening)
-        .sheet(isPresented: $presenting) {
-            StarmigoShopSheet(previous: previous) { display in
-                try await HomeShopJournal.appDisplay.save(display)
-                saved()
+        .readsStarmigo(when: $opening, saved: saved)
+    }
+}
+
+extension View {
+    /// Opens the market review when `opening` turns true. A page whose button stands in a bar carries this itself:
+    /// an iPhone Duo rearranges its bars, and a sheet that belongs to a button there does not open.
+    func readsStarmigo(when opening: Binding<Bool>, saved: @escaping () -> Void = {}) -> some View {
+        modifier(ReadsStarmigo(opening: opening, saved: saved))
+    }
+}
+
+private struct ReadsStarmigo: ViewModifier {
+    @Binding var opening: Bool
+    let saved: () -> Void
+    @State private var presenting = false
+    @State private var previous: HomeShopReading?
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: opening) { open in
+                guard open else { return }
+                Task { @MainActor in
+                    defer { opening = false }
+                    previous = try? await HomeShopJournal.appDisplay.read()
+                    presenting = true
+                }
             }
-        }
+            .sheet(isPresented: $presenting) {
+                StarmigoShopSheet(previous: previous) { display in
+                    try await HomeShopJournal.appDisplay.save(display)
+                    saved()
+                }
+            }
     }
 }
 
@@ -678,6 +699,7 @@ struct StarmigoShopSheet: View {
                 }
             }
             .navigationTitle("Starmigo").navigationBarTitleDisplayMode(.inline)
+            .barStays()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
             .alert("Starmigo", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                 Button("OK") { message = nil }

@@ -160,6 +160,7 @@ struct JournalOutingView: View {
             .frame(maxWidth: .infinity)
         }
         .navigationTitle("Take me somewhere")
+        .barStays()
         // The sheet and the alert below stay outside and keep the phone's own appearance.
         .modifier(NightSky(shown: underTheSky))
         .alert("Minutes for this outing", isPresented: $editingMinutes) {
