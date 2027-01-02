@@ -8398,14 +8398,10 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(estimateField.value as? String, "10", app.debugDescription)
         app.buttons["Save"].tap()
         XCTAssertTrue(estimateField.waitForNonExistence(timeout: 10), app.debugDescription)
-        // Today keeps its scroll position inside the Duo's horizontal room pager.
-        let visitList = app.collectionViews["visit-plan"].firstMatch
-        let remainingTime = visitList.staticTexts.matching(
-            NSPredicate(format: "label ENDSWITH %@", "min left after planned goals.")
-        ).firstMatch
-        for _ in 0..<8 where !remainingTime.isHittable { visitList.swipeDown() }
-        XCTAssertTrue(remainingTime.isHittable, app.debugDescription)
-        XCTAssertEqual(remainingTime.label, "5 min left after planned goals.")
+        // The expanded route shows the remaining time on the finish action.
+        let updatedFinish = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@",
+            "finish-first-goal", "Finish and plan for 5 min")).firstMatch
+        XCTAssertTrue(updatedFinish.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertFalse(estimate.exists)
         let editPlan = app.buttons["Edit this plan"]
         revealVisitRow(editPlan)
