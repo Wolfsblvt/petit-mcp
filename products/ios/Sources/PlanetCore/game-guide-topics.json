@@ -2,6 +2,17 @@
   "eng": {
     "topics": [
       {
+        "aliases": ["what should i pack for msafiri's expedition", "what to pack for msafiri", "pack for msafiri", "msafiri expedition", "special co-op expedition", "expedition rewards", "where did the expedition rewards go", "where do i collect the rewards from msafiri's expedition", "where do i collect msafiri's expedition rewards", "where are msafiri's expedition rewards", "collect msafiri's expedition finds", "msafiri report", "puffpost box msafiri"],
+        "english": "How to partner with Msafiri on an expedition",
+        "localGuide": "msafiri-expedition",
+        "rules": [
+          [["msafiri"], ["expedition", "expeditions"]],
+          [["pack", "food", "supplies", "materials", "destination", "rewards", "finds", "haul", "collect", "return", "report", "puffpost"], ["expedition", "expeditions"]],
+          [["where do i collect", "where are", "where is"], ["rewards", "finds", "haul", "report", "return"], ["expedition", "expeditions", "msafiri"]]
+        ],
+        "title": "Pack and collect on Msafiri’s expedition"
+      },
+      {
         "aliases": ["guess stones", "guess stone quality", "crack stones", "unidentified stone", "unidentified stones", "rough gemstone", "rough gemstones"],
         "english": "Which stones can Rebella open today?",
         "toolLookup": true,
@@ -22,7 +33,7 @@
         "rules": [
           [
             ["stone", "stones", "rock", "rocks", "ore", "ores", "mining spot", "mining spots", "deposit", "deposits", "vein", "veins"],
-            ["where", "find", "track", "locate", "mark", "show"]
+            ["where", "find", "track", "locate", "mark", "pin", "show"]
           ]
         ],
         "title": "Track mining spots"
@@ -226,6 +237,28 @@
           ]
         ],
         "title": "Craft furniture"
+      },
+      {
+        "aliases": ["tree inspo cards", "reading room flooring", "reading room cards", "art studio cards", "art studio focus flooring",
+                    "which tree for the reading room", "where to find art studio cards"],
+        "english": "Tree Inspo Cards: Reading Room and Art Studio",
+        "toolLookup": true,
+        "rules": [
+          [["reading room", "art studio"], ["card", "cards", "inspo"]],
+          [["tree", "trees"], ["card", "cards", "inspo"]]
+        ],
+        "title": "Find tree Inspo Cards",
+        "localGuide": "tree-inspo"
+      },
+      {
+        "aliases": ["how do i get a cooking pot", "how do i unlock the cooking pot", "where do i get the cooking pot"],
+        "english": "How do I get the Cooking Pot?",
+        "rules": [
+          [["cooking pot"], ["get", "unlock", "obtain"]],
+          [["first-day dinner", "first day dinner"], ["how", "where", "what"]]
+        ],
+        "title": "Unlock the Cooking Pot",
+        "localGuide": "first-day-cooking"
       },
       {
         "aliases": ["kitchen", "how do i cook", "how to cook", "cooking station"],
@@ -1108,6 +1141,17 @@
     "examples": ["Wie angle ich?", "Insekten fangen", "Wie koche ich?"],
     "topics": [
       {
+        "aliases": ["msafiris expedition", "was soll ich für msafiris expedition einpacken", "was packe ich für msafiri ein", "msafiri expedition belohnungen", "wo sind die expedition belohnungen", "wo hole ich die belohnungen von msafiris expedition ab", "wo finde ich msafiris expedition fundstücke", "msafiris expeditionsbericht", "luftbriefkasten msafiri"],
+        "english": "How to partner with Msafiri on an expedition",
+        "localGuide": "msafiri-expedition",
+        "rules": [
+          [["msafiri"], ["expedition", "expeditionen"]],
+          [["einpacken", "essen", "speisen", "vorrat", "material", "ziel", "belohnung", "fundstück", "fundstücke", "abholen", "bericht", "luftbriefkasten"], ["expedition", "expeditionen"]],
+          [["wo hole", "wo finde", "wo sind"], ["belohnung", "belohnungen", "fundstück", "fundstücke", "bericht"], ["expedition", "expeditionen", "msafiri"]]
+        ],
+        "title": "Msafiris Expedition vorbereiten und Funde abholen"
+      },
+      {
         "aliases": ["steine schätzen", "steine öffnen", "steine knacken", "unbekannter stein", "unbekannte steine", "roh-edelstein"],
         "english": "Which stones can Rebella open today?",
         "localGuide": "rebella-stones",
@@ -1127,7 +1171,7 @@
         "rules": [
           [
             ["stein", "steine", "erz", "erze", "erzvorkommen", "bergbaustelle", "bergbaustellen", "abbaugebiet"],
-            ["wo", "finden", "finde", "suchen", "suche", "verfolgen", "markieren", "anzeigen"]
+            ["wo", "finden", "finde", "suchen", "suche", "verfolgen", "markieren", "markiere", "anzeigen"]
           ]
         ],
         "title": "Erz- und Steinvorkommen finden"
@@ -1529,6 +1573,31 @@
           ]
         ],
         "title": "Möbel selbst bauen"
+      },
+      {
+        "aliases": ["ideenkarte vom baum", "lesezimmer ideenkarten", "ideenkarten fürs lesezimmer", "kunststudio ideenkarten",
+                    "ideenkarten fürs atelier", "ideenkarten für das atelier", "atelier ideenkarten", "focus flooring atelier",
+                    "welcher baum fürs lesezimmer", "wo finde ich ideenkarten vom kunststudio"],
+        "query": "Baum-Ideenkarten: Lesezimmer und Kunststudio",
+        "english": "Tree Inspo Cards: Reading Room and Art Studio",
+        "toolLookup": true,
+        "rules": [
+          [["lesezimmer", "kunststudio", "atelier"], ["karte", "karten", "ideenkarte", "ideenkarten"]],
+          [["baum", "bäume"], ["karte", "karten", "ideenkarte", "ideenkarten"]]
+        ],
+        "title": "Baum-Ideenkarten finden",
+        "localGuide": "tree-inspo"
+      },
+      {
+        "aliases": ["wie bekomme ich einen kochtopf", "wie bekomme ich den kochtopf", "wie schalte ich den kochtopf frei",
+                    "kochtopf freischalten", "kochtopf bekommen"],
+        "english": "How do I get the Cooking Pot?",
+        "rules": [
+          [["kochtopf"], ["bekomme", "erhalte", "freischalte", "freischalten"]],
+          [["gemeinsames essen am ersten tag"], ["wie", "wo", "was"]]
+        ],
+        "title": "Kochtopf freischalten",
+        "localGuide": "first-day-cooking"
       },
       {
         "aliases": ["möbel", "einrichten", "dekoration", "dekorieren", "hauswertung", "dekoriere", "einrichtung"],

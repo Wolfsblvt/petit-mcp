@@ -1,0 +1,26 @@
+{
+  "sources": [
+    {
+      "title": "Petit Catalog · Beginner walkthrough",
+      "url": "https://petitcatalog.com/guides/getting-started"
+    },
+    {
+      "title": "GameWith · So kochst du und lernst Rezepte",
+      "url": "https://gamewith.ai/petitplanet/de/articles/cooking-guide"
+    },
+    {
+      "title": "Mobile Game · First-Day Dinner walkthrough",
+      "url": "https://www.youtube.com/watch?v=Hw5WVUhJrOc"
+    }
+  ],
+  "answers": {
+    "eng": {
+      "title": "Unlock the Cooking Pot",
+      "text": "Start with Mobai’s First-Day Dinner memo. Follow it to the Cooking Counter, where the Cooking Pot is available for your first dish. Learn Mobai’s Mushroom Soup recipe card from your backpack. Gather two mushrooms near trees after watering the Luca Arbor during the opening story, then cook Mushroom Soup at the counter. Talk to Mobai afterward to continue the dinner. You do not need to buy the pot or unlock the Oven or Blender first. If the dinner memo has yet to appear, continue Mobai’s opening story."
+    },
+    "deu": {
+      "title": "Kochtopf freischalten",
+      "text": "Beginne mit Mobais Notiz „Gemeinsames Essen am ersten Tag“. An der Küchentheke steht der Kochtopf für dein erstes Gericht bereit. Lerne Mobais Rezeptkarte für Pilzsuppe im Rucksack. Sammle zwei Pilze bei den Bäumen, nachdem du während der Einführung den Luca-Baum gegossen hast. Koche die Pilzsuppe an der Küchentheke. Sprich danach mit Mobai. Du musst den Kochtopf nicht kaufen und weder Ofen noch Mixer vorher freischalten. Ist die Notiz noch nicht da, folge weiter Mobais Einführung."
+    }
+  }
+}

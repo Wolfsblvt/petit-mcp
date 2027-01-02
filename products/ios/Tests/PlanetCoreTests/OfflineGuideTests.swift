@@ -136,6 +136,88 @@ private final class BriefCatalogueFailure: URLProtocol, @unchecked Sendable {
 }
 
 final class OfflineGuideTests: XCTestCase {
+    func testCookingPotQuestionsLeadToTheFirstDayDinnerInEnglishAndGermanOffline() throws {
+        let english = try XCTUnwrap(GameGuideSearch.bundledGuide(
+            "How do I get a cooking pot?", language: .eng))
+        XCTAssertEqual(english.title, "Unlock the Cooking Pot")
+        XCTAssertTrue(english.text.contains("First-Day Dinner"))
+        XCTAssertTrue(english.text.contains("two mushrooms"))
+        XCTAssertTrue(english.text.contains("Talk to Mobai"))
+        XCTAssertTrue(english.text.contains("do not need to buy the pot"))
+
+        let german = try XCTUnwrap(GameGuideSearch.bundledGuide(
+            "Wie bekomme ich einen Kochtopf?", language: .deu))
+        XCTAssertEqual(german.title, "Kochtopf freischalten")
+        XCTAssertTrue(german.text.contains("Gemeinsames Essen am ersten Tag"))
+        XCTAssertTrue(german.text.contains("zwei Pilze"))
+        XCTAssertTrue(german.text.contains("Sprich danach mit Mobai"))
+        XCTAssertTrue(german.text.contains("nicht kaufen"))
+        XCTAssertEqual(english.sourceURL?.absoluteString, german.sourceURL?.absoluteString)
+    }
+
+    func testRecipeQuestionDoesNotBecomeACookingPotUnlockQuestion() {
+        XCTAssertNil(GameGuideSearch.bundledGuide("What recipe can I make with mushrooms?", language: .eng))
+        XCTAssertNil(GameGuideSearch.bundledGuide("How do I unlock the Blender?", language: .eng))
+        XCTAssertNil(GameGuideSearch.bundledGuide("Wie schalte ich den Ofen frei?", language: .deu))
+    }
+
+    func testMsafiriGuideAnswersPackingAndRewardCollectionQuestionsOffline() async throws {
+        let german = try XCTUnwrap(GameGuideSearch.bundledGuide(
+            "Wo hole ich die Belohnungen von Msafiris Expedition ab?", language: .deu))
+        XCTAssertTrue(german.text.contains("Luftbriefkasten"), german.text)
+        XCTAssertTrue(german.text.contains("16. Dezember 2026"), german.text)
+
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: PlayGoalJournal(), gradeReader: reader())
+        let tools = try await session.catalogue()
+        let packing = try await tools.perform("search_game_guides",
+            argumentsJSON: #"{"query":"What should I pack for Msafiri’s expedition tonight?"}"#)
+        XCTAssertTrue(packing.contains("ordinary foods"), packing)
+        let rewards = try await tools.perform("search_game_guides",
+            argumentsJSON: #"{"query":"Where do I collect the rewards from Msafiri's expedition?"}"#)
+        XCTAssertTrue(rewards.contains("PuffPost Box"), rewards)
+        XCTAssertTrue(rewards.contains("December 16, 2026"), rewards)
+        await session.close()
+    }
+
+    func testTreeCardGuideIsBundledForEnglishAndGermanQuestions() throws {
+        let english = try XCTUnwrap(GameGuideSearch.bundledGuide(
+            "Which tree should I try for the Reading Room Flooring today?", language: .eng))
+        XCTAssertEqual(english.title, "Find tree Inspo Cards")
+        XCTAssertTrue(english.text.contains("Ginkgo: Lounge Chair, Locker Unit, Wall, Flooring"))
+        XCTAssertTrue(english.text.contains("Taffeh · Art Studio"))
+        XCTAssertTrue(english.text.contains("player observations, not confirmed drop rules"))
+
+        let german = try XCTUnwrap(GameGuideSearch.bundledGuide(
+            "Wo finde ich Ideenkarten fürs Atelier?", language: .deu))
+        XCTAssertEqual(german.title, "Baum-Ideenkarten finden")
+        XCTAssertTrue(german.text.contains("Ginkgo: Lounge Chair, Locker Unit, Wall, Flooring"))
+        XCTAssertTrue(german.text.contains("Taffeh · Art Studio"))
+        XCTAssertTrue(german.text.contains("Spielerbeobachtungen, keine bestätigten Drop-Regeln"))
+        XCTAssertEqual(english.sourceURL?.absoluteString, german.sourceURL?.absoluteString)
+    }
+
+    func testTreeCardGuideToolReturnsItsBundledAnswerWithoutCallingTheCatalogue() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [OfflineCatalogue.self]
+        let reader = CatalogueReader(session: URLSession(configuration: configuration))
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), gradeReader: reader)
+        let tools = try await session.catalogue()
+        let answer = try await tools.perform("search_game_guides", argumentsJSON:
+            #"{"query":"Which tree should I try for the Reading Room Flooring today?"}"#)
+        XCTAssertTrue(answer.contains("Find tree Inspo Cards"))
+        XCTAssertTrue(answer.contains("https://petitcatalog.com/crafting-recipes"))
+        XCTAssertTrue(answer.contains("Ginkgo: Lounge Chair, Locker Unit, Wall, Flooring"))
+        XCTAssertTrue(answer.contains("visitor drops for these cards"))
+        let german = try await tools.perform("search_game_guides", argumentsJSON:
+            #"{"query":"Wo finde ich Focus Flooring Ideenkarten fürs Atelier?"}"#)
+        await session.close()
+        XCTAssertTrue(german.contains("Baum-Ideenkarten finden"))
+        XCTAssertTrue(german.contains("Die Kartennamen stehen auf Englisch"))
+        XCTAssertTrue(german.contains("Baobab: Doodle Board, Paint Jar Set, Focus Wallpaper, Focus Flooring"))
+        XCTAssertTrue(german.contains("https://gamewith.jp/petitplanet/588177"))
+    }
+
     func testTodayReadsThePublicWindowsAndKeepsTheReturnDateLocal() async throws {
         let now = try XCTUnwrap(PlanetReading.instant("2026-12-29T12:00:00Z"))
         let twoWeeksAgo = try XCTUnwrap(PlanetReading.instant("2026-12-15T12:00:00Z"))
@@ -283,6 +365,8 @@ final class OfflineGuideTests: XCTestCase {
         let reader = CatalogueReader(session: URLSession(configuration: .ephemeral))
         for (question, language, expected, title) in [
             ("Where can I track mining spots?", GameLanguage.eng, "Miscellaneous", "How do I find mining spots?"),
+            ("How do I pin mining spots?", GameLanguage.eng, "Miscellaneous", "How do I find mining spots?"),
+            ("Wie markiere ich Erzvorkommen?", GameLanguage.deu, "Reißzwecke", "Wie finde ich Erz- und Steinvorkommen?"),
             ("Wie finde ich Erzvorkommen?", GameLanguage.deu, "Reißzwecke", "Wie finde ich Erz- und Steinvorkommen?")
         ] {
             let search = try XCTUnwrap(GameGuideSearch(question, language: language), question)

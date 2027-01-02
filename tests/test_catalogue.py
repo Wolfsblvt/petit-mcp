@@ -17,6 +17,58 @@ from petit_mcp import catalogue, server
 
 
 class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
+    async def test_msafiri_pack_and_actual_reward_collection_questions_use_the_bundled_guide(self):
+        with patch.object(catalogue, "fetch", side_effect=AssertionError("bundled answer should stay offline")):
+            answers = []
+            for query, language in [
+                ("What should I pack for Msafiri’s expedition tonight?", "eng"),
+                ("Where do I collect the rewards from Msafiri's expedition?", "eng"),
+                ("Wo hole ich die Belohnungen von Msafiris Expedition ab?", "deu"),
+            ]:
+                with self.subTest(query=query):
+                    _, answer = await server.mcp.call_tool("search_game_guides", {"query": query, "language": language})
+                    passage, = answer["passages"]
+                    self.assertEqual(passage["language"], language)
+                    self.assertEqual(answer["source"], "Bundled community guide")
+                    answers.append(passage["excerpt"])
+
+        self.assertIn("ordinary foods", answers[0])
+        self.assertIn("PuffPost Box", answers[1])
+        self.assertIn("December 16, 2026", answers[1])
+        self.assertIn("Luftbriefkasten", answers[2])
+        self.assertIn("16. Dezember 2026", answers[2])
+
+    async def test_mcp_guide_tool_returns_bundled_tree_card_answer_without_public_requests(self):
+        with patch.object(catalogue, "fetch", side_effect=AssertionError("offline guide requested network")):
+            found = await server.search_game_guides("Which tree for Art Studio cards?", language="eng")
+        self.assertEqual(found["status"], "ok")
+        self.assertEqual(found["source"], "Bundled community guide")
+        self.assertIn("Mango or Avocado", found["passages"][0]["excerpt"])
+        self.assertIn("Taffeh", found["passages"][0]["excerpt"])
+
+    async def test_cooking_pot_questions_return_the_first_day_dinner_guide_offline(self):
+        with patch.object(catalogue, "fetch", side_effect=AssertionError("offline guide requested network")):
+            answers = [
+                await server.search_game_guides("How do I get a cooking pot?", language="eng"),
+                await server.search_game_guides("Wie bekomme ich einen Kochtopf?", language="deu"),
+            ]
+
+        english, german = (answer["passages"][0] for answer in answers)
+        self.assertEqual([answer["language"] for answer in (english, german)], ["eng", "deu"])
+        self.assertEqual(answers[0]["source"], "Bundled community guide")
+        self.assertIn("First-Day Dinner", english["excerpt"])
+        self.assertIn("two mushrooms", english["excerpt"])
+        self.assertIn("Talk to Mobai", english["excerpt"])
+        self.assertIn("Gemeinsames Essen am ersten Tag", german["excerpt"])
+        self.assertIn("zwei Pilze", german["excerpt"])
+        self.assertIn("Sprich danach mit Mobai", german["excerpt"])
+        self.assertEqual(english["url"], german["url"])
+
+    async def test_ordinary_recipe_request_stays_outside_cooking_pot_unlock_guide(self):
+        with patch.object(catalogue, "fetch", return_value={"status": "ok", "data": {"chunks": []}}):
+            answer = await server.search_game_guides("What recipe can I make with mushrooms?", language="eng")
+        self.assertEqual(answer["passages"], [])
+
     async def test_voyage_keeps_player_chart_and_crew_separate_from_published_leads(self):
         from petit_mcp.snowfall import END
         from petit_mcp.voyage import Report, plan
@@ -393,6 +445,8 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
         with patch.object(catalogue, "fetch", side_effect=AssertionError("bundled answer should stay offline")):
             for query, language, expected in (
                     ("Where can I track mining spots?", "eng", "Miscellaneous"),
+                    ("How do I pin mining spots?", "eng", "Miscellaneous"),
+                    ("Wie markiere ich Erzvorkommen?", "deu", "Reißzwecke"),
                     ("Wie finde ich Erzvorkommen?", "deu", "Reißzwecke")):
                 with self.subTest(query=query):
                     answer = await search_game_guides(query, language=language)

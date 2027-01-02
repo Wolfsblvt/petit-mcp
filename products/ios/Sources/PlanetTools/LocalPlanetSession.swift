@@ -316,7 +316,7 @@ public struct LocalPlanetSession: Sendable {
                 case "find_what_is_special": cue = "The most special thing about my planet, what to show someone"
                 case ReadingReport.timeline.name: cue = "How did my progress change? What did my planet look like a year ago? Earlier journal pages"
                 case "plan_neighbor_bonds": cue = "Whose friendship to raise first? What do I unlock from Glenn next? Bond Memos, BFF outfits and Secret Recipes"
-                case "search_game_guides": cue = "Guide tips, Bond, progression, events, first days, what to spend a currency on"
+                case "search_game_guides": cue = "Offline tree Inspo Card leads, guide tips, Bond, progression, events, first days, what to spend a currency on"
                 case "list_neighbor_visits": cue = "Earlier visits, visit notes and what I wrote about one Neighbor"
                 case "get_greenmarket_weeks": cue = "When to sell a crop, when today’s prices change and its featured weeks"
                 case "lookup_crop_grade": cue = "Is this a good price for a crop? What it is worth, and its grades"
