@@ -13,12 +13,13 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from mcp.server.fastmcp import Context, FastMCP, Image
 from mcp.types import CallToolResult, ToolAnnotations
 from pydantic import AwareDatetime, BeforeValidator, Field, StrictBool
 
-from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, outfits, planting, price_history, recipes, shop_stock, shopping, traveling_recipes, visits
+from . import account, catalogue, catching, checkin, crop_breeding, crop_prices, decorating, farming, gathering, gift_finder, hunting, ingredient_groups, market_weeks, neighbors, omnidex_rewards, outfits, planting, price_history, quick_gifts, recipes, shop_stock, shopping, traveling_recipes, visits
 from .attachments import ChatAttachment
 from .journal import Journal
 from . import galaxy as galaxies
@@ -62,18 +63,17 @@ PLAYER_QUESTIONS = (
     "\"My sofa\", garden or pet means in-game. Nothing needs connecting first. "
     "Check list_planets or chat before asking. Use their language. "
     "Bag full, review_bag_space. What did I miss, get_returning_player_brief (away_days or include_game). "
-    "Earn Dough, what sells best, plan_earn_dough; "
-    "easy achievements tonight, plan_achievements. "
+    "Best sales, plan_earn_dough; easy achievements tonight, plan_achievements. "
     "Friend visit, plan_friend_visit; my planet's best, find_what_is_special. "
-    "Days off or what unlocks next, plan_bigger_project. "
-    "Whose friendship first, Glenn's next unlock, plan_neighbor_bonds. "
+    "Days off or unlocks, plan_bigger_project. "
+    "Friendship or Glenn's unlocks, plan_neighbor_bonds. "
     "Which islet, plan_starsea_voyage. "
     "Move-ins, plan_neighbor_invitation. "
     "On request record_catch or take_back_catch. "
     "Shops, stall upgrade, browse_shops with budget; "
     "clothes, plan_outfit with feel, wearing, have; "
     "first steps, what_should_i_do_next and search_game_guides; "
-    "gifts, plan_neighbor_gift_round or plan_neighbor_gift_from_journal with include_cooking; "
+    "easy gift, find_easy_neighbor_gifts; from bag, plan_neighbor_gift_round or plan_neighbor_gift_from_journal with include_cooking; "
     "Chef Level, Banquets or next dish, plan_cooking_progress; "
     "cook or sell, find_dishes_from_my_bag (said_counts: mushrooms); "
     "quest dish, resolve_quest_dish with clue, Memo or ingredient; "
@@ -82,7 +82,7 @@ PLAYER_QUESTIONS = (
     "hair, plan_hair_dye; Crown crops, plan_crop_breeding; flowers, plan_flower_breeding; "
     "before bed, plan_before_reset and plan_neighbor_chats; "
     "crop sale, plan_recorded_harvest_sale or plan_harvest_sale; "
-    "\"my house\", plan_decorating, feel in their words, or home_rating for the next house; "
+    "\"my house\", plan_decorating with feel or home_rating; "
     "crafting, find_crafts_from_my_bag with said_counts; "
     "furniture, plan_furniture; a list, plan_crafting_session; "
     "\"take me somewhere\", suggest_journal_outing, hint first; "
@@ -129,7 +129,7 @@ instructions = (
     "Check future_reports in the cooking report or reward check. Ask about the capture times before using those readings. "
     "Check future_recipe_marks before suggesting learned dishes. A pending mark needs a time check before it can establish an unlock. "
     "For gift_timing_uncertain, ask the player to check whether the gift already counts. Treat gift_if_needed and cooking_gift_if_needed as unreserved choices. "
-    "When gift_options lists a variety-first choice and a surplus-first choice, offer both. Explain the surplus and say if the earlier gift order is uncertain. Treat the varied choice as a swap for that stop. "
+    "When gift_options is present, preserve the variety-first or surplus-first choices and offer affordable_first when listed. It is a same-stop swap from counted spare stock, known to have a lower normal sale price than the selected gift; explain its listed reaction, normal sale value forgone and remaining count when supplied. A liked gift is not equally loved, and a normal catalogue price is not today's bid. "
     "Use plan_gathering_trip for replenishment routes. Use get_neighbor_wardrobe_guide for clothing gifts, outfit suggestions and dyeing rules. For hair colors use plan_hair_dye. Cite the dated sources and check the in-game Memo and item fit. "
     "Use search_game_guides for public gameplay questions such as how to raise Bond or events. "
     "Use plan_neighbor_bonds for the next unlock or whose friendship to raise. Never equate favor with Bond. "
@@ -193,6 +193,7 @@ DISH_VIEW = "ui://petit-planet/dishes-v1.html"
 SETUP_VIEW = "ui://petit-planet/setup-v1.html"
 VIGNETTE_VIEW = "ui://petit-planet/vignette-v1.html"
 GIFT_VIEW = "ui://petit-planet/neighbor-gifts-v1.html"
+QUICK_GIFT_VIEW = "ui://petit-planet/quick-gifts-v1.html"
 CALENDAR_VIEW = "ui://petit-planet/game-calendar-v1.html"
 CONNECTION_VIEW = "ui://petit-planet/connection-status-v1.html"
 CARD_META = {"ui": {"csp": {"connectDomains": [], "resourceDomains": []}}}
@@ -1203,6 +1204,28 @@ async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None,
     return {**visit, "saved_bond": choice} if choice and bond_level is None else visit
 
 
+@mcp.tool(title="Find an easy gift for one Neighbor", annotations=READ_LOCAL,
+          meta={"ui": {"resourceUri": QUICK_GIFT_VIEW}})
+def find_easy_neighbor_gifts(neighbor: str, language: Language = "eng", planet: PlanetRole | None = None,
+                             local_timezone: ZoneInfo | None = None,
+                             selected_gifts: list[quick_gifts.SelectedGift] | None = None) -> dict[str, Any]:
+    """For a quick, typical visit, give one Neighbor's easiest practical gift first and useful alternatives after it.
+    Explain whether each is loved, liked by category, or only suggested by a community guide. Name ingredients,
+    cookware, recipe and gathering conditions and normal sale value when known. Optional selected_gifts combines
+    preparation only for the exact item IDs you choose. An optional planet reads this Neighbor's latest saved visit
+    or gift-day note in last_visit_note. If the order is uncertain, possible_last_visit_notes keeps each candidate.
+    Give local_timezone to display timed visits in the player's zone. Date-only gift notes keep their recorded day
+    and zone. Preparation excludes notes. The offline guide does not check your bag, today's Neighbor availability or
+    gift eligibility; check those and current unlocks in game. Enter one Neighbor name. If it does not match exactly,
+    show the available names and ask which one they mean."""
+    result = quick_gifts.lookup(neighbor, language, selected_gifts=selected_gifts)
+    if planet is not None and selected_gifts is None and result["status"] == "ok":
+        # A previous calendar date in another zone can overlap the newest recorded day.
+        history = journal().visits(planet.uid, planet.server, result["neighbor"], limit=None, notes_only=True)
+        return quick_gifts.with_visit_note(result, history, local_timezone)
+    return result
+
+
 async def _neighbor_visit(slug, candidates, language, bond_level, saved=(), *, bag=(), gift_reports=None) -> dict:
     plan = await neighbors.visit(slug, language, candidates, bag=bag, gift_reports=gift_reports)
     bond = neighbors.visit_bond(slug, plan.get("neighbor"), saved, bond_level)
@@ -1413,7 +1436,9 @@ async def plan_neighbor_gift_round(uid: PlanetUid | None = None, server: Region 
     Omit limit to include every named stop. Check whether any dated Card favor level or listed Bond Memo still applies.
     Use keep_in_bag for confirmed reserves and goal_ids for competing open recipe goals. Learned cooking choices share
     the remaining bag; check cookware, stale counts and unknown recipes. When gift_options is present, offer the varied
-    and surplus-first choices. The two options are alternatives for one stop, with the other allocations held."""
+    and surplus-first choices and the affordable_first alternative only when its known normal price is below the
+    selected gift's. Each is a swap for this one stop, with the other allocations held. Preserve the listed reaction;
+    liked is not loved. State normal sale value forgone and remaining count when listed; it is not today's bid."""
     if gifted_since is None and since is None:
         clock = before_reset.clock_for(clock, server)
     gifted_since, timing = before_reset.gift_round_timing(clock, gifted_since, since, for_tomorrow=for_tomorrow)
@@ -1482,7 +1507,9 @@ async def plan_neighbor_gift_from_journal(slug: str, uid: PlanetUid | None = Non
     """Use when the player asks what they can bring from their bag. Compare listed favorites with this planet's dated
     counts. Prefer usable surplus and variety, show the last actual gift, and use keep_in_bag for known reserves
     or goal_ids to reserve ingredients for competing open recipe goals.
-    When gift_options is present, offer both the varied choice and the repeat with greater recorded surplus.
+    When gift_options is present, offer the varied and surplus-first choices plus an affordable_first alternative only
+    when its known normal sale price is lower than the selected gift. Preserve the listed reaction: liked is not loved.
+    Explain its normal sale value forgone and remaining count when provided; this is not today's bid.
     Report the count date, note later gifts that call for a recount, and keep uncounted items unknown.
     If no counted item suits them, dishes_to_cook names dishes the counted ingredients can make. Offer those too.
     Set include_cooking for dishes the Neighbor likes, or learned_only for just this planet's recorded learned recipes.
@@ -3505,6 +3532,11 @@ def register_cards(app: FastMCP, *, check_in_tool: Literal["get_web_check_in", "
     def gift_view() -> str:
         """Compare published reactions and item traits alongside dated category guidance."""
         return _assistant_card("neighbor-gifts.html")
+
+    @app.resource(QUICK_GIFT_VIEW, title="Quick Neighbor gift", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    def quick_gift_view() -> str:
+        """Show a practical first pick and let the player choose another Neighbor in the same card."""
+        return _assistant_card("quick-gifts.html")
 
     @app.resource(SETUP_VIEW, title="Setup checklist", mime_type="text/html;profile=mcp-app", meta=CARD_META)
     def setup_view() -> str:

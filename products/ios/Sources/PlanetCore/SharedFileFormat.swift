@@ -171,7 +171,7 @@ public enum SharedFileFormat: String, CaseIterable, Sendable {
             (.postcard, "planet-journal-traveling-postcard-", 1),
             (.invitation, "planet-journal-traveling-invitation-", 1),
             (.journal, "petit-journal-v", 1),
-            (.plan, "petit-play-plan-v", 9),
+            (.plan, "petit-play-plan-v", PlayPlanFile.latestVersion),
             (.readings, "petit-readings-v", 4)
         ]
         for (kind, prefix, latest) in families where format.hasPrefix(prefix) {

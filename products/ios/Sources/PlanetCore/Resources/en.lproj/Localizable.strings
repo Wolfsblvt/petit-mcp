@@ -479,6 +479,7 @@
 "%@ %@ · listed %@" = "%@ %@ · listed %@";
 "Swap only this stop: %@" = "Swap only this stop: %@";
 "Surplus-first swap: %@ · %@ usable here · possible repeat." = "Surplus-first swap: %@ · %@ usable here · possible repeat.";
+"Affordable spare favorite: %@ · listed %@ · normal sale value forgone %@ Dough · %@ left after this swap." = "Affordable spare favorite: %@ · listed %@ · normal sale value forgone %@ Dough · %@ left after this swap.";
 "%@ · learned recipe · %@. %@" = "%@ · learned recipe · %@. %@";
 "Check what is left in the bag after the other stops." = "Check what is left in the bag after the other stops.";
 "If a gift is still needed, check the ingredient grades before cooking" = "If a gift is still needed, check the ingredient grades before cooking";
@@ -2610,6 +2611,13 @@
 "Part of your planet's staff: no Starsea encounter needed." = "Part of your planet's staff: no Starsea encounter needed.";
 "Joins your planet through a Memo that opens once Glenn's Goods is built." = "Joins your planet through a Memo that opens once Glenn's Goods is built.";
 "Met at the beginning of the tutorial" = "Met at the beginning of the tutorial";
+"Community gift tips · separate from catalogue reactions" = "Community gift tips · separate from catalogue reactions";
+"Community guide" = "Community guide";
+"Exact catalogue item" = "Exact catalogue item";
+"Guide reaction: liked" = "Guide reaction: liked";
+"Guide reaction: loved" = "Guide reaction: loved";
+"Listed category" = "Listed category";
+"Community guide suggestion only" = "Community guide suggestion only";
 "Choose your game server to check when event activities are open." = "Choose your game server to check when event activities are open.";
 "Open on your game server · %@" = "Open on your game server · %@";
 "Later · %@ opens %@ · %@" = "Later · %@ opens %@ · %@";

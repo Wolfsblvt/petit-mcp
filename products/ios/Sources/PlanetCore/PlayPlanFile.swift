@@ -1,7 +1,9 @@
 import Foundation
 
 /// One private play plan to carry between installations. Local journal UUIDs stay on the device.
-private struct PlayPlanFile: Codable {
+struct PlayPlanFile: Codable {
+    static let latestVersion = 12
+
     let format: String
     let exportedAt: Date
     let role: PlanetReading.Role?
@@ -33,15 +35,33 @@ public struct PlayPlanRestore: Sendable {
     public let exportedAt: Date
     let journalPages: MemoryBook.RestorePreview?
     let memories: MemoryBook
+    let restoresQuickGiftNotes: Bool
+
+    /// The note set explicitly supplied by a native backup. Older files leave this absent.
+    public var quickGiftNotesInFile: [String: EasyGifts.Note]? {
+        restoresQuickGiftNotes ? incoming.quickGiftNotes : nil
+    }
+
+    /// Notes whose saved text or dates will be removed or replaced by this restore.
+    public var quickGiftNotesBeingReplaced: [String: EasyGifts.Note] {
+        guard let notes = quickGiftNotesInFile else { return [:] }
+        return (current.quickGiftNotes ?? [:]).filter { notes[$0.key] != $0.value }
+    }
+
+    public var keepsCurrentQuickGiftNotes: Bool {
+        !restoresQuickGiftNotes && current.quickGiftNotes?.isEmpty == false
+    }
 
     init(scope: PlayGoalScope, current: PlayGoals, incoming: PlayGoals, exportedAt: Date,
-         journalPages: MemoryBook.RestorePreview? = nil, memories: MemoryBook = .device) {
+         journalPages: MemoryBook.RestorePreview? = nil, memories: MemoryBook = .device,
+         restoresQuickGiftNotes: Bool = false) {
         self.scope = scope
         self.current = current
         self.incoming = incoming
         self.exportedAt = exportedAt
         self.journalPages = journalPages
         self.memories = memories
+        self.restoresQuickGiftNotes = restoresQuickGiftNotes
     }
 }
 
@@ -71,7 +91,8 @@ extension PlayGoalJournal {
         plan.notifyingGrades = nil
         plan.notifiedPeriods = nil
         // Older receivers must reject a backup containing reports they cannot restore.
-        let format = if plan.earlierDough != nil { "petit-play-plan-v11" }
+        let format = if plan.quickGiftNotes != nil { "petit-play-plan-v12" }
+            else if plan.earlierDough != nil { "petit-play-plan-v11" }
             else if !plan.bondReports.isEmpty { "petit-play-plan-v10" }
             else if plan.hasMoveInRecords || plan.usesDatedReports { "petit-play-plan-v9" }
             else if plan.usesEverydayAnswers { "petit-play-plan-v8" }
@@ -94,10 +115,11 @@ extension PlayGoalJournal {
 
     public func previewPlan(_ data: Data, in scope: PlayGoalScope) throws -> PlayPlanRestore {
         guard let file = try? JSONDecoder().decode(PlayPlanFile.self, from: data),
-              let version = (1...11).first(where: { file.format == "petit-play-plan-v\($0)" }),
+              let version = (1...PlayPlanFile.latestVersion).first(where: { file.format == "petit-play-plan-v\($0)" }),
               file.plan.earlierDough == nil || version >= 11,
               file.plan.bondReports.isEmpty || version >= 10,
               !file.plan.hasMoveInRecords || version >= 9,
+              file.plan.quickGiftNotes == nil || version >= 12,
               file.plan.bagChanges == nil,
               file.plan.notifyingGrades == nil, file.plan.notifiedPeriods == nil,
               !file.plan.usesDatedReports || version >= 9,
@@ -126,7 +148,8 @@ extension PlayGoalJournal {
             !file.plan.cropFields.isEmpty || file.plan.prioritizeReward != nil {
             throw PlayPlanFileError.unreadable
         }
-        return try PlayPlanRestore(scope: scope, current: read(scope), incoming: file.plan, exportedAt: file.exportedAt)
+        return try PlayPlanRestore(scope: scope, current: read(scope), incoming: file.plan, exportedAt: file.exportedAt,
+                                   restoresQuickGiftNotes: file.plan.quickGiftNotes != nil)
     }
 }
 
@@ -145,6 +168,7 @@ private extension PlayGoals {
     }
 
     var hasValidRecords: Bool {
+        guard quickGiftNotes?.allSatisfy({ !$0.key.isEmpty && $0.value.valid }) != false else { return false }
         if let older = earlierDough {
             guard let dough, !older.isEmpty, Set(older.map(\.observedAt)).count == older.count,
                   older.allSatisfy({ $0.itemID == Self.doughID && $0.quantity >= 0 &&

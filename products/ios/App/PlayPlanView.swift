@@ -593,6 +593,7 @@ struct PlayPlanFiles: View {
                     Text(destinationTitle == nil
                          ? String(localized: "On this device: \(current)")
                          : String(localized: "Current plan: \(current)"))
+                    quickGiftNoteReview(preview)
                     if !preview.incoming.personalSteps.isEmpty {
                         DisclosureGroup("Your steps in this file") {
                             ForEach(preview.incoming.personalSteps) { step in
@@ -662,9 +663,7 @@ struct PlayPlanFiles: View {
                             }
                         }
                     }
-                    if let destinationTitle {
-                        LabeledContent("Plan to replace", value: destinationTitle)
-                    }
+                    LabeledContent("Plan to replace", value: destinationTitle ?? planScopeLabel)
                     Text("Restoring replaces this plan with the saved version, including its time budget and collection focus.")
                     Button("Restore this plan", role: .destructive) {
                         busy = true
@@ -682,7 +681,7 @@ struct PlayPlanFiles: View {
                 }
             } else if incomingPlan == nil {
                 Section {
-                    Text(scope.role.map { String(localized: "Planet \($0.uid) · \($0.serverTitle)") } ?? String(localized: "My device plan"))
+                    Text(planScopeLabel)
                     Button("Export this plan to Files") {
                         busy = true
                         Task {
@@ -696,7 +695,7 @@ struct PlayPlanFiles: View {
                     }
                     JournalImportButton(title: String(localized: "Import a plan from Files"), select: readPlan, fileKind: .plan)
                 } footer: {
-                    Text("The file contains this plan’s goals, personal steps, checklist, recipes, gifts, bag counts, visits and preferences. Device plans include price watches. Planet plans include the planet ID, server, Neighbor reports, Snowfall progress and saved Crown beds. Choose a private location in Files.")
+                    Text("The file contains this plan’s goals, personal steps, checklist, recipes, gifts, dated Neighbor notes, bag counts, visits and preferences. Device plans include price watches. Planet plans include the planet ID, server, Neighbor reports, Snowfall progress and saved Crown beds. Choose a private location in Files.")
                 }
                 if scope.role != nil {
                     Section {
@@ -782,6 +781,45 @@ struct PlayPlanFiles: View {
             document = nil
         }
         .journalTransferDirectory()
+    }
+
+    private var planScopeLabel: String {
+        scope.role.map { String(localized: "Planet \($0.uid) · \($0.serverTitle)") }
+            ?? String(localized: "My device plan")
+    }
+
+    @ViewBuilder private func quickGiftNoteReview(_ preview: PlayPlanRestore) -> some View {
+        if let incoming = preview.quickGiftNotesInFile {
+            if !incoming.isEmpty {
+                DisclosureGroup("Dated Neighbor notes in this file (\(incoming.count))") {
+                    quickGiftNoteRows(incoming)
+                }
+                .accessibilityIdentifier("plan-file-neighbor-notes")
+            }
+            let replaced = preview.quickGiftNotesBeingReplaced
+            if !replaced.isEmpty {
+                if incoming.isEmpty { Text("This backup has no dated Neighbor notes.") }
+                DisclosureGroup("Dated Neighbor notes to replace or remove (\(replaced.count))") {
+                    quickGiftNoteRows(replaced)
+                }
+                Text("Save a private backup of this plan first if you want to keep those notes.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        } else if preview.keepsCurrentQuickGiftNotes {
+            Text("Your current dated Neighbor notes stay with this plan.")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    private func quickGiftNoteRows(_ notes: [String: EasyGifts.Note]) -> some View {
+        ForEach(notes.sorted { $0.key < $1.key }, id: \.key) { slug, note in
+            let name = EasyGifts.guide[slug].map { EasyGifts.localized($0.names, language: gameNames.code) } ?? slug
+            VStack(alignment: .leading, spacing: 4) {
+                Text(name).font(.headline)
+                Text(note.displayDate).font(.footnote).foregroundStyle(.secondary)
+                Text(note.text)
+            }
+        }
     }
 
     private func readPlan(_ result: Result<URL, Error>) {

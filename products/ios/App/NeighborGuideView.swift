@@ -156,6 +156,10 @@ struct NeighborGuideView: View {
             Section {
                 TextField("Neighbor name", text: $draft).focused($typing).submitLabel(.search).onSubmit(search)
                 Button("Find Neighbor", action: search).disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                if !sample {
+                    let matches = EasyGifts.matches(draft)
+                    QuickGiftLink(journal: journal, scope: scope, slug: matches.count == 1 ? matches.first : nil)
+                }
             } footer: {
                 Text("Find listed gifts by game name. Your search stays on this device.")
             }
@@ -917,6 +921,9 @@ struct NeighborGiftView: View {
         let title = sample ? SampleNames.display(name, language: GameLanguage(rawValue: gameNames.code) ?? .eng) : name
         // Beside the list of Neighbors on iPad, the sky card carries the name and that list keeps the title bar.
         GuidePage(.neighbors, title: title, besideIndex: inline) {
+            if !sample, EasyGifts.guide[neighbor.slug] != nil {
+                QuickGiftLink(journal: journal, scope: scope, slug: neighbor.slug)
+            }
             if let visit, !visit.lovedGifts.isEmpty {
                 giftSection(.loved, visit: visit)
             } else if let visit, !visit.hasGiftTastes {
@@ -1535,6 +1542,395 @@ extension NeighborGuide.Reaction {
         case .liked: String(localized: "Liked")
         case .disliked: String(localized: "Disliked")
         case .conflicting: String(localized: "Conflicting reports")
+        }
+    }
+}
+
+/// Keep the first suggestion visible even while the full catalogue is loading.
+private struct QuickGiftLink: View {
+    @Environment(\.gameNames) private var gameNames
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let slug: String?
+
+    var body: some View {
+        NavigationLink {
+            EasyGiftGuideView(journal: journal, scope: scope, initialNeighbor: slug)
+        } label: {
+            if let slug, let row = EasyGifts.guide[slug] {
+                LabeledContent("First pick for \(EasyGifts.localized(row.names, language: gameNames.code))",
+                               value: EasyGifts.localized(row.first.item, language: gameNames.code))
+            } else {
+                Text("Quick gifts")
+            }
+        }
+    }
+}
+
+/// A pocket lookup for a Neighbor the player has just spotted.
+struct EasyGiftGuideView: View {
+    @Environment(\.gameNames) private var gameNames
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var selected: String?
+    @State private var picks: [String: Int] = [:]
+    @State private var showsPrep = false
+    @State private var noteEditor: String?
+    @State private var note: EasyGifts.Note?
+    @State private var loadedNoteFor: String?
+    @State private var noteError = false
+
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+
+    init(journal: PlayGoalJournal = .device, scope: PlayGoalScope = .personal, initialNeighbor: String? = nil) {
+        self.journal = journal
+        self.scope = scope
+        _selected = State(initialValue: initialNeighbor)
+    }
+
+    private var rows: [(key: String, value: EasyGifts.Row)] {
+        EasyGifts.guide.sorted { left, right in
+            name(left.value.names).localizedStandardCompare(name(right.value.names)) == .orderedAscending
+        }
+    }
+
+    var body: some View {
+        GuidePage(.neighbors, title: "Quick gifts") {
+            if let selected, let row = EasyGifts.guide[selected] {
+                gifts(for: selected, row: row)
+                if !picks.isEmpty {
+                    Section {
+                        Button("Review gift prep") { showsPrep = true }
+                            .accessibilityIdentifier("quick-gift-prep")
+                    }
+                }
+            } else if rows.isEmpty {
+                Section { Text("The offline gift guide is unavailable.") }
+            } else {
+                GuideSection("Choose a Neighbor") { roster }
+            }
+        }
+        // Open each Neighbor at the first pick. Keep the chosen prep and the switcher outside the list.
+        .id(selected)
+        .toolbar {
+            if selected != nil {
+                ToolbarItem(placement: .primaryAction) { switchNeighbor }
+            }
+        }
+        .task(id: selected) { await loadNote() }
+        .onReceive(NotificationCenter.default.publisher(for: PlayGoalJournal.planRestored)) { notice in
+            guard notice.object as? PlayGoalScope == scope else { return }
+            Task { await loadNote() }
+        }
+        .sheet(isPresented: $showsPrep) { prep }
+        .sheet(isPresented: Binding(get: { noteEditor != nil }, set: { if !$0 { noteEditor = nil } })) {
+            if let slug = noteEditor, let row = EasyGifts.guide[slug] {
+                QuickGiftNoteEditor(journal: journal, scope: scope, slug: slug, neighbor: name(row.names), previous: note) {
+                    if selected == slug { note = $0 }
+                }
+            }
+        }
+    }
+
+    private var roster: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 220 : 86), spacing: 8)], spacing: 8) {
+            ForEach(rows, id: \.key) { slug, row in
+                Button {
+                    selected = slug
+                } label: {
+                    Text(name(row.names)).frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("quick-gift-neighbor-\(slug)")
+            }
+        }
+    }
+
+    private var switchNeighbor: some View {
+        Menu {
+            ForEach(rows, id: \.key) { slug, row in
+                Button {
+                    selected = slug
+                } label: {
+                    if selected == slug {
+                        Label(name(row.names), systemImage: "checkmark")
+                    } else {
+                        Text(name(row.names))
+                    }
+                }
+                .accessibilityIdentifier("quick-gift-switch-\(slug)")
+            }
+        } label: {
+            Text("Switch Neighbor")
+        }
+        .accessibilityIdentifier("quick-gift-switch-neighbor")
+    }
+
+    @ViewBuilder
+    private func gifts(for slug: String, row: EasyGifts.Row) -> some View {
+        Section {
+            GuideAnswer(name(row.first.item)) {
+                details(row.first)
+            }
+            .accessibilityIdentifier("quick-gift-first-item")
+            prepButton(slug: slug, index: 0)
+        } header: {
+            GuideHeading(String(localized: "First pick for \(name(row.names))"), figures: true)
+        }
+
+        personalNote(for: slug)
+
+        if !row.alternatives.isEmpty {
+            GuideSection("Other gifts") {
+                ForEach(Array(row.alternatives.enumerated()), id: \.offset) { index, choice in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(name(choice.item)).font(.headline)
+                            .accessibilityIdentifier("quick-gift-alternative-\(index)")
+                        details(choice)
+                        prepButton(slug: slug, index: index + 1)
+                    }
+                    .font(.subheadline)
+                }
+            }
+        }
+
+        let sources = Set(([row.first] + row.alternatives).flatMap { $0.sources ?? [] }).sorted()
+        Section {
+            if !sources.isEmpty {
+                DisclosureGroup("Gift sources") {
+                    ForEach(sources, id: \.self) { source in
+                        if let url = URL(string: source), url.scheme == "https", let host = url.host {
+                            Link(host, destination: url)
+                        }
+                    }
+                }
+            }
+        } footer: {
+            Text("Check your bag, unlocks and gift availability in the game.")
+        }
+    }
+
+    private func personalNote(for slug: String) -> some View {
+        GuideSection("My note") {
+            Text(scope.role.map { String(localized: "Planet \($0.uid) · \($0.serverTitle)") }
+                 ?? String(localized: "My device plan"))
+                .font(.footnote).foregroundStyle(.secondary)
+                .accessibilityIdentifier("quick-gift-note-scope")
+            if loadedNoteFor == slug {
+                if noteError {
+                    Text("Couldn’t open this note.")
+                    Button("Try again") { Task { await loadNote() } }
+                } else {
+                    if let note {
+                        Text(note.text)
+                            .accessibilityIdentifier("quick-gift-note")
+                        Text(note.displayDate)
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .accessibilityIdentifier("quick-gift-note-date")
+                    }
+                    Button(note == nil ? String(localized: "Add a dated note") : String(localized: "Edit note")) {
+                        noteEditor = slug
+                    }
+                    .accessibilityIdentifier("quick-gift-edit-note")
+                }
+            }
+        }
+    }
+
+    private func loadNote() async {
+        guard let slug = selected else { return }
+        do {
+            let saved = try await journal.read(scope).quickGiftNote(for: slug)
+            guard !Task.isCancelled, selected == slug else { return }
+            note = saved
+            noteError = false
+        } catch {
+            guard !Task.isCancelled, selected == slug else { return }
+            note = nil
+            noteError = true
+        }
+        loadedNoteFor = slug
+    }
+
+    private func details(_ choice: EasyGifts.Choice) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(choice.evidenceLabel).font(.footnote.weight(.semibold))
+            Text(prose(choice.how))
+            Text(prose(choice.why))
+            if let saleValue = choice.saleValue {
+                let money = GameMoney.name("Dough", language: gameNames.code)
+                Text("Normal sale value: \(saleValue) \(money)").font(.footnote)
+            }
+        }
+    }
+
+    private func prepButton(slug: String, index: Int) -> some View {
+        let picked = picks[slug] == index
+        return Button {
+            picks[slug] = picked ? nil : index
+        } label: {
+            if picked {
+                Text("Remove from gift prep")
+            } else if picks[slug] != nil {
+                Text("Use this instead for prep")
+            } else {
+                Text("Choose for gift prep")
+            }
+        }
+        .buttonStyle(.borderless)
+        .accessibilityIdentifier("quick-gift-pick-\(index)")
+    }
+
+    private var prep: some View {
+        let chosen = rows.compactMap { slug, row -> (neighbor: String, gift: EasyGifts.Choice)? in
+            guard let index = picks[slug] else { return nil }
+            return (name(row.names), ([row.first] + row.alternatives)[index])
+        }
+        let batches = EasyGifts.batches(for: chosen)
+        return NavigationStack {
+            List {
+                ForEach(Array(batches.enumerated()), id: \.offset) { _, batch in
+                    Section {
+                        Text(AdviceLanguage.player.names(batch.recipients)).font(.headline)
+                        // Cooking requirements already name the appliance. A card alone doesn't name the workbench.
+                        if let station = batch.choice.station, station == .bench || batch.choice.unlock == nil {
+                            Text(stationName(station))
+                        }
+                        if let unlock = batch.choice.unlock { Text(prose(unlock)) }
+                        ForEach(Array(batch.inputs.enumerated()), id: \.offset) { _, input in
+                            Text("\(input.quantity) × \(name(input.item))")
+                        }
+                        if batch.inputs.isEmpty { Text(prose(batch.choice.how)) }
+                    } header: {
+                        Text("\(batch.count) × \(name(batch.choice.item))")
+                    }
+                }
+                Section {
+                    ForEach(rows.filter { picks[$0.key] != nil }, id: \.key) { slug, row in
+                        Button(role: .destructive) {
+                            picks[slug] = nil
+                            if picks.isEmpty { showsPrep = false }
+                        } label: {
+                            Text("Remove \(name(row.names)) from prep")
+                        }
+                    }
+                } footer: {
+                    Text("This list adds up your choices for this visit. Check your supplies and unlocks in the game.")
+                }
+            }
+            .navigationTitle("Gift prep")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { showsPrep = false }
+                }
+            }
+        }
+    }
+
+    private func stationName(_ station: EasyGifts.Station) -> LocalizedStringKey {
+        switch station {
+        case .pot: "Cooking pot"
+        case .oven: "Oven"
+        case .bench: "Workbench"
+        }
+    }
+
+    private func name(_ text: [String: String]) -> String {
+        EasyGifts.localized(text, language: gameNames.code)
+    }
+
+    private func prose(_ text: [String: String]) -> String {
+        EasyGifts.localized(text, language: GameLanguage.preferred([PlayerLanguage.identifier]).rawValue)
+    }
+}
+
+extension EasyGifts.Choice {
+    /// Describe the evidence without treating a category preference as an individual item listing.
+    var evidenceLabel: String {
+        switch (basis, reaction) {
+        case (.exact, .loved): String(localized: "Listed favorite")
+        case (.exact, .liked): String(localized: "Listed as liked")
+        case (.category, _): String(localized: "Category preference")
+        default: String(localized: "Community tip")
+        }
+    }
+}
+
+private struct QuickGiftNoteEditor: View {
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let slug: String
+    let neighbor: String
+    let previous: EasyGifts.Note?
+    let changed: (EasyGifts.Note?) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var words: String
+    @State private var date: Date
+    @State private var busy = false
+    @State private var problem: String?
+    @State private var confirmsRemoval = false
+    private let zone: TimeZone
+
+    init(journal: PlayGoalJournal, scope: PlayGoalScope, slug: String, neighbor: String,
+         previous: EasyGifts.Note?, changed: @escaping (EasyGifts.Note?) -> Void) {
+        self.journal = journal
+        self.scope = scope
+        self.slug = slug
+        self.neighbor = neighbor
+        self.previous = previous
+        self.changed = changed
+        _words = State(initialValue: previous?.text ?? "")
+        _date = State(initialValue: previous?.date.earliest ?? .now)
+        if case .day(_, let identifier) = previous?.date {
+            zone = TimeZone(identifier: identifier) ?? .current
+        } else {
+            zone = .current
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("What did they mention?", text: $words, axis: .vertical)
+                        .accessibilityIdentifier("quick-gift-note-field")
+                    DatePicker("Note date", selection: $date, in: ...Date.now, displayedComponents: .date)
+                        .environment(\.timeZone, zone)
+                } footer: {
+                    Text("Saved to this plan. A private play plan backup includes this note.")
+                }
+                if previous != nil {
+                    Button("Remove note", role: .destructive) { confirmsRemoval = true }
+                }
+                if let problem { Text(problem) }
+            }
+            .disabled(busy)
+            .navigationTitle(String(localized: "Note for \(neighbor)"))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(busy) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { Task { await save(words) } }
+                        .disabled(busy || !(1...ReportedVisit.noteLimit).contains(words.trimmingCharacters(in: .whitespacesAndNewlines).count))
+                        .accessibilityIdentifier("quick-gift-save-note")
+                }
+            }
+            .interactiveDismissDisabled(busy)
+            .confirmationDialog("Remove this note?", isPresented: $confirmsRemoval, titleVisibility: .visible) {
+                Button("Remove note", role: .destructive) { Task { await save(nil) } }
+            }
+        }
+    }
+
+    private func save(_ text: String?) async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            changed(try await journal.setQuickGiftNote(text, on: date, zone: zone, for: slug, replacing: previous, in: scope))
+            dismiss()
+        } catch {
+            problem = PlayerError.message(error, fallback: "Couldn’t save this note. Close and reopen it to try again.")
         }
     }
 }

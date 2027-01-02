@@ -174,15 +174,19 @@ extension NeighborGuide {
         let (matched, hasBondReference) = try await giftStops(named + pending, roster: roster, planned: byName, in: plan, language: language)
         let stops = Array(matched.prefix(named.count))
         let checks = Array(matched.dropFirst(named.count))
+        let giftIDs = Set((stops + checks).flatMap { $0.favorites.map(\.id) })
+        let normalPrices = (try? await reader.normalSellPrices(for: giftIDs, language: language)) ?? [:]
         let readings = CookingReadings(plan.cookingReports, at: now)
         if let warning = readings.timeWarning(copy: copy) { caution(warning, in: &lines, &standing) }
         if let warning = plan.recipeTimeWarning(at: now, copy: copy) { caution(warning, in: &lines, &standing) }
         var reference = GiftRecipeReference(now: now, cookware: readings.cookware, language: language)
-        let planned = try await Self.allocateStops(stops, using: recipes, reference: &reference, in: plan, reserving: reserves, copy: copy)
+        let planned = try await Self.allocateStops(stops, using: recipes, reference: &reference, in: plan,
+                                                   reserving: reserves, normalPrices: normalPrices, copy: copy)
         let protected = reserves.merging(planned.direct, uniquingKeysWith: +).merging(planned.ingredients, uniquingKeysWith: +)
             .merging(planned.recountChoices, uniquingKeysWith: +)
         let conditional = try await Self.allocateStops(checks, using: recipes, reference: &reference, in: plan,
-                                                      reserving: protected, copy: copy, needsGiftCheck: true)
+                                                      reserving: protected, normalPrices: normalPrices,
+                                                      copy: copy, needsGiftCheck: true)
         let recounts = Set(planned.recounts + conditional.recounts).sorted()
         if !recounts.isEmpty {
             caution(copy.core("Recount before using: %@. A later gift or completed goal may have used these stacks.", copy.names(recounts)),
@@ -206,7 +210,8 @@ extension NeighborGuide {
     }
 
     private static func allocateStops(_ stops: [GiftRoundStop], using recipes: RecipeGuide, reference: inout GiftRecipeReference,
-                                      in plan: PlayGoals, reserving reserves: [String: Int], copy: AdviceLanguage, needsGiftCheck: Bool = false) async throws
+                                      in plan: PlayGoals, reserving reserves: [String: Int], normalPrices: [String: Int],
+                                      copy: AdviceLanguage, needsGiftCheck: Bool = false) async throws
         -> (stops: [GiftRoundPlan.Stop], direct: [String: Int], ingredients: [String: Int],
             recountChoices: [String: Int], recounts: [String]) {
         let packed = packCountedGifts(stops, reserving: reserves)
@@ -227,7 +232,8 @@ extension NeighborGuide {
         let visits = stops.indices.map { index in
             stops[index].plan(assigned: packed.assignments[index], prepared: prepared.gifts[index],
                               language: reference.language,
-                              recount: recount[index], remaining: counts, needsGiftCheck: needsGiftCheck, copy: copy)
+                              recount: recount[index], remaining: counts, normalPrices: normalPrices,
+                              needsGiftCheck: needsGiftCheck, copy: copy)
         }
         return (visits, direct, prepared.uses, giftQuantities(recount), packed.recounts)
     }
@@ -440,6 +446,7 @@ private struct GiftRoundStop {
     }
 
     func plan(assigned id: String?, prepared: PreparedGift?, language: String, recount: String?, remaining: [String: Int],
+              normalPrices: [String: Int],
               needsGiftCheck: Bool, copy: AdviceLanguage) -> NeighborGuide.GiftRoundPlan.Stop {
         var lines: [String] = []
         if needsGiftCheck { lines.append(copy.core("A date-only report overlaps the start. Check whether it counts before packing.")) }
@@ -480,6 +487,16 @@ private struct GiftRoundStop {
             if let plentiful = options.max(by: { (substitutes[$0.id] ?? 0) < (substitutes[$1.id] ?? 0) }),
                plentiful.id != id, mayRepeat(id: plentiful.id, name: plentiful.gift.title) {
                 lines.append(copy.core("Surplus-first swap: %@ · %@ usable here · possible repeat.", plentiful.gift.title, substitutes[plentiful.id] ?? 0))
+            }
+            if let selectedPrice = normalPrices[id],
+               let affordable = options.filter({ $0.id != id && normalPrices[$0.id].map { $0 < selectedPrice } == true })
+                .min(by: { (normalPrices[$0.id]!, $0.gift.reaction == .loved ? 0 : 1, $0.id) <
+                           (normalPrices[$1.id]!, $1.gift.reaction == .loved ? 0 : 1, $1.id) }),
+               let price = normalPrices[affordable.id] {
+                let left = max(0, (substitutes[affordable.id] ?? 0) - 1)
+                lines.append(copy.core("Affordable spare favorite: %@ · listed %@ · normal sale value forgone %@ Dough · %@ left after this swap.",
+                                       affordable.gift.title, affordable.gift.reaction.label(copy: copy).lowercased(),
+                                       copy.number(price), copy.number(left)))
             }
         } else if let gift = prepared, let check = gift.cookwareCheck {
             lines.append(copy.core("%@ · learned recipe · %@. %@", itemLabel(gift.dish.name, gift.dish.id), gift.dish.reason, check))

@@ -7,7 +7,7 @@ import re
 
 from pydantic import BaseModel
 
-from . import bag_names, catalogue, cooking_progress, ingredient_groups, neighbor_reports, recipe_book, recipes, reference_tables, sample, shared_files, visits
+from . import bag_names, catalogue, cooking_progress, ingredient_groups, neighbor_reports, recipe_book, recipes, reference_tables, sample, shared_files, starting, visits
 from .collection import Name
 from .harvest import ConflictingHarvest
 from .ingredients import PlanetRole, compare_stock, reserve_checks
@@ -470,15 +470,44 @@ def gift_rank(gift: dict, last: dict | None, surplus: int) -> tuple:
     return ("recount" in gift, -surplus, could_repeat(repeat_evidence(gift, last)), gift["reaction"] != "loved")
 
 
-def distinct_gift_options(choices: list[dict]) -> dict:
-    """Offer a usable change from the last gift alongside the surplus-first choice."""
+def distinct_gift_options(choices: list[dict], default_id: str | None = None) -> dict:
+    """Offer distinct swaps that preserve the same shared-stock allocation."""
     usable = [gift for gift in choices if "recount" not in gift]
-    if not usable or not could_repeat(usable[0]):
+    if not usable:
         return {}
-    varied = next((gift for gift in usable if not could_repeat(gift)), None)
-    if varied is None:
+    options = {}
+    default = next((gift for gift in usable if gift["id"] == default_id), None) if default_id else usable[0]
+    surplus = usable[0]
+    if could_repeat(surplus):
+        varied = next((gift for gift in usable if not could_repeat(gift)), None)
+        if varied is not None:
+            options.update(variety_first=varied, surplus_first=surplus)
+    default_price = default.get("normal_sell_price") if default else None
+    affordable = next((gift for gift in sorted(
+        usable, key=lambda row: (row.get("normal_sell_price", float("inf")),
+                                 row.get("reaction") != "loved", -row.get("usable_quantity", 0), row["id"]))
+                       if type(default_price) is int and type(gift.get("normal_sell_price")) is int
+                       and gift["normal_sell_price"] < default_price and gift["id"] != default_id), None)
+    if affordable is not None:
+        affordable = {**affordable, "normal_sale_value_forgone": affordable["normal_sell_price"],
+                      "remaining_after_substitution": affordable.get("remaining_if_substituted",
+                                                                        affordable.get("quantity", 0) - 1)}
+        options["affordable_first"] = affordable
+    return {"gift_options": options} if options else {}
+
+
+async def normal_gift_prices(item_ids: set[str], language: str) -> dict[str, int]:
+    """Read public normal sale values without making the player's recorded counts part of the lookup."""
+    if not item_ids:
         return {}
-    return {"gift_options": {"variety_first": varied, "surplus_first": usable[0]}}
+    try:
+        reading = await catalogue.held_items(item_ids, language)
+    except Exception:
+        return {}
+    if reading.get("status") != "ok":
+        return {}
+    return {item_id: price for item_id, item in reading.get("items", {}).items()
+            if (price := starting.normal_unit_price(item)) is not None}
 
 
 async def gift_budget(uid: str, server: str, language: str, records: list[dict], reports: visits.GiftReports,
@@ -539,6 +568,11 @@ async def gift_from_records(slug: str, language: str, records: list[dict], gift_
             else:
                 counted_zero.append(gift)
     available.sort(key=lambda gift: gift_rank(gift, last, gift["usable_quantity"]))
+    if available and not sample.sample_active.get():
+        prices = await normal_gift_prices({gift["id"] for gift in available}, language)
+        for gift in available:
+            if gift["id"] in prices:
+                gift["normal_sell_price"] = prices[gift["id"]]
     result = {"status": "ok", "source": plan["source"], "observed_at": plan["observed_at"],
             "neighbor": plan["neighbor"], "birthday": plan["birthday"], "stock_source": "player-recorded bag counts",
             "last_reported_gift": last,
@@ -546,7 +580,7 @@ async def gift_from_records(slug: str, language: str, records: list[dict], gift_
             "category_hints": plan["category_hints"],
             "catalogue_category_hints": plan["catalogue_category_hints"],
             "exact_avoid_items": {key: plan["gifts"][key] for key in ("disliked", "conflicting")},
-            **distinct_gift_options(available),
+            **distinct_gift_options(available, available[0]["id"] if available else None),
             "suggestion": available[0] if available else None, "recorded_choices": available,
             "check_bag_for": unchecked, "recorded_zero": counted_zero, "reserved_choices": reserved_choices,
             "coverage": "Positive stock is from the last count. Confirm it before visiting and check daily gift availability in game."}
@@ -1100,6 +1134,12 @@ async def pack_stops(answer: dict, by_name: dict, refs: list, records: list[dict
         planned["check_bag_for"] = [{**descriptions.get(item, {"id": item}), "reaction": reaction}
                                    for item, reaction in eligible.items() if item not in bag]
         options.append((planned, eligible))
+    priced_ids = {item for _, eligible in options for item in eligible if item in bag}
+    if priced_ids and not sample.sample_active.get():
+        prices = await normal_gift_prices(priced_ids, language)
+        for item_id, price in prices.items():
+            if item_id in descriptions:
+                descriptions[item_id]["normal_sell_price"] = price
     reports = visits.GiftReports.for_times(gift_times)
     reserves = reserves or {}
     names = {item: row["name"] for item, row in descriptions.items() if row.get("name")}
@@ -1127,7 +1167,8 @@ async def pack_stops(answer: dict, by_name: dict, refs: list, records: list[dict
             if dish := stop.pop("cooking_gift", None):
                 stop["cooking_gift_if_needed"] = dish
     for stop, _ in options:
-        stop.update(distinct_gift_options(stop["recorded_choices"]))
+        selected = stop.get("gift") or stop.get("gift_if_needed") or {}
+        stop.update(distinct_gift_options(stop["recorded_choices"], selected.get("id")))
     if not sample.sample_active.get():
         now = datetime.now(UTC)
         for stop in stops:

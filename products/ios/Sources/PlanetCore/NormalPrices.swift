@@ -162,6 +162,10 @@ extension CatalogueReader {
         try await pricedItems([item.id], language: language)[item.id]?.price
     }
 
+    func normalSellPrices(for ids: Set<String>, language: String) async throws -> [String: Int] {
+        try await pricedItems(ids, language: language).compactMapValues(\.price)
+    }
+
     /// English plural labels such as "potatoes" or "berries". Other languages keep exact matching.
     static func singular(_ name: String) -> String? {
         let lowered = name.lowercased()

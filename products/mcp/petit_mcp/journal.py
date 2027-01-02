@@ -1039,7 +1039,8 @@ class Journal:
                 (uid, server, name.strip().casefold(), gifted_on.isoformat(), time_zone)).rowcount
         return {"removed": bool(deleted)}
 
-    def visits(self, uid, server, name=None, limit=20, offset=0, *, gift_names: tuple[str, ...] = ()):
+    def visits(self, uid, server, name=None, limit=20, offset=0, *, gift_names: tuple[str, ...] = (),
+               notes_only: bool = False):
         key = name.strip().casefold() if name else None
         if gift_names:
             where = "name_key IN (" + ",".join("?" for _ in gift_names) + ")"
@@ -1047,8 +1048,11 @@ class Journal:
         else:
             where = "(? IS NULL OR name_key=?)"
             names = (key, key)
-        filters = (uid, server, *names, limit + 1, offset)
+        row_limit = -1 if limit is None else limit + 1
+        filters = (uid, server, *names, row_limit, offset)
         actual_gift = "AND TRIM(gift)<>''" if gift_names else ""
+        if notes_only:
+            where += " AND TRIM(note)<>''"
         with self.open() as db:
             db.execute("BEGIN")
             rows = db.execute(f"""SELECT name,visited_at,gift,note FROM neighbor_visits WHERE uid=? AND server=?
@@ -1057,10 +1061,10 @@ class Journal:
                 WHERE uid=? AND server=? AND {where}
                 ORDER BY gifted_on DESC,name_key,time_zone LIMIT ? OFFSET ?""", filters).fetchall()
         result = {"source": "player visit journal", "visits": [dict(row) for row in rows[:limit]],
-                  "next_offset": offset + limit if len(rows) > limit else None}
+                  "next_offset": offset + limit if limit is not None and len(rows) > limit else None}
         if days:
             result.update(gift_days=[{**dict(row), "precision": "day"} for row in days[:limit]],
-                          next_gift_day_offset=offset + limit if len(days) > limit else None)
+                          next_gift_day_offset=offset + limit if limit is not None and len(days) > limit else None)
         return result
 
     @staticmethod

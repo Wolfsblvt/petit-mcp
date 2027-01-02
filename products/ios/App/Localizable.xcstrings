@@ -16947,6 +16947,17 @@
         }
       }
     },
+    "Gift tips": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geschenktipps"
+          }
+        }
+      }
+    },
     "Gift to bring": {
       "extractionState": "manual",
       "localizations": {
@@ -36874,17 +36885,6 @@
         }
       }
     },
-    "The file contains this plan’s goals, personal steps, checklist, recipes, gifts, bag counts, visits and preferences. Device plans include price watches. Planet plans include the planet ID, server, Neighbor reports, Snowfall progress and saved Crown beds. Choose a private location in Files.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Datei enthält Ziele, eigene Schritte, Aufgabenliste, Rezepte, Geschenke, Rucksackbestand, Besuche und Einstellungen dieses Plans. Gerätepläne enthalten Preisalarme. Planetenpläne enthalten Planeten-ID, Server, Berichte zu Nachbarn, den Fortschritt in der Schneefall-Saison und gespeicherte Beete für Königsfrüchte. Wähle einen privaten Ort in „Dateien“."
-          }
-        }
-      }
-    },
     "The file is older than your saved reading.": {
       "extractionState": "manual",
       "localizations": {
@@ -45421,6 +45421,386 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Postkarte konnte nicht erstellt werden."
+          }
+        }
+      }
+    },
+    "Quick gifts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schnelle Geschenke"
+          }
+        }
+      }
+    },
+    "The offline gift guide is unavailable.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Offline-Geschenkguide ist nicht verfügbar."
+          }
+        }
+      }
+    },
+    "Switch Neighbor": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nachbarn wechseln"
+          }
+        }
+      }
+    },
+    "First pick for %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erste Wahl für %@"
+          }
+        }
+      }
+    },
+    "Other gifts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andere Geschenke"
+          }
+        }
+      }
+    },
+    "Gift sources": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quellen zu den Geschenken"
+          }
+        }
+      }
+    },
+    "Check your bag, unlocks and gift availability in the game.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe deinen Rucksack, deine Freischaltungen und die verfügbaren Geschenke im Spiel."
+          }
+        }
+      }
+    },
+    "Normal sale value: %lld %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normaler Verkaufspreis: %lld %@"
+          }
+        }
+      }
+    },
+    "Listed favorite": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelistetes Lieblingsgeschenk"
+          }
+        }
+      }
+    },
+    "Listed as liked": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als beliebt gelistet"
+          }
+        }
+      }
+    },
+    "Category preference": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorliebe für diese Kategorie"
+          }
+        }
+      }
+    },
+    "Community tip": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tipp aus der Community"
+          }
+        }
+      }
+    },
+    "Review gift prep": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geschenkvorbereitung ansehen"
+          }
+        }
+      }
+    },
+    "Choose for gift prep": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für die Vorbereitung wählen"
+          }
+        }
+      }
+    },
+    "Remove from gift prep": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus der Vorbereitung entfernen"
+          }
+        }
+      }
+    },
+    "Use this instead for prep": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stattdessen dieses Geschenk vorbereiten"
+          }
+        }
+      }
+    },
+    "%lld × %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld × %@"
+          }
+        }
+      }
+    },
+    "Remove %@ from prep": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geschenk für %@ aus der Vorbereitung entfernen"
+          }
+        }
+      }
+    },
+    "This list adds up your choices for this visit. Check your supplies and unlocks in the game.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier siehst du, was du für deine gewählten Geschenke brauchst. Prüfe deine Vorräte und Freischaltungen im Spiel."
+          }
+        }
+      }
+    },
+    "Gift prep": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geschenkvorbereitung"
+          }
+        }
+      }
+    },
+    "Cooking pot": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kochtopf"
+          }
+        }
+      }
+    },
+    "Oven": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ofen"
+          }
+        }
+      }
+    },
+    "My note": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meine Notiz"
+          }
+        }
+      }
+    },
+    "Couldn’t open this note.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Notiz ließ sich nicht öffnen."
+          }
+        }
+      }
+    },
+    "Add a dated note": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notiz mit Datum hinzufügen"
+          }
+        }
+      }
+    },
+    "Edit note": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notiz bearbeiten"
+          }
+        }
+      }
+    },
+    "What did they mention?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was hat der Nachbar erwähnt?"
+          }
+        }
+      }
+    },
+    "Note date": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datum der Notiz"
+          }
+        }
+      }
+    },
+    "Remove note": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notiz entfernen"
+          }
+        }
+      }
+    },
+    "Remove this note?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Notiz entfernen?"
+          }
+        }
+      }
+    },
+    "Couldn’t save this note. Close and reopen it to try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Notiz ließ sich nicht speichern. Schließ sie und öffne sie erneut."
+          }
+        }
+      }
+    },
+    "Saved to this plan. A private play plan backup includes this note.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In diesem Plan gespeichert. Eine private Sicherung des Spielplans enthält diese Notiz."
+          }
+        }
+      }
+    },
+    "The file contains this plan’s goals, personal steps, checklist, recipes, gifts, dated Neighbor notes, bag counts, visits and preferences. Device plans include price watches. Planet plans include the planet ID, server, Neighbor reports, Snowfall progress and saved Crown beds. Choose a private location in Files.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei enthält die Ziele, persönlichen Schritte, Checkliste, Rezepte, Geschenke, datierten Nachbarnotizen, Rucksackbestände, Besuche und Einstellungen dieses Plans. Gerätepläne enthalten Preisbeobachtungen. Planetenpläne enthalten die Planeten-ID, den Server, Nachbarberichte, den Fortschritt in der Schneefall-Saison und gespeicherte Beete für Königsfrüchte. Wähle einen privaten Speicherort in „Dateien“."
+          }
+        }
+      }
+    },
+    "Dated Neighbor notes in this file (%lld)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datierte Nachbarnotizen in dieser Datei (%lld)"
+          }
+        }
+      }
+    },
+    "Dated Neighbor notes to replace or remove (%lld)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datierte Nachbarnotizen, die ersetzt oder entfernt werden (%lld)"
+          }
+        }
+      }
+    },
+    "Save a private backup of this plan first if you want to keep those notes.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erstelle zuerst eine private Sicherung dieses Plans, wenn du diese Notizen behalten möchtest."
+          }
+        }
+      }
+    },
+    "This backup has no dated Neighbor notes.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Sicherung enthält keine datierten Nachbarnotizen."
+          }
+        }
+      }
+    },
+    "Your current dated Neighbor notes stay with this plan.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine vorhandenen datierten Nachbarnotizen bleiben in diesem Plan."
           }
         }
       }

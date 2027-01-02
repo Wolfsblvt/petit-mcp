@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from petit_mcp import catching, gift_finder, hunting, server, starting
+from petit_mcp import catching, gift_finder, hunting, quick_gifts, server, starting
 from petit_mcp.ingredients import PlanetRole
 from petit_mcp.journal import Journal
 
@@ -603,6 +603,86 @@ class CatchAndGive(FixtureJournal):
     def setUp(self):
         super().setUp()
         self.catalogue.tables["/neighbor"] = catch_gift_neighbors()
+
+    async def test_reverse_gift_tips_use_exact_categories_and_keep_known_dislikes(self):
+        flower = {"id": "forage.50215", "slug": "white-bellflower", "kind": "forage",
+                  "name": {"eng": "White Bellflower", "deu": "Weiße Glockenblume"},
+                  "subCategory": "flowers", "countsAs": [{"key": "flower", "name": {"eng": "Flower"}}]}
+        neighbors = [
+            {"id": "neighbor.11", "slug": "manna", "kind": "neighbor", "name": {"eng": "Manna", "deu": "Manna"},
+             "lovedGifts": [{"id": "forage.50215"}], "likedGifts": [], "dislikedGifts": [], "likedTags": {"value": None}},
+            {"id": "neighbor.12", "slug": "heyu", "kind": "neighbor", "name": {"eng": "Heyu", "deu": "Heyu"},
+             "lovedGifts": [], "likedGifts": [], "dislikedGifts": [], "likedTags": {"value": None}},
+            {"id": "neighbor.13", "slug": "rebella", "kind": "neighbor", "name": {"eng": "Rebella", "deu": "Rebella"},
+             "lovedGifts": [], "likedGifts": [], "dislikedGifts": [{"id": "forage.50215"}], "likedTags": {"value": None}},
+        ]
+        self.catalogue.tables.update({"/neighbor": neighbors, "/forage": [flower],
+                                      "/search-index": [{"id": "forage.50215", "kind": "forage", "slug": "white-bellflower",
+                                                         "name": "White Bellflower"}]})
+
+        def choice(slug):
+            return {"id": "flower.white", "basis": "category", "matching_ids": ["forage.50215"],
+                    "item": {"eng": "White Flower", "deu": "Weiße Blume"},
+                    "reaction": "liked", "how": {"eng": "Pick it.", "deu": "Pflück sie."},
+                    "why": {"eng": "Listed color category.", "deu": "Gelistete Farbkategorie."}, "sources": [f"guide:{slug}"]}
+        guide = {slug: {"names": {"eng": name, "deu": name}, "first": choice(slug),
+                        "alternatives": [choice(slug)] if slug == "manna" else []}
+                 for slug, name in (("manna", "Manna"), ("heyu", "Heyu"), ("rebella", "Rebella"))}
+        with patch.object(quick_gifts, "guide", return_value=guide):
+            answer = await self.call("find_who_likes_item", {"item": "White Bellflower", "language": "deu"})
+
+        self.assertIn("sourced_gift_tips", answer, repr(answer))
+        tips = answer["sourced_gift_tips"]
+        self.assertEqual([tip["slug"] for tip in tips], ["manna", "heyu"])
+        self.assertTrue(all(tip["basis"] == "category" and tip["item"] == "Weiße Blume" for tip in tips))
+        self.assertEqual({row["slug"]: row["reaction"] for row in answer["neighbors"]},
+                         {"manna": "loved", "rebella": "disliked"})
+
+    async def test_category_matching_uses_only_resource_ids_and_never_a_seed(self):
+        flowers = [
+            {"id": "forage.50217", "slug": "teal-bellflower", "kind": "forage", "name": {"eng": "Teal Bellflower"}},
+            {"id": "forage.56247", "slug": "frostwhite-winter-adonis", "kind": "forage",
+             "name": {"eng": "Frostwhite Winter Adonis"}, "sellPrice": {"value": 240}},
+            {"id": "forage.52019", "slug": "orange-amaryllis", "kind": "forage", "name": {"eng": "Orange Amaryllis"}},
+            {"id": "forage.52022", "slug": "red-amaryllis", "kind": "forage", "name": {"eng": "Red Amaryllis"}},
+            {"id": "forage.52061", "slug": "yellow-bellflower", "kind": "forage", "name": {"eng": "Yellow Bellflower"}},
+        ]
+        for flower in flowers:
+            flower["subCategory"] = "flowers"
+            flower["countsAs"] = [{"key": "flower", "name": {"eng": "Flower"}}]
+        seed = {"id": "item.30240", "slug": "white-daisy-seeds", "kind": "item",
+                "name": {"eng": "White Daisy Seeds"}, "countsAs": []}
+
+        search_index = [{"id": flower["id"], "kind": flower["kind"], "slug": flower["slug"], "name": flower["name"]["eng"]}
+                        for flower in flowers]
+        search_index.append({"id": seed["id"], "kind": seed["kind"], "slug": seed["slug"], "name": seed["name"]["eng"]})
+        self.catalogue.tables.update({"/neighbor": NEIGHBOR_TABLE, "/forage": flowers, "/item": [seed],
+                                      "/search-index": search_index})
+        for item, recipients in [
+            ("Teal Bellflower", {"rebella"}), ("Orange Amaryllis", {"dorjelang"}),
+            ("Red Amaryllis", {"yunguo", "dorjelang"}), ("Yellow Bellflower", {"isaki"}),
+            ("White Daisy Seeds", set()), ("forage.50217", {"rebella"}), ("Frostwhite Winter Adonis", set()),
+        ]:
+            with self.subTest(item=item):
+                report = await self.call("find_who_likes_item", {"item": item})
+                self.assertEqual({tip["slug"] for tip in report["sourced_gift_tips"]}, recipients)
+                if item == "Frostwhite Winter Adonis":
+                    self.assertEqual(report["item"]["normal_sell_price"], 240)
+
+    async def test_recipe_id_matches_even_when_only_the_category_is_liked(self):
+        self.catalogue.tables["/recipe"] = [
+            {"id": "recipe.2010027", "kind": "recipe", "name": {"eng": "Catch of the Day Soup"}},
+            {"id": "recipe.2010311", "kind": "recipe", "name": {"eng": "Sizzling Mixed Fruit Skewers"}, "sellPrice": 10},
+        ]
+        soup = await self.call("find_who_likes_item", {"item": "recipe.2010027", "language": "deu"})
+        tip, = soup["sourced_gift_tips"]
+        self.assertEqual((tip["slug"], tip["basis"], tip["reaction"], tip["item"]),
+                         ("rebella", "guide", "guide_only", "Suppe „Fang des Tages“"))
+        self.assertTrue(tip["sources"])
+        skewers = await self.call("find_who_likes_item", {"item": "recipe.2010311"})
+        self.assertNotIn("normal_sell_price", skewers["item"])
+        self.assertEqual({tip["slug"] for tip in skewers["sourced_gift_tips"]},
+                         {"manna", "dorjelang", "msafiri", "tika"})
 
     async def test_resident_preferences_rank_before_paging_and_count_todays_gifts(self):
         now = datetime.now(UTC)

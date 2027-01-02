@@ -74,6 +74,61 @@ class CookingCatalogue:
         return first, second
 
 
+class GiftChoiceTests(unittest.TestCase):
+    def test_affordable_choice_preserves_price_and_remaining_count(self):
+        choices = [
+            {"id": "forage.1", "reaction": "loved", "usable_quantity": 5,
+             "normal_sell_price": 100, "repeats_last_reported_gift": True},
+            {"id": "forage.2", "reaction": "loved", "usable_quantity": 2,
+             "normal_sell_price": 1, "remaining_if_substituted": 1},
+        ]
+
+        options = neighbors.distinct_gift_options(choices)["gift_options"]
+
+        self.assertEqual(options["affordable_first"]["id"], "forage.2")
+        self.assertEqual(options["affordable_first"]["normal_sale_value_forgone"], 1)
+        self.assertEqual(options["affordable_first"]["remaining_after_substitution"], 1)
+        self.assertEqual(options["surplus_first"]["id"], "forage.1")
+
+    def test_unknown_price_and_recount_choice_are_not_affordable_swaps(self):
+        choices = [
+            {"id": "forage.1", "reaction": "loved", "usable_quantity": 5,
+             "normal_sell_price": 100, "repeats_last_reported_gift": True},
+            {"id": "forage.2", "reaction": "loved", "usable_quantity": 2},
+            {"id": "forage.3", "reaction": "loved", "recount": "check this stack",
+             "normal_sell_price": 0},
+        ]
+
+        options = neighbors.distinct_gift_options(choices)["gift_options"]
+
+        self.assertNotIn("affordable_first", options)
+
+    def test_equal_or_higher_price_is_not_an_affordable_swap(self):
+        choices = [
+            {"id": "forage.1", "reaction": "loved", "usable_quantity": 5, "normal_sell_price": 1},
+            {"id": "forage.2", "reaction": "loved", "usable_quantity": 2, "normal_sell_price": 1},
+            {"id": "forage.3", "reaction": "liked", "usable_quantity": 2, "normal_sell_price": 84},
+        ]
+
+        self.assertNotIn("affordable_first", neighbors.distinct_gift_options(choices, "forage.1").get("gift_options", {}))
+
+    def test_affordable_choice_needs_a_known_default_price(self):
+        choices = [
+            {"id": "forage.1", "reaction": "loved", "usable_quantity": 5},
+            {"id": "forage.2", "reaction": "loved", "usable_quantity": 2, "normal_sell_price": 1},
+        ]
+
+        self.assertNotIn("affordable_first", neighbors.distinct_gift_options(choices, "forage.1").get("gift_options", {}))
+
+    def test_round_choice_missing_from_usable_alternatives_is_not_repriced_against_another_choice(self):
+        choices = [
+            {"id": "forage.2", "reaction": "loved", "usable_quantity": 2, "normal_sell_price": 100},
+            {"id": "forage.3", "reaction": "liked", "usable_quantity": 1, "normal_sell_price": 84},
+        ]
+
+        self.assertNotIn("affordable_first", neighbors.distinct_gift_options(choices, "forage.1").get("gift_options", {}))
+
+
 class CookedGiftBudgetCatalogue:
     """One stack to share between a ready gift, a cooked gift, a recipe and a sale."""
 
@@ -1143,7 +1198,7 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             fetch.reset_mock()
             server.record_bag_counts(**role, counts={"crop.1": 1, "crop.2": 1})
             result = await server.what_should_i_do_next(**choices)
-            self.assertEqual(fetch.await_args_list, [call("/neighbor", langs="eng")])
+            self.assertEqual(fetch.await_args_list, [call("/neighbor", langs="eng"), call("/crop", langs="eng")])
             route, bag = result["neighbor_round"], result["recorded_harvest"]
             self.assertEqual(route["remaining"], ["Vale", "Brook"])
             self.assertEqual([s["gift"]["id"] for s in route["gift_stops"]], ["crop.2", "crop.1"])
@@ -1248,7 +1303,8 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result["unnamed_roster_rows"], 1)
             self.assertEqual({r["name"]: r["reason"] for r in result["unresolved"]},
                              {"Busted": "unknown_birthday", "Twin": "ambiguous_name", "Private alias": "unmatched_name"})
-            fetch.assert_awaited_once_with("/neighbor", langs="eng")
+            self.assertCountEqual(fetch.await_args_list,
+                                  [call("/neighbor", langs="eng"), call("/item", langs="eng")])
             self.assertNotIn("Private alias", str(gifts.await_args))
             day = date(2026, 12, 31)
             planner_time.now.return_value = datetime.fromisoformat(stamp) - timedelta(minutes=1)
@@ -1342,7 +1398,8 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             self.assertEqual({row["id"]: row["pack_quantity"] for row in result["packing_list"]}, {"forage.1": 1, "forage.2": 1})
             # Only whole public tables are read; nothing names this player's stacks or roster.
             self.assertCountEqual(fetch.await_args_list,
-                                  [call("/neighbor", langs="eng"), call("/search-index", lang="eng")])
+                                  [call("/neighbor", langs="eng"), call("/search-index", lang="eng"),
+                                   call("/forage", langs="eng")])
             self.assertNotIn("Private alias", str(names.await_args))
             self.assertEqual([r["quantity"] for r in server.journal().ingredient_counts("42", "one")], [1, 1, 9])
             server.journal().remember({"role": {"uid": "42", "server": "one"}, "source": "HoYoLAB Planet Card",
@@ -1393,6 +1450,31 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("next_round", tomorrow)
             with self.assertRaises(ValueError):
                 await server.plan_neighbor_gift_round("42", "one", ["Aster"], gifted_since=at, for_tomorrow=True)
+
+    async def test_affordable_neighbor_gift_is_a_same_stop_swap_with_price_and_remainder(self):
+        resident = {"id": "neighbor.medowlyn", "kind": "neighbor", "slug": "medowlyn",
+                    "name": {"eng": "Medowlyn"},
+                    "lovedGifts": [{"id": "forage.1"}, {"id": "forage.2"}], "likedGifts": [],
+                    "dislikedGifts": []}
+        at = datetime.fromisoformat("2026-03-01T10:00:00+00:00")
+        descriptions = {"forage.1": {"id": "forage.1", "name": "Wildgrass"},
+                        "forage.2": {"id": "forage.2", "name": "Nightgown"}}
+        prices = {"status": "ok", "items": {"forage.1": {"sellPrice": 1}, "forage.2": {"sellPrice": 100}}}
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": [resident]}), \
+                patch("petit_mcp.catalogue.describe_items", return_value=descriptions), \
+                patch("petit_mcp.catalogue.held_items", return_value=prices):
+            server.record_bag_counts("42", "one", {"forage.1": 2, "forage.2": 5}, at)
+            server.record_neighbor_visit("42", "one", "Medowlyn", at - timedelta(days=1), gift="forage.2")
+
+            answer = await server.plan_neighbor_gift_round("42", "one", ["Medowlyn"], gifted_since=at)
+
+        self.assertIn("gift_options", answer["suggestions"][0], answer)
+        choices = answer["suggestions"][0]["gift_options"]
+        self.assertEqual(choices["surplus_first"]["id"], "forage.2")
+        self.assertEqual(choices["affordable_first"]["id"], "forage.1")
+        self.assertEqual(choices["affordable_first"]["normal_sale_value_forgone"], 1)
+        self.assertEqual(choices["affordable_first"]["remaining_after_substitution"], 1)
 
     async def test_use_a_spare_liked_gift_before_a_loved_one_that_needs_recounting(self):
         vale = {"id": "neighbor.1", "kind": "neighbor", "name": {"eng": "Vale"}, "slug": "vale",

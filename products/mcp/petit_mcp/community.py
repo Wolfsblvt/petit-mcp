@@ -10,6 +10,7 @@ import os
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 import jwt
 from mcp.server.auth.middleware.auth_context import get_access_token
@@ -26,7 +27,7 @@ from starlette.middleware import Middleware
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
-from . import achievements, arbor, bag_changes, bag_names, catching, checkin, crop_prices, daily_tasks, decorating, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, outfits, price_history, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet, week
+from . import achievements, arbor, bag_changes, bag_names, catching, checkin, crop_prices, daily_tasks, decorating, farming, gathering, gift_finder, hunting, neighbors, omnidex_rewards, outfits, price_history, quick_gifts, recipes, seed_shopping, shop_stock, snowfall, vignettes, visits, wallet, week
 from . import galaxy as galaxies
 from . import planet_deletion
 from . import creature_homes
@@ -56,7 +57,7 @@ from .goal_edits import EDIT_GOAL_DESCRIPTION, GoalEdits, GoalPage, append_story
 from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, goal_list, goals_for_planet, plan_goals, session_settings
 from .server import (CALENDAR_VIEW, CATCH_VIEW, CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, DOUGH_VIEW, GIFT_VIEW,
                      HARVEST_SALE_VIEW, PLAY_PLAN_VIEW, RESET_VIEW, SEED_VIEW, SETUP_VIEW, SHOP_VIEW, SNOWFALL_VIEW,
-                     VIGNETTE_VIEW, register_cards,
+                     QUICK_GIFT_VIEW, VIGNETTE_VIEW, register_cards,
                      BAG_GUIDANCE, PLAYER_QUESTIONS, GoalId, Language, READ_LOCAL, READ_SOURCE,
                      find_item_uses, get_catalogue_entry, get_event_calendar, get_game_calendar, get_game_news,
                      get_launch_reward_rules, get_neighbor_wardrobe_guide, list_redeem_codes, lookup_game_reference,
@@ -846,14 +847,18 @@ class CommunityJournal:
     def day_gift_rows(rows):
         return [{**row, "gifted_on": row["gifted_on"].isoformat()} for row in rows]
 
-    async def visit_history(self, player, uid, server, name, limit, offset, *, gift_names: tuple[str, ...] = ()):
+    async def visit_history(self, player, uid, server, name, limit, offset, *, gift_names: tuple[str, ...] = (),
+                            notes_only: bool = False):
         key = name.casefold() if name else None
         if gift_names:
             where, names = "name_key=ANY(%s)", (list(gift_names),)
         else:
             where, names = "(%s::text IS NULL OR name_key=%s)", (key, key)
-        filters = (self.settings.issuer, player, uid, server, *names, limit + 1, offset)
+        row_limit = None if limit is None else limit + 1
+        filters = (self.settings.issuer, player, uid, server, *names, row_limit, offset)
         actual_gift = "AND BTRIM(gift)<>''" if gift_names else ""
+        if notes_only:
+            where += " AND BTRIM(note)<>''"
         async with self.connect() as conn:
             await conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
             result = await conn.execute(f"""SELECT name,visited_at,gift,note FROM petit_neighbor_visits
@@ -865,10 +870,10 @@ class CommunityJournal:
                 ORDER BY gifted_on DESC,name_key,time_zone LIMIT %s OFFSET %s""", filters)
             days = await result.fetchall()
         history = {"source": "player visit journal", "visits": self.visit_rows(rows[:limit]),
-                   "next_offset": offset + limit if len(rows) > limit else None}
+                   "next_offset": offset + limit if limit is not None and len(rows) > limit else None}
         if days:
             history.update(gift_days=[{**row, "precision": "day"} for row in self.day_gift_rows(days[:limit])],
-                           next_gift_day_offset=offset + limit if len(days) > limit else None)
+                           next_gift_day_offset=offset + limit if limit is not None and len(days) > limit else None)
         return history
 
     @staticmethod
@@ -2006,7 +2011,7 @@ def application(settings: CommunitySettings, keys=None):
                       "For gift_timing_uncertain, ask the player to check whether the gift already counts. Treat gift_if_needed and cooking_gift_if_needed as unreserved choices. "
                       "Use get_neighbor_wardrobe_guide for clothing gifts, outfit suggestions and dyeing rules. For hair colors use plan_hair_dye. Cite the dated sources and check the in-game Memo and item fit. "
                       "When the player asks to remember an actual gift known only by day, use record_neighbor_visit with gifted_on and time_zone. "
-                      "Clarify an unknown planet, date or time zone. When gift_options is present, offer the varied choice and surplus-first choice. "
+                      "Clarify an unknown planet, date or time zone. When gift_options is present, offer the varied and surplus-first choices and an affordable_first alternative only when its known normal sale price is lower than the selected gift. Preserve the listed reaction: liked is not loved. Explain its normal sale value forgone and remaining count when provided; this is not today's bid. "
                       "Use plan_dish_discoveries for unlocking dishes and plan_recipe_from_journal for an exact recipe. Mention missing or stale player evidence. "
                       "Use the player's local time zone and ask which shared shop to price against when needed. "
                       "On request save confirmed Footprints with save_task_checklist or update one with set_saved_task_done. "
@@ -2057,6 +2062,24 @@ def application(settings: CommunitySettings, keys=None):
                                               gift_names=neighbors.visit_names(slug, visit)) if role else {}
         visit = neighbors.visit_journal(visit, role, choice, bag, history, gift_given)
         return {**visit, "saved_bond": choice} if choice and bond_level is None else visit
+
+    @app.tool(title="Find an easy gift for one Neighbor", annotations=READ_LOCAL,
+              meta={"ui": {"resourceUri": QUICK_GIFT_VIEW}})
+    async def find_easy_neighbor_gifts(neighbor: str, language: Language = "eng", planet: PlanetRole | None = None,
+                                       local_timezone: ZoneInfo | None = None,
+                                       selected_gifts: list[quick_gifts.SelectedGift] | None = None) -> dict[str, Any]:
+        """Give one Neighbor's practical gift choices from the bundled offline guide.
+        Optional selected_gifts combines preparation only for the exact item IDs you choose. An optional planet reads
+        this Neighbor's latest saved visit or gift-day note in last_visit_note. If the order is uncertain,
+        possible_last_visit_notes keeps each candidate. Give local_timezone to display timed visits in the player's zone.
+        Date-only gift notes keep their recorded day and zone. Preparation excludes notes. Check your bag, current
+        availability, eligibility and unlocks in game."""
+        result = quick_gifts.lookup(neighbor, language, selected_gifts=selected_gifts)
+        if planet is None or selected_gifts is not None or result["status"] != "ok":
+            return result
+        player = player_subject()
+        history = await journal.visit_history(player, planet.uid, planet.server, result["neighbor"], None, 0, notes_only=True)
+        return quick_gifts.with_visit_note(result, history, local_timezone)
 
     @app.tool(annotations=READ_SOURCE, description=voyage.DESCRIPTION)
     async def plan_starsea_voyage(report: voyage.Report | None = None, planet: PlanetRole | None = None,
@@ -2434,7 +2457,9 @@ def application(settings: CommunitySettings, keys=None):
         Set for_tomorrow for a gift after the next reset, even to a Neighbor who already has today's.
         Use gifted_since for an explicit gift-round start, or since to skip visits. Use keep_order for a supplied route
         or lowest_favor_first to prioritize low shared Card levels when gifts are scarce. Supply keep_in_bag or goal_ids
-        to reserve ingredients. Treat each gift_options alternative as a swap for one stop. Omit limit to include every
+        to reserve ingredients. Treat each gift_options alternative, including affordable_first when its known normal
+        price is below the selected gift's, as a swap for one stop. Preserve the listed reaction: liked is not loved.
+        State normal sale value forgone and remaining count when provided. Omit limit to include every
         named stop. Check whether any dated Card favor level or listed Bond Memo still applies."""
         player = player_subject()
         if gifted_since is None and since is None:
@@ -3252,7 +3277,9 @@ def application(settings: CommunitySettings, keys=None):
                                               keep_in_bag: BagCounts | None = None, goal_ids: list[GoalId] | None = None) -> dict[str, Any]:
         """Use when the player asks what they can bring from their bag. Compare listed favorites with dated counts for
         this planet in the connected workspace. Report the count date and any recount, and keep uncounted items unknown.
-        Use keep_in_bag or goal_ids to reserve ingredients. If gift_options is present, offer both choices.
+        Use keep_in_bag or goal_ids to reserve ingredients. If gift_options is present, offer variety-first and
+        surplus-first choices plus affordable_first only when its known normal sale price is lower than the selected gift.
+        Preserve the listed reaction: liked is not loved. Explain its normal sale value forgone and remaining count.
         If no counted item suits them, dishes_to_cook names dishes the counted ingredients can make. Offer those too.
         Set include_cooking for dishes the Neighbor likes, or learned_only for just this planet's recorded learned recipes.
         Give a gift effect name such as Spreading Joy to find liked or loved dishes with that effect when gifted.

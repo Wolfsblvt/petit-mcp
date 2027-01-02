@@ -130,6 +130,51 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     @MainActor
+    func testOpenPrivatePlanWithDatedNeighborNoteOnFreshPhone() throws {
+        guard #available(iOS 26, *) else { throw XCTSkip("Opening document URLs requires the iOS 26 test runtime") }
+        continueAfterFailure = false
+        let app = isolatedPhoneApp()
+        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-gameLanguage", "eng"]
+        let backup = try sharedFile("private-device-plan.petitplan", Data(#"""
+        {"format":"petit-play-plan-v12","exportedAt":0,"plan":{"goals":[],"quickGiftNotes":{
+          "manna":{"text":"Manna mentioned a lamp","date":{"day":{"date":"2026-01-02","timeZone":"Pacific/Kiritimati"}}}
+        }}}
+        """#.utf8))
+        app.open(backup)
+        let personal = app.buttons["shared-file-personal"]
+        XCTAssertTrue(personal.waitForExistence(timeout: 12), app.debugDescription)
+        personal.tap()
+
+        let notesInFile = app.buttons["plan-file-neighbor-notes"]
+        XCTAssertTrue(notesInFile.waitForExistence(timeout: 12), app.debugDescription)
+        notesInFile.tap()
+        let words = app.staticTexts["Manna mentioned a lamp"]
+        XCTAssertTrue(words.waitForExistence(timeout: 5), app.debugDescription)
+        let originalDay = app.staticTexts["Jan 2, 2026"]
+        XCTAssertTrue(originalDay.exists, app.debugDescription)
+        let restore = app.buttons["Restore this plan"]
+        revealVisitRow(restore, in: app)
+        restore.tap()
+        let feedback = app.staticTexts["plan-file-feedback"]
+        XCTAssertTrue(feedback.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(feedback.label, "Play plan restored.")
+        app.buttons["close-shared-file"].tap()
+
+        openJournalRow("Almanac", in: app)
+        openAlmanacGuide("Quick gifts", in: app)
+        let manna = app.buttons["quick-gift-neighbor-manna"]
+        revealVisitRow(manna, in: app)
+        manna.tap()
+        let note = app.staticTexts["quick-gift-note"]
+        revealVisitRow(note, in: app)
+        XCTAssertEqual(note.label, "Manna mentioned a lamp")
+        let day = app.staticTexts["quick-gift-note-date"]
+        revealVisitRow(day, in: app)
+        XCTAssertEqual(day.label, "Jan 2, 2026")
+        XCTAssertEqual(app.staticTexts["quick-gift-note-scope"].label, "My device plan")
+    }
+
+    @MainActor
     func testOpenSharedFileExplainsDamagedForeignAndNewerFiles() throws {
         guard #available(iOS 26, *) else { throw XCTSkip("Opening document URLs requires the iOS 26 test runtime") }
         continueAfterFailure = false
@@ -1799,6 +1844,76 @@ final class JournalNavigationTests: XCTestCase {
         page.name = "Recipe guide in the journal's look"
         page.lifetime = .keepAlways
         add(page)
+    }
+
+    func testQuickGiftsFromAlmanacWithDatedNote() {
+        continueAfterFailure = false
+        executionTimeAllowance = 180
+        for german in [false, true] {
+            let app = isolatedPhoneApp()
+            app.launchArguments += ["-AppleLanguages", german ? "(de)" : "(en)",
+                                    "-AppleLocale", german ? "de_DE" : "en_US",
+                                    "-gameLanguage", german ? "deu" : "eng"]
+            app.launch()
+            openJournalRow(german ? "Almanach" : "Almanac", in: app)
+            openAlmanacGuide(german ? "Schnelle Geschenke" : "Quick gifts", in: app)
+
+            let manna = app.buttons["quick-gift-neighbor-manna"]
+            revealVisitRow(manna, in: app)
+            manna.tap()
+            let answer = app.descendants(matching: .any)["quick-gift-first-item"].firstMatch
+            XCTAssertTrue(answer.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertFalse(app.keyboards.firstMatch.exists)
+            let edit = app.buttons["quick-gift-edit-note"]
+            revealVisitRow(edit, in: app)
+            edit.tap()
+            let noteField = app.descendants(matching: .any)["quick-gift-note-field"].firstMatch
+            XCTAssertTrue(noteField.waitForExistence(timeout: 5))
+            noteField.tap()
+            let words = german ? "Manna erwähnte eine Lampe" : "Manna mentioned a lamp"
+            noteField.typeText(words)
+            app.buttons["quick-gift-save-note"].tap()
+            XCTAssertTrue(noteField.waitForNonExistence(timeout: 10))
+
+            let note = app.staticTexts["quick-gift-note"]
+            revealVisitRow(note, in: app)
+            XCTAssertEqual(note.label, words)
+            let date = app.staticTexts["quick-gift-note-date"]
+            revealVisitRow(date, in: app)
+            let originalDate = date.label
+            XCTAssertFalse(originalDate.isEmpty)
+
+            let switchNeighbor = app.buttons["quick-gift-switch-neighbor"]
+            switchNeighbor.tap()
+            app.buttons["Yunguo"].tap()
+            let apple = app.staticTexts[german ? "Apfel" : "Apple"]
+            revealVisitRow(apple, in: app, towardStart: true)
+            XCTAssertFalse(note.exists)
+            XCTAssertFalse(date.exists)
+            switchNeighbor.tap()
+            app.buttons["Manna"].tap()
+            revealVisitRow(note, in: app)
+            XCTAssertEqual(note.label, words)
+            revealVisitRow(date, in: app)
+            XCTAssertEqual(date.label, originalDate)
+            XCTAssertFalse(app.buttons["quick-gift-prep"].exists)
+            if !german {
+                let pick = app.buttons["quick-gift-pick-0"]
+                revealVisitRow(pick, in: app, towardStart: true)
+                pick.tap()
+                switchNeighbor.tap()
+                app.buttons["Yunguo"].tap()
+                revealVisitRow(pick, in: app)
+                pick.tap()
+                let review = app.buttons["quick-gift-prep"]
+                revealVisitRow(review, in: app)
+                review.tap()
+                XCTAssertTrue(app.navigationBars["Gift prep"].waitForExistence(timeout: 10), app.debugDescription)
+                XCTAssertTrue(app.staticTexts["1 × Apple"].exists, app.debugDescription)
+                XCTAssertFalse(app.staticTexts[words].exists)
+            }
+            app.terminate()
+        }
     }
 
     func testRecipeSearchMatchesWholeNamesInBothLanguages() {
@@ -8672,7 +8787,7 @@ final class JournalNavigationTests: XCTestCase {
             draft.tap()
             draft.typeText(question)
             let send = app.buttons["Send"].firstMatch
-            XCTAssertTrue(send.waitForExistence(timeout: 5) && send.isEnabled, app.debugDescription)
+            XCTAssertTrue(send.waitForExistence(timeout: 5) && send.isEnabled && send.isHittable, app.debugDescription)
             send.tap()
             let answer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
             // A simulator's model can take a while before it gives up.
@@ -8684,6 +8799,16 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Build a snowman"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(app.buttons["Donate creatures"].firstMatch.exists, app.debugDescription)
         photographGuidePage("Ask · no model · a choice")
+        ask("Cheap gifts for Manna?", expecting: "White Flower")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Category preference"))
+            .firstMatch.exists, app.debugDescription)
+        XCTAssertTrue(app.buttons["Quick gifts"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        app.buttons["Quick gifts"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Quick gifts"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["First pick for Manna"].waitForExistence(timeout: 5), app.debugDescription)
+        goBack(in: app)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), app.debugDescription)
         ask("Could you turn my lamp off?", expecting: "find one clear answer")
         photographGuidePage("Ask · no model · nothing recognized")
         let history = app.scrollViews.containing(.staticText, identifier: "Sprout").firstMatch

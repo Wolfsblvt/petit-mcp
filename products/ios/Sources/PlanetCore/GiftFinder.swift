@@ -507,6 +507,7 @@ public enum GiftFinder {
         public let rosterNotes: [String]
         public let needsClock: Bool
         public let noReaction, noPreferences: [String]
+        public let sourcedTips: [SourcedTip]
         let sample: Bool
 
         var text: String { text(copy: .tool) }
@@ -527,6 +528,10 @@ public enum GiftFinder {
             lines += others.isEmpty ? [copy.core("No other Neighbor has a listed reaction to this item.")] : others.map { $0.text(copy: copy) }
             if !noReaction.isEmpty { lines.append(copy.core("No listed reaction · %@", copy.names(noReaction))) }
             if !noPreferences.isEmpty { lines.append(copy.core("No gift preferences published · %@", copy.names(noPreferences))) }
+            if !sourcedTips.isEmpty {
+                lines.append(copy.core("Community gift tips · separate from catalogue reactions"))
+                lines += sourcedTips.map { $0.text(copy: copy) }
+            }
             if sample {
                 lines.append(copy.core("Sample planet · fictional gift preferences"))
             } else {
@@ -534,6 +539,32 @@ public enum GiftFinder {
                 lines.append("Miracle Parade · " + GiftFinder.neighborSource.absoluteString)
             }
             return lines.joined(separator: "\n")
+        }
+    }
+
+    /// A shared resource choice that applies to the exact item or a supported exact category key.
+    public struct SourcedTip: Sendable {
+        public let neighbor, item, basis, reaction, how, why: String
+        public let sources: [String]
+
+        /// Describe the tip's evidence without turning it into a catalogue reaction.
+        public func evidence(copy: AdviceLanguage) -> String {
+            switch basis {
+            case "exact": copy.core("Exact catalogue item")
+            case "category": copy.core("Listed category")
+            default: copy.core("Community guide")
+            }
+        }
+
+        func text(copy: AdviceLanguage) -> String {
+            let reactionText: String
+            switch reaction {
+            case "loved": reactionText = copy.core("Guide reaction: loved")
+            case "liked": reactionText = copy.core("Guide reaction: liked")
+            default: reactionText = copy.core("Community guide suggestion only")
+            }
+            return ([copy.core("%@ · %@", neighbor, item), evidence(copy: copy), reactionText, how, why] + sources)
+                .filter { !$0.isEmpty }.joined(separator: "\n  ")
         }
     }
 
@@ -607,8 +638,9 @@ public enum GiftFinder {
         return Answer(outcome: .matches(compare(item, id: gift.id, table: table, planet: planet, language: "eng", sample: true, copy: copy)), notice: nil)
     }
 
-    private static func compare(_ row: CatalogueValue, id: String, table: [Neighbor], planet: Planet?,
-                                language: String, sample: Bool = false, copy: AdviceLanguage = .tool) -> Matches {
+    static func compare(_ row: CatalogueValue, id: String, table: [Neighbor], planet: Planet?,
+                        language: String, sample: Bool = false, copy: AdviceLanguage = .tool,
+                        guide: [String: EasyGifts.Row]? = nil) -> Matches {
         let tags = itemTags(row, language: language)
         let itemName = row["name"]?.localized(language) ?? id
         let traits = tags.isEmpty ? copy.core("No published traits to compare. Only exact gift listings apply.")
@@ -629,11 +661,15 @@ public enum GiftFinder {
         }
         var local: [Line] = []
         var known: [Line] = []
+        var blockedTipSlugs = Set<String>()
         var noReaction: [String] = []
         var noPreferences: [String] = []
         var seen = Set<String>()
         for neighbor in table where seen.insert(neighbor.id).inserted {
             let (reaction, reasons) = neighbor.reaction(to: id, tags: tags)
+            if reaction == .disliked || reaction == .mixed, let slug = neighbor.row["slug"]?.string {
+                blockedTipSlugs.insert(slug)
+            }
             let mine = here[neighbor.id]
             let timing = mine.flatMap { mine in
                 planet.flatMap { planet in planet.giftCutoff.map { planet.plan.giftTiming(for: mine.name, since: $0, through: planet.now) } }
@@ -669,9 +705,30 @@ public enum GiftFinder {
         } else {
             notes.append(copy.core("Open a planet to put its Neighbors first with their Favor and today's reported gifts."))
         }
+        let tips = sample ? [] : sourcedTips(itemID: id, itemName: itemName, kind: row["kind"]?.string,
+                                             language: language, excluding: blockedTipSlugs, guide: guide ?? EasyGifts.guide)
         return Matches(itemName: itemName, id: id, kind: row["kind"]?.string, traits: traits,
                        rosterHeading: rosterHeading, local: local, others: known, rosterNotes: notes,
                        needsClock: planet?.giftCutoff == nil && !local.isEmpty,
-                       noReaction: noReaction.sorted(), noPreferences: noPreferences.sorted(), sample: sample)
+                       noReaction: noReaction.sorted(), noPreferences: noPreferences.sorted(), sourcedTips: tips, sample: sample)
+    }
+
+    private static func sourcedTips(itemID: String, itemName: String, kind: String?, language: String,
+                                    excluding blocked: Set<String>, guide: [String: EasyGifts.Row]) -> [SourcedTip] {
+        var tips: [SourcedTip] = []
+        for slug in guide.keys.sorted() where !blocked.contains(slug) {
+            guard let row = guide[slug] else { continue }
+            for choice in [row.first] + row.alternatives {
+                let matchesMappedFlower = choice.basis == .category && kind == "forage"
+                    && (choice.matchingIDs?.contains(itemID) ?? false)
+                guard choice.id == itemID || matchesMappedFlower else { continue }
+                func localized(_ field: [String: String]) -> String { field[language] ?? field["eng"] ?? "" }
+                tips.append(SourcedTip(neighbor: row.names[language] ?? row.names["eng"] ?? slug, item: itemName,
+                                       basis: choice.basis.rawValue, reaction: choice.reaction.rawValue, how: localized(choice.how),
+                                       why: localized(choice.why), sources: choice.sources ?? []))
+                break
+            }
+        }
+        return tips
     }
 }

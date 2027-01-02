@@ -26,6 +26,7 @@ struct SproutAnswerDetails {
         case guides(GameGuideSearch?), topic(GameGuideSearch)
         case reference(SproutSignpost.Page)
         case recipe(String?), price(String?), gifts(String?)
+        case quickGifts(String)
         case catching(habitat: String?), leaving(CreatureGuide.Season?)
     }
 
@@ -96,6 +97,10 @@ struct SproutAnswerLinks: View {
                 NeighborGuideView(journal: goals, scope: scope, sample: sample, initialName: sample ? "" : (neighbor ?? ""),
                                   rosterCard: cards.first { $0.roster != nil }, readings: cards)
             }
+        case .quickGifts(let slug):
+            NavigationLink("Quick gifts") {
+                EasyGiftGuideView(journal: goals, scope: scope, initialNeighbor: slug)
+            }
         case .catching(let habitat):
             NavigationLink("What can I catch?") {
                 CatchGuideView(journal: goals, scope: scope, sample: sample, question: .init(habitat: habitat))
@@ -155,8 +160,22 @@ struct SproutFallback {
         let language = GameLanguage.preferred([PlayerLanguage.identifier])
         // English is always understood beside the asked language. An English question can still use the chosen game names.
         let catalogueLanguage = language == .eng ? (GameLanguage(rawValue: gameLanguage) ?? language) : language
-        guard let intent = SproutSignpost(question, language: language),
-              let signpost = await intent.resolvingName(in: question, language: catalogueLanguage) else {
+        guard let intent = SproutSignpost(question, language: language) else {
+            return await choices(for: question, language: language, catalogueLanguage: catalogueLanguage)
+        }
+        if let quickGift = intent.quickGift(in: question, language: language) {
+            let neighbor = EasyGifts.localized(quickGift.row.names, language: gameLanguage)
+            let pick = quickGift.row.first
+            let item = EasyGifts.localized(pick.item, language: gameLanguage)
+            let how = EasyGifts.localized(pick.how, language: language.rawValue)
+            let why = EasyGifts.localized(pick.why, language: language.rawValue)
+            let heading = String(localized: "First pick for \(neighbor)")
+            let caution = String(localized: "Check your bag, unlocks and gift availability in the game.")
+            var lines = sample ? [String(localized: "Sample planet")] : []
+            lines += ["\(heading) · \(item)", pick.evidenceLabel, "\(how) \(why)", caution]
+            return message(lines.joined(separator: "\n"), pages: [.quickGifts(quickGift.slug)])
+        }
+        guard let signpost = await intent.resolvingName(in: question, language: catalogueLanguage) else {
             return await choices(for: question, language: language, catalogueLanguage: catalogueLanguage)
         }
         switch signpost {
@@ -330,6 +349,7 @@ struct SproutWithoutModel: View {
     private func send() {
         let question = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty, response == nil else { return }
+        draftFocused = false
         draft = ""
         messages.append(JournalMessage(speaker: "You", text: question, permitsJournalSave: false))
         response = Task { @MainActor in

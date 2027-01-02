@@ -1769,6 +1769,7 @@ private struct ApplePlanetChat: View {
         let prompt = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prompt.isEmpty, response == nil else { return }
         if !sample, let request = ReminderRequest(prompt, playerLanguage: PlayerLanguage.identifier) {
+            draftFocused = false
             draft = ""
             messages.append(Message(speaker: "You", text: prompt, permitsJournalSave: false, localReminder: true))
             response = Task { @MainActor in
@@ -1779,6 +1780,7 @@ private struct ApplePlanetChat: View {
             return
         }
         if !provider.isCloud && provider.unavailable() != nil {
+            draftFocused = false
             draft = ""
             notice = nil
             messages.append(Message(speaker: "You", text: prompt))
@@ -1801,6 +1803,7 @@ private struct ApplePlanetChat: View {
             interruptedReadings.removeAll()
             needsFreshQuestion = false
         }
+        draftFocused = false
         draft = ""
         notice = nil
         messages.append(Message(speaker: "You", text: prompt))

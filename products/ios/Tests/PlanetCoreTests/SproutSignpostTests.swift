@@ -11,6 +11,8 @@ struct SproutSignpostTests {
         ("Was kostet das nächste Haus?", .deu, .house),
         ("Who can read my journal?", .eng, .journalPrivacy),
         ("What should I give to Tansy?", .eng, .gifts(nil)),
+        ("What should I give Manna?", .eng, .gifts(nil)),
+        ("Was kann ich Manna schenken?", .deu, .gifts(nil)),
         ("What ingredients do I need for Mushroom Soup?", .eng, .recipe(nil)),
         ("What should I do first? I have 10 minutes.", .eng, .firstMove(minutes: 10)),
         ("Where should I sell my harvest?", .eng, .market),
@@ -33,6 +35,42 @@ struct SproutSignpostTests {
     ])
     func directAnswers(question: String, language: GameLanguage, expected: SproutSignpost) {
         #expect(SproutSignpost(question, language: language) == expected)
+    }
+
+    @Test(arguments: [
+        ("Cheap gifts for Manna?", GameLanguage.eng),
+        ("Günstiges Geschenk für Manna?", .deu),
+        ("I've just seen Manna, what can I give her?", .eng),
+        ("What should I give Mann?", .eng),
+        ("Was kann ich Manna schenken?", .deu)
+    ])
+    func quickGiftUsesTheBundledPick(question: String, language: GameLanguage) throws {
+        let intent = try #require(SproutSignpost(question, language: language))
+        let answer = try #require(intent.quickGift(in: question, language: language))
+        #expect(answer.slug == "manna")
+        #expect(answer.row.first.basis == .category)
+        #expect(EasyGifts.localized(answer.row.first.item, language: "eng") == "White Flower")
+        #expect(EasyGifts.localized(answer.row.first.item, language: "deu") == "Weiße Blume")
+    }
+
+    @Test(arguments: [
+        "Cheap gifts for Manna and Heyu?",
+        "Cheap gifts for Manna and someone else?",
+        "Cheap gifts for an unknown Neighbor?",
+        "What can I give Manna for her birthday?",
+        "Can I give Manna a White Flower?",
+        "What gifts does Manna love?"
+    ])
+    func otherGiftQuestionsDoNotBecomeQuickPicks(question: String) {
+        let intent = SproutSignpost(question, language: .eng)
+        #expect(intent?.quickGift(in: question, language: .eng) == nil)
+    }
+
+    @Test func quickGiftDoesNotChooseBetweenSharedNames() throws {
+        let row = try #require(EasyGifts.guide["manna"])
+        let question = "Cheap gifts for Mann?"
+        let intent = try #require(SproutSignpost(question, language: .eng))
+        #expect(intent.quickGift(in: question, language: .eng, guide: ["manna": row, "another": row]) == nil)
     }
 
     @Test(arguments: [

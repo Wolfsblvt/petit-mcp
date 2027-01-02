@@ -48,3 +48,4 @@ packages = ["products/mcp/petit_mcp"]
 "products/ios/Sources/PlanetCore/game-guide-topics.json" = "petit_mcp/game-guide-topics.json"
 "products/ios/Sources/PlanetCore/gift-hints.json" = "petit_mcp/gift-hints.json"
 "products/ios/Sources/PlanetCore/launch-rewards.json" = "petit_mcp/launch-rewards.json"
+"products/ios/Sources/PlanetCore/easy-gifts.json" = "petit_mcp/easy-gifts.json"

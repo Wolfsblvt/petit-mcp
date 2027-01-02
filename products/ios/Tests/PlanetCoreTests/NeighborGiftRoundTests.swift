@@ -57,6 +57,12 @@ private final class GiftRoundCatalogue: URLProtocol, @unchecked Sendable {
             [{"id":"forage.71","kind":"forage","name":{"eng":"Sample Root"},"countsAs":[{"key":"yellow-vegetable","name":{"eng":"Yellow Vegetable"}}]},
              {"id":"forage.72","kind":"forage","name":{"eng":"Sample Beet"},"countsAs":[{"key":"red-vegetable","name":{"eng":"Red Vegetable"}}]}]
             """#
+        case "/v1/material" where keys == ["langs"]:
+            body = #"""
+            [{"id":"material.1","kind":"material","name":{"eng":"Shared Button"},"sellPrice":1},
+             {"id":"material.2","kind":"material","name":{"eng":"Pocket Bell"},"sellPrice":100},
+             {"id":"material.9","kind":"material","name":{"eng":"Dried Pear"},"sellPrice":84}]
+            """#
         case "/v1/neighbor/cook" where keys == ["langs"]:
             body = #"{"id":"neighbor.cook","kind":"neighbor","slug":"cook","name":{"eng":"Cook"},"lovedGifts":[{"id":"recipe.19"}]}"#
         case "/v1/neighbor/quiet" where keys == ["langs"]:
@@ -726,7 +732,8 @@ final class NeighborGiftRoundTests: XCTestCase {
         let packet = #"""
         {"format":"petit-player-v3","exported_at":"2026-03-08T10:00:00Z","goals":[],"observations":[],"markets":{},"crop_watches":[],
           "ingredient_counts":[
-            {"uid":"7","server":"fixture","item_id":"material.2","quantity":1,"observed_at":"2026-03-08T10:00:00Z"},
+            {"uid":"7","server":"fixture","item_id":"material.1","quantity":2,"observed_at":"2026-03-08T10:00:00Z"},
+            {"uid":"7","server":"fixture","item_id":"material.2","quantity":3,"observed_at":"2026-03-08T10:00:00Z"},
             {"uid":"7","server":"fixture","item_id":"material.9","quantity":4,"observed_at":"2026-03-08T10:00:00Z"}
           ]}
         """#
@@ -734,14 +741,25 @@ final class NeighborGiftRoundTests: XCTestCase {
         _ = try await journal.restore(preview.plan)
         try await journal.recordGift(.init(name: "Apiary", gift: "Dried Pear", timing: .instant(
             try XCTUnwrap(PlanetReading.instant("2026-03-07T09:00:00Z")))), in: scope)
+        let neighbors = NeighborGuide(session: transport)
         let local = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal,
-                                                      recipes: RecipeGuide(session: transport), neighbors: NeighborGuide(session: transport))
+                                                      recipes: RecipeGuide(session: transport), neighbors: neighbors)
         let tools = try await local.catalogue()
         let answer = try await tools.perform("plan_neighbor_gift_round", argumentsJSON:
             #"{"candidates":["Apiary"],"gifted_since":"2026-03-08T00:00:00Z"}"#)
         XCTAssertTrue(answer.contains("Bring Pocket Bell"), answer)
         XCTAssertTrue(answer.contains("Surplus-first swap: Dried Pear · 4 usable here · possible repeat"), answer)
+        XCTAssertTrue(answer.contains("Affordable spare favorite: Shared Button · listed loved · normal sale value forgone 1 Dough · 1 left after this swap."), answer)
         XCTAssertFalse(answer.contains("Recount before using"), answer)
+        // The catalogue language and the language of the app's prose are separate.
+        let germanCopy = PlayerPassage(identifier: "de", locale: Locale(identifier: "de_DE"))
+        let saved = try await journal.read(scope)
+        let translatedRound = try await neighbors.planGiftRound(
+            card: nil, in: saved, recipes: RecipeGuide(session: transport),
+            since: PlanetReading.instant("2026-03-08T00:00:00Z"), candidates: ["Apiary"],
+            language: "deu", copy: .passage(germanCopy))
+        let german = translatedRound.text
+        XCTAssertTrue(german.contains("Günstiger Vorratsfavorit: Shared Button · laut Katalog: liebt es · entgangener normaler Verkaufserlös: 1 Moneten · danach noch 1 übrig."), german)
         let now = Date.now
         try await journal.recordGift(.init(name: "Apiary", gift: "Pocket Bell", timing: .instant(
             now.addingTimeInterval(-60 * 60))), in: scope)

@@ -512,6 +512,10 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     fileprivate var museum_donations: [MuseumDonation]?
     public var museumDonations: [MuseumDonation] { museum_donations ?? [] }
     public fileprivate(set) var checklist: DailyGuide.Checklist?
+    // These notes travel only with the matching private native backup, separately from visit reports.
+    var quickGiftNotes: [String: EasyGifts.Note]?
+    public func quickGiftNote(for slug: String) -> EasyGifts.Note? { quickGiftNotes?[slug] }
+
     fileprivate var reportedVisits: [ReportedVisit]?
     public var visits: [ReportedVisit] { reportedVisits ?? [] }
     fileprivate var reportedNeighborChats: [NeighborChatReport]?
@@ -1096,6 +1100,7 @@ public actor PlayGoalJournal {
         defer { NotificationCenter.default.post(name: Self.planRestored, object: preview.scope) }
         return try update(preview.scope) { plan in
             var restored = preview.incoming
+            if !preview.restoresQuickGiftNotes { restored.quickGiftNotes = current.quickGiftNotes }
             // A portable merge starts from this plan. A replacement has no local receipts.
             if restored.bagChanges == nil {
                 restored.bagChanges = plan.bagChanges?.mapValues { $0.afterRestore() }
@@ -1314,6 +1319,23 @@ public actor PlayGoalJournal {
             }
             plan.reportedVisits = reports
         }
+    }
+
+    /// Save or remove a local note in the selected journal without creating a visit or gift report.
+    public func setQuickGiftNote(_ text: String?, on date: Date, zone: TimeZone, for slug: String,
+                                 replacing previous: EasyGifts.Note?, in scope: PlayGoalScope) throws -> EasyGifts.Note? {
+        let words = text?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !slug.isEmpty, words.map({ (1...ReportedVisit.noteLimit).contains($0.count) }) != false,
+              date.timeIntervalSinceReferenceDate.isFinite else { throw InputError.invalidVisit }
+        let note = words.map { EasyGifts.Note(text: $0, date: .day(containing: date, in: zone)) }
+        _ = try update(scope) { plan in
+            var notes = plan.quickGiftNotes ?? [:]
+            guard notes[slug] == previous else { throw InputError.changedPlan }
+            notes[slug] = note
+            // An emptied set records a deliberate removal for the next private backup.
+            plan.quickGiftNotes = notes
+        }
+        return note
     }
 
     /// Save a confirmed chat in this planet's journal and require the old snapshot to correct it.

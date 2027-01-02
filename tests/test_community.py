@@ -24,7 +24,7 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from starlette.applications import Starlette
 
-from petit_mcp import galaxy, neighbor_reports, planet_deletion, snowfall, wallet
+from petit_mcp import galaxy, neighbor_reports, planet_deletion, quick_gifts, snowfall, wallet
 from petit_mcp.ingredients import PlanetRole
 from petit_mcp.community import CommunityJournal, CommunitySettings, PRIVATE_JOURNAL, READ, WRITE, application, workspace_id
 from petit_mcp.owner_journal import OwnerJournal, OwnerOAuth
@@ -437,8 +437,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         self.settings = CommunitySettings("https://id.example.test/", "https://id.example.test/keys",
             "https://community.example.test/mcp", os.environ.get("PETIT_TEST_DATABASE_URL", "unused"))
         self.signing = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-        keys = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=self.signing.public_key()))
-        self.app = application(self.settings, keys)
+        self.keys = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=self.signing.public_key()))
+        self.app = application(self.settings, self.keys)
 
     async def asyncSetUp(self):
         # Other test files call setUp by hand and never clean up, so this stays out of it.
@@ -528,6 +528,86 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 record.assert_not_awaited()
                 self.assertNotIn("Silver Bun", str(fixture.calls))
                 self.assertNotIn("Cloud Tart", str(fixture.calls))
+
+    async def test_hosted_easy_gift_note_follows_exact_neighbor_and_planet(self):
+        calls = []
+
+        async def history(_journal, player, uid, server, name, limit, offset, **kwargs):
+            self.assertTrue(kwargs["notes_only"])
+            calls.append((player, uid, server, name, limit, offset))
+            if player == "reader" and uid == "42" and server == "garden" and name == "Manna":
+                return {"visits": [{"name": "Manna", "visited_at": "2026-03-01T10:00:00Z",
+                                    "note": "Brought the tea recipe note."}]}
+            return {"visits": []}
+
+        with patch.object(CommunityJournal, "visit_history", history):
+            async with self.running():
+                token = self.token("reader", READ)
+                def args(name):
+                    return {"neighbor": name, "language": "deu", "planet": PLANET}
+                manna = await self.call(token, "find_easy_neighbor_gifts", args("Manna"))
+                yunguo = await self.call(token, "find_easy_neighbor_gifts", args("Yunguo"))
+                manna_again = await self.call(token, "find_easy_neighbor_gifts", args("Manna"))
+                prep = await self.call(token, "find_easy_neighbor_gifts", {
+                    **args("Manna"), "selected_gifts": [{"id": "recipe.2010311", "quantity": 3}]})
+
+        self.assertFalse(prep["isError"], prep)
+        self.assertNotIn("last_visit_note", prep["structuredContent"])
+        self.assertFalse(manna["isError"], manna)
+        self.assertFalse(yunguo["isError"], yunguo)
+        self.assertFalse(manna_again["isError"], manna_again)
+        self.assertEqual([row[3] for row in calls], ["Manna", "Yunguo", "Manna"])
+        self.assertEqual(manna["structuredContent"]["last_visit_note"]["note"], "Brought the tea recipe note.")
+        self.assertNotIn("last_visit_note", yunguo["structuredContent"])
+        self.assertEqual(manna_again["structuredContent"]["last_visit_note"],
+                         manna["structuredContent"]["last_visit_note"])
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_hosted_quick_gifts_reopens_overlapping_notes_for_one_player(self):
+        await CommunityJournal(self.settings).prepare()
+        player = str(uuid4())
+        writer = self.token(player, f"{READ} {WRITE}")
+        other = self.token(str(uuid4()), f"{READ} {WRITE}")
+        role = {"uid": "42", "server": "garden"}
+        day = {**role, "name": "Manna", "gift": "White Flower", "gifted_on": "2026-03-08",
+               "time_zone": "America/New_York", "note": "Manna mentioned a lamp."}
+
+        async def answer(token, tool, args):
+            result = await self.call(token, tool, args)
+            self.assertFalse(result["isError"], result)
+            content = json.loads(result["content"][0]["text"])
+            if tool == "find_easy_neighbor_gifts":
+                self.assertEqual(result["structuredContent"], content)
+            return content
+
+        async with self.running():
+            await answer(writer, "record_neighbor_visit", day)
+            await answer(writer, "record_neighbor_visit", {
+                **role, "name": "Manna", "visited_at": "2026-03-08T06:00:00Z", "note": "Manna asked about the orchard."})
+            # A different calendar date can overlap in another zone and also be one of the newest notes.
+            await answer(writer, "record_neighbor_visit", {**day, "gifted_on": "2026-03-07",
+                         "time_zone": "Pacific/Honolulu", "note": "Manna talked about the festival."})
+            await answer(other, "record_neighbor_visit", {**day, "note": "Someone else's note."})
+
+        self.app = application(self.settings, self.keys)
+        async with self.running():
+            reader = self.token(player, READ)
+            args = {"neighbor": "Manna", "planet": role, "local_timezone": "Pacific/Honolulu"}
+            tool = "find_easy_neighbor_gifts"
+            manna = await answer(reader, tool, args)
+            notes = manna["possible_last_visit_notes"]
+            self.assertEqual({row["note"] for row in notes},
+                             {day["note"], "Manna asked about the orchard.", "Manna talked about the festival."})
+            self.assertEqual({(row["gifted_on"], row["time_zone"]) for row in notes if row.get("precision") == "day"},
+                             {("2026-03-08", "America/New_York"), ("2026-03-07", "Pacific/Honolulu")})
+            for flags in ({"neighbor": "Yunguo"}, {"planet": {**role, "uid": "43"}},
+                          {"selected_gifts": [{"id": "recipe.2010311", "quantity": 1}]}):
+                excluded = await answer(reader, tool, {**args, **flags})
+                self.assertNotIn("last_visit_note", excluded)
+                self.assertNotIn("possible_last_visit_notes", excluded)
+            self.assertEqual(await answer(reader, tool, args), manna)
+            other_note = (await answer(other, tool, args))["last_visit_note"]
+            self.assertEqual(other_note["note"], "Someone else's note.")
 
     async def test_hosted_bonds_use_only_the_callers_roster_and_discoveries(self):
         from test_neighbor_bonds import ROSTER, references
@@ -687,12 +767,21 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual([row["name"] for row in bare["creatures"]], ["Snow Beetle"])
 
                 clock = {"next_reset_at": reset.isoformat()}
-                likes = await answer("player-one", "find_who_likes_item",
-                                     {"item": "sample berries", "planet": planet, "clock": clock})
+                guide = {"manna": {"names": {"eng": "Manna", "deu": "Manna"},
+                                   "first": {"id": "crop.10", "basis": "guide", "item": {"eng": "Sample Berry", "deu": "Probebeere"},
+                                             "reaction": "guide_only", "how": {"eng": "Pick one.", "deu": "Pflück eine."},
+                                             "why": {"eng": "Community suggestion.", "deu": "Community-Tipp."},
+                                             "sources": ["https://example.test/gift-guide"]}, "alternatives": []}}
+                with patch.object(quick_gifts, "guide", return_value=guide):
+                    likes = await answer("player-one", "find_who_likes_item",
+                                         {"item": "sample berries", "planet": planet, "clock": clock})
                 self.assertEqual([row["name"] for row in likes["on_your_planet"]], ["Cove", "Elm"])
                 self.assertEqual(likes["on_your_planet"][0]["favor_level"], 6)
                 self.assertEqual(likes["on_your_planet"][0]["gift_today"]["status"], "reported")
-                stranger = await answer("player-two", "find_who_likes_item", {"item": "Sample Berry", "planet": planet})
+                self.assertEqual(likes["sourced_gift_tips"][0]["basis"], "guide")
+                self.assertEqual(likes["sourced_gift_tips"][0]["reaction"], "guide_only")
+                with patch.object(quick_gifts, "guide", return_value=guide):
+                    stranger = await answer("player-two", "find_who_likes_item", {"item": "Sample Berry", "planet": planet})
                 self.assertEqual(stranger["on_your_planet"], [])
                 self.assertEqual(stranger["roster"]["status"], "no_neighbor_observation")
                 self.assertTrue({"player-one", "player-two"} >= {row[1] for row in seen})
@@ -1217,7 +1306,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                   "record_cooking_report", "record_named_bag_counts", "record_neighbor_visit", "remember_journal_page",
                   "suggest_journal_outing", "plan_crafting_session", "plan_decorating", "browse_shops", "plan_outfit",
                   "plan_starsea_voyage", "plan_friend_visit", "find_what_is_special", "plan_bigger_project",
-                  "identify_what_i_found", "correct_journal_page"}
+                  "identify_what_i_found", "correct_journal_page", "find_easy_neighbor_gifts"}
         async with self.running():
             self.http.headers["Authorization"] = "Bearer " + self.token(str(uuid4()), f"{READ} {WRITE}")
             async with streamable_http_client("https://community.example.test/mcp", http_client=self.http) as (read, write, _):

@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from . import catalogue, neighbors, sample, visits
+from . import catalogue, gift_tips, ingredient_groups, neighbors, sample, visits
 from .catalogue import singular_forms
 
 PUBLIC_ITEM = catalogue.PUBLIC_ITEM
@@ -22,6 +22,7 @@ DESCRIPTION = (
     "says it, or its public id. The reason is either an exact gift listing or a liked trait such as a colour or an ingredient, "
     "and the two are shown apart. Give planet to put the Neighbors on it first with their dated Favor level; add clock "
     "(game server or next reset) to see which gifts are already reported today. A Neighbor with no listed reaction is unknown. "
+    "Show the normal sale value when listed. Keep sourced_gift_tips separate from confirmed reactions. "
     "The player's bag and roster stay on this server. To compare gifts from the saved bag, use plan_neighbor_gift_from_journal.")
 
 
@@ -335,6 +336,10 @@ async def who_likes(text: str, language: str, roster: dict | None = None, gifted
         tags = item_tags(table["row"])
         summary = {**catalogue.item_summary(table["row"], language),
                    "traits": [{"tag": tag, "label": tag_label(tag), "item_is": via} for tag, via in tags.items()]}
+        # A dish's finished price depends on what went into it.
+        if not item["id"].startswith("recipe.") and (price := ingredient_groups.sell_price(table["row"])) is not None:
+            summary["normal_sell_price"] = price
+            summary["sale_currency"] = "Moneten" if language == "deu" else "Dough"
         observed_at = table.get("observed_at") or observed_at
 
     entries = unique_entries(by_name)
@@ -358,6 +363,7 @@ async def who_likes(text: str, language: str, roster: dict | None = None, gifted
               "neighbors": known,
               "no_listed_reaction": sorted(n for n in unmatched_prefs if n),
               "no_preferences_published": sorted(n for n in no_prefs if n)}
+    result["sourced_gift_tips"] = [] if practice else gift_tips.for_item(item["id"], language, known + local)
     if roster is None and not practice:
         result["next"] = "Give planet, when one is known, to put its Neighbors first with their Favor and today's reported gifts."
     if roster is not None:

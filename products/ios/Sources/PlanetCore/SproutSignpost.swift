@@ -29,6 +29,28 @@ public enum SproutSignpost: Equatable, Sendable {
     case page(Page)
     case guide(GameGuideSearch)
 
+    /// Resolve a simple gift request from the bundled guide before asking the catalogue for names.
+    public func quickGift(in question: String, language: GameLanguage,
+                          guide: [String: EasyGifts.Row] = EasyGifts.guide) -> (slug: String, row: EasyGifts.Row)? {
+        guard case .gifts = self else { return nil }
+        let line = QuestionWords(question).tokens
+        let languages = language == .eng ? [language] : [language, .eng]
+        let patterns = languages.flatMap { Self.vocabulary($0.rawValue)?.quickGiftPatterns ?? [] }
+        let names = patterns.compactMap { pattern -> String? in
+            let parts = pattern.components(separatedBy: "{name}")
+            guard parts.count == 2 else { return nil }
+            let prefix = QuestionWords(parts[0]).tokens
+            let suffix = QuestionWords(parts[1]).tokens
+            guard line.count > prefix.count + suffix.count, line.starts(with: prefix),
+                  line.suffix(suffix.count).elementsEqual(suffix) else { return nil }
+            return line.dropFirst(prefix.count).dropLast(suffix.count).joined(separator: " ")
+        }
+        // The entire recipient must be a name or alias. A known name in a list or gift title is insufficient.
+        let matches = Set(names.flatMap { EasyGifts.matches($0, in: guide) })
+        guard matches.count == 1, let slug = matches.first, let row = guide[slug] else { return nil }
+        return (slug, row)
+    }
+
     struct Rule: Decodable, Sendable {
         let intent: String
         let all: [[String]]
@@ -37,6 +59,7 @@ public enum SproutSignpost: Equatable, Sendable {
 
     struct Vocabulary: Decodable, Sendable {
         let rules: [Rule]
+        let quickGiftPatterns: [String]?
         let habitats, seasons: [String: String]
         let durations: [String: Int]
         let minuteUnits: [String]
