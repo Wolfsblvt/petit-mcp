@@ -8401,6 +8401,10 @@ final class JournalNavigationTests: XCTestCase {
         // The expanded route shows the remaining time on the finish action.
         let updatedFinish = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@",
             "finish-first-goal", "Finish and plan for 5 min")).firstMatch
+        let visitList = app.collectionViews["visit-plan"].firstMatch
+        guard visitList.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        // Saving can leave Today scrolled below the goal inside the room pager.
+        for _ in 0..<4 where !updatedFinish.exists { visitList.swipeDown() }
         XCTAssertTrue(updatedFinish.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertFalse(estimate.exists)
         let editPlan = app.buttons["Edit this plan"]
