@@ -32,6 +32,54 @@ def public_reference(path, **_):
 
 
 class BeforeReset(unittest.IsolatedAsyncioTestCase):
+    async def test_daily_reset_is_visible_when_a_timed_event_expires_later(self):
+        reset = NOW + timedelta(minutes=10)
+        event_close = reset + timedelta(minutes=30)
+        activities = {"status": "time_checked", "activities": [{
+            "status": "open", "name": "Sample event", "published_time": "Server Time",
+            "action": "Check the event in game.", "ends_at_exclusive": event_close.isoformat(),
+        }]}
+        with patch("petit_mcp.catalogue.fetch", side_effect=public_reference), \
+                patch("petit_mcp.catalogue.event_activity_opportunities", return_value=activities):
+            answer = await before_reset.plan(ClockReport(game_server="europe", local_timezone="UTC"),
+                                             None, None, None, None, "eng", return_at=reset, now=NOW)
+
+        reset_action = next(action for action in answer["actions"] if action["kind"] == "reset")
+        event_action = next(action for action in answer["actions"] if action["kind"] == "event_activity")
+        self.assertEqual(reset_action["deadline_local"], reset.isoformat())
+        self.assertTrue(reset_action["expires_before_return"])
+        self.assertEqual(event_action["deadline_local"], event_close.isoformat())
+        self.assertFalse(event_action["expires_before_return"])
+
+    async def test_confirmed_daily_action_already_at_reset_avoids_a_duplicate_reminder(self):
+        checklist = daily_tasks.Checklist(source="screenshot", observed_at=NOW - timedelta(minutes=5),
+                                          tasks=[{"board": "footprints", "title": "Open catch", "done": False}])
+        with patch("petit_mcp.catalogue.fetch", side_effect=public_reference):
+            answer = await before_reset.plan(ClockReport(game_server="europe"), None, None, checklist, None,
+                                             "eng", return_at=NOW + timedelta(minutes=10), now=NOW)
+
+        self.assertEqual(answer["actions"][0]["kind"], "footprints")
+        self.assertEqual(answer["actions"][0]["deadline_local"], answer["reset"]["next_local"])
+        self.assertNotIn("reset", [action["kind"] for action in answer["actions"]])
+
+    async def test_return_time_is_separate_from_play_budget_and_includes_exact_expiry(self):
+        reset = NOW + timedelta(minutes=10)
+        with patch("petit_mcp.catalogue.fetch", side_effect=public_reference):
+            plan = await before_reset.plan(
+                ClockReport(game_server="europe", local_timezone="UTC"), 2,
+                None, None, None, "eng", return_at=reset, now=NOW)
+            no_return = await before_reset.plan(
+                ClockReport(game_server="europe", local_timezone="UTC"), 2,
+                None, None, None, "eng", now=NOW)
+
+        action = plan["actions"][0]
+        self.assertEqual(action["kind"], "reset")
+        self.assertFalse(action["deadline_within_visit"])
+        self.assertTrue(action["expires_before_return"])
+        self.assertEqual(plan["return_at_local"], reset.isoformat())
+        self.assertNotIn("return_at_local", no_return)
+        self.assertNotIn("expires_before_return", no_return["actions"][0])
+
     def test_the_reset_evidence_says_which_game_day_it_is_now(self):
         report = ClockReport(game_server="europe", local_timezone="Europe/Berlin")
         before = VisitClock.from_report(report, datetime(2026, 3, 1, 4, 20, tzinfo=UTC)).reset_evidence(report)
@@ -41,6 +89,23 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
         self.assertIn("This game day began Sun 01 Mar 06:00", after["in_words"])
         unknown = ClockReport()
         self.assertNotIn("in_words", VisitClock.from_report(unknown, datetime(2026, 3, 1, tzinfo=UTC)).reset_evidence(unknown))
+
+    async def test_python_mcp_reports_deadlines_that_pass_before_return(self):
+        now = NOW
+        reset = now + timedelta(minutes=10)
+        with patch("petit_mcp.catalogue.fetch", side_effect=public_reference), \
+                patch("petit_mcp.before_reset.datetime", wraps=datetime) as planner_time:
+            planner_time.now.return_value = now
+            _, result = await server.mcp.call_tool("plan_before_reset", {
+                "clock": {"game_server": "europe", "local_timezone": "UTC", "next_reset_at": reset.isoformat()},
+                "minutes": 2,
+                "return_at": reset.isoformat(),
+                "use_saved_plan": False,
+            })
+
+        self.assertEqual(result["return_at_local"], reset.isoformat())
+        self.assertFalse(result["actions"][0]["deadline_within_visit"])
+        self.assertTrue(result["actions"][0]["expires_before_return"])
 
     async def test_saved_plan_uses_selected_planet_and_prices_only_counted_surplus(self):
         role = {"uid": "42", "server": "garden"}
@@ -168,6 +233,42 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
         unknown = catalogue.event_activity_opportunities(datetime.now(UTC), None, "eng")
         self.assertEqual(unknown["status"], "server_clock_unknown")
 
+    def test_return_warning_distinguishes_an_activity_wholly_during_absence(self):
+        now = datetime(2026, 12, 31, 20, tzinfo=UTC)  # 21:00 on Europe server
+        returned = now + timedelta(hours=5)
+        plan = catalogue.event_activity_opportunities(now, before_reset.timezone(timedelta(hours=1)), "eng", returned)
+        by_name = {row["name"]: row for row in plan["activities"]}
+
+        bazaar = by_name["Bazaar Fireworks Show"]
+        self.assertEqual(bazaar["status"], "upcoming")
+        self.assertEqual(bazaar["return_status"], "opens_and_closes_before_return")
+        self.assertIn("It is not open now.", bazaar["return_warning"])
+        self.assertEqual(by_name["Fireworks with Neighbors"]["status"], "open")
+        self.assertNotIn("return_warning", by_name["Fireworks with Neighbors"])
+        jumpstart = by_name["Jumpstart the New Year"]
+        self.assertEqual(jumpstart["status"], "upcoming")
+        self.assertNotIn("return_warning", jumpstart)
+
+    def test_return_after_two_days_includes_tomorrows_workout(self):
+        zone = before_reset.timezone(timedelta(hours=1))
+        now = datetime(2026, 12, 31, 2, tzinfo=UTC)
+        returned = datetime(2027, 1, 2, 5, tzinfo=UTC)
+        plan = catalogue.event_activity_opportunities(now, zone, "deu", returned)
+        workout = next(row for row in plan["activities"] if row["name"] == "Mit Schwung ins neue Jahr")
+        self.assertIn("bei deiner Rückkehr vorbei", workout["return_warning"])
+
+    def test_return_warning_for_open_activity_obeys_the_exclusive_end(self):
+        zone = before_reset.timezone(timedelta(hours=1))
+        now = datetime(2026, 12, 31, 23, 30, tzinfo=UTC)
+        closes = datetime(2027, 1, 1, 1, tzinfo=zone).astimezone(UTC)
+        before_close = catalogue.event_activity_opportunities(now, zone, "eng", closes)
+        after_close = catalogue.event_activity_opportunities(now, zone, "eng", closes - timedelta(minutes=1))
+        bazaar = next(row for row in before_close["activities"] if row["name"] == "Bazaar Fireworks Show")
+        still_open = next(row for row in after_close["activities"] if row["name"] == "Bazaar Fireworks Show")
+        self.assertEqual(bazaar["return_status"], "closes_before_return")
+        self.assertNotIn("return_warning", still_open)
+        self.assertNotIn("return_status", catalogue.event_activity_opportunities(now, zone, "eng")["activities"][0])
+
     async def test_before_reset_plan_carries_activity_windows_into_deadline_order(self):
         now = datetime(2026, 12, 31, 23, 30, tzinfo=UTC)
         with patch("petit_mcp.catalogue.fetch", side_effect=public_reference):
@@ -178,6 +279,20 @@ class BeforeReset(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Bazaar Fireworks Show", answer["actions"][0]["action"])
         self.assertIn("Server Time", answer["actions"][0]["action"])
         self.assertEqual(answer["event_activities"]["personal_completion_and_eligibility"], "unknown")
+
+    async def test_mcp_return_warning_keeps_unavailable_activity_out_of_actions(self):
+        now = datetime(2026, 12, 31, 20, tzinfo=UTC)
+        returned = now + timedelta(hours=5)
+        with patch("petit_mcp.catalogue.fetch", side_effect=public_reference):
+            answer = await before_reset.plan(ClockReport(game_server="europe"), None, None, None, None, "eng",
+                                             return_at=returned, now=now)
+
+        event_actions = [item for item in answer["actions"] if item["kind"] == "event_activity"]
+        self.assertFalse(any("Bazaar Fireworks Show" in item["action"] for item in event_actions))
+        bazaar = next(row for row in answer["event_activities"]["activities"] if row["name"] == "Bazaar Fireworks Show")
+        self.assertEqual(bazaar["status"], "upcoming")
+        self.assertEqual(bazaar["return_status"], "opens_and_closes_before_return")
+        self.assertIn("It is not open now.", bazaar["return_warning"])
 
     async def test_event_plan_limits_current_actions_and_localizes_german(self):
         with patch("petit_mcp.catalogue.fetch", side_effect=public_reference):

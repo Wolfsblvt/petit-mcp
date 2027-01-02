@@ -82,12 +82,15 @@ public struct BeforeResetGuide: Sendable {
         public let text: String
         public let deadline: Date?
         fileprivate let needsCheck: Bool
+        fileprivate let explainsDailyReset: Bool
         fileprivate let cardTitle: String?
 
-        public init(_ text: String, by deadline: Date?, needsCheck: Bool = false, cardTitle: String? = nil) {
+        public init(_ text: String, by deadline: Date?, needsCheck: Bool = false, explainsDailyReset: Bool = false,
+                    cardTitle: String? = nil) {
             self.text = text
             self.deadline = deadline
             self.needsCheck = needsCheck
+            self.explainsDailyReset = explainsDailyReset
             self.cardTitle = cardTitle
         }
     }
@@ -189,13 +192,28 @@ public struct BeforeResetGuide: Sendable {
         return Self.formatter("yyyy-MM-dd HH:mm:ss XXXXX", zone: localZone).string(from: instant)
     }
 
-    public func ordered(_ actions: [Action], minutes: Int?) -> [String] {
+    public func ordered(_ actions: [Action], minutes: Int?, returnAt: Date? = nil) -> [String] {
         let visitEnd = minutes.map { now.addingTimeInterval(Double($0) * 60) }
         return orderedActions(actions).map { action in
             guard let deadline = action.deadline else { return action.text }
             let within = visitEnd.map { deadline <= $0 } == true ? " · " + language.core("during this visit") : ""
+            let returnStatus: String
+            if let returnAt {
+                returnStatus = deadline <= returnAt
+                    ? language.core("Deadline at or before your return · %@", local(returnAt))
+                    : language.core("Deadline after your return · %@", local(returnAt))
+            } else {
+                returnStatus = ""
+            }
             return action.text + "\n" + language.core("Before %@", local(deadline)) + within
+                + (returnStatus.isEmpty ? "" : "\n" + returnStatus)
         }
+    }
+
+    /// A known reset still needs its own row when a timed non-daily activity would otherwise hide it.
+    public func hasConfirmedDailyAction(atResetAmong actions: [Action]) -> Bool {
+        guard let reset else { return false }
+        return actions.contains { $0.deadline == reset && $0.explainsDailyReset && !$0.needsCheck }
     }
 
     private func orderedActions(_ actions: [Action]) -> [Action] {
@@ -206,12 +224,19 @@ public struct BeforeResetGuide: Sendable {
     }
 
     /// Keep a price or seasonal deadline on its own step even if it falls before reset.
-    public func card(_ actions: [Action], minutes: Int?, sample: Bool = false, shopUnavailable: Bool = false) -> AnswerCard {
+    public func card(_ actions: [Action], minutes: Int?, returnAt: Date? = nil,
+                     sample: Bool = false, shopUnavailable: Bool = false) -> AnswerCard {
         let visitEnd = minutes.map { now.addingTimeInterval(Double($0) * 60) }
         let rows: [AnswerCard.Row] = orderedActions(actions).enumerated().map { index, action in
             var details: [AnswerCard.Detail] = []
             if let deadline = action.deadline, visitEnd.map({ deadline <= $0 }) == true {
                 details.append(.init(String(localized: "Deadline falls during this visit", bundle: .module)))
+            }
+            if let deadline = action.deadline, let returnAt {
+                let status = deadline <= returnAt
+                    ? String(localized: "Deadline at or before your return · \(local(returnAt))", bundle: .module)
+                    : String(localized: "Deadline after your return · \(local(returnAt))", bundle: .module)
+                details.append(.init(status))
             }
             if action.deadline == nil {
                 details.append(.init(String(localized: "Deadline unknown", bundle: .module)))
@@ -234,15 +259,16 @@ public struct BeforeResetGuide: Sendable {
     }
 
     /// Upcoming windows are information for a later visit, outside the action order.
-    public func eventActivityPlan() -> (actions: [Action], details: [String]) {
+    public func eventActivityPlan(returnAt: Date? = nil) -> (actions: [Action], details: [String]) {
         guard let table = CatalogueReader.curatedEventActivities else { return ([], []) }
+        let horizon = max(now.addingTimeInterval(Self.day), returnAt ?? now)
         func windows(in server: Server) -> [(CatalogueReader.EventActivity, Date, Date)] {
             let parser = Self.formatter("yyyy-MM-dd'T'HH:mm:ss", zone: server.zone)
             guard let announced = parser.date(from: table.announcedOn + "T00:00:00"), announced <= now else { return [] }
             return table.activities.compactMap { activity in
                 guard let start = parser.date(from: activity.startsAt),
                       let end = parser.date(from: activity.endsAtExclusive),
-                      now < end, start <= now.addingTimeInterval(Self.day) else { return nil }
+                      now < end, start <= horizon else { return nil }
                 return (activity, start, end)
             }.sorted { $0.2 < $1.2 }
         }
@@ -263,7 +289,12 @@ public struct BeforeResetGuide: Sendable {
                 actions.append(.init([title, timing, activity.action.value(proseLanguage)].joined(separator: " · "),
                                      by: end, cardTitle: title))
             } else {
-                details.append(language.core("Later · %@ opens %@ · %@", name, local(start), timing))
+                if let returnAt, end <= returnAt {
+                    details.append(language.core("%@ will be over when you return · %@–%@ · Return %@",
+                                                 name, local(start), local(end), local(returnAt)))
+                } else {
+                    details.append(language.core("Later · %@ opens %@ · %@", name, local(start), timing))
+                }
             }
         }
         if !actions.isEmpty || !details.isEmpty {
@@ -357,7 +388,7 @@ public struct BeforeResetGuide: Sendable {
         let possible = min(remaining, free)
         let count = possible.formatted(.number.locale(PlayerLanguage.locale))
         let step = language.coreCount("Try building up to %1$lld small snowmen for Pure Snowflakes if the open ground is snowy.", possible, one: "Try building up to %1$lld small snowman for Pure Snowflakes if the open ground is snowy.")
-        return (detail, .init(step, by: reset,
+        return (detail, .init(step, by: reset, explainsDailyReset: true,
             cardTitle: String(localized: "Build on open snowy ground · Up to \(count)", bundle: .module)))
     }
 }
